@@ -253,4 +253,19 @@ Separación de pruebas:
 | Regresión | `qa-produccion-publicada`, `qa-maestro-central`, `qa-update-162-170`, `qa-visitas-update`, pruebas y Release Gate local | Datos oficiales sin modificar |
 | Validación física en Android | — | **Pendiente.** Requiere un teléfono |
 
-Resultados: `docs/evidencias-visitas-v13/` (registros `qa-*.log` y capturas).
+| Prueba | Local | Preview HTTPS (`283335b`) |
+|---|---|---|
+| `qa-visitas` (flujo completo, móvil y escritorio) | 27/27 | 27/27 |
+| `qa-visitas-migracion` (reproduce el error del usuario con bases VC01 y 1.2) | 8/8 | 8/8 |
+| `qa-visitas-evidencias` | 6/6 | 6/6 |
+| `qa-visitas-sync` (contra el servidor de **desarrollo**) | 10/10 | 10/10 |
+| `qa-maestro-central` | 10/10 | 10/10 |
+| `qa-visitas-update` | 6/6 | — |
+| Regresión `qa-produccion-publicada` | 18/18 | — |
+| Actualización 1.6.2 → 1.7.0 | PASS | — |
+| Pruebas unitarias | 183/183 | — |
+| Release Gate | Local OK | GitHub: success (runs 46188366342 y 46277802457) |
+
+Preview: https://pr-79.casur-maestro-ux-review.pages.dev/Negocios_de_Cana_CASUR_APP/modules/visitas/
+
+Registros y capturas en `docs/evidencias-visitas-v13/` (`qa-*.log` y `qa-preview-*.log`).

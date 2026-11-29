@@ -102,7 +102,7 @@ export async function createPhotoRecord(file, {visitId = null, findingId = null,
   if (!exif?.gps && source === 'camera' && capture) location = pickDevice(captureT, [capture.before]) || location;
   const record = {
     // v3: contexto propio (productor, suerte, instantánea agronómica). Sin productor es una evidencia por identificar.
-    id: newId('foto'), schema: 3, visitId: visitId || null, findingId, followupId, lotKey, role, producer: producer?.code ? {...producer} : null, producerCode: producer?.code ?? null,
+    id: newId('foto'), schema: 3, rev: 1, visitId: visitId || null, findingId, followupId, lotKey, role, producer: producer?.code ? {...producer} : null, producerCode: producer?.code ?? null,
     record: lotRecord || null, dataVersion, draft: !producer?.code,
     blob: original, thumb, originalName: file.name || 'foto.jpg', type: original.type, size: original.size, sha256: hash,
     source, addedAt: new Date().toISOString(), takenAt: exif?.takenAt ?? (captureT ? new Date(captureT).toISOString() : file.lastModified ? new Date(file.lastModified).toISOString() : null),

@@ -8,6 +8,7 @@ import {gps, featuresFor, startGps, stopGps} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, STATES, OPEN, KIND, REQUEST_TYPES, requestType, UNITS, PRIORITY} from './catalog.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow} from './components.js';
 import {BACKUP_STATES} from './photos.js';
+import * as SY from './sync.js';
 import {buildBackup, markExported, confirmBackup, restoreBackup, partLimitBytes, fileDate} from './backup.js';
 import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, excelExport, geojsonExport} from './reports.js';
 import {mount, view, chooseTarget, lotNum, retroNote} from './views-main.js';
@@ -235,7 +236,21 @@ export async function viewData() {
   const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
   const counts = Object.fromEntries(Object.keys(BACKUP_STATES).map(k => [k, photos.filter(p => p.backupState === k).length]));
   const pendingBytes = photos.filter(p => p.blob && p.backupState !== 'confirmada').reduce((s, p) => s + p.size, 0);
-  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2></div>
+  const sum = await SY.summary();
+  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${sum.configured ? (sum.conflicts.length || sum.errors ? 'vc-chip--warn' : 'vc-chip--ok') : ''}">${sum.configured ? (sum.pending || sum.errors ? `${sum.pending + sum.errors} pendientes` : 'Al día') : 'No configurada'}</span></div>
+      ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || sum.user?.username || '')}</strong> en ${esc(sum.endpoint)}.</p>
+        <dl class="vc-agro"><div><dt>Sincronizados</dt><dd>${sum.synced}</dd></div><div><dt>Pendientes</dt><dd>${sum.pending}</dd></div><div><dt>Con error</dt><dd>${sum.errors}</dd></div><div><dt>Conflictos</dt><dd>${sum.conflicts.length}</dd></div><div><dt>Última sincronización</dt><dd>${sum.lastSyncAt ? fdt(sum.lastSyncAt) : '—'}</dd></div></dl>
+        ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(sum.lastError.message)}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
+        ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
+          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}
+        <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button><button class="vc-btn" type="button" data-sync-out>Cerrar sesión</button></div>`
+      : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere un servidor autorizado por CASUR que todavía no está habilitado: no se envía nada a ningún servidor.</span></p>
+        <details class="vc-details"><summary>${icon('settings')}Conectar con un servidor autorizado${icon('chevron')}</summary><div class="vc-details__body">
+          <label class="vc-field"><span>Servidor (HTTPS)</span><input data-sync-endpoint inputmode="url" placeholder="https://…"></label>
+          <div class="vc-grid2"><label class="vc-field"><span>Usuario del técnico</span><input data-sync-user autocomplete="username"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-sync-pass autocomplete="current-password"></label></div>
+          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
+          <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo el token de la sesión, en este dispositivo.</p></div></details>`}</section>
+    <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2></div>
       <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
       <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>
       <div><p class="vc-label" style="margin-bottom:6px">Categorías favoritas (registro rápido)</p><div class="vc-opts">${CATEGORIES.map(c => `<label class="vc-opt"><input type="checkbox" value="${c.id}" data-fav ${favs.includes(c.id) ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>
@@ -256,6 +271,14 @@ export async function viewData() {
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada foto se verifica con su SHA-256; no se duplica nada y se conserva lo más reciente.</p>
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
   el.addEventListener('click', async e => {
+    if (e.target.closest('[data-sync-login]')) {
+      try { const u = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value); toast(`Sesión iniciada: ${u?.name || u?.username || ''}`); await SY.syncNow(); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); }
+      return;
+    }
+    if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' ? 'error' : 'info'}); await viewData(); return; }
+    if (e.target.closest('[data-sync-out]')) { await SY.logout(); toast('Sesión cerrada: los registros siguen en el teléfono'); await viewData(); return; }
+    const rs = e.target.closest('[data-resolve]'); if (rs) { await SY.resolveConflict(rs.dataset.resolve, rs.dataset.choice); await SY.syncNow(); await viewData(); return; }
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup],[data-confirm]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
       await store.setSetting('author', $('[data-author]', el).value.trim()); const auto = $('[data-gpsauto]', el).checked; await store.setSetting('gpsAuto', auto);

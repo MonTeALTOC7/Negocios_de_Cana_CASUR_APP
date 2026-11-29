@@ -454,3 +454,6 @@ body[aria-busy="true"] { cursor: progress; }
 .vc-homelinks a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line-2); background: #fff; color: var(--ink-2); font-weight: 600; font-size: .84rem; text-decoration: none; }
 .vc-homelinks .ic { width: 16px; height: 16px; }
 @media (max-width: 479px) { .vc-morebtn span { display: none; } .vc-morebtn { padding: 0 8px; } .vc-head__title span { display: none; } .vc-gpschip { max-width: 44vw; } }
+.vc-syncline { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--ink-3); margin: 0; }
+.vc-syncline:empty { display: none; } .vc-syncline .ic { width: 15px; height: 15px; }
+.vc-syncline[data-state=sincronizado] { color: var(--ok); } .vc-syncline[data-state=conflicto], .vc-syncline[data-state=error] { color: var(--err); } .vc-syncline[data-state=pendiente] { color: var(--warn); }

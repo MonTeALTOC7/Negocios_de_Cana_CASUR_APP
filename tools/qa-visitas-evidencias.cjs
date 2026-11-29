@@ -49,7 +49,7 @@ const check = async (name, fn) => { try { await fn(); results.push(['PASS', name
       return toBytes(await L.labeledPhoto({photo: p, visit, finding: null, record: rec}));
     });
     save('muestra-foto-etiquetada-horizontal.jpg', r); const [w, h] = await dims(r);
-    assert.equal(w, 2000); assert.ok(h > 1500 + 200 && h < 1500 + 700, `${w}×${h}`);
+    assert.equal(w, 2000); assert.ok(h > 1500 + 200 && h < 1500 + 1000, `${w}×${h}: foto entera y pie proporcional`);
   });
   await check('Foto pequeña con posición aproximada: se lleva a 1080 px y la ubicación se rotula aproximada', async () => {
     const r = await run(async ({L, photo, rec, visit, toBytes}) => {

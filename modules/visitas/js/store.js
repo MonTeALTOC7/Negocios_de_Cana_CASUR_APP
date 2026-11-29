@@ -14,7 +14,14 @@ const STORES = {
   photos: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['backupState', 'backupState'], ['findingId', 'findingId'], ['producerCode', 'producerCode']]},
   backups: {keyPath: 'id', indexes: [['createdAt', 'createdAt']]},
   settings: {keyPath: 'key'},
+  // Sincronización (offline-first): cola persistente de cambios y estado remoto confirmado de cada registro.
+  outbox: {keyPath: 'key', indexes: [['status', 'status'], ['store', 'store']]},
+  syncState: {keyPath: 'key'},
 };
+/** Almacenes cuyos cambios se sincronizan. Cada escritura deja su entrada en la cola en la MISMA transacción. */
+export const SYNC_STORES = new Set(['visits', 'findings', 'followups', 'photos']);
+const outboxEntry = (store, value) => ({key: `${store}:${value.id}`, store, id: value.id, rev: value.rev ?? null, deleted: !!value.deletedAt,
+  blob: store === 'photos' && value.blob ? value.sha256 : null, queuedAt: new Date().toISOString(), attempts: 0, nextAt: 0, status: 'pendiente', error: null});
 
 /** Migración v1 → v2 de un registro de visita (VC01): los hallazgos embebidos pasan a su propio almacén y la
  *  evaluación general queda como sección opcional. Pura: también se usa al restaurar respaldos de VC01. */
@@ -100,7 +107,10 @@ channel?.unref?.();   // Node (pruebas): no mantener vivo el proceso; en el nave
 const listeners = new Set();
 export function onExternalChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 channel?.addEventListener('message', e => listeners.forEach(fn => { try { fn(e.data); } catch { /* aislado */ } }));
-function announce(ops) { try { channel?.postMessage({type: 'changed', items: ops.map(([store, v]) => ({store, id: v.id ?? v.key, rev: v.rev ?? null}))}); } catch { /* sin canal */ } }
+const localListeners = new Set();
+/** Escrituras de ESTA pestaña (p. ej. para programar una sincronización). */
+export function onLocalChange(fn) { localListeners.add(fn); return () => localListeners.delete(fn); }
+function announce(ops) { localListeners.forEach(fn => { try { fn(ops); } catch { /* aislado */ } }); try { channel?.postMessage({type: 'changed', items: ops.map(([store, v]) => ({store, id: v.id ?? v.key, rev: v.rev ?? null}))}); } catch { /* sin canal */ } }
 
 /** Fallo simulado para pruebas de robustez (solo si la página lo activa explícitamente). */
 const failing = () => globalThis.__VISITAS_FAIL_WRITES__ === true;
@@ -110,11 +120,14 @@ export async function all(store) { const db = await openStore(); return req(db.t
 export async function byIndex(store, index, value) { const db = await openStore(); return req(db.transaction(store).objectStore(store).index(index).getAll(value)); }
 
 /** Escribe varios registros en una sola transacción (todo o nada). ops: [[store, value], …]. */
-export function putMany(ops) {
+export function putMany(ops, {fromSync = false} = {}) {
+  if (!ops.length) return Promise.resolve();
   return serial(async () => {
     if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
-    const db = await openStore(), names = [...new Set(ops.map(([s]) => s))], tx = db.transaction(names, 'readwrite');
+    const queued = fromSync ? [] : ops.filter(([s]) => SYNC_STORES.has(s));
+    const db = await openStore(), names = [...new Set([...ops.map(([s]) => s), ...(queued.length ? ['outbox'] : [])])], tx = db.transaction(names, 'readwrite');
     for (const [store, value] of ops) tx.objectStore(store).put(value);
+    for (const [store, value] of queued) tx.objectStore('outbox').put(outboxEntry(store, value));
     await done(tx); announce(ops);
   });
 }
@@ -124,10 +137,10 @@ export const put = (store, value) => putMany([[store, value]]);
 export function update(store, key, fn) {
   return serial(async () => {
     if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
-    const db = await openStore(), tx = db.transaction(store, 'readwrite'), s = tx.objectStore(store);
+    const sync = SYNC_STORES.has(store), db = await openStore(), tx = db.transaction(sync ? [store, 'outbox'] : store, 'readwrite'), s = tx.objectStore(store);
     let result, failure;
     const r = s.get(key);
-    r.onsuccess = () => { try { result = fn(r.result ?? null); if (result) s.put(result); } catch (e) { failure = e; tx.abort(); } };
+    r.onsuccess = () => { try { result = fn(r.result ?? null); if (result) { s.put(result); if (sync) tx.objectStore('outbox').put(outboxEntry(store, result)); } } catch (e) { failure = e; tx.abort(); } };
     try { await done(tx); } catch (e) { throw failure || e; }
     if (result) announce([[store, result]]);
     return result;

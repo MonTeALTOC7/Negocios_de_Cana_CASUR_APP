@@ -60,7 +60,7 @@ const toBlob = (canvas, type = 'image/jpeg', q = 0.92) => new Promise(r => canva
 
 /* ---------- Foto etiquetada: imagen completa + pie documental ---------- */
 const lotText = (record, lotKey) => record ? `Suerte ${record.identity.lot}` : lotKey ? `Suerte ${lotKey.split('|')[1]}` : 'Finca completa';
-const kindText = (photo, finding) => finding ? category(finding.category).label : photo.followupId ? 'Seguimiento' : 'Evidencia de la visita';
+const kindText = (photo, finding) => finding ? category(finding.category).label : photo.followupId ? 'Seguimiento' : photo.category ? category(photo.category).label : photo.visitId ? 'Evidencia de la visita' : 'Evidencia de campo';
 /** Texto de ubicación para documentos: exacta y verificable, aproximada (rotulada) o ausente. */
 export function placeText(loc) {
   const exact = coordsText(loc); if (exact) return {text: exact + (loc.source === 'exif' ? ' · GPS de la cámara' : ' · GPS del teléfono'), ok: true};
@@ -76,7 +76,7 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   const bmp = await bitmap(photo.blob); if (!bmp) throw Error('Formato de imagen no compatible para etiquetar');
   const long = Math.max(bmp.width, bmp.height), scale = Math.min(2048 / long, Math.max(1, 1080 / bmp.width));
   const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale), u = W / 1080, P = 44 * u;
-  const fam = finding ? familyStyle(finding.category) : {color: C.petrol700, soft: C.petrol50};
+  const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol700, soft: C.petrol50};
   const m = document.createElement('canvas').getContext('2d'), maxW = W - P * 2;
   const when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
   const title = producer ? [producer.name, lotText(record, lotKey)].join(' · ') : 'Evidencia sin productor identificado';
@@ -95,7 +95,7 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   // Píldora de categoría con el color de su familia (o del tipo de evidencia) y logo institucional a la derecha.
   ctx.font = font(700, 25 * u); const label = kindText(photo, finding), pw = pillH + ctx.measureText(label).width + 26 * u;
   ctx.fillStyle = fam.soft; rr(ctx, P, y, pw, pillH, pillH / 2); ctx.fill();
-  drawIcon(ctx, finding ? category(finding.category).icon : photo.followupId ? 'seguimiento' : 'camera', P + 12 * u, y + 9 * u, 32 * u, fam.color, 2.2);
+  drawIcon(ctx, finding ? category(finding.category).icon : photo.followupId ? 'seguimiento' : photo.category ? category(photo.category).icon : 'camera', P + 12 * u, y + 9 * u, 32 * u, fam.color, 2.2);
   ctx.fillStyle = fam.color; ctx.textBaseline = 'middle'; ctx.fillText(label, P + pillH, y + pillH / 2 + 1); ctx.textBaseline = 'alphabetic';
   if (lg) { const lh = 52 * u, lw = lh * lg.width / lg.height; ctx.drawImage(lg, W - P - lw, y - 1 * u, lw, lh); }
   y += pillH + 22 * u;

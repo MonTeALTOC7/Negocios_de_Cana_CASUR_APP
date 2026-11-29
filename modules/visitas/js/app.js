@@ -7,6 +7,7 @@ import * as store from './store.js';
 import {maestro, refreshMaestro} from './maestro.js';
 import {gps, onGps, startGps, stopGps, permissionState, GPS_LABEL} from './geo.js';
 import * as M from './model.js';
+import {initSync} from './sync.js';
 import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './views-main.js';
 import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
@@ -134,6 +135,7 @@ async function boot() {
   try { const {reader, resolution} = await maestro(); $('#vcMaster').textContent = `Maestro ${reader.version().dataVersion}${resolution.effective === 'local' ? ' · local' : ''}`; }
   catch { $('#vcMaster').textContent = 'Maestro no disponible sin conexión todavía'; }
   void autoGps();
+  initSync();
   await route();
   window.CASUR_VISITAS_READY = true; document.dispatchEvent(new Event('casur-visitas-ready'));
 }

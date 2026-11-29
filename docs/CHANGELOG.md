@@ -2,7 +2,23 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.0 · Visitas de Campo 1.2.0 (candidata, sin publicar)
+## App Maestra 1.7.0 · Visitas de Campo 1.3.0 (candidata, sin publicar)
+
+- **Visitas 1.3.0: recuperación funcional, datos reales, registro independiente y sincronización.**
+  - Corrige el error «Cannot read properties of null (reading 'code')». Su causa: los borradores de VC01 sin productor,
+    conservados por la migración. Ahora se conservan y se pueden completar.
+  - Estados de carga, vacío y error diferenciados, y diagnóstico con stack trace.
+  - Modelo v3 con migración no destructiva desde v1 y v2. Hallazgos, evidencias y seguimientos ya no requieren una
+    visita formal; el registro rápido no crea visitas.
+  - Mapa con todas las geometrías: el visor compartido mostraba un solo fragmento por suerte.
+  - Alcance Productores según la tenencia Compra Venta de cada suerte, no según la zona.
+  - Búsqueda por código de suerte, etiquetas HACIENDA / S. NN, y conciliación Maestro–GIS reproducible.
+  - Catálogo completo de 100 haciendas, con paginación.
+  - Nuevos informes: hallazgo individual, seguimientos pendientes, evidencias y gestión por técnico.
+  - Cliente de sincronización offline-first, probado con un servidor de desarrollo. No hay backend autorizado todavía.
+- Detalle: `docs/VISITAS_V13_RECUPERACION.md` y `docs/VISITAS_SINCRONIZACION.md`.
+
+### Visitas de Campo 1.2.0 (misma candidata)
 
 - **Visitas 1.2.0 (identidad funcional propia, centrada en el productor).**
   - Inicio «Mi gestión de campo» con indicadores de gestión, ubicación compacta y seis acciones inmediatas.

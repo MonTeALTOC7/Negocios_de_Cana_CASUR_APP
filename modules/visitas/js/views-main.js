@@ -5,6 +5,7 @@ import {icon} from './icons.js';
 import {$, $$, esc, fdate, fdt, toast, sheet, download, share, safeName, localInput, blobUrl} from './ui.js';
 import * as store from './store.js';
 import * as M from './model.js';
+import * as SY from './sync.js';
 import {maestro, searchFarms, searchLots} from './maestro.js';
 import {gps, onGps, startGps, GPS_LABEL, featuresFor, latestFix} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, FAMILIES, progressOf, filledDetails} from './catalog.js';
@@ -22,6 +23,13 @@ export function mount(html, cls = '') {
   main.replaceChildren(el); view.el = el; return el;
 }
 export const lotNum = key => key ? key.split('|')[1] : '';
+/** Estado real de sincronización de los registros visibles (Guardado localmente / Pendiente / Sincronizado / Conflicto / Error). */
+export async function paintSync(root) {
+  for (const n of $$('[data-sync]', root)) {
+    const [st, id] = n.dataset.sync.split(':'), s = await SY.statusOf(st, id).catch(() => 'local');
+    n.dataset.state = s; n.innerHTML = `${icon(s === 'sincronizado' ? 'check' : s === 'conflicto' || s === 'error' ? 'alert' : 'sync')}${esc(SY.SYNC_LABEL[s])}${s === 'local' ? ' · sincronización no configurada' : ''}`;
+  }
+}
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
 export const errorCard = (title, e) => `<section class="vc-card vc-card--error" role="alert"><h2>${icon('alert')}${esc(title)}</h2><p class="vc-muted">${esc(e?.message || e)}</p>
   <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" onclick="location.reload()">${icon('sync')}Reintentar</button><a class="vc-btn vc-btn--sm" href="#/datos">${icon('archive')}Datos y respaldos</a></div></section>`;
@@ -353,8 +361,10 @@ export async function viewFinding(id) {
       <div class="vc-grid2"><label class="vc-field"><span>Nuevo estado</span><select data-state>${STATES.hallazgo.map(s => `<option ${s === f.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota de verificación</span><input data-note placeholder="Opcional"></label></div>
       <div class="vc-row-actions"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button><button class="vc-btn vc-btn--primary" type="button" data-apply>Registrar estado</button></div>
       ${f.history?.length > 1 ? `<ol class="vc-history">${f.history.map(h => `<li><span>${fdt(h.at)}</span><strong>${esc(h.state)}</strong>${h.note ? `<em>${esc(h.note)}</em>` : ''}</li>`).join('')}</ol>` : ''}</section>
+    <p class="vc-syncline" data-sync="findings:${esc(f.id)}"></p>
     ${p ? `<p class="vc-muted vc-small"><a class="vc-link" href="#/productor/${esc(p.code)}">Expediente de ${esc(p.name)}</a>${f.lotKey ? ` · <a class="vc-link" href="#/suerte/${encodeURIComponent(f.lotKey)}">Ficha de la suerte</a>` : ''}</p>` : ''}`);
   let photos = [];
+  void paintSync(el);
   await mountGallery($('[data-gal]', el), async () => store.byIndex('photos', 'findingId', f.id),
     {visit, visitId: f.visitId, findingId: f.id, lotKey: f.lotKey, finding: f, findingFor: () => f, recordFor: () => rec, afterGallery: list => { photos = list; $('[data-count]', el).textContent = list.length; }});
   el.addEventListener('click', async e => {
@@ -396,12 +406,12 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       ${!linked ? `<div class="vc-target"><span class="vc-item__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-target__body"><strong>${p ? esc(p.name) : 'Hacienda y suerte sin indicar'}</strong><span class="vc-muted">${p ? (photo.record ? `Suerte ${esc(photo.record.identity.lot)} · código ${esc(photo.record.identity.lotCode)}` : 'Finca completa') : 'Indicalas para etiquetar la foto'}</span></div><button class="vc-btn vc-btn--sm ${p ? '' : 'vc-btn--primary'}" type="button" data-identify>${p ? 'Cambiar' : 'Identificar'}</button></div>` : ''}
       <label class="vc-field"><span>Comentario de la foto</span><textarea rows="3" data-caption placeholder="Opcional · aparece completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
       ${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
-      <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p>
+      <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button></div>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('malezas')}Convertir en hallazgo de campo</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
-  bindEvidence(el);
+  bindEvidence(el); void paintSync(el);
   const label = () => labeledPhoto({photo, visit, finding: finding || (cat ? {category: cat.id} : null)});
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
   let timer = null;

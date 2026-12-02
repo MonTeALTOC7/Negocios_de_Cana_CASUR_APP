@@ -1,0 +1,20 @@
+{
+ "dataVersion": "2026-07-24-maestro-26-27-r2",
+ "source": "Maestro_26_27_2472026_QGIS_SHP.zip",
+ "sourceSha256": "02636373feb1d3ab79ee0d83e028018c60e7798a5b09eec761297fd522d12170",
+ "zonas": 4,
+ "entidadesPublicadas": 1047,
+ "fragmentosConLotId": 8242,
+ "manifiestoFragmentos": 8242,
+ "sinLotIdPublicadas": 0,
+ "sinLotIdEnOrigen": 1,
+ "suertesEnVariasEntidades": 0,
+ "sinGeometria": 0,
+ "suertes": 1047,
+ "manifiestoSuertes": 1047,
+ "suertesConVariosFragmentos": 902,
+ "partesPoligonales": 8242,
+ "maxDiferenciaRelativaArea": 0,
+ "hallazgos": [],
+ "resultado": "OK"
+}

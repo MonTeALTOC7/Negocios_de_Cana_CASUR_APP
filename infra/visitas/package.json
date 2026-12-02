@@ -1,0 +1,14 @@
+{
+  "name": "casur-visitas-infra",
+  "private": true,
+  "type": "module",
+  "description": "Backend de Visitas de Campo (desarrollo): migraciones Supabase, Worker de Cloudflare (R2) y pruebas locales. No forma parte de la PWA publicada.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "stack": "node dev/stack.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "pg": "8.23.1"
+  }
+}

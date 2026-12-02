@@ -1,0 +1,22 @@
+# Plantilla del Worker «visitas-api». NO contiene secretos. Copiar a wrangler.toml al aprovisionar (con autorización).
+# Los secretos se cargan con `wrangler secret put <NOMBRE>` y nunca se guardan en el repositorio.
+name = "visitas-api-desarrollo"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+
+[vars]
+ENVIRONMENT = "desarrollo"                       # «produccion» solo en el Worker productivo
+SUPABASE_URL = "https://<proyecto-visitas-desarrollo>.supabase.co"   # proyecto PROPIO de Visitas, nunca el de Riego/Inventario
+ALLOWED_ORIGINS = "https://pr-79.casur-maestro-ux-review.pages.dev"  # orígenes de la PWA autorizados (separados por comas)
+MAX_PHOTO_BYTES = "26214400"
+FILE_URL_TTL = "300"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "casur-visitas-originales-desarrollo"   # bucket PRIVADO (sin acceso público ni dominio r2.dev)
+
+# Secretos requeridos (wrangler secret put):
+#   SUPABASE_PUBLISHABLE_KEY  clave publicable del proyecto de Visitas (pública por diseño; se guarda como secreto por orden)
+#   SUPABASE_JWT_SECRET       solo si el proyecto usa firma HS256; con claves asimétricas (JWKS) no hace falta
+#   BLOB_SIGNING_SECRET       igual a visitas.settings.blob_secret de la base (registro de originales verificados)
+#   FILE_URL_SECRET           firma de enlaces temporales a originales

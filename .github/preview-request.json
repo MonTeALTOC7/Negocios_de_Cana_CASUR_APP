@@ -1,5 +1,1 @@
-{
-  "sha": "283335b446461577184f35f498bad9e3e1b795ca",
-  "pr": 79,
-  "nota": "Visitas de Campo 1.3.0 (recuperación funcional, datos reales, registro independiente y cliente de sincronización) + MC01 · App Maestra 1.7.0."
-}
+{"sha": "a393c9af751d84de61e2ffd76ebc3ae4f524dfd6", "pr": 79, "nota": "Visitas 1.4.0: persistencia remota preparada en desarrollo (sin backend desplegado)"}

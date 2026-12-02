@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {APP_VERSION} from '../core/versions/versions.js';
-const excluded=new Set(['.git','node_modules','tests','test','tools','docs','data','datos','fixtures','scripts','.github']);
+const excluded=new Set(['.git','node_modules','infra','tests','test','tools','docs','data','datos','fixtures','scripts','.github']);
 function walk(directory='.') {
  return fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
   const file=path.join(directory,entry.name);

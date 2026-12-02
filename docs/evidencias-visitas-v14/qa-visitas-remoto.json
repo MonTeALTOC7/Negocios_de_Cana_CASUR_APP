@@ -1,0 +1,70 @@
+{
+ "base": "http://127.0.0.1:4590/Negocios_de_Cana_CASUR_APP/",
+ "pila": "DESARROLLO local: PostgreSQL 16 + API Supabase emulada + Worker workerd + R2 local (no certifica producción)",
+ "results": [
+  [
+   "PASS",
+   "0 · Inicio de sesión individual contra el Worker; entorno DESARROLLO visible; la contraseña no se guarda"
+  ],
+  [
+   "PASS",
+   "1 · Hallazgo independiente sin conexión: queda en el teléfono, sin crear visita, pendiente en el indicador"
+  ],
+  [
+   "PASS",
+   "2 · Fotografía sin conexión: original con SHA-256 y etiqueta generada localmente"
+  ],
+  [
+   "PASS",
+   "3 · Al reconectar se sincroniza solo: datos en PostgreSQL y original en R2 privado"
+  ],
+  [
+   "PASS",
+   "4 · Los mismos registros en otro dispositivo del técnico"
+  ],
+  [
+   "PASS",
+   "5 · Descarga de originales verificada por SHA-256 (dispositivo y enlace temporal firmado)"
+  ],
+  [
+   "PASS",
+   "6 · Carga interrumpida (cuerpo incompleto y corte de red): se reintenta sin perder ni marcar antes de tiempo"
+  ],
+  [
+   "PASS",
+   "7 · Sin duplicados: reenvíos y reintentos no crean registros, revisiones ni archivos nuevos"
+  ],
+  [
+   "PASS",
+   "Cola ante caída: la app se cierra con el cambio ya confirmado en el servidor; al reabrir no se pierde ni se duplica"
+  ],
+  [
+   "PASS",
+   "Cola ante edición en vuelo: si el registro cambia mientras se envía, la cola no se limpia y se envía la versión nueva"
+  ],
+  [
+   "PASS",
+   "8 · Conflicto entre dispositivos: se detecta, se muestra y el técnico decide"
+  ],
+  [
+   "PASS",
+   "9 · Acceso no autorizado rechazado por el servidor (no por la interfaz)"
+  ],
+  [
+   "PASS",
+   "Sesión: renovación automática al vencer el token; otro usuario no puede entrar con datos del anterior"
+  ],
+  [
+   "PASS",
+   "Cierre de sesión seguro: se niega con pendientes; con todo confirmado borra los datos locales del técnico"
+  ],
+  [
+   "PASS",
+   "10 · Recuperación después de reinstalar: dispositivo limpio recupera registros y originales verificados"
+  ],
+  [
+   "PASS",
+   "Sin errores de página"
+  ]
+ ]
+}

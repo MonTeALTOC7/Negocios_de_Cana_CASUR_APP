@@ -69,7 +69,8 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     assert.equal(await sync(A.p, (s, id) => s.statusOf('findings', id), f.id), 'pendiente');
     assert.equal((await sync(A.p, s => s.syncNow())).status, 'offline');
     await A.ctx.setOffline(false); await A.p.evaluate(() => dispatchEvent(new Event('online')));
-    await A.p.waitForFunction(async id => (await import(new URL('js/sync.js', location.href).href)).statusOf('findings', id).then(s => s === 'sincronizado'), f.id, {timeout: 20000, polling: 500});
+    // Espera real (waitForFunction no espera promesas: una promesa siempre es «verdadera»).
+    for (let t0 = Date.now(); await sync(A.p, (s, id) => s.statusOf('findings', id), f.id) !== 'sincronizado';) { if (Date.now() - t0 > 20000) throw Error('No se sincronizó al recuperar la conexión'); await A.p.waitForTimeout(400); }
   });
   await check('Error de red del servidor y carga de foto interrumpida: reintento sin perder ni duplicar', async () => {
     await srv('/__dev/fault', {changes: 1, blobPuts: 1});

@@ -1,5 +1,15 @@
 # Visitas de Campo — persistencia y sincronización
 
+> **Actualización 1.4.0 (02-Dic-2026).** La arquitectura recomendada es otra: Supabase **propio** de Visitas, R2
+> privado y un Worker. Las secciones 1, 2 y 6 de este documento quedan como antecedente.
+> - Diseño, seguridad, costos, estado y autorizaciones: `docs/VISITAS_V14_PERSISTENCIA_REMOTA.md`.
+> - Servidor: `infra/visitas/`.
+>
+> El protocolo de la sección 4 se mantiene, con tres agregados:
+> - `POST /auth/refresh`;
+> - `POST /auth/logout`;
+> - el campo `env` en cada registro.
+
 Estado al 28-Nov-2026: **cliente de sincronización implementado y probado contra un servidor de desarrollo local.**
 **No hay sincronización operativa entre dispositivos**, porque CASUR no tiene todavía un backend autorizado para Visitas.
 En la aplicación, el estado visible es «Guardado localmente · sincronización no configurada».
@@ -65,7 +75,9 @@ Código: `modules/visitas/js/sync.js` (motor) y `modules/visitas/js/store.js` (c
 
 | Método | Ruta | Uso |
 |---|---|---|
-| POST | `/auth/login` | `{username, password}` → `{token, user}`. En producción se reemplaza por el proveedor de identidad elegido (Supabase Auth o Entra ID) |
+| POST | `/auth/login` | `{username, password}` → `{token, refreshToken, expiresAt, user:{id, name, role, assignments}, environment}`. En 1.4 lo resuelve Supabase Auth a través del Worker |
+| POST | `/auth/refresh` | `{refreshToken}` → igual que `/auth/login`. El token de renovación rota en cada uso |
+| POST | `/auth/logout` | Revoca los tokens de renovación de la sesión |
 | POST | `/v1/changes` | `{deviceId, changes:[{store, id, rev, baseRev, deleted, data}]}` → `{results:[{store, id, status: ok, conflict, forbidden o rejected, remoteRev, remote}]}` |
 | GET | `/v1/changes?since=&limit=` | `{changes:[{store, id, rev, data}], cursor, hasMore}`. Solo devuelve los registros que el usuario puede ver |
 | HEAD, PUT, GET | `/v1/blobs/{sha256}` | Original de la foto. El servidor rechaza (422) un contenido que no coincide con su SHA-256 |

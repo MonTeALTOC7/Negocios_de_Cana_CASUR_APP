@@ -169,22 +169,34 @@ export const GPS_LABEL = {apagado: 'GPS apagado', buscando: 'Buscando GPS…', c
    entidad MultiPolygon por suerte, sin modificar coordenadas: así se dibujan TODOS los fragmentos y la suerte se
    selecciona, colorea y encuadra como una unidad. El ancla de etiqueta es la del fragmento más grande. */
 let allLotsP = null;
+/**
+ * Fusión PURA de fragmentos por suerte: cada suerte (lotId) queda como UNA entidad MultiPolygon con TODAS sus partes
+ * (fragmentos), aunque lleguen en varias entidades,
+ * en el orden original y sin alterar coordenadas (ni, por lo tanto, el área). El ancla es la del fragmento de mayor
+ * caja envolvente. `zones`: iterable de [zona, items] con items {lotId, bbox, feature}. Verificada sobre los archivos
+ * GIS reales por tools/visitas-auditoria-fragmentos-gis.mjs.
+ */
+export function mergeLotFragments(zones) {
+  const merged = new Map();
+  for (const [key, items] of zones) for (const item of items) {
+    const g = item.feature.geometry, parts = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+    if (!parts.length || !item.lotId) continue;
+    const b = item.bbox, area = (b[2] - b[0]) * (b[3] - b[1]);
+    let lot = merged.get(item.lotId);
+    if (!lot) merged.set(item.lotId, lot = {lotId: item.lotId, zone: key, zones: new Set(), parts: [], bbox: [...b], anchor: null, best: -1, fragments: 0});
+    lot.parts.push(...parts); lot.fragments += parts.length; lot.zones.add(key);   // fragmento = parte poligonal
+    lot.bbox = [Math.min(lot.bbox[0], b[0]), Math.min(lot.bbox[1], b[1]), Math.max(lot.bbox[2], b[2]), Math.max(lot.bbox[3], b[3])];
+    const anchor = item.feature.properties?.anchor;
+    if (area > lot.best && Array.isArray(anchor)) { lot.best = area; lot.anchor = anchor; }
+  }
+  return [...merged.values()].map(l => ({type: 'Feature', bbox: l.bbox, properties: {lotId: l.lotId, zone: l.zone, ...(l.zones.size > 1 ? {zones: [...l.zones]} : {}), anchor: l.anchor || [(l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2], fragmentCount: l.fragments},
+    geometry: {type: 'MultiPolygon', coordinates: l.parts}}));
+}
 export function allLotFeatures() {
   allLotsP ??= (async () => {
-    const m = await withGeoRetry(manifest), merged = new Map();
-    for (const key of Object.keys(m.zones)) for (const item of await zone(key)) {
-      const g = item.feature.geometry, parts = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
-      if (!parts.length || !item.lotId) continue;
-      const b = item.bbox, area = (b[2] - b[0]) * (b[3] - b[1]);
-      let lot = merged.get(item.lotId);
-      if (!lot) merged.set(item.lotId, lot = {lotId: item.lotId, zone: key, parts: [], bbox: [...b], anchor: null, best: -1, fragments: 0});
-      lot.parts.push(...parts); lot.fragments++;
-      lot.bbox = [Math.min(lot.bbox[0], b[0]), Math.min(lot.bbox[1], b[1]), Math.max(lot.bbox[2], b[2]), Math.max(lot.bbox[3], b[3])];
-      const anchor = item.feature.properties?.anchor;
-      if (area > lot.best && Array.isArray(anchor)) { lot.best = area; lot.anchor = anchor; }
-    }
-    return [...merged.values()].map(l => ({type: 'Feature', bbox: l.bbox, properties: {lotId: l.lotId, zone: l.zone, anchor: l.anchor || [(l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2], fragmentCount: l.fragments},
-      geometry: {type: 'MultiPolygon', coordinates: l.parts}}));
+    const m = await withGeoRetry(manifest), zones = [];
+    for (const key of Object.keys(m.zones)) zones.push([key, await zone(key)]);
+    return mergeLotFragments(zones);
   })().catch(e => { allLotsP = null; throw e; });
   return allLotsP;
 }

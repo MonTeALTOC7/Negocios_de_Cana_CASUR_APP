@@ -236,20 +236,33 @@ export async function viewData() {
   const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
   const counts = Object.fromEntries(Object.keys(BACKUP_STATES).map(k => [k, photos.filter(p => p.backupState === k).length]));
   const pendingBytes = photos.filter(p => p.blob && p.backupState !== 'confirmada').reduce((s, p) => s + p.size, 0);
-  const sum = await SY.summary();
-  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${sum.configured ? (sum.conflicts.length || sum.errors ? 'vc-chip--warn' : 'vc-chip--ok') : ''}">${sum.configured ? (sum.pending || sum.errors ? `${sum.pending + sum.errors} pendientes` : 'Al día') : 'No configurada'}</span></div>
-      ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || sum.user?.username || '')}</strong> en ${esc(sum.endpoint)}.</p>
-        <dl class="vc-agro"><div><dt>Sincronizados</dt><dd>${sum.synced}</dd></div><div><dt>Pendientes</dt><dd>${sum.pending}</dd></div><div><dt>Con error</dt><dd>${sum.errors}</dd></div><div><dt>Conflictos</dt><dd>${sum.conflicts.length}</dd></div><div><dt>Última sincronización</dt><dd>${sum.lastSyncAt ? fdt(sum.lastSyncAt) : '—'}</dd></div></dl>
+  const [sum, endpoint] = await Promise.all([SY.summary(), SY.lastEndpoint()]);
+  const ROLE = {admin: 'Administración', supervisor: 'Supervisión', tecnico: 'Técnico'}, SCOPE = {productor: 'Productor', finca: 'Finca', zona: 'Zona'};
+  const loginForm = (open, note) => `<details class="vc-details" ${open ? 'open' : ''}><summary>${icon('settings')}${sum.configured ? 'Volver a iniciar sesión' : 'Conectar con un servidor autorizado'}${icon('chevron')}</summary><div class="vc-details__body">
+          ${note || ''}
+          <label class="vc-field"><span>Servidor (HTTPS)</span><input data-sync-endpoint inputmode="url" placeholder="https://…" value="${esc(sum.endpoint || endpoint || '')}"></label>
+          <div class="vc-grid2"><label class="vc-field"><span>Usuario (correo)</span><input data-sync-user autocomplete="username" inputmode="email"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-sync-pass autocomplete="current-password"></label></div>
+          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
+          <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo los tokens de la sesión, en este dispositivo. Los permisos (productor, finca o zona) los aplica el servidor.</p></div></details>`;
+  const nPend = sum.pendingRecords + sum.pendingPhotos, plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('r') ? 'es' : 's'}`;
+  const head = !sum.configured ? ['', 'No configurada'] : sum.sessionExpired ? ['vc-chip--warn', 'Sesión vencida'] : sum.conflicts.length ? ['vc-chip--warn', plural(sum.conflicts.length, 'conflicto')]
+    : sum.errors ? ['vc-chip--warn', plural(sum.errors, 'error')] : nPend ? ['vc-chip--warn', `${nPend} pendiente${nPend === 1 ? '' : 's'}`] : ['vc-chip--ok', 'Al día'];
+  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
+      ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || '')}</strong>${sum.user?.role ? ` · ${esc(ROLE[sum.user.role] || sum.user.role)}` : ''} en ${esc(sum.endpoint)}${sum.environment ? ` · entorno <strong data-sync-env>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>` : ''}.</p>
+        ${sum.environment && sum.environment !== 'produccion' ? `<p class="vc-note vc-note--warn">${icon('info')}<span>Entorno de <strong>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>: los registros enviados quedan marcados como de prueba y el servidor no los mezcla con los operativos.</span></p>` : ''}
+        ${sum.user?.assignments?.length ? `<p class="vc-muted vc-small">Asignaciones: ${sum.user.assignments.map(a => `${esc(SCOPE[a.scope] || a.scope)} ${esc(a.value)}`).join(' · ')}</p>` : ''}
+        ${sum.sessionExpired ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>La sesión venció. Los registros siguen guardados en el teléfono y se enviarán al volver a iniciar sesión con el mismo usuario.</span></p>${loginForm(true)}` : ''}
+        <dl class="vc-agro"><div><dt>Registros pendientes</dt><dd data-sync-n="records">${sum.pendingRecords}</dd></div><div><dt>Fotos pendientes</dt><dd data-sync-n="photos">${sum.pendingPhotos}</dd></div><div><dt>Con error</dt><dd>${sum.errors}</dd></div><div><dt>Conflictos</dt><dd>${sum.conflicts.length}</dd></div>
+          <div><dt>Originales por descargar</dt><dd data-sync-n="missing">${sum.missingOriginals}</dd></div><div><dt>Sincronizados</dt><dd data-sync-n="synced">${sum.synced}</dd></div></dl>
+        <p class="vc-muted vc-small">Última sincronización: ${sum.lastSyncAt ? fdt(sum.lastSyncAt) : 'todavía no'} · automática al guardar, al recuperar la conexión y cada minuto.</p>
         ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(sum.lastError.message)}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
+        ${sum.errorSamples.map(x => `<p class="vc-note vc-note--warn">${icon('alert')}<span>${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[x.key.split(':')[0]] || '')} ${esc(x.key.slice(-8))}: ${esc(x.error || '')}</span></p>`).join('')}
         ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
           <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}
-        <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button><button class="vc-btn" type="button" data-sync-out>Cerrar sesión</button></div>`
-      : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere un servidor autorizado por CASUR que todavía no está habilitado: no se envía nada a ningún servidor.</span></p>
-        <details class="vc-details"><summary>${icon('settings')}Conectar con un servidor autorizado${icon('chevron')}</summary><div class="vc-details__body">
-          <label class="vc-field"><span>Servidor (HTTPS)</span><input data-sync-endpoint inputmode="url" placeholder="https://…"></label>
-          <div class="vc-grid2"><label class="vc-field"><span>Usuario del técnico</span><input data-sync-user autocomplete="username"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-sync-pass autocomplete="current-password"></label></div>
-          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
-          <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo el token de la sesión, en este dispositivo.</p></div></details>`}</section>
+        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}<button class="vc-btn" type="button" data-sync-out>Cerrar sesión</button></div>
+        <p class="vc-muted vc-small">Al cerrar sesión se borran de este teléfono los registros y fotos de este usuario, y solo cuando el servidor ya confirmó todo. Quedan en el servidor y se recuperan al volver a entrar, en este u otro dispositivo.</p>`
+      : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
+        ${loginForm(false)}`}</section>
     <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2></div>
       <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
       <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>
@@ -261,7 +274,7 @@ export async function viewData() {
       <p class="vc-muted">${storage.persisted ? 'Almacenamiento persistente concedido: el navegador no borrará estos datos por falta de espacio.' : 'Sin almacenamiento persistente: exportá respaldos con frecuencia.'}</p>
       ${storage.persisted ? '' : `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-persist>Solicitar almacenamiento persistente</button></div>`}
       <dl class="vc-agro" style="margin-top:10px">${Object.entries(BACKUP_STATES).map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${counts[k]}</dd></div>`).join('')}</dl>
-      <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. No se suben a la nube.</p></section>
+      <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldo</h2></div>
       <p>Pendiente: ${fmb(pendingBytes)} · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono.</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-backup="pending">${icon('download')}Exportar pendientes</button><button class="vc-btn" type="button" data-backup="all">Exportar todo</button></div>
@@ -272,12 +285,20 @@ export async function viewData() {
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
-      try { const u = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value); toast(`Sesión iniciada: ${u?.name || u?.username || ''}`); await SY.syncNow(); await viewData(); }
-      catch (err) { toast(err.message, {kind: 'error'}); }
+      const b = e.target.closest('[data-sync-login]'); b.disabled = true;
+      try {
+        const {user, adopted} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value);
+        toast(`Sesión iniciada: ${user.name}${adopted ? ` · ${adopted} registro${adopted === 1 ? '' : 's'} del teléfono se enviarán a su nombre` : ''}`); await SY.syncNow(); await viewData();
+      } catch (err) { toast(err.message, {kind: 'error'}); b.disabled = false; }
       return;
     }
-    if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' ? 'error' : 'info'}); await viewData(); return; }
-    if (e.target.closest('[data-sync-out]')) { await SY.logout(); toast('Sesión cerrada: los registros siguen en el teléfono'); await viewData(); return; }
+    if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'}); await viewData(); return; }
+    if (e.target.closest('[data-sync-out]')) {
+      if (!(await confirmBox('Cerrar sesión borra de este teléfono los registros y fotos de este usuario (ya confirmados por el servidor, donde quedan guardados). ¿Continuar?', {ok: 'Cerrar sesión', cancel: 'Cancelar'}))) return;
+      try { await SY.logout(); toast('Sesión cerrada: los datos de este usuario se retiraron del teléfono y quedan en el servidor'); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error', actions: err.code === 'PENDING' ? [{label: 'Exportar respaldo', run: () => $('[data-backup="pending"]', el)?.click()}] : []}); }
+      return;
+    }
     const rs = e.target.closest('[data-resolve]'); if (rs) { await SY.resolveConflict(rs.dataset.resolve, rs.dataset.choice); await SY.syncNow(); await viewData(); return; }
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup],[data-confirm]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {

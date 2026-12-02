@@ -7,13 +7,13 @@ import * as store from './store.js';
 import {maestro, refreshMaestro} from './maestro.js';
 import {gps, onGps, startGps, stopGps, permissionState, GPS_LABEL} from './geo.js';
 import * as M from './model.js';
-import {initSync} from './sync.js';
+import {initSync, onSync, summary as syncSummary, syncNow, ENV_LABEL} from './sync.js';
 import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './views-main.js';
 import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 
-export const VISITAS_VERSION = '1.3.0';
+export const VISITAS_VERSION = '1.4.0';
 protectModuleActivity(window);
 const state = {routing: false};
 
@@ -105,6 +105,37 @@ async function gpsChip() {
   chip.innerHTML = `<span class="dot"></span><span>${esc(text)}</span>`;
   chip.title = gps.error || text;
 }
+/* ---------- Indicador de sincronización (cabecera) ----------
+   Compacto: registros y fotos que el servidor todavía no confirmó. Tocar = sincronizar ahora; si la sesión venció o hay
+   conflictos, lleva a Datos. Oculto mientras no haya una sesión (modo «Guardado localmente»). */
+let chipTimer = null, chipEvent = null;
+function syncChip(ev) { if (ev) chipEvent = ev; clearTimeout(chipTimer); chipTimer = setTimeout(paintSyncChip, 250); }
+async function paintSyncChip() {
+  const chip = $('#syncChip'), badge = $('#envBadge'); if (!chip) return;
+  const s = await syncSummary().catch(() => null); if (!s) return;
+  const env = s.environment && s.environment !== 'produccion' ? s.environment : null;
+  badge.hidden = !env; badge.textContent = env ? `Entorno de ${(ENV_LABEL[env] || env).toUpperCase()} · registros de prueba, no operativos` : '';
+  if (!s.configured) { chip.hidden = true; return; }
+  const ev = chipEvent || {}, running = s.running || ev.status === 'running', n = s.pendingRecords + s.pendingPhotos;
+  const st = s.sessionExpired ? 'auth' : s.conflicts.length ? 'conflicto' : running ? 'running' : s.errors ? 'error' : n ? 'pendiente' : 'ok';
+  const counts = `<span class="n">${s.pendingRecords}</span><span class="n">${icon('camera')}${s.pendingPhotos}</span>`;
+  const body = {auth: `${icon('alert')}<span>Sesión</span>`, conflicto: `${icon('alert')}<span class="n">${s.conflicts.length}</span>`,
+    running: `${icon('sync')}${ev.phase === 'originales' && ev.total ? `<span class="n">${ev.done}/${ev.total}</span>` : n ? counts : ''}`, error: `${icon('alert')}${counts}`, pendiente: `${icon('sync')}${counts}`, ok: `${icon('check')}`}[st];
+  const offline = s.online ? '' : ' Sin conexión: se enviará al recuperarla.';
+  const label = {auth: 'La sesión venció: tocá para volver a iniciar sesión. Los registros siguen en el teléfono.', conflicto: `${s.conflicts.length} conflicto${s.conflicts.length === 1 ? '' : 's'}: tocá para resolver.`,
+    running: ev.phase === 'originales' ? `Descargando originales ${ev.done} de ${ev.total}` : 'Sincronizando…', error: `${s.pendingRecords} registros y ${s.pendingPhotos} fotos pendientes; ${s.errors} con error.`,
+    pendiente: `${s.pendingRecords} registro${s.pendingRecords === 1 ? '' : 's'} y ${s.pendingPhotos} foto${s.pendingPhotos === 1 ? '' : 's'} pendientes de sincronizar. Tocá para sincronizar ahora.`,
+    ok: `Sincronizado${s.lastSyncAt ? ' · ' + new Date(s.lastSyncAt).toLocaleString('es-NI', {dateStyle: 'short', timeStyle: 'short'}) : ''}${s.missingOriginals ? ` · ${s.missingOriginals} originales por descargar` : ''}`}[st] + offline;
+  chip.hidden = false; chip.dataset.s = st; chip.innerHTML = body; chip.title = label; chip.setAttribute('aria-label', label);
+}
+async function onSyncChipClick() {
+  const s = await syncSummary().catch(() => null);
+  if (!s || s.sessionExpired || s.conflicts.length) { location.hash = '#/datos'; return; }
+  const r = await syncNow();
+  toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.errors ? ` · ${r.report.errors} con error` : ''}`
+    : r.status === 'offline' ? 'Sin conexión: los registros quedan en el teléfono y se enviarán al recuperarla' : r.error || 'No se pudo sincronizar', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'});
+}
+
 /* El GPS solo corre con la app visible (batería). Si el permiso ya fue concedido, arranca solo. */
 async function autoGps() {
   if (!(await store.getSetting('gpsAuto', true))) return;
@@ -127,6 +158,8 @@ async function boot() {
   $('#gpsChip').addEventListener('click', () => { if (gps.state === 'apagado' || gps.state === 'sin-senal') startGps(); else location.hash = '#/mapa'; });
   document.addEventListener('visitas-offline', e => { const o = $('#vcOffline'); if (o) { o.hidden = false; o.textContent = e.detail.text; o.dataset.result = e.detail.result; } });
   onGps(() => void gpsChip());
+  $('#syncChip')?.addEventListener('click', () => void onSyncChipClick());
+  onSync(ev => syncChip(ev)); store.onExternalChange(() => syncChip()); addEventListener('online', () => syncChip()); addEventListener('offline', () => syncChip());
   await store.openStore();
   await M.loadTarget();
   // Copias de emergencia de formularios no guardados (p. ej. fallo de almacenamiento): se ofrecen al volver.
@@ -135,7 +168,7 @@ async function boot() {
   try { const {reader, resolution} = await maestro(); $('#vcMaster').textContent = `Maestro ${reader.version().dataVersion}${resolution.effective === 'local' ? ' · local' : ''}`; }
   catch { $('#vcMaster').textContent = 'Maestro no disponible sin conexión todavía'; }
   void autoGps();
-  initSync();
+  initSync(); syncChip();
   await route();
   window.CASUR_VISITAS_READY = true; document.dispatchEvent(new Event('casur-visitas-ready'));
 }

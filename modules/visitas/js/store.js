@@ -133,11 +133,12 @@ export function putMany(ops, {fromSync = false} = {}) {
 }
 export const put = (store, value) => putMany([[store, value]]);
 
-/** Lectura-modificación-escritura atómica. `fn(actual)` devuelve el nuevo valor, null para no escribir, o lanza. */
-export function update(store, key, fn) {
+/** Lectura-modificación-escritura atómica. `fn(actual)` devuelve el nuevo valor, null para no escribir, o lanza.
+ *  `fromSync`: la escritura viene del servidor (no es un cambio del técnico) y no entra en la cola. */
+export function update(store, key, fn, {fromSync = false} = {}) {
   return serial(async () => {
     if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
-    const sync = SYNC_STORES.has(store), db = await openStore(), tx = db.transaction(sync ? [store, 'outbox'] : store, 'readwrite'), s = tx.objectStore(store);
+    const sync = SYNC_STORES.has(store) && !fromSync, db = await openStore(), tx = db.transaction(sync ? [store, 'outbox'] : store, 'readwrite'), s = tx.objectStore(store);
     let result, failure;
     const r = s.get(key);
     r.onsuccess = () => { try { result = fn(r.result ?? null); if (result) { s.put(result); if (sync) tx.objectStore('outbox').put(outboxEntry(store, result)); } } catch (e) { failure = e; tx.abort(); } };
@@ -153,6 +154,24 @@ export function putChecked(store, value, baseRev) {
       const e = Error('El registro cambió en otra ventana. Se recargó la versión más reciente; revisá y volvé a guardar.'); e.code = 'CONFLICT'; e.current = cur; throw e;
     }
     return {...value, rev: (cur?.rev || 0) + 1};
+  });
+}
+/** Datos del técnico en este dispositivo: registros, fotos, respaldos, cola y estado remoto, más la configuración personal.
+ *  Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
+export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'backups', 'outbox', 'syncState'];
+export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats'];
+/**
+ * Borrado al cerrar sesión (sync.logout): SOLO se llama cuando el servidor ya confirmó todo (cola vacía). Es una única
+ * transacción: o se borra todo lo personal o no cambia nada. No es un recurso para resolver errores.
+ */
+export function wipePersonalData() {
+  return serial(async () => {
+    const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite');
+    if (await req(tx.objectStore('outbox').count())) { tx.abort(); throw Object.assign(Error('Hay cambios sin confirmar por el servidor'), {code: 'PENDING'}); }
+    for (const s of PERSONAL_STORES) tx.objectStore(s).clear();
+    for (const k of PERSONAL_SETTINGS) tx.objectStore('settings').delete(k);
+    await done(tx);
+    try { channel?.postMessage({type: 'wiped'}); } catch { /* sin canal */ }
   });
 }
 export async function getSetting(key, fallback = null) { return (await get('settings', key))?.value ?? fallback; }

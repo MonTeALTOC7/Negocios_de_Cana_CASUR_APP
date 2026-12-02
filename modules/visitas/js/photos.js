@@ -82,7 +82,7 @@ export function locationLabel(loc) {
   return loc.approximate ? `Posición aproximada del teléfono (${when}${loc.moved ? ', en movimiento' : ''})${acc}` : `GPS del teléfono ${when}${acc}`;
 }
 
-async function thumbnail(blob) {
+export async function thumbnail(blob) {
   try {
     const bmp = await createImageBitmap(blob, {resizeWidth: 480, resizeQuality: 'medium'});
     const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close?.();

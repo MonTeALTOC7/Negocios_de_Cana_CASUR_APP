@@ -239,6 +239,20 @@ devuelve `false` se cumple igual (comprobado: resuelve en 77 ms). En `tools/qa-v
 envía al recuperar la conexión» pasaba sin comprobar nada. Se reemplazó por un sondeo real, y la QA nueva usa una
 espera explícita (`until`).
 
+Se auditaron todos los `waitForFunction` de `tools/`: había 6 predicados que devuelven promesas en 3 QA más. Todos se
+reemplazaron por `waitAsync`, un sondeo que tolera la recarga de la página durante una actualización y limita cada
+intento.
+
+| QA | Resultado con espera real |
+|---|---|
+| `qa-visitas-update` (2) | 6/6 |
+| `qa-bundle-consecutive-release` (2) | 2/2 etapas PASS |
+| `qa-c2-updates` (2) | Corregida, pero **no ejecutable sobre el árbol actual** |
+
+`qa-c2-updates` es la QA histórica de la publicación C2/C4. Fija el aforo `2026.10.25-aforo.1101` y sus totales
+oficiales, y ya falla antes de la sección corregida, también en su versión original. Para ejecutarla habría que
+actualizar sus expectativas a la generación vigente.
+
 Evidencias: `docs/evidencias-visitas-v14/` (capturas en 412 px y resultados JSON).
 
 ## 7. Estado de cada función

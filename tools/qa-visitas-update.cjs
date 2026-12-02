@@ -5,6 +5,9 @@
 // Uso: node tools/qa-visitas-update.cjs OUT_DIR
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), cp = require('child_process');
 const repo = path.resolve(__dirname, '..'), out = process.argv[2]; if (!out) throw Error('Uso: node tools/qa-visitas-update.cjs OUT_DIR'); fs.mkdirSync(out, {recursive: true});
+// Playwright's waitForFunction does NOT await a Promise returned by the predicate (a Promise is truthy, so it resolves at once).
+// Async conditions are polled explicitly; navigations, transient in-page errors and a hung attempt count as "not yet".
+const waitAsync=async(page,fn,arg,{timeout=30000,polling=500,attempt=5000}={})=>{const t0=Date.now();let last='';for(;;){let ok=false;try{ok=await Promise.race([page.evaluate(fn,arg),new Promise(r=>setTimeout(()=>r(false),attempt))]);}catch(e){last=e.message.split('\n')[0];}if(ok)return;if(Date.now()-t0>timeout)throw Error(`Timed out after ${timeout} ms waiting for ${String(fn).slice(0,100)}${last?' (last error: '+last+')':''}`);await new Promise(r=>setTimeout(r,polling));}};
 const BASE = '/Negocios_de_Cana_CASUR_APP/', types = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.geojson': 'application/json', '.ico': 'image/x-icon'};
 function copyTree(tag) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'casur-visitas-upd-' + tag + '-'));
@@ -54,11 +57,11 @@ const results = [], check = async (n, fn) => { try { await fn(); results.push(['
   });
   await check('Instalación coordinada: checkpoint guarda el borrador y ambas ventanas pasan a v2', async () => {
     await visitas.click('.casur-update button:has-text("Instalar actualización")');
-    await visitas.waitForFunction(r => fetch('../../core/versions/runtime-assets.json').then(x => x.json()).then(m => m.releaseId === r), release(v2), {timeout: 120000, polling: 1500});
+    await waitAsync(visitas, r => fetch('../../core/versions/runtime-assets.json').then(x => x.json()).then(m => m.releaseId === r), release(v2), {timeout: 120000, polling: 1500});
     await visitas.waitForFunction(() => window.CASUR_VISITAS_READY === true, null, {timeout: 60000});
     const f = await visitas.evaluate(async id => (await (await import(new URL('js/store.js', location.href).href)).get('findings', id)), findingId);
     assert.equal(f.observation, 'Borrador escrito antes de actualizar (QA)');
-    await shell.waitForFunction(r => fetch('core/versions/runtime-assets.json').then(x => x.json()).then(m => m.releaseId === r), release(v2), {timeout: 60000, polling: 1500});
+    await waitAsync(shell, r => fetch('core/versions/runtime-assets.json').then(x => x.json()).then(m => m.releaseId === r), release(v2), {timeout: 60000, polling: 1500});
   });
   await check('Después de actualizar: sin conexión y con los registros intactos', async () => {
     await ctx.setOffline(true); await visitas.goto(V + '#/gestion?k=hallazgos'); await visitas.reload(); await visitas.waitForFunction(() => window.CASUR_VISITAS_READY);

@@ -1,1 +1,5 @@
-{"sha": "a393c9af751d84de61e2ffd76ebc3ae4f524dfd6", "pr": 79, "nota": "Visitas 1.4.0: persistencia remota preparada en desarrollo (sin backend desplegado)"}
+{
+  "sha": "99522d8e194aff12cc665c4b6060bd9a1eb3b868",
+  "pr": 79,
+  "nota": "Visitas 1.4.0: migración aditiva para Supabase compartido, Worker con perfil previo a R2 y cuotas 6/7/8 GB + operaciones A/B (desarrollo, datos sintéticos)"
+}

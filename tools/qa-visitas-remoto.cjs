@@ -130,6 +130,28 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
       for (const p of [A.p, B.p]) { await db(p, async s => { const all = await s.all('syncState'); await s.putMany(all.map(x => ['syncState', {...x, status: 'pendiente'}]), {fromSync: true}); }); await sync(p, s => s.enqueueAll()); await sync(p, s => s.syncNow()); await sync(p, s => s.syncNow()); }
       assert.deepEqual(await count(), before);
     });
+    let jpg3;
+    await check('Cuota de originales: aviso visible a 6 GB; con 8 GB la foto queda en el teléfono con mensaje claro y se envía al liberar espacio', async () => {
+      const base = v => q(`insert into visitas.settings (key, value) values ('r2_baseline_bytes', $1) on conflict (key) do update set value = excluded.value`, [String(v)]);
+      await base(6.2e9); await sync(A.p, s => s.syncNow());
+      await A.p.goto(V + '#/datos'); await ready(A.p);
+      assert.match(await A.p.locator('[data-sync-card]').innerText(), /Almacenamiento de originales en 6,2 GB/);
+      await A.p.screenshot({path: path.join(out, 'remoto-cuota-aviso.png'), fullPage: true});
+      await base(8e9);                                                     // lleno: el servidor rechaza toda carga nueva
+      jpg3 = await jpgOf('QA cuota · ' + crypto.randomUUID());
+      const photo3 = await addPhoto(A.p, findingId, 'campo-cuota.jpg', jpg3);
+      await sync(A.p, s => s.syncNow());
+      const o = await db(A.p, (s, id) => s.get('outbox', 'photos:' + id), photo3), local = await db(A.p, async (s, id) => !!(await s.get('photos', id)).blob, photo3);
+      assert.equal(o.status, 'error'); assert.match(o.error, /lleno/); assert.equal(local, true, 'el original sigue en el teléfono');
+      assert.ok(o.nextAt - Date.now() > 30 * 60000, 'el reintento se espacia: no se insiste contra un almacenamiento lleno');
+      assert.equal((await q('select count(*)::int n from visitas.records where id = $1', [photo3]))[0].n, 0); assert.ok(!(await S.r2Keys()).some(k => k.endsWith(sha(jpg3))), 'nada se escribió en R2');
+      await A.p.goto(V + '#/datos'); await ready(A.p);
+      assert.match(await A.p.locator('[data-sync-card]').innerText(), /lleno/); await A.p.screenshot({path: path.join(out, 'remoto-cuota-lleno.png'), fullPage: true});
+      assert.equal((await sync(A.p, s => s.syncNow())).status, 'done', 'el resto de los datos sigue sincronizando');
+      await base(94297);                                                   // la administración libera espacio
+      for (let i = 0; i < 4 && await status(A.p, 'photos', photo3) !== 'sincronizado'; i++) { await unblock(A.p); await sync(A.p, s => s.syncNow()); }
+      assert.equal(await status(A.p, 'photos', photo3), 'sincronizado'); assert.ok((await S.r2Keys()).some(k => k.endsWith(sha(jpg3))));
+    });
     await check('Cola ante caída: la app se cierra con el cambio ya confirmado en el servidor; al reabrir no se pierde ni se duplica', async () => {
       const id = (await A.p.evaluate(async () => (await import(new URL('js/model.js', location.href).href)).quickFinding('malezas'))).finding.id;
       let crashed = false;
@@ -232,7 +254,7 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
       const got = await E.p.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); const ph = await s.all('photos'); return {findings: (await s.all('findings')).filter(f => !f.deletedAt).length, photos: ph.length, withOriginal: ph.filter(p => p.blob && p.thumb).length, sizes: ph.map(p => p.blob?.size).sort()}; });
       const server = await q(`select count(*) filter (where store = 'findings' and not deleted)::int f, count(*) filter (where store = 'photos')::int p from visitas.records where owner_id = $1`, [S.users.tecnicoA.id]);
       assert.equal(got.findings, server[0].f); assert.equal(got.photos, server[0].p); assert.equal(got.withOriginal, got.photos, JSON.stringify(got));
-      assert.deepEqual(got.sizes, [jpg1.length, jpg2.length].sort());
+      assert.deepEqual(got.sizes, [jpg1.length, jpg2.length, jpg3.length].sort());
       await E.p.goto(V + '#/evidencias'); await ready(E.p); await E.p.screenshot({path: path.join(out, 'remoto-reinstalacion.png'), fullPage: true});
       await E.ctx.close();
     });

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import {catalogSql} from '../tools/generar-catalogo.mjs';
 
 const BIN = '/usr/lib/postgresql/16/bin';
 const here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '..');
@@ -16,10 +17,11 @@ export const USERS = {   // usuarios de prueba (contraseñas efímeras de desarr
   supervisor: {email: 'supervisor@visitas.dev', name: 'Supervisor zona 5 (prueba)', role: 'supervisor', assignments: [{scope: 'zona', value: '5-Productores'}]},
   tecnicoA: {email: 'tecnico.a@visitas.dev', name: 'Técnico A (prueba)', role: 'tecnico', assignments: [{scope: 'productor', value: '993'}, {scope: 'finca', value: '7'}]},
   tecnicoB: {email: 'tecnico.b@visitas.dev', name: 'Técnico B (prueba)', role: 'tecnico', assignments: [{scope: 'zona', value: '1-Sur'}]},
+  sinPerfil: {email: 'sin.perfil@visitas.dev', name: null, role: null, assignments: []},   // cuenta de Auth de otra aplicación del proyecto: sin perfil de Visitas
   inactivo: {email: 'inactivo@visitas.dev', name: 'Usuario inactivo (prueba)', role: 'tecnico', assignments: [{scope: 'productor', value: '993'}], active: false},
 };
 
-export async function startPostgres({port = 54329, environment = 'desarrollo'} = {}) {
+export async function startPostgres({port = 54329, environment = 'desarrollo', bare = false} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'casur-visitas-pg-'));
   execFileSync('chown', ['postgres:postgres', dir]);
   const data = path.join(dir, 'data');
@@ -29,13 +31,18 @@ export async function startPostgres({port = 54329, environment = 'desarrollo'} =
   for (let i = 0; i < 60; i++) { try { const c = new pg.Client(url); await c.connect(); await c.end(); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
   const db = new pg.Client(url); await db.connect();
   await db.query(fs.readFileSync(path.join(here, 'supabase-shim.sql'), 'utf8'));
+  if (bare) return {url, db, root, migrate: async () => { for (const f of fs.readdirSync(path.join(root, 'supabase/migrations')).sort()) await db.query(fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8')); },
+    async stop() { try { await db.end(); } catch {} try { asPostgres('pg_ctl', ['-D', data, 'stop', '-m', 'fast', '-w']); } catch { proc.kill('SIGKILL'); } fs.rmSync(dir, {recursive: true, force: true}); }};
   for (const f of fs.readdirSync(path.join(root, 'supabase/migrations')).sort()) await db.query(fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8'));
   const blobSecret = crypto.randomBytes(32).toString('hex'), passwords = {}, ids = {};
   await db.query(`insert into visitas.settings (key, value) values ('environment', $1), ('blob_secret', $2)`, [environment, blobSecret]);
+  // Catálogo del Maestro vigente (la misma fuente publicada y el mismo generador que se usan al aprovisionar).
+  await db.query(catalogSql(JSON.parse(fs.readFileSync(path.resolve(root, '../../modules/produccion/data/cronologico.json'), 'utf8'))));
   for (const [k, u] of Object.entries(USERS)) {
     passwords[k] = crypto.randomBytes(9).toString('base64url');
     const {rows: [r]} = await db.query(`insert into auth.users (email, encrypted_password) values ($1, extensions.crypt($2, extensions.gen_salt('bf', 6))) returning id`, [u.email, passwords[k]]);
     ids[k] = r.id;
+    if (!u.role) continue;
     await db.query(`insert into visitas.profiles (user_id, full_name, role, active) values ($1, $2, $3, $4)`, [r.id, u.name, u.role, u.active !== false]);
     for (const a of u.assignments) await db.query(`insert into visitas.assignments (user_id, scope, value) values ($1, $2, $3)`, [r.id, a.scope, a.value]);
   }

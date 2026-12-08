@@ -9,7 +9,7 @@ import {startPostgres, USERS} from './pg.mjs';
 import {startSupabaseApi} from './supabase-api.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-export async function startStack({pgPort = 54329, apiPort = 54340, workerPort = 4620, alg = 'HS256', ttl = 3600, origins = [], maxPhotoBytes = 26214400} = {}) {
+export async function startStack({pgPort = 54329, apiPort = 54340, workerPort = 4620, alg = 'HS256', ttl = 3600, origins = [], maxPhotoBytes = 26214400, sessionCheckTtl = 0} = {}) {
   const db = await startPostgres({port: pgPort});
   const api = await startSupabaseApi({dbUrl: db.url, port: apiPort, alg, ttl});
   const fileSecret = crypto.randomBytes(32).toString('hex');
@@ -17,7 +17,7 @@ export async function startStack({pgPort = 54329, apiPort = 54340, workerPort = 
     modules: true, scriptPath: path.join(here, '../worker/src/index.js'), compatibilityDate: '2026-08-01', host: '127.0.0.1', port: workerPort,
     r2Buckets: ['PHOTOS'],
     bindings: {ENVIRONMENT: db.environment, SUPABASE_URL: api.url, SUPABASE_PUBLISHABLE_KEY: api.anonKey, ...(api.jwtSecret ? {SUPABASE_JWT_SECRET: api.jwtSecret} : {}),
-      BLOB_SIGNING_SECRET: db.blobSecret, FILE_URL_SECRET: fileSecret, ALLOWED_ORIGINS: origins.join(','), MAX_PHOTO_BYTES: String(maxPhotoBytes), FILE_URL_TTL: '300'},
+      BLOB_SIGNING_SECRET: db.blobSecret, FILE_URL_SECRET: fileSecret, ALLOWED_ORIGINS: origins.join(','), MAX_PHOTO_BYTES: String(maxPhotoBytes), FILE_URL_TTL: '300', SESSION_CHECK_TTL: String(sessionCheckTtl)},
   });
   const workerUrl = String(await mf.ready).replace(/\/$/, '');
   return {db, api, mf, workerUrl, users: Object.fromEntries(Object.entries(USERS).map(([k, u]) => [k, {email: u.email, password: db.passwords[k], id: db.ids[k], role: u.role}])),

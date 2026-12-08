@@ -13,7 +13,8 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
   const {privateKey, publicKey} = crypto.generateKeyPairSync('ec', {namedCurve: 'P-256'}), kid = 'dev-' + crypto.randomBytes(4).toString('hex');
   const jwk = {...publicKey.export({format: 'jwk'}), kid, alg: 'ES256', use: 'sig'};
   const refresh = new Map(), pool = new pg.Pool({connectionString: dbUrl, max: 8});
-  const state = {ttl, revoked: new Set()};
+  const state = {ttl, revoked: new Set(), revokedSessions: new Set()}, iss = () => `${base}/auth/v1`;
+  let base = '';
   const sign = claims => {
     const header = b64u(JSON.stringify(alg === 'ES256' ? {alg, typ: 'JWT', kid} : {alg, typ: 'JWT'})), body = b64u(JSON.stringify(claims)), data = `${header}.${body}`;
     const sig = alg === 'ES256' ? crypto.sign('sha256', Buffer.from(data), {key: privateKey, dsaEncoding: 'ieee-p1363'}) : crypto.createHmac('sha256', jwtSecret).update(data).digest();
@@ -30,7 +31,7 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
   // acceso ya emitido sigue siendo válido hasta su vencimiento (por eso conviene un vencimiento corto en el proyecto real).
   const issue = (id, email, sid = crypto.randomUUID()) => {
     const exp = Math.floor(Date.now() / 1000) + state.ttl, rt = crypto.randomBytes(24).toString('hex'); refresh.set(rt, {id, email, sid});
-    return {access_token: sign({sub: id, email, role: 'authenticated', aud: 'authenticated', exp, iat: Math.floor(Date.now() / 1000), session_id: sid, jti: crypto.randomUUID()}), refresh_token: rt, expires_in: state.ttl, token_type: 'bearer'};
+    return {access_token: sign({sub: id, email, role: 'authenticated', aud: 'authenticated', iss: iss(), exp, iat: Math.floor(Date.now() / 1000), session_id: sid, jti: crypto.randomUUID()}), refresh_token: rt, expires_in: state.ttl, token_type: 'bearer'};
   };
   const send = (res, code, body) => { res.writeHead(code, {'Content-Type': 'application/json'}); res.end(JSON.stringify(body)); };
   const read = req => new Promise(r => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => r(c.length ? JSON.parse(Buffer.concat(c)) : {})); });
@@ -52,7 +53,14 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
         const claims = verify(String(req.headers.authorization || '').replace(/^Bearer /, ''));
         if (!claims) return send(res, 401, {message: 'JWT inválido o vencido'});
         for (const [rt, u] of refresh) if (u.sid === claims.session_id) refresh.delete(rt);
+        state.revokedSessions.add(claims.session_id);
         res.writeHead(204); return res.end();
+      }
+      if (url.pathname === '/auth/v1/user' && req.method === 'GET') {   // como GoTrue: el token debe seguir ligado a una sesión vigente
+        const claims = verify(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+        if (!claims) return send(res, 401, {message: 'JWT inválido o vencido'});
+        if (state.revokedSessions.has(claims.session_id)) return send(res, 403, {code: 'session_not_found', message: 'Session from session_id claim in JWT does not exist'});
+        return send(res, 200, {id: claims.sub, email: claims.email, aud: 'authenticated'});
       }
       const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
       if (m && req.method === 'POST') {
@@ -74,7 +82,7 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
       send(res, 404, {message: 'no encontrado'});
     } catch (e) { send(res, 500, {message: e.message}); }
   });
-  await new Promise(r => server.listen(port, '127.0.0.1', r));
+  await new Promise(r => server.listen(port, '127.0.0.1', r)); base = `http://127.0.0.1:${port}`;
   return {url: `http://127.0.0.1:${port}`, anonKey, jwtSecret: alg === 'HS256' ? jwtSecret : null, alg, state, sign,
     async stop() { await new Promise(r => server.close(r)); await pool.end(); }};
 }

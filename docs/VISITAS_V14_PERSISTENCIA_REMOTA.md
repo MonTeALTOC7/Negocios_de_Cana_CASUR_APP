@@ -1,6 +1,6 @@
 # Visitas de Campo 1.4.0 — persistencia remota y consolidación operativa
 
-Estado al 02-Dic-2026.
+Estado al 08-Dic-2026 (la sección 9 actualiza lo posterior al 02-Dic-2026: Supabase compartido, cuotas y alcance en servidor).
 
 **Resumen.** Están listos y verificados en desarrollo, sobre una pila local completa:
 - el esquema remoto (migración SQL, roles, asignaciones, RLS y RPC),
@@ -281,3 +281,68 @@ Evidencias: `docs/evidencias-visitas-v14/` (capturas en 412 px y resultados JSON
 
 Con 1 a 5, en este entorno se puede ejecutar la QA de punta a punta contra el despliegue real de desarrollo. Basta
 cambiar el servidor en «Datos → Sincronización». La guía paso a paso está en `infra/visitas/README.md`.
+
+## 9. Actualización del 08-Dic-2026: Supabase compartido, Worker endurecido y cuotas
+
+El informe de infraestructura del 07-Dic-2026 confirmó que existen el proyecto Supabase `fbatjsbdybliradxjhdm` (compartido, plan
+Free), el bucket R2 privado `casur-visitas-originales-desarrollo` y un Worker de desarrollo con configuración parcial. Esta
+sección sustituye a la 8 para el entorno de desarrollo; **nada de lo de abajo se aplicó todavía en esos servicios**: queda
+preparado y probado en local para que lo verifique y despliegue quien tiene acceso (guía: `infra/visitas/ENTREGA_DESPLIEGUE.md`).
+
+### 9.1 Migración aditiva para el proyecto compartido
+
+- Dos migraciones: `20261202000100_visitas_schema.sql` (revisada) y `20261208000100_visitas_cuotas.sql`. Crean solo `visitas` y
+  `visitas_api`; abortan sin cambios si esos esquemas existen o falta `pgcrypto`. No hay clave foránea hacia `auth.users`.
+- Reversión probada: `supabase/rollback/*_down.sql`. Si hay datos exige confirmación explícita.
+- **Prueba de no afectación** (`tests/migracion.test.mjs`): instantánea del catálogo de PostgreSQL con objetos sintéticos de Riego e
+  Inventario, idéntica antes y después de aplicar, y tras revertir.
+- Falla cerrado: sin `environment` y sin `blob_secret` (≥ 32 caracteres) no hay escrituras ni registros de originales. El defecto
+  anterior (firma evaluada a NULL si faltaba el secreto) está corregido y probado.
+
+### 9.2 Identidad y alcance en el servidor
+
+- Catálogo del Maestro en la base (`catalog_haciendas`, `catalog_suertes`), generado de la generación publicada (100 haciendas, 1053 suertes).
+- La **zona** de cada registro la fija el servidor desde el catálogo; la que declara el cliente se ignora. Un productor fuera del
+  catálogo o una suerte que no corresponde al productor se rechazan. Las asignaciones (productor, finca, zona y ahora **suerte**)
+  se validan contra el catálogo. Siempre queda al menos un administrador activo.
+- Una cuenta de Auth de otra aplicación sin perfil de Visitas recibe 403 en todas las rutas.
+
+### 9.3 Worker
+
+Orden obligatorio antes de tocar R2: token (firma, emisor, audiencia, vigencia, sesión) → sesión vigente en Auth (el cierre de
+sesión invalida el token) → perfil activo → cuerpo leído con tope aunque no haya `Content-Length` → tipo y bytes iniciales →
+SHA-256 → reserva atómica de cuota → PUT en R2 → registro con firma `sha:tamaño:tipo:usuario:instante`. HEAD se resuelve en la
+base. Enlaces: vigencia ≤ 10 min, usuario con formato válido, firma comparada en tiempo constante. `/health` informa qué falta
+configurar; con configuración incompleta responde 503 y no toca R2.
+
+### 9.4 Cuotas (todo en la base, atómico, antes de escribir)
+
+| Concepto | Regla |
+|---|---|
+| Bytes de originales | base del inventario previo + originales registrados + reservas vigentes (15 min). GB decimales |
+| 6 GB / 7 GB | niveles **aviso** y **alerta**, visibles en `GET /v1/quota`, en la respuesta de la carga y en «Datos → Sincronización» |
+| 8 GB | **bloqueo preventivo:** una carga que haría superarlos responde 507 y no escribe; las fotos confirmadas se conservan |
+| Operaciones clase A (escrituras) | tope mensual UTC de Visitas: 300 000 (30 % de la cuota gratuita de la cuenta), contado antes del PUT |
+| Operaciones clase B (lecturas) | tope mensual: 3 000 000, contado antes de cada lectura o enlace; HEAD no cuesta (se responde desde la base) |
+| Si la cuota no se puede verificar | 503 y no se escribe |
+| Concurrencia | un bloqueo de fila única serializa reservas y cargos; misma foto reservada varias veces cuenta una vez |
+
+Valores ajustables solo por un administrador (`visitas_api.admin_set_quota`, con auditoría). El cliente muestra los avisos, guarda la
+foto en el teléfono cuando el servidor está lleno o sin cupo y espacia el reintento (1 h) sin bloquear la sincronización de datos.
+
+### 9.5 Pruebas añadidas (locales; no certifican producción)
+
+| Suite | Resultado |
+|---|---|
+| `rls.test.mjs` (matriz de seguridad, alcance por catálogo, asignaciones, firma con tipo/tamaño/reserva) | 12/12 |
+| `cuotas.test.mjs` (6/7/8 GB, límites exactos, concurrencia 10→2, clase A y B, período mensual, reservas, perfil activo) | 11/11 |
+| `migracion.test.mjs` (no afectación y reversión sobre proyecto compartido simulado, preflight, falla cerrado, plantillas, generador) | 8/8 |
+| `worker.test.mjs` ×2 firmas (HS256 y ES256), con R2 espía que demuestra qué llamadas se hacen y cuáles no | 26/26 |
+| QA de punta a punta en Chromium contra la pila local, con una comprobación nueva de cuota llena y recuperación | 17/17 |
+
+### 9.6 Pendiente (requiere acceso a los servicios reales)
+
+1. Aplicar migraciones, exponer `visitas_api` conservando la lista, cargar configuración, catálogo y perfil (guía, paso 4).
+2. Desplegar el Worker con binding `PHOTOS` y los tres secretos, y verificar su hash.
+3. Aceptación real (guía, sección 4), en especial la revocación de sesión contra GoTrue real, los contadores de Cloudflare y la CPU del Worker gratuito.
+4. Regla de limitación de peticiones en Cloudflare y el resto de los riesgos de la sección 6 de la guía.

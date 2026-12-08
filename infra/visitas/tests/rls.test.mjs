@@ -11,7 +11,8 @@ const finding = (code, zone, extra = {}) => { const id = 'hallazgo-' + uuid(); r
 const push = async (who, changes) => (await asUser(S.url, who && S.ids[who], 'select visitas_api.push($1, $2::jsonb) as r', ['dev-test', JSON.stringify(changes)])).rows[0].r.results;
 const pull = async (who, since = 0, limit = 200) => (await asUser(S.url, S.ids[who], 'select visitas_api.pull($1, $2) as r', [since, limit])).rows[0].r;
 const change = (data, {store = 'findings', rev = data.rev ?? 1, baseRev = null} = {}) => ({store, id: data.id, rev, baseRev, data: {...data, rev}});
-const sign = (sha, size, who, issued = Math.floor(Date.now() / 1000)) => ({issued, sig: crypto.createHmac('sha256', S.blobSecret).update(`${sha}:${size}:${S.ids[who]}:${issued}`).digest('hex')});
+const sign = (sha, size, who, issued = Math.floor(Date.now() / 1000), type = 'image/jpeg') => ({issued, sig: crypto.createHmac('sha256', S.blobSecret).update(`${sha}:${size}:${type}:${S.ids[who]}:${issued}`).digest('hex')});
+const as = (who, sql, params) => asUser(S.url, S.ids[who], sql, params);
 
 before(async () => { S = await startPostgres({port: 54331}); });
 after(async () => { await S?.stop(); });
@@ -49,19 +50,50 @@ test('idempotencia y conflicto de revisiones', async () => {
   const stale = await push('supervisor', [change({...f, observation: 'basada en v1'}, {rev: 2, baseRev: 1})]);
   assert.equal(stale[0].status, 'conflict'); assert.equal(stale[0].remoteRev, 2); assert.equal(stale[0].remote.observation, 'v2');
 });
-test('fotos: el registro exige un original verificado por el Worker (firma HMAC no forjable)', async () => {
+test('fotos: el registro exige un original verificado por el Worker (firma HMAC no forjable) y una reserva de cuota', async () => {
   const sha = crypto.createHash('sha256').update('original ' + uuid()).digest('hex'), photo = {id: 'foto-' + uuid(), sha256: sha, producer: {code: '993', zone: '5-Productores'}, lotKey: '993|01', rev: 1};
+  const reg = (who, size, type, i, g) => as(who, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, size, type, i, g]);
   assert.equal((await push('tecnicoA', [change(photo, {store: 'photos'})]))[0].status, 'rejected', 'sin original registrado');
-  await assert.rejects(asUser(S.url, S.ids.tecnicoA, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, 1000, 'image/jpeg', Math.floor(Date.now() / 1000), 'f'.repeat(64)]), /Firma/);
+  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', Math.floor(Date.now() / 1000), 'f'.repeat(64)), /Firma/);
+  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', Math.floor(Date.now() / 1000), null), /Firma/, 'firma ausente');
   const old = sign(sha, 1000, 'tecnicoA', Math.floor(Date.now() / 1000) - 3600);
-  await assert.rejects(asUser(S.url, S.ids.tecnicoA, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, 1000, 'image/jpeg', old.issued, old.sig]), /vencida/, 'firma vencida');
+  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', old.issued, old.sig), /vencida/, 'firma vencida');
   const other = sign(sha, 1000, 'tecnicoB');   // firma emitida para otro usuario
-  await assert.rejects(asUser(S.url, S.ids.tecnicoA, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, 1000, 'image/jpeg', other.issued, other.sig]), /Firma/);
+  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', other.issued, other.sig), /Firma/);
   const ok = sign(sha, 1000, 'tecnicoA');
-  await asUser(S.url, S.ids.tecnicoA, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, 1000, 'image/jpeg', ok.issued, ok.sig]);
+  await assert.rejects(reg('tecnicoA', 1000, 'image/png', ok.issued, ok.sig), /Firma/, 'el tipo forma parte de la firma');
+  await assert.rejects(reg('tecnicoA', 999, 'image/jpeg', ok.issued, ok.sig), /Firma/, 'el tamaño forma parte de la firma');
+  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', ok.issued, ok.sig), /Sin reserva de cuota/, 'firma válida pero sin reserva: no se registra');
+  assert.equal((await as('tecnicoA', 'select visitas_api.reserve_upload($1, 1000, $2) as r', [sha, 'image/jpeg'])).rows[0].r.status, 'reserved');
+  await reg('tecnicoA', 1000, 'image/jpeg', ok.issued, ok.sig);
   assert.equal((await push('tecnicoA', [change(photo, {store: 'photos'})]))[0].status, 'ok');
   const can = async who => (await asUser(S.url, S.ids[who], 'select visitas_api.can_read_blob($1) as v', [sha])).rows[0].v;
   assert.equal(await can('tecnicoA'), true); assert.equal(await can('supervisor'), true); assert.equal(await can('tecnicoB'), false);
+});
+test('alcance en el servidor: la zona la fija el catálogo del Maestro, no el cliente', async () => {
+  // El técnico B (zona 1-Sur) declara que el productor 993 es de «1-Sur»: el servidor lo ignora y lo rechaza.
+  const lie = finding('993', '1-Sur'); assert.equal((await push('tecnicoB', [change(lie)]))[0].status, 'forbidden');
+  const ok = finding('993', '1-Sur'); assert.equal((await push('tecnicoA', [change(ok)]))[0].status, 'ok');
+  const {rows: [r]} = await S.db.query('select zone from visitas.records where id = $1', [ok.id]); assert.equal(r.zone, '5-Productores', 'zona derivada del catálogo');
+  assert.equal((await pull('tecnicoB')).changes.some(x => x.id === ok.id), false);
+  assert.equal((await pull('supervisor')).changes.some(x => x.id === ok.id), true, 'el supervisor de la zona real sí lo ve');
+  // Productor inexistente en el Maestro: rechazado para no administradores; suerte de otro productor: rechazada.
+  assert.equal((await push('tecnicoA', [change(finding('999999', '5-Productores'))]))[0].status, 'rejected');
+  assert.equal((await push('tecnicoA', [change(finding('993', '5-Productores', {lotKey: '7|01'}))]))[0].status, 'rejected', 'la suerte no corresponde al productor');
+});
+test('asignaciones validadas contra el catálogo (productor, finca, zona y suerte) y administrador único protegido', async () => {
+  const set = (a, v) => as('admin', 'select visitas_api.admin_set_assignments($1, $2::jsonb)', [S.ids.tecnicoB, JSON.stringify(v)]);
+  await assert.rejects(set('admin', [{scope: 'productor', value: '999999'}]), /fuera del catálogo/);
+  await assert.rejects(set('admin', [{scope: 'zona', value: '9-Inexistente'}]), /fuera del catálogo/);
+  await assert.rejects(set('admin', [{scope: 'suerte', value: '993|99'}]), /fuera del catálogo/);
+  await set('admin', [{scope: 'suerte', value: '993|01'}]);
+  const f = finding('993', '5-Productores', {lotKey: '993|01'}), g = finding('993', '5-Productores', {lotKey: '993|02'});
+  await push('tecnicoA', [change(f), change(g)]);
+  const seen = async id => (await pull('tecnicoB')).changes.some(x => x.id === id);
+  assert.equal(await seen(f.id), true, 'asignación por suerte'); assert.equal(await seen(g.id), false, 'otra suerte del mismo productor: no');
+  await set('admin', [{scope: 'zona', value: '1-Sur'}]);
+  await assert.rejects(as('admin', 'select visitas_api.admin_set_profile($1, $2, $3, $4)', [S.ids.admin, 'Administración (prueba)', 'tecnico', true]), /al menos un administrador/);
+  await assert.rejects(as('admin', 'select visitas_api.admin_set_profile($1, $2, $3, $4)', [crypto.randomUUID(), 'Fantasma', 'tecnico', true]), /no existe en Auth/);
 });
 test('separación de entornos: un registro de otro entorno se rechaza', async () => {
   const r = await push('tecnicoA', [change(finding('993', '5-Productores', {env: 'produccion'}))]);

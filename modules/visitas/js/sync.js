@@ -22,7 +22,7 @@ export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente d
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
 const STORES = ['visits', 'findings', 'followups', 'photos'];
 const BATCH = 50, MAX_BLOB = 25 * 1024 * 1024, DOWNLOADS_PER_CYCLE = 300;
-const state = {running: null, timer: null, listeners: new Set(), last: null, refreshing: null};
+const state = {running: null, timer: null, listeners: new Set(), last: null, refreshing: null, quota: null};
 export const onSync = fn => { state.listeners.add(fn); return () => state.listeners.delete(fn); };
 const emit = info => { state.last = info; state.listeners.forEach(fn => { try { fn(info); } catch { /* aislado */ } }); };
 export const lastEvent = () => state.last;
@@ -140,7 +140,7 @@ export async function summary() {
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
     missingOriginals: photos.filter(p => !p.blob && p.sha256 && !p.unavailable).length, errorSamples: open.filter(o => o.status === 'error').slice(0, 3).map(o => ({key: o.key, error: o.error})),
     synced: syncState.filter(s => s.status === 'sincronizado').length, lastSyncAt: (await store.getSetting('lastSyncAt', null)), lastError: (await store.getSetting('lastSyncError', null)),
-    running: !!state.running, online: typeof navigator === 'undefined' || navigator.onLine !== false};
+    quota: cfg ? state.quota : null, running: !!state.running, online: typeof navigator === 'undefined' || navigator.onLine !== false};
 }
 
 /* ---------- Transporte HTTP (con renovación automática de la sesión) ---------- */
@@ -173,6 +173,7 @@ async function cycle() {
   try {
     await push(cfg, report);
     await pull(cfg, report);
+    await refreshQuota();
     await store.setSetting('lastSyncAt', new Date().toISOString()); await store.setSetting('lastSyncError', null);
     emit({status: 'done', report}); return {status: 'done', report};
   } catch (e) {
@@ -218,20 +219,30 @@ async function push(cfg, report) {
     }
   }
 }
+/* Cuota de originales en el servidor (6 GB aviso · 7 GB alerta · 8 GB bloqueo; topes mensuales de operaciones). Solo informativa:
+   la aplica el servidor. Si no se puede consultar, la pantalla simplemente no la muestra. */
+async function refreshQuota() {
+  try { const r = await call('/v1/quota'); if (r.ok) state.quota = await r.json(); } catch (e) { if (['AUTH', 'NETWORK'].includes(e.code)) throw e; state.quota = null; }
+}
+const quotaFail = e => e.status === 507 ? fail('Almacenamiento de fotos originales lleno (límite de 8 GB). La foto queda guardada en el teléfono; avisá a la administración.', 'QUOTA_BYTES')
+  : e.status === 429 ? fail('Se alcanzó el tope mensual de operaciones del almacenamiento. La foto queda en el teléfono y se enviará cuando se renueve el cupo.', 'QUOTA_OPS')
+  : e.status === 503 ? fail('El servidor no pudo verificar el almacenamiento de originales. Se reintentará más tarde.', 'QUOTA_UNVERIFIABLE') : e;
+const QUOTA_CODES = ['QUOTA_BYTES', 'QUOTA_OPS'];
 /** Sube el original si el servidor no lo tiene. Devuelve true si lo subió. */
 async function uploadBlob(photo) {
   if (photo.size > MAX_BLOB) throw fail(`Foto de ${(photo.size / 1048576).toFixed(1)} MB: supera el máximo de 25 MB`, 'TOO_LARGE');
   const head = await call('/v1/blobs/' + photo.sha256, {method: 'HEAD'});
   if (head.ok) return false;   // ya estaba (subida previa completa): idempotente
-  const r = await call('/v1/blobs/' + photo.sha256, {method: 'PUT', headers: {'Content-Type': photo.type || 'image/jpeg', 'X-Photo-Id': photo.id}, body: photo.blob});
+  let r; try { r = await call('/v1/blobs/' + photo.sha256, {method: 'PUT', headers: {'Content-Type': photo.type || 'image/jpeg', 'X-Photo-Id': photo.id}, body: photo.blob}); } catch (e) { throw quotaFail(e); }
   const body = await r.json().catch(() => ({}));
+  if (body.quota) state.quota = body.quota;
   if (!r.ok || body.sha256 !== photo.sha256) throw fail('El servidor no confirmó el archivo original', 'BLOB');
   return true;
 }
 async function markError(o, e) {
   const cur = await store.get('outbox', o.key); if (!cur) return;
   const attempts = (cur.attempts || 0) + 1;
-  await store.putMany([['outbox', {...cur, status: 'error', attempts, nextAt: backoff(attempts), error: e.message}]], {fromSync: true});
+  await store.putMany([['outbox', {...cur, status: 'error', attempts, nextAt: QUOTA_CODES.includes(e.code) ? Date.now() + 3600000 : backoff(attempts), error: e.message}]], {fromSync: true});
 }
 /** Quita la entrada de la cola solo si sigue correspondiendo a la revisión confirmada (atómico frente a escrituras nuevas). */
 async function deleteOutbox(key, rev) {
@@ -269,7 +280,8 @@ async function downloadOriginals(report) {
     if (i % 20 === 0) { const est = await navigator.storage?.estimate?.().catch(() => null); if (est?.quota && est.usage / est.quota > 0.9) return; }
     emit({status: 'running', phase: 'originales', done: i, total: missing.length});
     const p = await store.get('photos', missing[i]); if (!p || p.blob) continue;
-    const r = await call('/v1/blobs/' + p.sha256); if (!r.ok) continue;
+    let r; try { r = await call('/v1/blobs/' + p.sha256); } catch (e) { if (e.status === 429 || e.status === 503) return; throw e; }   // sin cupo: se retoma otro día
+    if (!r.ok) continue;
     const blob = await r.blob();
     if (await sha256(blob) !== p.sha256) continue;              // nunca se guarda un archivo que no coincide
     const thumb = p.thumb || await thumbnail(blob).catch(() => null);

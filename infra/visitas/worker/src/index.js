@@ -1,20 +1,25 @@
 /* Worker «visitas-api» de CASUR: API de sincronización de Visitas de Campo.
-   - Autenticación individual con Supabase Auth (contraseña del técnico → JWT). El Worker verifica cada JWT
-     (HS256 con el secreto del proyecto o claves públicas JWKS ES256/RS256).
+   - Autenticación individual con Supabase Auth (contraseña del técnico → JWT). El Worker verifica cada JWT: firma
+     (HS256 con el secreto del proyecto o claves públicas JWKS ES256/RS256), emisor, audiencia, vigencia y sesión
+     (la sesión revocada con «cerrar sesión» deja de valer antes del vencimiento del token).
    - Datos estructurados: se reenvían a las funciones visitas_api (Supabase PostgREST) CON EL TOKEN DEL USUARIO, de modo
      que la RLS de PostgreSQL decide qué puede leer y escribir. El Worker no usa la clave service_role.
-   - Fotografías originales: bucket R2 PRIVADO (binding PHOTOS). El Worker verifica tamaño, tipo y SHA-256 antes de
-     guardarlas y registra el original en la base con una firma HMAC (BLOB_SIGNING_SECRET) que el cliente no conoce.
-     Lectura solo para usuarios autorizados por la RLS; enlaces temporales firmados (≤ 10 min) para visualizar o compartir.
+   - Fotografías originales: bucket R2 PRIVADO (binding PHOTOS). Orden obligatorio antes de tocar R2:
+       1) token y sesión válidos · 2) perfil ACTIVO de Visitas (RPC me) · 3) cuerpo leído con tope de tamaño aunque no haya
+       Content-Length · 4) tipo y firma de contenido (bytes iniciales) · 5) SHA-256 coincide · 6) reserva atómica de cuota
+       (bytes y operación clase A) en la base · 7) PUT en R2 · 8) registro del original con firma HMAC (sha:tamaño:tipo:usuario:instante).
+     Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
+     RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
    - Ningún secreto se expone: todos son «secrets» del Worker (wrangler secret put), nunca variables públicas.
-   Protocolo idéntico al cliente (modules/visitas/js/sync.js): /auth/login · /auth/refresh · /auth/logout · /v1/changes · /v1/blobs. */
+   Protocolo (modules/visitas/js/sync.js): /auth/login · /auth/refresh · /auth/logout · /v1/changes · /v1/blobs · /v1/quota. */
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const b64urlToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0));
-const SHA_RE = /^[0-9a-f]{64}$/;
+const SHA_RE = /^[0-9a-f]{64}$/, UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const IMAGE_TYPES = /^image\/(jpeg|png|webp|heic|heif|gif)$/;
 
-class HttpError extends Error { constructor(status, message, code) { super(message); this.status = status; this.code = code; } }
+class HttpError extends Error { constructor(status, message, code, extra = {}, headers = {}) { super(message); this.status = status; this.code = code; this.extra = extra; this.headers = headers; } }
 
 function cors(env, request) {
   const origin = request.headers.get('Origin'), allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -25,12 +30,24 @@ function cors(env, request) {
 const SECURITY = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'};
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json', ...SECURITY, ...headers}});
 
+/* ---------- Configuración: lo que falta se informa, nunca se asume ---------- */
+const secretOk = v => typeof v === 'string' && v.length >= 32;
+export function readiness(env) {
+  return {supabase: !!(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY), photos: !!(env.PHOTOS && typeof env.PHOTOS.put === 'function'),
+    signing: secretOk(env.BLOB_SIGNING_SECRET), links: secretOk(env.FILE_URL_SECRET)};
+}
+function need(env, ...parts) {
+  const r = readiness(env), missing = parts.filter(p => !r[p]);
+  if (missing.length) throw new HttpError(503, 'Servicio no configurado por completo', 'CONFIG', {missing});
+}
+const base = env => String(env.SUPABASE_URL || '').replace(/\/$/, '');
+
 /* ---------- JWT ---------- */
 let jwksCache = null;
 async function jwks(env) {
   if (jwksCache && jwksCache.until > Date.now()) return jwksCache.keys;
-  const r = await fetch(`${env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`);
-  if (!r.ok) throw new HttpError(503, 'No se pudieron obtener las claves públicas de autenticación');
+  const r = await fetch(`${base(env)}/auth/v1/.well-known/jwks.json`).catch(() => null);
+  if (!r?.ok) throw new HttpError(503, 'No se pudieron obtener las claves públicas de autenticación', 'UNAVAILABLE');
   const {keys = []} = await r.json(); jwksCache = {keys, until: Date.now() + 600000}; return keys;
 }
 export async function verifyJwt(token, env) {
@@ -53,28 +70,67 @@ export async function verifyJwt(token, env) {
     }
   }
   if (!ok) throw new HttpError(401, 'Token inválido', 'AUTH');
-  if (!claims.exp || claims.exp * 1000 < Date.now()) throw new HttpError(401, 'La sesión venció', 'AUTH');
-  if (claims.role !== 'authenticated' || !claims.sub) throw new HttpError(401, 'Token sin usuario', 'AUTH');
+  const now = Date.now();
+  if (!claims.exp || claims.exp * 1000 < now) throw new HttpError(401, 'La sesión venció', 'AUTH');
+  if (claims.iat && claims.iat * 1000 > now + 60000) throw new HttpError(401, 'Token inválido', 'AUTH');
+  if (claims.iss !== `${base(env)}/auth/v1`) throw new HttpError(401, 'Token de otro proyecto', 'AUTH');                    // emisor
+  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!aud.includes('authenticated')) throw new HttpError(401, 'Token con audiencia inválida', 'AUTH');                       // audiencia
+  if (claims.role !== 'authenticated' || !claims.sub || !claims.session_id) throw new HttpError(401, 'Token sin usuario o sesión', 'AUTH');
   return claims;
+}
+
+/* Sesión vigente en Auth: un «cerrar sesión» (o la revocación del administrador) invalida el token antes de que venza.
+   Se consulta GET /auth/v1/user (GoTrue verifica que la sesión del claim session_id exista) y se recuerda SESSION_CHECK_TTL
+   segundos por sesión (30 por defecto, máximo 120; 0 = siempre consultar). Si Auth no responde, se rechaza (503). */
+const sessionOk = new Map();
+async function checkSession(env, token, claims) {
+  const ttl = Math.min(Math.max(Number(env.SESSION_CHECK_TTL ?? 30) || 0, 0), 120) * 1000, hit = sessionOk.get(claims.session_id);
+  if (ttl && hit && hit > Date.now()) return;
+  let r;
+  try { r = await fetch(`${base(env)}/auth/v1/user`, {headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token}}); }
+  catch { throw new HttpError(503, 'No se pudo verificar la sesión', 'UNAVAILABLE'); }
+  if (r.status === 401 || r.status === 403 || r.status === 404) { sessionOk.delete(claims.session_id); throw new HttpError(401, 'La sesión ya no es válida', 'AUTH'); }
+  if (!r.ok) throw new HttpError(503, 'No se pudo verificar la sesión', 'UNAVAILABLE');
+  if (ttl) { if (sessionOk.size > 500) sessionOk.clear(); sessionOk.set(claims.session_id, Date.now() + ttl); }
 }
 
 /* ---------- Supabase (con el token del usuario: aplica la RLS) ---------- */
 async function rpc(env, token, fn, args) {
-  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token,
-    'Content-Type': 'application/json', 'Content-Profile': 'visitas_api', 'Accept-Profile': 'visitas_api'}, body: JSON.stringify(args)});
+  let r;
+  try {
+    r = await fetch(`${base(env)}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json', 'Content-Profile': 'visitas_api', 'Accept-Profile': 'visitas_api'}, body: JSON.stringify(args)});
+  } catch { throw new HttpError(503, 'Servicio de datos no disponible', 'UNAVAILABLE'); }
   const body = await r.json().catch(() => null);
   if (!r.ok) {
     if (r.status === 401) throw new HttpError(401, 'La sesión venció', 'AUTH');
+    if (r.status >= 500) throw new HttpError(503, 'Servicio de datos no disponible', 'UNAVAILABLE');
     throw new HttpError(body?.code === '42501' || r.status === 403 ? 403 : 400, body?.message || `Supabase respondió ${r.status}`, body?.code);
   }
   return body;
 }
+/* Funciones de cuota y lectura: cualquier fallo distinto de «sin permiso» es «no verificable» → no se escribe ni se lee. */
+async function guardedRpc(env, token, fn, args) {
+  try { return await rpc(env, token, fn, args); }
+  catch (e) {
+    if (e instanceof HttpError && (e.status === 401 || e.code === '42501')) throw e;
+    throw new HttpError(503, 'No se pudo verificar la cuota de almacenamiento', 'QUOTA_UNVERIFIABLE', {detail: e.code || null});
+  }
+}
 async function authGrant(env, grant, payload) {
-  const r = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+  const r = await fetch(`${base(env)}/auth/v1/token?grant_type=${grant}`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(payload)}).catch(() => null);
+  if (!r) throw new HttpError(503, 'Servicio de autenticación no disponible', 'UNAVAILABLE');
   if (!r.ok) throw new HttpError(401, grant === 'password' ? 'Usuario o contraseña incorrectos' : 'La sesión venció: volvé a iniciar sesión', 'AUTH');
   const t = await r.json(), me = await rpc(env, t.access_token, 'me', {});
   if (!me) throw new HttpError(403, 'Usuario sin perfil activo en Visitas', 'FORBIDDEN');
   return {token: t.access_token, refreshToken: t.refresh_token, expiresAt: new Date(Date.now() + (t.expires_in || 3600) * 1000).toISOString(), user: me, environment: me.environment || env.ENVIRONMENT};
+}
+/* Perfil activo de Visitas: se exige ANTES de leer el cuerpo de una carga o de tocar R2. */
+async function requireProfile(env, token) {
+  const me = await rpc(env, token, 'me', {});
+  if (!me) throw new HttpError(403, 'Usuario sin perfil activo en Visitas', 'FORBIDDEN');
+  return me;
 }
 
 /* ---------- Originales (R2 privado) ---------- */
@@ -83,20 +139,73 @@ async function hmacHex(secret, text) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
 }
+/* Comparación en tiempo constante de una firma hexadecimal. */
+async function hmacValid(secret, text, sigHex) {
+  if (!SHA_RE.test(sigHex || '')) return false;
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['verify']);
+  return crypto.subtle.verify('HMAC', key, Uint8Array.from(sigHex.match(/../g), h => parseInt(h, 16)), enc.encode(text));
+}
+/* Lee el cuerpo respetando el tope aunque no exista Content-Length (o sea falso). */
+async function readCapped(request, max) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader(), chunks = []; let total = 0;
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    total += value.byteLength;
+    if (total > max) { await reader.cancel().catch(() => {}); throw new HttpError(413, 'La foto supera el máximo permitido'); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total); let o = 0; for (const c of chunks) { out.set(c, o); o += c.byteLength; }
+  return out;
+}
+/* Firma de contenido: los primeros bytes deben corresponder al tipo declarado (no basta el encabezado Content-Type). */
+export function sniffsAs(type, b) {
+  const at = (i, s) => b.length >= i + s.length && [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0));
+  switch (type) {
+    case 'image/jpeg': return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case 'image/png': return b[0] === 0x89 && at(1, 'PNG') && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a;
+    case 'image/gif': return at(0, 'GIF87a') || at(0, 'GIF89a');
+    case 'image/webp': return at(0, 'RIFF') && at(8, 'WEBP');
+    case 'image/heic': case 'image/heif': return at(4, 'ftyp') && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...b.subarray(8, 12)));
+    default: return false;
+  }
+}
+const secondsToNextMonth = () => { const n = new Date(); return Math.max(60, Math.ceil((Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1) - n.getTime()) / 1000)); };
+function quotaError(reason, quota) {
+  if (reason === 'bytes') return new HttpError(507, 'Se alcanzó el límite de almacenamiento de originales; no se aceptan más fotos hasta que la administración libere o amplíe el espacio', 'QUOTA_BYTES', {quota});
+  const cls = reason === 'ops_b' ? 'B' : 'A';
+  return new HttpError(429, `Se alcanzó el tope mensual de operaciones de clase ${cls} del almacenamiento`, 'QUOTA_OPS_' + cls, {quota}, {'Retry-After': String(secondsToNextMonth())});
+}
+
 async function putBlob(request, env, claims, token, sha) {
-  const max = Number(env.MAX_PHOTO_BYTES || 26214400), type = (request.headers.get('Content-Type') || '').split(';')[0].trim();
-  if (!/^image\/(jpeg|png|webp|heic|heif|gif)$/.test(type)) throw new HttpError(415, 'Solo se aceptan imágenes');
-  const declared = Number(request.headers.get('Content-Length') || 0);
-  if (declared > max) throw new HttpError(413, 'La foto supera el máximo permitido');
-  const bytes = await request.arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > max) throw new HttpError(bytes.byteLength ? 413 : 400, bytes.byteLength ? 'La foto supera el máximo permitido' : 'Archivo vacío');
-  const got = hex(await crypto.subtle.digest('SHA-256', bytes));
-  if (got !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');
-  if (!(await env.PHOTOS.head(objectKey(sha))))
-    await env.PHOTOS.put(objectKey(sha), bytes, {sha256: sha, httpMetadata: {contentType: type}, customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});
-  const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${bytes.byteLength}:${claims.sub}:${issued}`);
-  await rpc(env, token, 'register_blob', {p_sha: sha, p_size: bytes.byteLength, p_type: type, p_issued: issued, p_sig: sig});
-  return json({sha256: sha, size: bytes.byteLength}, 201);
+  need(env, 'supabase', 'photos', 'signing');
+  const max = Math.min(Number(env.MAX_PHOTO_BYTES || 26214400), 26214400), type = (request.headers.get('Content-Type') || '').split(';')[0].trim();
+  if (!IMAGE_TYPES.test(type)) throw new HttpError(415, 'Solo se aceptan imágenes');
+  await requireProfile(env, token);                                                                                          // 2) perfil activo
+  if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, 'La foto supera el máximo permitido');
+  const bytes = await readCapped(request, max);                                                                              // 3) tope de lectura
+  if (!bytes.byteLength) throw new HttpError(400, 'Archivo vacío');
+  if (!sniffsAs(type, bytes)) throw new HttpError(415, 'El contenido no es una imagen del tipo declarado');                  // 4) firma de contenido
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');   // 5)
+  const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: bytes.byteLength, p_type: type});          // 6) cuota atómica (bytes + clase A)
+  if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
+  if (rsv.status === 'exists') return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);   // idempotente: ya estaba registrado
+  const release = () => rpc(env, token, 'release_upload', {p_sha: sha}).catch(() => {});
+  try {
+    await env.PHOTOS.put(objectKey(sha), bytes, {sha256: sha, httpMetadata: {contentType: type}, customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});   // 7)
+  } catch { await release(); throw new HttpError(502, 'El almacenamiento de originales no respondió', 'R2'); }
+  const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${bytes.byteLength}:${type}:${claims.sub}:${issued}`);
+  let reg;
+  try { reg = await rpc(env, token, 'register_blob', {p_sha: sha, p_size: bytes.byteLength, p_type: type, p_issued: issued, p_sig: sig}); }   // 8)
+  catch (e) { await release(); throw e; }
+  return json({sha256: sha, size: bytes.byteLength, quota: reg?.quota ?? null}, 201);
+}
+/* Lectura de un original: perfil activo + RLS + cargo clase B antes de abrir R2. */
+async function authorizeRead(env, token, sha, charge) {
+  const g = await guardedRpc(env, token, 'authorize_read', {p_sha: sha, p_charge: charge});
+  if (g.allowed) return g;
+  if (g.reason === 'ops_b') throw quotaError('ops_b', g.quota);
+  throw new HttpError(404, 'Original no disponible para este usuario');
 }
 async function serveObject(env, sha) {
   const obj = await env.PHOTOS.get(objectKey(sha));
@@ -111,19 +220,24 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, {status: c['Access-Control-Allow-Origin'] ? 204 : 403, headers: c});
     try {
       let res;
-      if (p === '/health') res = json({ok: true, environment: env.ENVIRONMENT || null});
-      else if (p === '/auth/login' && request.method === 'POST') { const {username, password} = await request.json(); res = json(await authGrant(env, 'password', {email: username, password})); }
-      else if (p === '/auth/refresh' && request.method === 'POST') { const {refreshToken} = await request.json(); res = json(await authGrant(env, 'refresh_token', {refresh_token: refreshToken})); }
+      if (p === '/health') res = json({ok: true, environment: env.ENVIRONMENT || null, ready: readiness(env)});
+      else if (p === '/auth/login' && request.method === 'POST') { need(env, 'supabase'); const {username, password} = await request.json(); res = json(await authGrant(env, 'password', {email: username, password})); }
+      else if (p === '/auth/refresh' && request.method === 'POST') { need(env, 'supabase'); const {refreshToken} = await request.json(); res = json(await authGrant(env, 'refresh_token', {refresh_token: refreshToken})); }
       else if (p === '/auth/logout' && request.method === 'POST') {   // revoca los tokens de renovación de esta sesión
-        const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''); await verifyJwt(token, env);
-        const r = await fetch(`${env.SUPABASE_URL}/auth/v1/logout?scope=local`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token}});
-        res = new Response(null, {status: r.ok ? 204 : 502, headers: SECURITY});
+        need(env, 'supabase');
+        const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), claims = await verifyJwt(token, env);
+        const r = await fetch(`${base(env)}/auth/v1/logout?scope=local`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token}}).catch(() => null);
+        sessionOk.delete(claims.session_id);
+        res = new Response(null, {status: r?.ok ? 204 : 502, headers: SECURITY});
       } else if (p.startsWith('/v1/files/')) {   // enlace temporal firmado (sin token): visualizar o compartir
-        const sha = p.split('/')[3], exp = Number(url.searchParams.get('exp')), uid = url.searchParams.get('uid') || '', sig = url.searchParams.get('sig') || '';
-        if (!SHA_RE.test(sha) || !exp || exp * 1000 < Date.now() || sig !== await hmacHex(env.FILE_URL_SECRET, `${sha}:${exp}:${uid}`)) throw new HttpError(403, 'Enlace vencido o inválido');
+        need(env, 'photos', 'links');
+        const sha = p.split('/')[3], exp = Number(url.searchParams.get('exp')), uid = url.searchParams.get('uid') || '', sig = url.searchParams.get('sig') || '', now = Math.floor(Date.now() / 1000);
+        if (!SHA_RE.test(sha) || !Number.isInteger(exp) || exp <= now || exp - now > 600 || !UUID_RE.test(uid) || !(await hmacValid(env.FILE_URL_SECRET, `${sha}:${exp}:${uid}`, sig))) throw new HttpError(403, 'Enlace vencido o inválido');
         res = await serveObject(env, sha);
       } else if (p.startsWith('/v1/')) {
+        need(env, 'supabase');
         const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), claims = await verifyJwt(token, env);
+        await checkSession(env, token, claims);
         const blob = p.match(/^\/v1\/blobs\/([0-9a-f]{64})(\/link)?$/);
         if (p === '/v1/changes' && request.method === 'POST') {
           if (Number(request.headers.get('Content-Length') || 0) > 2_000_000) throw new HttpError(413, 'Lote demasiado grande');
@@ -131,14 +245,17 @@ export default {
           res = json(await rpc(env, token, 'push', {p_device: String(deviceId || '').slice(0, 80), p_changes: changes}));
         } else if (p === '/v1/changes' && request.method === 'GET') {
           res = json(await rpc(env, token, 'pull', {p_since: Number(url.searchParams.get('since') || 0), p_limit: Math.min(Number(url.searchParams.get('limit') || 200), 500)}));
-        } else if (blob && request.method === 'PUT') res = await putBlob(request, env, claims, token, blob[1]);
-        else if (blob && (request.method === 'GET' || request.method === 'HEAD')) {
-          if (!(await rpc(env, token, 'can_read_blob', {p_sha: blob[1]}))) throw new HttpError(404, 'Original no disponible para este usuario');
-          if (request.method === 'HEAD') { const h = await env.PHOTOS.head(objectKey(blob[1])); res = new Response(null, {status: h ? 200 : 404, headers: SECURITY}); }
-          else res = await serveObject(env, blob[1]);
+        } else if (p === '/v1/quota' && request.method === 'GET') {
+          res = json(await guardedRpc(env, token, 'quota_status', {}));
+        } else if (blob && !blob[2] && request.method === 'PUT') res = await putBlob(request, env, claims, token, blob[1]);
+        else if (blob && !blob[2] && request.method === 'HEAD') {              // se responde desde la base: no cuesta operación en R2
+          const g = await authorizeRead(env, token, blob[1], false);
+          res = new Response(null, {status: 200, headers: {...SECURITY, 'X-Original-Size': String(g.size), 'X-Original-Type': g.type}});
+        } else if (blob && !blob[2] && request.method === 'GET') {
+          need(env, 'photos'); await authorizeRead(env, token, blob[1], true); res = await serveObject(env, blob[1]);
         } else if (blob && blob[2] && request.method === 'POST') {
-          if (!(await rpc(env, token, 'can_read_blob', {p_sha: blob[1]}))) throw new HttpError(404, 'Original no disponible para este usuario');
-          const ttl = Math.min(Number(env.FILE_URL_TTL || 300), 600), exp = Math.floor(Date.now() / 1000) + ttl, uid = claims.sub;
+          need(env, 'photos', 'links'); await authorizeRead(env, token, blob[1], true);   // el enlace reserva una lectura clase B
+          const ttl = Math.min(Math.max(Number(env.FILE_URL_TTL || 300) || 300, 30), 600), exp = Math.floor(Date.now() / 1000) + ttl, uid = claims.sub;
           const sig = await hmacHex(env.FILE_URL_SECRET, `${blob[1]}:${exp}:${uid}`);
           res = json({url: `${url.origin}/v1/files/${blob[1]}?exp=${exp}&uid=${uid}&sig=${sig}`, expiresAt: new Date(exp * 1000).toISOString()});
         } else throw new HttpError(404, 'Ruta no encontrada');
@@ -147,7 +264,7 @@ export default {
       return res;
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
-      return json({error: e instanceof HttpError ? e.message : 'Error interno', code: e.code || null}, status, c);
+      return json({error: e instanceof HttpError ? e.message : 'Error interno', code: e.code || null, ...(e.extra || {})}, status, {...c, ...(e.headers || {})});
     }
   },
 };

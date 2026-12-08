@@ -1,5 +1,5 @@
 {
- "base": "http://127.0.0.1:4590/Negocios_de_Cana_CASUR_APP/",
+ "base": "http://127.0.0.1:4590/",
  "pila": "DESARROLLO local: PostgreSQL 16 + API Supabase emulada + Worker workerd + R2 local (no certifica producción)",
  "results": [
   [
@@ -33,6 +33,10 @@
   [
    "PASS",
    "7 · Sin duplicados: reenvíos y reintentos no crean registros, revisiones ni archivos nuevos"
+  ],
+  [
+   "PASS",
+   "Cuota de originales: aviso visible a 6 GB; con 8 GB la foto queda en el teléfono con mensaje claro y se envía al liberar espacio"
   ],
   [
    "PASS",

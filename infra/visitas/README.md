@@ -43,6 +43,13 @@ Si una ejecución anterior se interrumpió y dejó un PostgreSQL vivo:
 pkill -u postgres postgres; rm -rf /tmp/casur-visitas-pg-*
 ```
 
+## Entrega para el proyecto Supabase compartido (desarrollo)
+
+La guía vigente, con el orden de aplicación, la verificación, la reversión y los riesgos residuales, es
+[`ENTREGA_DESPLIEGUE.md`](ENTREGA_DESPLIEGUE.md). Las migraciones son **dos** (`…schema.sql` y `…cuotas.sql`), la reversión está en
+`supabase/rollback/`, las plantillas de configuración en `supabase/provision/` y el catálogo del Maestro se genera con
+`node infra/visitas/tools/generar-catalogo.mjs`. La guía de abajo describe un proyecto Supabase propio y exclusivo.
+
 ## Aprovisionamiento del entorno de DESARROLLO
 
 Requiere las autorizaciones 1 a 5 de la documentación. **Nunca** se usa el Supabase de Riego e Inventario.
@@ -51,7 +58,7 @@ Requiere las autorizaciones 1 a 5 de la documentación. **Nunca** se usa el Supa
 
 Crear el proyecto `casur-visitas-desarrollo`. Después:
 
-1. Aplicar `supabase/migrations/20261202000100_visitas_schema.sql`, con la CLI (`supabase db push`) o con el editor SQL.
+1. Aplicar `supabase/migrations/20261202000100_visitas_schema.sql` y después `20261208000100_visitas_cuotas.sql`, con la CLI (`supabase db push`) o con el editor SQL.
 2. En el editor SQL, cargar la configuración. El secreto se genera en el momento y se guarda solo en Supabase y en el
    Worker:
    ```sql

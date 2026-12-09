@@ -106,7 +106,7 @@ export const scopeLabel = (r, lotNum = k => String(k).split('|')[1]) => {
    Un vínculo cambia solo el campo de relación (`visitId`, `findingId`, `followupId`) del registro existente: el id,
    las fechas, el autor y las fotos se conservan. Cada cambio queda en `linkHistory`. */
 export function link(record, field, value, {by = '', at = new Date().toISOString(), note = ''} = {}) {
-  if (!['visitId', 'findingId', 'followupId'].includes(field)) throw Error('Vínculo no admitido: ' + field);
+  if (!['visitId', 'findingId', 'followupId', 'attentionId'].includes(field)) throw Error('Vínculo no admitido: ' + field);
   const from = record[field] ?? null, to = value || null;
   if (from === to) return null;
   return {...record, [field]: to, linkHistory: [...(record.linkHistory || []), {field, from, to, at, by, note}]};
@@ -165,3 +165,26 @@ export function indicators({visits = [], findings = [], followups = [], photos =
     overdue: all.filter(r => isOverdue(r, day)).length,
   };
 }
+
+/* ---------- Solicitudes con varios conceptos ----------
+   items = [{type, code, name, source: 'catalogo'|'manual', labor, quantity, unit, area, notes}]. Un registro de una
+   sola línea (≤ 1.4: category, product, quantity, unit, area) se lee como un concepto, sin reescribirse. */
+export function itemsOf(r) {
+  if (Array.isArray(r?.items) && r.items.length) return r.items;
+  if (r?.kind !== 'solicitud' || !(r.product || r.quantity || r.area)) return [];
+  return [{type: r.category || null, code: null, name: r.product || '', source: r.product ? 'manual' : null, quantity: r.quantity ?? null, unit: r.quantity ? r.unit || '' : '', area: r.area ?? null, legacy: true}];
+}
+/** Normaliza un concepto: el nombre exacto de un producto del catálogo conserva su código; lo demás queda «manual». */
+export function normalizeItem(item, catalog = []) {
+  const name = String(item?.name || '').replace(/\s+/g, ' ').trim();
+  const hit = item?.code ? catalog.find(p => p.code === item.code) : catalog.find(p => p.name.toLowerCase() === name.toLowerCase());
+  const q = item?.quantity === '' || item?.quantity == null ? null : Number(item.quantity), a = item?.area === '' || item?.area == null ? null : Number(item.area);
+  if (q !== null && !(q >= 0)) throw Error('Cantidad inválida en «' + (name || 'concepto') + '»');
+  if (a !== null && !(a >= 0)) throw Error('Área inválida en «' + (name || 'concepto') + '»');
+  return {type: item?.type || null, code: hit ? hit.code : null, name: hit ? hit.name : name, source: hit ? 'catalogo' : name ? 'manual' : null,
+    labor: item?.labor || null, quantity: q, unit: q !== null ? item?.unit || '' : '', area: a, notes: String(item?.notes || '').trim()};
+}
+/** Resumen legible de los conceptos de una solicitud. */
+export const itemsSummary = (items, typeLabel = t => t || '') => items.map(i => [i.name || typeLabel(i.type), i.quantity !== null && i.quantity !== undefined ? `${i.quantity} ${i.unit || ''}`.trim() : '', i.area ? `${i.area} ha` : ''].filter(Boolean).join(' · ')).join('; ');
+/** Reservas documentadas (número de reserva SIAGRI); varias por solicitud. Las entregas parciales se suman aparte. */
+export const reservationsOf = r => Array.isArray(r?.reservations) ? r.reservations.filter(x => x && !x.removedAt) : [];

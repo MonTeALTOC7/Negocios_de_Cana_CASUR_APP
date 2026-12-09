@@ -157,11 +157,12 @@ export function chronologyHtml(finding, ctx = {}) {
   return `<ol class="vc-history vc-chrono">${ev.map(e => `<li data-type="${esc(e.type)}"><span>${fdt(e.at)}</span><strong>${esc(e.label)}</strong>${e.text || e.note || e.by ? `<em>${esc([e.text, e.note, e.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol>`;
 }
 /** Bloque de vínculos (visita, hallazgo) con acciones explícitas de vincular / desvincular. */
-export function linksHtml({visit = null, finding = null, allowVisit = true, allowFinding = false} = {}) {
+export function linksHtml({visit = null, finding = null, attention = null, allowVisit = true, allowFinding = false, allowAttention = false} = {}) {
   const row = (label, cur, href, field) => `<div class="vc-linkrow"><span class="vc-muted vc-small">${label}</span>${cur ? `<a class="vc-link" href="${href}">${esc(cur)}</a>` : '<span class="vc-muted">Sin vincular</span>'}
     <button class="vc-btn vc-btn--sm" type="button" data-link="${field}">${cur ? 'Cambiar' : 'Vincular'}</button>${cur ? `<button class="vc-btn vc-btn--sm" type="button" data-unlink="${field}">Desvincular</button>` : ''}</div>`;
   return `<div class="vc-links">${allowVisit ? row('Visita', visit ? 'Visita del ' + fdate(visit.startedAt) : '', visit ? '#/visita/' + visit.id : '', 'visitId') : ''}
-    ${allowFinding ? row('Hallazgo', finding ? category(finding.category).label + ' · ' + fdate(finding.observedAt) : '', finding ? '#/hallazgo/' + finding.id : '', 'findingId') : ''}</div>`;
+    ${allowFinding ? row('Hallazgo', finding ? category(finding.category).label + ' · ' + fdate(finding.observedAt) : '', finding ? '#/hallazgo/' + finding.id : '', 'findingId') : ''}
+    ${allowAttention ? row('Atención', attention ? `${attention.medium || 'Atención'} · ${fdate(attention.attendedAt || attention.createdAt)}` : '', attention ? '#/seguimiento/' + attention.id : '', 'attentionId') : ''}</div>`;
 }
 /** Acciones de vincular / desvincular (registro existente, sin duplicar). Elige entre registros del mismo productor. */
 export function bindLinks(el, storeName, rec, after) {
@@ -173,9 +174,10 @@ export function bindLinks(el, storeName, rec, after) {
       const code = rec.producer?.code || rec.producerCode || null, data = await everything();
       const list = field === 'visitId' ? data.visits.filter(v => !code || v.producer?.code === code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 40).map(v => ({id: v.id, label: `${v.producer.name} · visita del ${fdate(v.startedAt)}`, sub: v.status === 'abierta' ? 'En curso' : 'Cerrada'}))
         : field === 'findingId' ? data.findings.filter(x => x.id !== rec.id && (!code || x.producer?.code === code)).sort((a, b) => b.observedAt.localeCompare(a.observedAt)).slice(0, 40).map(x => ({id: x.id, label: `${category(x.category).label} · ${fdate(x.observedAt)}`, sub: x.producer?.name || 'Sin identificar'}))
+        : field === 'attentionId' ? data.followups.filter(x => x.kind === 'atencion' && x.id !== rec.id && (!code || x.producerCode === code)).slice(0, 40).map(x => ({id: x.id, label: `${x.medium || 'Atención'} · ${fdate(x.attendedAt || x.createdAt)}`, sub: x.text || ''}))
         : data.followups.filter(x => x.id !== rec.id && (!code || x.producerCode === code)).slice(0, 40).map(x => ({id: x.id, label: `${KIND[x.kind]?.label || 'Registro'} · ${x.text || ''}`, sub: fdate(x.createdAt)}));
       if (!list.length) { toast('No hay registros del mismo productor para vincular.'); return; }
-      const s = sheet(`<div class="vc-list">${list.map(o => `<button class="vc-item" type="button" data-pick="${esc(o.id)}"><span class="vc-item__body"><span class="vc-item__title">${esc(o.label)}</span><span class="vc-item__sub">${esc(o.sub)}</span></span></button>`).join('')}</div>`, {title: field === 'visitId' ? 'Vincular a una visita' : field === 'findingId' ? 'Vincular a un hallazgo' : 'Vincular a un seguimiento'});
+      const s = sheet(`<div class="vc-list">${list.map(o => `<button class="vc-item" type="button" data-pick="${esc(o.id)}"><span class="vc-item__body"><span class="vc-item__title">${esc(o.label)}</span><span class="vc-item__sub">${esc(o.sub)}</span></span></button>`).join('')}</div>`, {title: field === 'visitId' ? 'Vincular a una visita' : field === 'findingId' ? 'Vincular a un hallazgo' : field === 'attentionId' ? 'Vincular a una atención' : 'Vincular a un seguimiento'});
       s.body.addEventListener('click', async ev => {
         const b = ev.target.closest('[data-pick]'); if (!b) return;
         try { await linkRecord(storeName, rec.id, field, b.dataset.pick); s.close(); toast('Vinculado'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); }

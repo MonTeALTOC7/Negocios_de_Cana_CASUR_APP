@@ -1,0 +1,173 @@
+/* Solicitudes del productor (varios conceptos) y atenciones por cualquier medio (1.5).
+   - Reutiliza el almacén «followups» (kind 'solicitud' y 'atencion'): mismo flujo de sincronización, sin cambios en el servidor.
+   - Una solicitud recibida NO es una obligación del técnico; la fecha requerida es del productor.
+   - Asociar es explícito: independiente, a una visita existente, registrar también una visita, registrar una
+     atención o vincular después. Nunca se convierte un registro en otro ni se duplica. */
+import {icon} from './icons.js';
+import {$, $$, esc, fdate, fdt, toast, localInput} from './ui.js';
+import * as store from './store.js';
+import * as M from './model.js';
+import * as R from './rules.js';
+import {maestro} from './maestro.js';
+import {ACTIVE_REQUEST_TYPES, requestType, UNITS, PRIORITY, MEDIUMS, category} from './catalog.js';
+import {SIAGRI_PRODUCTS, SIAGRI_LABORS, SIAGRI_SOURCE} from './catalog-siagri.js';
+import {mount, chooseTarget, lotNum} from './views-main.js';
+
+const today = () => new Date().toISOString();
+/** Productor y suertes del registro: los del hallazgo, la visita o la atención de origen; si no, el destino actual o elegido. */
+async function originContext(params, {allowGeneral = false, title}) {
+  const finding = params.get('hallazgo') ? await store.get('findings', params.get('hallazgo')) : null;
+  const visit = params.get('visita') ? await store.get('visits', params.get('visita')) : finding?.visitId ? await store.get('visits', finding.visitId) : null;
+  const attention = params.get('atencion') ? await store.get('followups', params.get('atencion')) : null;
+  let producer = finding?.producer || visit?.producer || attention?.producer || null, lotKeys = finding?.lotKey ? [finding.lotKey] : visit?.lotKeys?.length === 1 ? [...visit.lotKeys] : attention?.lotKeys || (attention?.lotKey ? [attention.lotKey] : []);
+  if (!producer && !(attention && allowGeneral)) {
+    const t = params.get('elegir') ? {} : await M.resolveTarget().catch(() => ({}));
+    const c = t.farmCode ? {farmCode: t.farmCode, lotKey: t.lotKey} : await chooseTarget({title, allowDraft: allowGeneral});
+    if (!c) return null;
+    if (!c.draft) { const ctx = await M.contextFor(c.farmCode, c.lotKey); producer = ctx.producer; lotKeys = ctx.lotKey ? [ctx.lotKey] : []; }
+  }
+  return {finding, visit, attention, producer, lotKeys};
+}
+const lotsOf = async code => code ? (await maestro()).reader.lotsOf(code).filter(r => r.state.presence !== 'absent') : [];
+const lotPicker = (recs, sel) => recs.length ? `<div class="vc-field"><span>Suertes <span class="vc-muted vc-small">(ninguna = finca completa; podés marcar varias)</span></span><div class="vc-opts vc-opts--wrap" data-lots>${recs.map(r => `<label class="vc-chipcheck"><input type="checkbox" value="${esc(r.key)}" ${sel.includes(r.key) ? 'checked' : ''}><span>${esc(r.identity.lot)}</span></label>`).join('')}</div></div>` : '';
+const readLots = el => $$('[data-lots] input:checked', el).map(i => i.value);
+const planBlock = () => `<label class="vc-check"><input type="checkbox" data-plan-on> <span>Programar seguimiento <span class="vc-muted vc-small">(opcional: solo así aparece en la agenda)</span></span></label>
+  <div class="vc-grid2" data-plan-fields hidden><label class="vc-field"><span>Fecha de seguimiento</span><input type="date" data-plan-due></label><label class="vc-field"><span>Motivo</span><input data-plan-reason placeholder="Opcional"></label></div>`;
+const readPlan = el => $('[data-plan-on]', el)?.checked ? {dueDate: $('[data-plan-due]', el).value, reason: $('[data-plan-reason]', el).value} : null;
+
+/* ---------- Conceptos de una solicitud ---------- */
+const catalogFor = type => { const t = requestType(type); return t.group === 'insumo' ? SIAGRI_PRODUCTS.filter(p => !p.types.length || type === 'insumos' || p.types.includes(type)) : []; };
+function itemRow(i, type) {
+  const t = requestType(type), group = t.group;
+  return `<div class="vc-concept" data-item="${i}"><div class="vc-concept__head"><span class="vc-concept__n">${i + 1}</span>
+      <select class="vc-input vc-input--pill" data-i="type" aria-label="Tipo de concepto">${ACTIVE_REQUEST_TYPES.map(r => `<option value="${r.id}" ${r.id === type ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
+      <button class="vc-icon-btn" type="button" data-del-item aria-label="Quitar concepto">${icon('x')}</button></div>
+    ${group === 'labor' ? `<label class="vc-field"><span>Labor</span><input data-i="name" list="vc-labors" placeholder="Labor del catálogo o descripción"></label>`
+      : `<label class="vc-field"><span>${group === 'insumo' ? 'Producto' : 'Descripción'}</span><input data-i="name" ${group === 'insumo' ? `list="vc-prod-${esc(type)}"` : ''} placeholder="${group === 'insumo' ? 'Escribí y elegí del catálogo, o a mano' : 'Opcional'}"></label>`}
+    <span class="vc-concept__src" data-src></span>
+    <div class="vc-grid3">${group === 'insumo' || type === 'otras' ? `<label class="vc-field"><span>Cantidad</span><input type="number" inputmode="decimal" step="any" min="0" data-i="quantity"></label>
+      <label class="vc-field"><span>Unidad</span><select class="vc-input" data-i="unit">${UNITS.map(u => `<option>${u}</option>`).join('')}</select></label>` : ''}
+      <label class="vc-field"><span>Área (ha)</span><input type="number" inputmode="decimal" step="any" min="0" data-i="area"></label></div></div>`;
+}
+const datalists = () => `<datalist id="vc-labors">${Object.entries(SIAGRI_LABORS).map(([c, n]) => `<option value="${esc(n)}" label="${esc(c)}"></option>`).join('')}</datalist>
+  ${ACTIVE_REQUEST_TYPES.filter(t => t.group === 'insumo').map(t => `<datalist id="vc-prod-${t.id}">${catalogFor(t.id).map(p => `<option value="${esc(p.name)}" label="${esc(p.code)}"></option>`).join('')}</datalist>`).join('')}`;
+function readItems(el) {
+  return $$('[data-item]', el).map(row => {
+    const v = k => $(`[data-i="${k}"]`, row)?.value ?? '';
+    const type = v('type'), group = requestType(type).group, name = v('name').trim();
+    const laborCode = group === 'labor' ? Object.entries(SIAGRI_LABORS).find(([, n]) => n.toLowerCase() === name.toLowerCase())?.[0] || null : null;
+    const it = R.normalizeItem({type, name, quantity: v('quantity'), unit: v('unit'), area: v('area')}, group === 'insumo' ? SIAGRI_PRODUCTS : []);
+    if (group === 'labor') { it.labor = laborCode; it.source = laborCode ? 'catalogo' : name ? 'manual' : null; it.name = laborCode ? SIAGRI_LABORS[laborCode] : name; }
+    return it;
+  }).filter(i => i.name || i.quantity !== null || i.area !== null || i.type);
+}
+function paintSource(row) {
+  const type = $('[data-i="type"]', row).value, group = requestType(type).group, name = $('[data-i="name"]', row)?.value.trim() || '', box = $('[data-src]', row);
+  if (!box) return;
+  const hit = group === 'insumo' ? SIAGRI_PRODUCTS.find(p => p.name.toLowerCase() === name.toLowerCase()) : group === 'labor' ? Object.entries(SIAGRI_LABORS).find(([, n]) => n.toLowerCase() === name.toLowerCase()) : null;
+  box.innerHTML = !name || group === 'servicio' ? '' : hit ? `<span class="vc-tag vc-tag--ok">${icon('check')}Catálogo oficial · ${esc(Array.isArray(hit) ? hit[0] : hit.code)}</span>` : `<span class="vc-tag vc-tag--warn">${icon('edit')}Ingreso manual</span>`;
+}
+
+/* ---------- Nueva solicitud ---------- */
+export async function viewRequestNew(params) {
+  const ctx = await originContext(params, {title: 'Solicitud: productor y suerte'}); if (!ctx) { history.back(); return; }
+  const {finding, visit, attention, producer} = ctx, recs = await lotsOf(producer.code);
+  const visits = (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12);
+  const preType = params.get('tipo') && requestType(params.get('tipo')).id === params.get('tipo') ? params.get('tipo') : 'fertilizantes';
+  const fixed = finding || visit || attention;
+  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">Nueva solicitud</p><h1>${esc(producer.name)}</h1></div></div>
+    <p class="vc-muted vc-small">Registrá lo que pide el productor. Recibir una solicitud no te obliga a darle seguimiento.${fixed ? ` Origen: ${finding ? 'hallazgo ' + esc(category(finding.category).label) : attention ? 'atención del ' + fdate(attention.attendedAt || attention.createdAt) : 'visita del ' + fdate(visit.startedAt)}.` : ''}</p>
+    ${lotPicker(recs, ctx.lotKeys)}
+    <p class="vc-label">Conceptos solicitados</p><div class="vc-stack" data-items>${itemRow(0, preType)}</div>
+    <button class="vc-btn vc-btn--sm" type="button" data-add-item>${icon('plus')}Otro concepto</button>
+    <label class="vc-field" style="margin-top:12px"><span>Detalle o justificación</span><textarea data-text rows="2" placeholder="Opcional si cargaste los conceptos"></textarea></label>
+    <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body"><div class="vc-grid2">
+      <label class="vc-field"><span>Fecha requerida por el productor</span><input type="date" data-x="requiredDate"></label>
+      <label class="vc-field"><span>Prioridad</span><select data-x="priority"><option value="">Sin definir</option>${PRIORITY.map(p => `<option>${p}</option>`).join('')}</select></label>
+      <label class="vc-field"><span>Responsable de gestionarla</span><input data-x="responsible"></label><label class="vc-field"><span>Observaciones</span><input data-x="notes"></label></div></div></details>
+    ${fixed ? '' : `<fieldset class="vc-assoc"><legend class="vc-label">Asociación</legend>
+      ${[['independiente', 'Independiente'], ['visita', 'Asociar a una visita existente'], ['nueva-visita', 'Registrar también una visita de campo'], ['atencion', 'Registrar una atención al productor'], ['despues', 'Vincular después']].map(([v, l], i) => `<label class="vc-radio"><input type="radio" name="assoc" value="${v}" ${i === 0 ? 'checked' : ''} ${v === 'visita' && !visits.length ? 'disabled' : ''}><span>${l}${v === 'visita' && !visits.length ? ' <span class="vc-muted vc-small">(sin visitas de este productor)</span>' : ''}</span></label>`).join('')}
+      <div data-assoc-visit hidden><label class="vc-field"><span>Visita</span><select data-visit>${visits.map(v => `<option value="${esc(v.id)}">Visita del ${fdate(v.startedAt)}${v.status === 'abierta' ? ' · en curso' : ''}</option>`).join('')}</select></label></div>
+      <div data-assoc-att hidden><label class="vc-field"><span>Medio de la atención</span><select data-medium>${MEDIUMS.map(m => `<option>${m}</option>`).join('')}</select></label></div></fieldset>`}
+    ${planBlock()}
+    ${datalists()}
+    <p class="vc-muted vc-small">Catálogo de referencia: ${esc(SIAGRI_SOURCE.file)} (corte ${fdate(SIAGRI_SOURCE.cutoff)}). No hay integración automática con SIAGRI.</p>
+    <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar solicitud</button></div></section>`);
+  const items = $('[data-items]', el);
+  el.addEventListener('change', e => {
+    if (e.target.matches('[data-plan-on]')) $('[data-plan-fields]', el).hidden = !e.target.checked;
+    if (e.target.name === 'assoc') { $('[data-assoc-visit]', el).hidden = e.target.value !== 'visita'; $('[data-assoc-att]', el).hidden = e.target.value !== 'atencion'; }
+    if (e.target.matches('[data-i="type"]')) { const row = e.target.closest('[data-item]'), i = Number(row.dataset.item); const keep = $('[data-i="name"]', row)?.value || ''; row.outerHTML = itemRow(i, e.target.value); const nr = $(`[data-item="${i}"]`, items); const n = $('[data-i="name"]', nr); if (n) n.value = keep; paintSource(nr); }
+  });
+  el.addEventListener('input', e => { if (e.target.matches('[data-i="name"]')) paintSource(e.target.closest('[data-item]')); });
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-add-item]')) { const n = $$('[data-item]', items).length, last = $$('[data-i="type"]', items).at(-1)?.value || preType; items.insertAdjacentHTML('beforeend', itemRow(n, last)); $(`[data-item="${n}"] [data-i="name"]`, items)?.focus(); return; }
+    if (e.target.closest('[data-del-item]')) { const rows = $$('[data-item]', items); if (rows.length > 1) { e.target.closest('[data-item]').remove(); $$('[data-item]', items).forEach((r, i) => { r.dataset.item = i; $('.vc-concept__n', r).textContent = i + 1; }); } return; }
+    if (!e.target.closest('[data-save]')) return;
+    const btn = e.target.closest('[data-save]');
+    try {
+      const list = readItems(el), text = $('[data-text]', el).value.trim();
+      if (!list.some(i => i.name) && !text) { toast('Indicá al menos un concepto o el detalle de la solicitud'); return; }
+      const extra = {items: list, category: list[0]?.type || preType}; for (const i of $$('[data-x]', el)) if (i.value !== '') extra[i.dataset.x] = i.value;
+      const assoc = $('input[name="assoc"]:checked', el)?.value || (fixed ? 'origen' : 'independiente');
+      btn.disabled = true;
+      let linkVisit = visit;
+      if (assoc === 'visita') linkVisit = await store.get('visits', $('[data-visit]', el).value);
+      if (assoc === 'nueva-visita') linkVisit = await M.createVisit({farmCode: producer.code, lotKeys: readLots(el)});
+      const summary = text || R.itemsSummary(list, t => requestType(t).label);
+      let att = attention;
+      if (assoc === 'atencion') att = await M.createFollowup({kind: 'atencion', context: {producer}, lotKeys: readLots(el), text: 'Solicitud: ' + summary, extra: {medium: $('[data-medium]', el).value, attendedAt: today()}});
+      const f = await M.createFollowup({kind: 'solicitud', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text: summary, extra: {...extra, association: assoc, attentionId: att?.id || null}, followup: readPlan(el)});
+      toast(assoc === 'nueva-visita' ? 'Solicitud y visita registradas' : assoc === 'atencion' ? 'Solicitud y atención registradas' : 'Solicitud registrada');
+      location.hash = '#/seguimiento/' + f.id;
+    } catch (err) { toast(err.message, {kind: 'error'}); btn.disabled = false; }
+  });
+}
+
+/* ---------- Nueva atención al productor ---------- */
+export async function viewAttentionNew(params) {
+  const ctx = await originContext(params, {allowGeneral: true, title: 'Atención: productor (o general)'}); if (!ctx) { history.back(); return; }
+  const {visit, finding, producer} = ctx, recs = await lotsOf(producer?.code);
+  const visits = producer ? (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12) : [];
+  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">Atención al productor</p><h1>${producer ? esc(producer.name) : 'General (sin finca)'}</h1></div></div>
+    <p class="vc-muted vc-small">Registrá una atención por cualquier medio. No cuenta como visita de campo.${producer ? '' : ' Sin productor, el registro queda en el teléfono y solo se sincroniza si el servidor autoriza registros generales a tu perfil.'}</p>
+    <div class="vc-field"><span>Medio</span><div class="vc-seg vc-seg--wrap" role="radiogroup" data-mediums>${MEDIUMS.map((m, i) => `<button type="button" data-medium="${m}" aria-pressed="${i === (visit ? 0 : 2) ? 'true' : 'false'}">${m}</button>`).join('')}</div></div>
+    <label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(visit?.startedAt || today())}"></label>
+    <label class="vc-field"><span>Tema o resumen</span><textarea data-text rows="3" placeholder="Lo único necesario"></textarea></label>
+    <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body">
+      ${lotPicker(recs, ctx.lotKeys)}
+      <label class="vc-field"><span>Acuerdos</span><textarea data-x="agreements" rows="2"></textarea></label>
+      <label class="vc-field"><span>Participantes</span><input data-x="participants" placeholder="Opcional"></label></div></details>
+    ${producer && !visit && !finding ? `<fieldset class="vc-assoc"><legend class="vc-label">Asociación</legend>
+      ${[['independiente', 'Independiente'], ['visita', 'Asociar a una visita existente'], ['despues', 'Vincular después']].map(([v, l], i) => `<label class="vc-radio"><input type="radio" name="assoc" value="${v}" ${i === 0 ? 'checked' : ''} ${v === 'visita' && !visits.length ? 'disabled' : ''}><span>${l}</span></label>`).join('')}
+      <div data-assoc-visit hidden><label class="vc-field"><span>Visita</span><select data-visit>${visits.map(v => `<option value="${esc(v.id)}">Visita del ${fdate(v.startedAt)}</option>`).join('')}</select></label></div></fieldset>` : ''}
+    ${producer ? planBlock() : ''}
+    <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar atención</button></div></section>`);
+  el.addEventListener('click', async e => {
+    const mb = e.target.closest('[data-medium]'); if (mb) { $$('[data-medium]', el).forEach(b => b.setAttribute('aria-pressed', String(b === mb))); return; }
+    if (!e.target.closest('[data-save]')) return;
+    const text = $('[data-text]', el).value.trim(); if (!text) { toast('Escribí el tema o resumen'); $('[data-text]', el).focus(); return; }
+    const when = $('[data-when]', el).value, extra = {medium: $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro', attendedAt: when ? new Date(when).toISOString() : today()};
+    for (const i of $$('[data-x]', el)) if (i.value.trim()) extra[i.dataset.x] = i.value.trim();
+    const assoc = $('input[name="assoc"]:checked', el)?.value || (visit || finding ? 'origen' : 'independiente');
+    const linkVisit = assoc === 'visita' ? await store.get('visits', $('[data-visit]', el).value) : visit;
+    try {
+      const f = await M.createFollowup({kind: 'atencion', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text, extra: {...extra, association: assoc}, followup: producer ? readPlan(el) : null});
+      toast('Atención registrada'); location.hash = '#/seguimiento/' + f.id;
+    } catch (err) { toast(err.message, {kind: 'error'}); }
+  });
+  el.addEventListener('change', e => {
+    if (e.target.matches('[data-plan-on]')) $('[data-plan-fields]', el).hidden = !e.target.checked;
+    if (e.target.name === 'assoc') $('[data-assoc-visit]', el).hidden = e.target.value !== 'visita';
+  });
+}
+
+/* ---------- Bloques de detalle (usados en la ficha del registro) ---------- */
+export function requestDetailHtml(f) {
+  const items = R.itemsOf(f);
+  return items.length ? `<table class="vc-table vc-table--compact"><thead><tr><th>Concepto</th><th>Tipo</th><th>Cantidad</th><th>Área</th></tr></thead><tbody>${items.map(i => `<tr><td>${esc(i.name || '—')}${i.source === 'manual' ? ' <span class="vc-tag vc-tag--warn">manual</span>' : i.source === 'catalogo' ? ` <span class="vc-tag vc-tag--ok">${esc(i.code || i.labor || 'catálogo')}</span>` : ''}</td><td>${esc(requestType(i.type || f.category).label)}</td><td>${i.quantity !== null && i.quantity !== undefined ? esc(`${i.quantity} ${i.unit || ''}`) : '—'}</td><td>${i.area ? esc(i.area + ' ha') : '—'}</td></tr>`).join('')}</tbody></table>` : '';
+}
+export function attentionDetailHtml(f) {
+  return `<dl class="vc-agro vc-agro--compact"><div><dt>Medio</dt><dd>${esc(f.medium || '—')}</dd></div><div><dt>Fecha</dt><dd>${fdt(f.attendedAt || f.createdAt)}</dd></div>${f.participants ? `<div><dt>Participantes</dt><dd>${esc(f.participants)}</dd></div>` : ''}</dl>
+    ${f.agreements ? `<p class="vc-prose"><strong>Acuerdos:</strong> ${esc(f.agreements)}</p>` : ''}`;
+}

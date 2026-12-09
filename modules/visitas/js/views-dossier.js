@@ -7,7 +7,7 @@ import {$, $$, esc, fdate, fdt, fha, relTime, blobUrl} from './ui.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
-import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType, stateOf, isFinal} from './catalog.js';
+import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType, stateOf, isFinal, MEDIUMS} from './catalog.js';
 import * as R from './rules.js';
 import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
@@ -234,25 +234,28 @@ const kindFor = x => x.kind || 'hallazgo', stOf = x => x.kind ? x.state : x.stat
 const passFilter = (x, f) => f === 'agenda' ? R.isRealPending(x) : f === 'vencidos' ? M.isOverdue(x) : f === 'sin-cierre' ? !isFinal(kindFor(x), stOf(x)) : f === 'cerrados' ? isFinal(kindFor(x), stOf(x)) : true;
 export async function viewGestion(params) {
   let data; try { data = await M.everything(); } catch (e) { mount(errorCard('No se pudieron leer los registros de este teléfono', e)); return; }
-  let k = params.get('k') || 'hallazgos', f = params.get('f') || 'todos', q = '', origin = '';
+  let k = params.get('k') || 'hallazgos', f = params.get('f') || 'todos', q = '', origin = '', since = '', medium = '', zone = '';
   if (f === 'abiertos') f = 'sin-cierre';
   if (k === 'vencidos') { k = 'todos'; f = 'vencidos'; }
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Gestión técnica</h1><p class="vc-muted">Problemas observados y lo que se recomendó, solicitó y acordó</p></div><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar">${icon('plus')}Registrar</a></div>
     ${tabsHtml(GKINDS, k)}
     <div class="vc-toolbar vc-toolbar--wrap" style="margin-top:10px"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, suerte o texto" data-q data-casur-query></label>
       <div class="vc-seg" role="group" aria-label="Estado">${GFILTERS.map(([x, l]) => `<button type="button" data-f="${x}" aria-pressed="${x === f}">${l}</button>`).join('')}</div>
-      <select class="vc-input vc-input--pill" data-origin aria-label="Origen"><option value="">Visitas y campo</option><option value="campo">Solo hallazgos de campo</option><option value="visita">Solo de visitas formales</option></select></div></section>
+      <select class="vc-input vc-input--pill" data-origin aria-label="Origen"><option value="">Visitas y campo</option><option value="campo">Solo hallazgos de campo</option><option value="visita">Solo de visitas formales</option></select>
+      <label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-since></label>
+      <select class="vc-input vc-input--pill" data-zone aria-label="Zona"><option value="">Todas las zonas</option>${[...new Set([...data.findings, ...data.followups, ...data.visits].map(x => x.producer?.zone).filter(Boolean))].sort().map(z => `<option>${esc(z)}</option>`).join('')}</select>
+      <select class="vc-input vc-input--pill" data-medium aria-label="Medio"><option value="">Todos los medios</option>${MEDIUMS.map(m => `<option>${m}</option>`).join('')}</select></div></section>
     <div class="vc-stack" data-list></div>`);
   const match = (x, ...texts) => !q || texts.join(' ').toLowerCase().includes(q.toLowerCase());
   const render = () => {
     const list = $('[data-list]', el);
     if (k === 'hallazgos') {
-      const items = data.findings.filter(x => passFilter(x, f)
+      const items = data.findings.filter(x => passFilter(x, f) && (!since || String(x.observedAt) >= since) && (!zone || x.producer?.zone === zone)
         && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producer?.name || '', x.producer?.code || '', lotNum(x.lotKey), x.observation, x.diagnosis || '', category(x.category).label)).sort((a, b) => byDate(a.observedAt, b.observedAt));
       list.innerHTML = items.map(x => findingRow(x, {photos: data.photos})).join('') || `<p class="vc-empty">Sin hallazgos con estos filtros.</p>`;
       hydrate(list, data.photos);
     } else {
-      const items = data.followups.filter(x => (k === 'todos' || x.kind === k) && passFilter(x, f)
+      const items = data.followups.filter(x => (k === 'todos' || x.kind === k) && passFilter(x, f) && (!since || String(x.attendedAt || x.createdAt) >= since) && (!medium || x.medium === medium) && (!zone || x.producer?.zone === zone)
         && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producerName || '', x.producerCode || '', lotNum(x.lotKey), x.text, x.responsible || '')).sort((a, b) => (R.dueOf(a) || '9').localeCompare(R.dueOf(b) || '9') || byDate(a.createdAt, b.createdAt));
       list.innerHTML = items.length ? `<section class="vc-card"><div class="vc-list">${items.map(followupRow).join('')}</div></section>` : `<p class="vc-empty">${f === 'agenda' ? 'Nada programado: los registros no generan pendientes por sí solos.' : f === 'vencidos' ? 'Nada vencido.' : 'Sin registros con estos filtros.'}</p>`;
     }
@@ -264,6 +267,9 @@ export async function viewGestion(params) {
   });
   $('[data-q]', el).addEventListener('input', e => { q = e.target.value; render(); });
   $('[data-origin]', el).addEventListener('change', e => { origin = e.target.value; render(); });
+  $('[data-since]', el).addEventListener('change', e => { since = e.target.value; render(); });
+  $('[data-zone]', el).addEventListener('change', e => { zone = e.target.value; render(); });
+  $('[data-medium]', el).addEventListener('change', e => { medium = e.target.value; render(); });
   render();
 }
 

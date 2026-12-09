@@ -113,3 +113,25 @@ test('indicadores sin doble conteo: atención por teléfono no es visita; produc
   assert.equal(k.recommendations, 1); assert.equal(k.requestsReceived, 1); assert.equal(k.requestsManaged, 1); assert.equal(k.reservations, 1);
   assert.equal(k.followupsScheduled, 1); assert.equal(k.realPending, 2); assert.equal(k.overdue, 1, 'el compromiso sin fecha no vence; el seguimiento del 05 sí');
 });
+
+test('solicitudes: varios conceptos, catálogo oficial con código, manual marcado y registros heredados de una línea', async () => {
+  const {SIAGRI_PRODUCTS, SIAGRI_LABORS} = await import('../modules/visitas/js/catalog-siagri.js');
+  const {ACTIVE_REQUEST_TYPES, requestType, MEDIUMS} = await import('../modules/visitas/js/catalog.js');
+  assert.ok(SIAGRI_PRODUCTS.length > 10 && Object.keys(SIAGRI_LABORS).length > 5);
+  assert.ok(SIAGRI_PRODUCTS.every(p => p.code && p.name && !('cantidad' in p) && !('productor' in p)), 'solo referencia: sin cantidades ni productores');
+  const hit = R.normalizeItem({type: 'herbicidas', name: ' ametrina. ', quantity: '10', unit: 'L'}, SIAGRI_PRODUCTS);
+  assert.deepEqual([hit.source, hit.code, hit.name, hit.quantity], ['catalogo', '62000014', 'AMETRINA.', 10]);
+  const man = R.normalizeItem({type: 'fertilizantes', name: 'Abono X', area: '2'}, SIAGRI_PRODUCTS);
+  assert.deepEqual([man.source, man.code, man.unit, man.area], ['manual', null, '', 2]);
+  assert.throws(() => R.normalizeItem({name: 'x', quantity: '-1'}), /Cantidad inválida/);
+  assert.deepEqual(R.itemsOf({kind: 'solicitud', category: 'fertilizantes', product: 'Urea', quantity: 5, unit: 'qq'}).map(i => [i.name, i.source, i.legacy]), [['Urea', 'manual', true]]);
+  assert.deepEqual(R.itemsOf({kind: 'solicitud', text: 'Solo texto'}), []);
+  assert.equal(R.itemsSummary([hit, man], t => requestType(t).label), 'AMETRINA. · 10 L; Abono X · 2 ha');
+  for (const id of ['fertilizantes', 'herbicidas', 'insecticidas', 'madurantes', 'semilla', 'insumos', 'labores', 'preparacion', 'maquinaria', 'riego', 'servicios', 'asistencia', 'otras']) assert.ok(ACTIVE_REQUEST_TYPES.some(t => t.id === id), id);
+  assert.equal(requestType('planimetria').label, 'Planimetría', 'tipos heredados siguen legibles'); assert.ok(!ACTIVE_REQUEST_TYPES.some(t => t.id === 'planimetria'));
+  assert.deepEqual(MEDIUMS, ['Campo', 'Oficina', 'Teléfono', 'WhatsApp', 'Reunión', 'Otro']);
+});
+test('catálogo derivado al día con su fuente (Insumos, solo lectura)', async () => {
+  const {execFileSync} = await import('node:child_process');
+  assert.match(execFileSync('node', ['tools/visitas-catalogo-siagri.mjs', '--check'], {encoding: 'utf8'}), /al día/);
+});

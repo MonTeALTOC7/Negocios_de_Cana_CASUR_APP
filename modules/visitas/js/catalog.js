@@ -126,21 +126,35 @@ export function filledDetails(cat, details = {}) {
     .map(({f, v}) => ({id: f.id, label: f.label, value: Array.isArray(v) ? v.join(', ') : f.type === 'number' ? `${Number(v).toLocaleString('es-NI', {maximumFractionDigits: 2})}${f.unit ? ' ' + f.unit : ''}` : String(v)}));
 }
 
+/* Tipos de solicitud (1.5). `group` define los campos del concepto: insumo (producto del catálogo, cantidad, unidad,
+   área), labor (labor del catálogo SIAGRI, área), servicio (descripción, área). `legacy`: tipos de versiones ≤ 1.4,
+   que se siguen mostrando en registros antiguos pero ya no se ofrecen al crear. */
 export const REQUEST_TYPES = [
-  {id: 'fertilizantes', label: 'Fertilizantes', fields: ['producto', 'cantidad', 'area']},
-  {id: 'herbicidas', label: 'Herbicidas', fields: ['producto', 'cantidad', 'area']},
-  {id: 'insumos', label: 'Otros insumos', fields: ['producto', 'cantidad']},
-  {id: 'riego', label: 'Riego', fields: ['area']},
-  {id: 'mecanizadas', label: 'Labores mecanizadas', fields: ['producto', 'area']},
-  {id: 'manuales', label: 'Labores manuales', fields: ['producto', 'area']},
-  {id: 'resiembra', label: 'Resiembra', fields: ['area', 'cantidad']},
-  {id: 'semilla', label: 'Semilla', fields: ['producto', 'cantidad']},
-  {id: 'planimetria', label: 'Planimetría', fields: ['area']},
-  {id: 'asistencia', label: 'Asistencia técnica', fields: []},
-  {id: 'cosecha', label: 'Cosecha', fields: ['area']},
-  {id: 'otras', label: 'Otras necesidades', fields: ['producto', 'cantidad']},
+  {id: 'fertilizantes', label: 'Fertilizantes', group: 'insumo', icon: 'fertilizacion', fields: ['producto', 'cantidad', 'area']},
+  {id: 'herbicidas', label: 'Herbicidas', group: 'insumo', icon: 'malezas', fields: ['producto', 'cantidad', 'area']},
+  {id: 'insecticidas', label: 'Insecticidas', group: 'insumo', icon: 'plagas', fields: ['producto', 'cantidad', 'area']},
+  {id: 'madurantes', label: 'Madurantes', group: 'insumo', icon: 'madurantes', fields: ['producto', 'cantidad', 'area']},
+  {id: 'semilla', label: 'Semilla', group: 'insumo', icon: 'semilleros', fields: ['producto', 'cantidad']},
+  {id: 'insumos', label: 'Otros insumos', group: 'insumo', icon: 'archive', fields: ['producto', 'cantidad']},
+  {id: 'labores', label: 'Labores', group: 'labor', icon: 'labores', fields: ['producto', 'area']},
+  {id: 'preparacion', label: 'Preparación de suelo', group: 'labor', icon: 'renovacion', fields: ['area']},
+  {id: 'maquinaria', label: 'Maquinaria', group: 'servicio', icon: 'settings', fields: ['producto', 'area']},
+  {id: 'riego', label: 'Riego', group: 'servicio', icon: 'riego', fields: ['area']},
+  {id: 'servicios', label: 'Servicios', group: 'servicio', icon: 'clipboard', fields: ['producto']},
+  {id: 'asistencia', label: 'Apoyo técnico', group: 'servicio', icon: 'atencion', fields: []},
+  {id: 'otras', label: 'Otros', group: 'servicio', icon: 'otros', fields: ['producto', 'cantidad']},
+  {id: 'mecanizadas', label: 'Labores mecanizadas', group: 'labor', legacy: true, fields: ['producto', 'area']},
+  {id: 'manuales', label: 'Labores manuales', group: 'labor', legacy: true, fields: ['producto', 'area']},
+  {id: 'resiembra', label: 'Resiembra', group: 'servicio', legacy: true, fields: ['area', 'cantidad']},
+  {id: 'planimetria', label: 'Planimetría', group: 'servicio', legacy: true, fields: ['area']},
+  {id: 'cosecha', label: 'Cosecha', group: 'servicio', legacy: true, fields: ['area']},
 ];
-export const requestType = id => REQUEST_TYPES.find(r => r.id === id) || REQUEST_TYPES.at(-1);
+export const ACTIVE_REQUEST_TYPES = REQUEST_TYPES.filter(r => !r.legacy);
+/* Medios de una atención al productor. Solo «Campo» es presencial en la finca; ninguna atención es una visita formal. */
+export const MEDIUMS = ['Campo', 'Oficina', 'Teléfono', 'WhatsApp', 'Reunión', 'Otro'];
+/* Reserva SIAGRI documentada a mano (no hay integración automática). Reserva ≠ entrega ≠ aplicación agronómica. */
+export const RESERVATION_STATES = ['Reservada', 'Entregada parcialmente', 'Entregada', 'Anulada'];
+export const requestType = id => REQUEST_TYPES.find(r => r.id === id) || REQUEST_TYPES.find(r => r.id === 'otras');
 export const UNITS = ['qq', 'kg', 'L', 'sacos', 't', 'ha', 'mz', 'horas', 'jornales', 'unidades'];
 export const PRIORITY = ['Alta', 'Media', 'Baja'];
 

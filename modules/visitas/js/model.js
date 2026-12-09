@@ -208,10 +208,10 @@ export const cancelScheduledFollowup = (storeName, id, data = {}) => updatePlan(
 /* ---------- Vínculos explícitos entre registros existentes ----------
    Nunca se crea una visita ni se duplica un registro: se cambia la relación del registro existente y queda trazada.
    Un hallazgo sin productor que se vincula a una visita adopta el contexto de la visita (identificación explícita). */
-const LINKABLE = {findings: ['visitId'], photos: ['visitId', 'findingId', 'followupId'], followups: ['visitId', 'findingId']};
+const LINKABLE = {findings: ['visitId'], photos: ['visitId', 'findingId', 'followupId'], followups: ['visitId', 'findingId', 'attentionId']};
 export async function linkRecord(storeName, id, field, targetId, {note = ''} = {}) {
   if (!LINKABLE[storeName]?.includes(field)) throw Error('Vínculo no admitido');
-  const targetStore = {visitId: 'visits', findingId: 'findings', followupId: 'followups'}[field];
+  const targetStore = {visitId: 'visits', findingId: 'findings', followupId: 'followups', attentionId: 'followups'}[field];
   const target = targetId ? await store.get(targetStore, targetId) : null;
   if (targetId && (!target || target.deletedAt)) throw Error('El registro de destino no existe en este teléfono.');
   if (targetId && targetStore === 'visits' && isIncompleteVisit(target)) throw Error('La visita no tiene productor: completala primero.');

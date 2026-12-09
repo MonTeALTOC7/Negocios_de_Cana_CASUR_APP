@@ -12,6 +12,7 @@ import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './view
 import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
+import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
 export const VISITAS_VERSION = '1.5.0';
 protectModuleActivity(window);
@@ -62,6 +63,7 @@ const ROUTES = {
   productores: (_, p) => viewProducers(p), gestion: (_, p) => viewGestion(p), evidencias: (_, p) => viewEvidence(p), suerte: id => viewLot(decodeURIComponent(id)),
   bitacora: () => go('#/gestion?k=hallazgos'),   // rutas anteriores (enlaces guardados) se redirigen sin perder nada
   visitas: () => viewVisits(), nueva: (_, p) => viewNewVisit(p), visita: id => viewVisit(id),
+  solicitud: (id, p) => id === 'nueva' ? viewRequestNew(p) : go('#/seguimiento/' + id), atencion: (id, p) => id === 'nueva' ? viewAttentionNew(p) : go('#/seguimiento/' + id),
   seguimiento: (id, p) => id === 'nuevo' ? viewFollowupNew(p) : id ? viewFollowup(id) : go('#/gestion?k=' + (p.get('k') || 'recomendacion')),
   productor: (id, p) => viewProducer(id, p), informes: () => viewReports(), informe: (id, p, rest) => viewReport(id, rest), datos: () => viewData(),
 };

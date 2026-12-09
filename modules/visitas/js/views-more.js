@@ -7,6 +7,7 @@ import {maestro, searchFarms} from './maestro.js';
 import {gps, featuresFor, startGps, stopGps} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, STATES, OPEN, KIND, REQUEST_TYPES, requestType, UNITS, PRIORITY, stateOf, stateOptions, isFinal} from './catalog.js';
 import * as R from './rules.js';
+import {viewRequestNew, viewAttentionNew, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
 import {BACKUP_STATES} from './photos.js';
 import * as SY from './sync.js';
@@ -118,10 +119,13 @@ async function viewIncompleteVisit(v) {
 /** Formulario de recomendación / solicitud / compromiso: solo el texto es necesario; lo demás es opcional. */
 export async function viewFollowupNew(params) {
   const kind = params.get('tipo') || 'recomendacion', findingId = params.get('hallazgo');
+  // Solicitudes y atenciones tienen formulario propio (varios conceptos, medio, asociación).
+  if (kind === 'solicitud' || kind === 'atencion') { const q = new URLSearchParams(params); q.delete('tipo'); history.replaceState(null, '', `#/${kind}/nueva${q.toString() ? '?' + q : ''}`); return kind === 'solicitud' ? viewRequestNew(q) : viewAttentionNew(q); }
   const finding = findingId ? await store.get('findings', findingId) : null;
   // Contexto: el del hallazgo, el de la visita indicada o el destino actual. Nunca se crea una visita para registrar seguimiento.
   const visit = finding?.visitId ? await store.get('visits', finding.visitId) : !finding && params.get('visita') ? await store.get('visits', params.get('visita')) : null;
-  let producer = finding?.producer || visit?.producer || null, lotPre = finding?.lotKey || (visit?.lotKeys?.length === 1 ? visit.lotKeys[0] : null);
+  const attention = params.get('atencion') ? await store.get('followups', params.get('atencion')) : null;
+  let producer = finding?.producer || visit?.producer || attention?.producer || null, lotPre = finding?.lotKey || (visit?.lotKeys?.length === 1 ? visit.lotKeys[0] : null);
   if (!producer) {
     const t = await M.resolveTarget().catch(() => ({}));
     let c = t.farmCode ? {farmCode: t.farmCode, lotKey: t.lotKey} : await chooseTarget({title: `${KIND[kind].label}: productor y suerte`});
@@ -154,8 +158,9 @@ export async function viewFollowupNew(params) {
     if (kind === 'solicitud') extra.category = $('[data-cat]', el).value;
     // Emitir una recomendación NO cambia el estado del hallazgo ni crea pendientes (seguimiento opcional, 1.5).
     const planOn = $('[data-plan-on]', el)?.checked, followup = planOn ? {dueDate: $('[data-plan-due]', el).value, reason: $('[data-plan-reason]', el).value} : null;
+    if (attention) extra.attentionId = attention.id;
     const f = await M.createFollowup({kind, visit, finding, context: {producer, lotKey: lotPre}, lotKey: $('[data-lot]', el).value || null, text, extra, followup});
-    toast(`${KIND[kind].label} guardada`); location.hash = finding ? '#/hallazgo/' + finding.id : '#/seguimiento/' + f.id;
+    toast(`${KIND[kind].label} guardada`); location.hash = finding ? '#/hallazgo/' + finding.id : attention ? '#/seguimiento/' + attention.id : '#/seguimiento/' + f.id;
   });
 }
 export async function viewFollowup(id) {
@@ -163,13 +168,17 @@ export async function viewFollowup(id) {
   const visit = f.visitId ? await store.get('visits', f.visitId) : null;
   const allPhotos = await store.all('photos'), evidence = allPhotos.filter(p => p.followupId === f.id);
   const finding = f.findingId ? await store.get('findings', f.findingId) : null, before = finding ? allPhotos.filter(p => p.findingId === finding.id) : [];
+  const attention = f.attentionId ? await store.get('followups', f.attentionId) : null, fromAttention = f.kind === 'atencion' ? (await store.all('followups')).filter(x => x.attentionId === f.id && !x.removedFromVisit) : [];
   const ctx = {producer: f.producer || (f.producerCode ? {code: f.producerCode, name: f.producerName} : null), lotKey: f.lotKey, record: finding?.record || M.recordOf(visit, f.lotKey), dataVersion: finding?.dataVersion || null};
   const attended = f.kind === 'solicitud' && ['Atendida', 'Atendida parcialmente'].includes(stateOf('solicitud', f.state));
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${KIND[f.kind].label}${f.category ? ' · ' + esc(requestType(f.category).label) : ''} · ${fdate(f.createdAt)}${visit ? ' · visita formal' : ''}</p><h2>${esc(f.text)}</h2></div>${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}</div>
       <p>${esc(f.producerName || f.producer?.name || 'General (sin finca)')}${f.lotKey || f.lotKeys ? ' · ' + esc(R.scopeLabel(f, lotNum)) : ''}${finding ? ` · <a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : ''}</p>
       <p class="vc-muted">${[f.product, f.quantity ? `${f.quantity} ${f.unit || ''}` : '', f.area ? `${f.area} ha` : '', f.priority ? 'Prioridad ' + f.priority : '', f.responsible ? 'Responsable: ' + f.responsible : '', f.kind === 'compromiso' && f.dueDate ? 'Fecha del compromiso: ' + fdate(f.dueDate) : '', R.requiredDateOf(f) ? 'Requerida por el productor: ' + fdate(R.requiredDateOf(f)) : '', f.notes].filter(Boolean).map(esc).join(' · ')}</p>
       ${attended ? `<p class="vc-note">${icon('info')}<span>Solicitud atendida: el insumo o servicio se entregó (total o parcialmente). La ejecución agronómica y su verificación son opcionales y se registran en la recomendación o en el hallazgo.</span></p>` : ''}
-      ${linksHtml({visit, finding, allowVisit: true, allowFinding: true})}
+      ${f.kind === 'solicitud' ? requestDetailHtml(f) : f.kind === 'atencion' ? attentionDetailHtml(f) : ''}
+      ${linksHtml({visit, finding, attention, allowVisit: true, allowFinding: f.kind !== 'atencion', allowAttention: f.kind === 'solicitud'})}
+      ${f.kind === 'atencion' ? `${fromAttention.length ? `<p class="vc-label" style="margin-top:10px">Registros de esta atención</p><div class="vc-list">${fromAttention.map(followupRow).join('')}</div>` : ''}
+        ${f.producer?.code ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm" href="#/solicitud/nueva?atencion=${esc(f.id)}">${icon('clipboard')}Registrar solicitud</a><a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=compromiso&atencion=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : ''}` : ''}
       ${f.kind === 'compromiso' ? '' : planHtml(f)}</section>
     ${before.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('image')}Evidencia inicial (antes)</h2><span class="vc-muted vc-small">Comparala con la evidencia del seguimiento</span></div><div data-before>${galleryHtml(before)}</div></section>` : ''}
     <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('flag')}Registrar seguimiento</h2></div>

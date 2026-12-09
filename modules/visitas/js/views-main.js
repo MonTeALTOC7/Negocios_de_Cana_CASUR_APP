@@ -159,7 +159,7 @@ export async function viewHome() {
     box.innerHTML = `<div class="vc-card__head"><h2>${icon('gestion')}Gestión</h2><div class="vc-seg vc-seg--sm" role="group" aria-label="Período">${Object.entries(PERIODS).map(([k, [l]]) => `<button type="button" data-period="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div></div>
       ${empty ? '<p class="vc-muted vc-small" style="margin-bottom:8px">Todavía no hay registros en este teléfono.</p>' : ''}
       <div class="vc-stats">${stat(visits.length, 'Visitas formales', '#/visitas')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos')}${stat(photos.length, 'Evidencias', '#/evidencias')}
-        ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err') : ''}</div>`;
+        ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos')}${stat(K.attentionsOther + K.attentionsField, 'Atenciones al productor', '#/gestion?k=atencion&f=todos')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err') : ''}</div>`;
   };
   render(period);
   $('[data-kpis]', el).addEventListener('click', async e => { const b = e.target.closest('[data-period]'); if (b) { await store.setSetting('homePeriod', b.dataset.period); render(b.dataset.period); } });
@@ -184,7 +184,7 @@ export async function viewHome() {
 }
 
 /* ---------- Registrar ---------- */
-const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'calendar', 'Visita formal', 'Finca o varias suertes'], ['seguimiento', 'seguimiento', 'Seguimiento', 'Verificar lo pendiente']];
+const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'calendar', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'clipboard', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'users', 'Atención al productor', 'Campo, oficina, teléfono…'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo');
   let finding = editing ? await store.get('findings', editing) : null;
@@ -221,7 +221,7 @@ export async function viewCapture(params) {
     const onlyFinding = params.get('accion') === 'hallazgo' || intoVisit;
     $('[data-cats-card]', el).innerHTML = `${onlyFinding ? '' : `<div class="vc-card__head"><h1>¿Qué vas a registrar?</h1></div>
       <div class="vc-ops">${OPS.map(([k, ic, l, sub]) => k === 'evidencia' ? `<label class="vc-op" data-capture>${icon(ic)}<span><b>${l}</b><small>${sub}</small></span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`
-        : `<a class="vc-op" href="${k === 'hallazgo' ? '#/registrar?accion=hallazgo' : k === 'visita' ? '#/nueva' : '#/gestion?k=todos&f=abiertos'}">${icon(ic)}<span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
+        : `<a class="vc-op" href="${k === 'hallazgo' ? '#/registrar?accion=hallazgo' : k === 'visita' ? '#/nueva' : k === 'solicitud' ? '#/solicitud/nueva' : k === 'atencion' ? '#/atencion/nueva' : '#/gestion?k=todos&f=agenda'}">${icon(ic)}<span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
       <label class="vc-link vc-galleryimport">${icon('image')}Importar fotos desde la galería<input type="file" accept="image/*" multiple data-evidence-gallery hidden></label>`}
       <div class="vc-card__head" style="margin-top:${onlyFinding ? 0 : 14}px"><div><h2>${icon('malezas')}${intoVisit ? 'Hallazgo en esta visita' : 'Hallazgo de campo'}</h2><p class="vc-muted vc-small">Elegí lo observado: queda guardado al instante${intoVisit ? '' : ', sin abrir una visita'}. Los detalles son opcionales.</p></div></div>
       <div class="vc-families">${fams.map(([k, f, list]) => `<div class="vc-family" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-family__t">${esc(f.label)}</p><div class="vc-family__chips">

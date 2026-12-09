@@ -1,12 +1,14 @@
 /* Componentes reutilizables de las vistas de Visitas. */
 import {icon} from './icons.js';
-import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName, toast} from './ui.js';
+import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName, toast, sheet, confirmBox} from './ui.js';
 import {agroCard, ageLabel, STAGES} from './agro.js';
-import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf} from './catalog.js';
+import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
+import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel} from './rules.js';
 import {BACKUP_STATES, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
 import {labeledPhoto} from './labels.js';
 import * as store from './store.js';
-import {isOverdue, author} from './model.js';
+import {author, everything, linkRecord} from './model.js';
+const isOverdue = overdueOf;
 
 /* ---------- Ficha agronómica compacta ---------- */
 export function agroHtml(record, at, {compact = false} = {}) {
@@ -107,6 +109,82 @@ export const familyBadge = (id, {label = true} = {}) => `<span class="vc-fam" st
 export function progressHtml(step, {compact = false} = {}) {
   return `<ol class="vc-progress ${compact ? 'vc-progress--compact' : ''}" aria-label="Avance: ${esc(PROGRESS[step])}">${PROGRESS.map((l, i) => `<li class="${i < step ? 'is-done' : i === step ? 'is-now' : ''}"${i === step ? ' aria-current="step"' : ''}><span>${esc(l)}</span></li>`).join('')}</ol>`;
 }
+/* ---------- Estados (independientes) y seguimiento opcional ---------- */
+/** Chip de estado: tono neutro salvo vencimiento REAL (compromiso o seguimiento activado). Un estado inicial no es alarma. */
+export function stateChip(kind, raw, record = null) {
+  const st = stateOf(kind, raw), late = record && isOverdue(record);
+  const tone = late ? 'vc-chip--err' : isFinal(kind, raw) ? 'vc-chip--ok' : kind === 'compromiso' ? 'vc-chip--warn' : 'vc-chip--ghost';
+  return `<span class="vc-chip ${tone}">${late ? 'Vencido' : esc(st)}</span>`;
+}
+/** Etiqueta discreta del seguimiento programado (solo si el usuario lo activó). */
+export function planTag(r) {
+  const p = plannedFollowup(r);
+  if (!p) return r?.followup?.doneAt ? `<span class="vc-plan vc-plan--done">${icon('check')}Seguimiento realizado ${fdate(r.followup.doneAt)}</span>` : '';
+  return `<span class="vc-plan ${isOverdue(r) ? 'vc-plan--late' : ''}">${icon('calendar')}Seguimiento ${p.dueDate ? fdate(p.dueDate) : 'sin fecha'}${p.legacy ? ' · anterior' : ''}</span>`;
+}
+/** Panel de seguimiento OPCIONAL. Sin activar no genera pendientes. `data-plan-*` lo maneja bindPlan. */
+export function planHtml(r) {
+  const p = plannedFollowup(r), done = r?.followup && !r.followup.active ? r.followup : null;
+  const hist = (r?.followup?.history || []).map(h => `<li><span>${fdt(h.at)}</span><strong>${esc(h.action)}</strong>${[h.dueDate ? fdate(h.dueDate) : '', h.reason || h.note, h.by].filter(Boolean).length ? `<em>${esc([h.dueDate ? fdate(h.dueDate) : '', h.reason || h.note, h.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('');
+  return `<details class="vc-details vc-planbox" ${p ? 'open' : ''}><summary>${icon('calendar')}Seguimiento <span class="vc-muted vc-small">${p ? (p.dueDate ? 'programado para el ' + fdate(p.dueDate) : 'programado') : 'opcional · no activado'}</span>${icon('chevron')}</summary><div class="vc-details__body">
+    <p class="vc-muted vc-small">${p ? 'Este registro aparece en la agenda hasta marcarlo como realizado o retirarlo.' : 'Emitir o registrar no obliga a dar seguimiento. Activalo solo si querés que aparezca en tu agenda.'}${done?.doneAt ? ` Último seguimiento realizado el ${fdate(done.doneAt)}.` : ''}</p>
+    <div class="vc-grid2"><label class="vc-field"><span>Fecha de seguimiento</span><input type="date" data-plan-due value="${esc(p?.dueDate || '')}"></label>
+      <label class="vc-field"><span>Motivo</span><input data-plan-reason value="${esc(p?.legacy ? '' : p?.reason || '')}" placeholder="Opcional"></label>
+      <label class="vc-field"><span>Responsable</span><input data-plan-resp value="${esc(p?.responsible || '')}" placeholder="Opcional"></label>
+      <label class="vc-field"><span>Prioridad</span><select data-plan-prio><option value="">Sin definir</option>${PRIORITY.map(x => `<option ${x === p?.priority ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    ${p ? `<label class="vc-field"><span>Nota (al marcar realizado o retirar)</span><input data-plan-note placeholder="Opcional"></label>` : ''}
+    <div class="vc-row-actions vc-row-actions--start">${p ? `<button class="vc-btn vc-btn--primary" type="button" data-plan="done">${icon('check')}Seguimiento realizado</button><button class="vc-btn" type="button" data-plan="save">${icon('calendar')}Reprogramar</button><button class="vc-btn" type="button" data-plan="cancel">Retirar seguimiento</button>`
+      : `<button class="vc-btn" type="button" data-plan="save">${icon('calendar')}Programar seguimiento</button>`}</div>
+    ${hist ? `<ol class="vc-history">${hist}</ol>` : ''}</div></details>`;
+}
+/** Conecta planHtml. `api` = {schedule(plan), complete(data), cancel(data), after()} */
+export function bindPlan(root, api) {
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-plan]'); if (!b) return;
+    const v = sel => root.querySelector(sel)?.value?.trim() || '';
+    try {
+      if (b.dataset.plan === 'save') await api.schedule({dueDate: v('[data-plan-due]'), reason: v('[data-plan-reason]'), responsible: v('[data-plan-resp]'), priority: v('[data-plan-prio]') || null});
+      else if (b.dataset.plan === 'done') await api.complete({note: v('[data-plan-note]')});
+      else await api.cancel({note: v('[data-plan-note]')});
+      toast(b.dataset.plan === 'save' ? 'Seguimiento programado' : b.dataset.plan === 'done' ? 'Seguimiento realizado' : 'Seguimiento retirado');
+      await api.after?.();
+    } catch (err) { toast(err.message, {kind: 'error'}); }
+  });
+}
+/** Cronología real del hallazgo (sustituye la barra de etapas obligatoria). */
+export function chronologyHtml(finding, ctx = {}) {
+  const ev = chronology(finding, ctx);
+  return `<ol class="vc-history vc-chrono">${ev.map(e => `<li data-type="${esc(e.type)}"><span>${fdt(e.at)}</span><strong>${esc(e.label)}</strong>${e.text || e.note || e.by ? `<em>${esc([e.text, e.note, e.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol>`;
+}
+/** Bloque de vínculos (visita, hallazgo) con acciones explícitas de vincular / desvincular. */
+export function linksHtml({visit = null, finding = null, allowVisit = true, allowFinding = false} = {}) {
+  const row = (label, cur, href, field) => `<div class="vc-linkrow"><span class="vc-muted vc-small">${label}</span>${cur ? `<a class="vc-link" href="${href}">${esc(cur)}</a>` : '<span class="vc-muted">Sin vincular</span>'}
+    <button class="vc-btn vc-btn--sm" type="button" data-link="${field}">${cur ? 'Cambiar' : 'Vincular'}</button>${cur ? `<button class="vc-btn vc-btn--sm" type="button" data-unlink="${field}">Desvincular</button>` : ''}</div>`;
+  return `<div class="vc-links">${allowVisit ? row('Visita', visit ? 'Visita del ' + fdate(visit.startedAt) : '', visit ? '#/visita/' + visit.id : '', 'visitId') : ''}
+    ${allowFinding ? row('Hallazgo', finding ? category(finding.category).label + ' · ' + fdate(finding.observedAt) : '', finding ? '#/hallazgo/' + finding.id : '', 'findingId') : ''}</div>`;
+}
+/** Acciones de vincular / desvincular (registro existente, sin duplicar). Elige entre registros del mismo productor. */
+export function bindLinks(el, storeName, rec, after) {
+  el.addEventListener('click', async e => {
+    const lb = e.target.closest('[data-link]'), ub = e.target.closest('[data-unlink]'); if (!lb && !ub) return;
+    const field = (lb || ub).dataset.link || (lb || ub).dataset.unlink;
+    try {
+      if (ub) { if (!await confirmBox('¿Quitar este vínculo? El registro se conserva con su contexto.')) return; await linkRecord(storeName, rec.id, field, null); toast('Vínculo retirado'); return after(); }
+      const code = rec.producer?.code || rec.producerCode || null, data = await everything();
+      const list = field === 'visitId' ? data.visits.filter(v => !code || v.producer?.code === code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 40).map(v => ({id: v.id, label: `${v.producer.name} · visita del ${fdate(v.startedAt)}`, sub: v.status === 'abierta' ? 'En curso' : 'Cerrada'}))
+        : field === 'findingId' ? data.findings.filter(x => x.id !== rec.id && (!code || x.producer?.code === code)).sort((a, b) => b.observedAt.localeCompare(a.observedAt)).slice(0, 40).map(x => ({id: x.id, label: `${category(x.category).label} · ${fdate(x.observedAt)}`, sub: x.producer?.name || 'Sin identificar'}))
+        : data.followups.filter(x => x.id !== rec.id && (!code || x.producerCode === code)).slice(0, 40).map(x => ({id: x.id, label: `${KIND[x.kind]?.label || 'Registro'} · ${x.text || ''}`, sub: fdate(x.createdAt)}));
+      if (!list.length) { toast('No hay registros del mismo productor para vincular.'); return; }
+      const s = sheet(`<div class="vc-list">${list.map(o => `<button class="vc-item" type="button" data-pick="${esc(o.id)}"><span class="vc-item__body"><span class="vc-item__title">${esc(o.label)}</span><span class="vc-item__sub">${esc(o.sub)}</span></span></button>`).join('')}</div>`, {title: field === 'visitId' ? 'Vincular a una visita' : field === 'findingId' ? 'Vincular a un hallazgo' : 'Vincular a un seguimiento'});
+      s.body.addEventListener('click', async ev => {
+        const b = ev.target.closest('[data-pick]'); if (!b) return;
+        try { await linkRecord(storeName, rec.id, field, b.dataset.pick); s.close(); toast('Vinculado'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); }
+      });
+    } catch (err) { toast(err.message, {kind: 'error'}); }
+  });
+}
+
+export {requiredDateOf, scopeLabel};
 /** Clase de una evidencia según a qué está vinculada (no según cómo se tomó). */
 export const photoKind = p => p.followupId ? (p.role === 'verificacion' ? 'Verificación' : 'Seguimiento') : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita' : 'Evidencia rápida';
 /** Comparación antes / después con fecha de cada imagen. */
@@ -124,17 +202,16 @@ export function findingRow(f, {visit, photos = [], followups = null} = {}) {
     <div class="vc-finding__top"><span class="vc-fam-ic">${icon(cat.icon)}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(cat.label)}${sev ? ` <span class="vc-sevtag" data-v="${esc(sev)}">${esc(sev)}</span>` : ''}</span><span class="vc-item__sub">${esc([(f.producer || visit?.producer)?.name || 'Por identificar', lot, fdate(f.observedAt)].filter(Boolean).join(' · '))}</span>
         <span class="vc-origin">${f.visitId ? 'Visita formal' : 'Hallazgo de campo'}</span></span>
-      <span class="vc-item__side"><span class="vc-chip ${f.status === 'Abierto' || f.status === 'En seguimiento' ? 'vc-chip--warn' : 'vc-chip--ok'}">${esc(f.status)}</span></span></div>
+      <span class="vc-item__side">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
     ${f.observation ? `<p class="vc-finding__obs">${esc(f.observation)}</p>` : ''}
-    ${followups ? progressHtml(progressOf(f, followups), {compact: true}) : ''}
     ${thumbs.length ? `<span class="vc-thumbs">${thumbs.map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>`;
 }
 export function followupRow(f) {
-  const k = KIND[f.kind], overdue = isOverdue(f);
+  const k = KIND[f.kind] || KIND.recomendacion;
   return `<a class="vc-item" href="#/seguimiento/${esc(f.id)}"><span class="vc-item__ic">${icon(k.icon)}</span>
     <span class="vc-item__body"><span class="vc-item__title vc-item__title--wrap">${esc(f.text || k.label)}</span>
-      <span class="vc-item__sub">${esc([k.label, f.producerName || f.producer?.name, f.lotKey ? 'Suerte ' + f.lotKey.split('|')[1] : '', f.responsible].filter(Boolean).join(' · '))}</span></span>
-    <span class="vc-item__side"><span class="vc-chip ${overdue ? 'vc-chip--err' : ['Pendiente', 'Solicitada', 'En gestión', 'Programado'].includes(f.state) ? 'vc-chip--warn' : 'vc-chip--ok'}">${overdue ? 'Vencido' : esc(f.state)}</span>${f.dueDate ? fdate(f.dueDate) : ''}</span></a>`;
+      <span class="vc-item__sub">${esc([k.label, f.producerName || f.producer?.name || (f.kind === 'atencion' ? 'General' : ''), f.lotKey || f.lotKeys ? scopeLabel(f) : '', f.medium, f.responsible].filter(Boolean).join(' · '))}</span></span>
+    <span class="vc-item__side">${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}${planTag(f) || (f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : requiredDateOf(f) ? '<span class="vc-muted vc-small">Requerida ' + fdate(requiredDateOf(f)) + '</span>' : '')}</span></a>`;
 }
 export function visitRow(v, counts = {}) {
   const lots = v.scope === 'finca' ? 'Finca completa' : (v.lotKeys || []).map(k => k.split('|')[1]).join(', ');

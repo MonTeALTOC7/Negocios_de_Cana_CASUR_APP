@@ -10,7 +10,7 @@ import * as store from './store.js';
 import * as M from './model.js';
 import {maestro, searchFarms, searchLots} from './maestro.js';
 import {gps, onGps, startGps, allLotFeatures, gisVersion} from './geo.js';
-import {OPEN} from './catalog.js';
+import {isFinal} from './catalog.js';
 import {agroHtml, phenologyHtml} from './components.js';
 import {mount, view, bindEvidence} from './views-main.js';
 import {createCasurMap} from '../../../shared/geo/geo-map.js';
@@ -139,7 +139,7 @@ export async function viewMap(params) {
   }
   function drawFindings() {
     findLayer?.remove();
-    findLayer = L.layerGroup(all.findings.filter(f => f.gps?.source === 'device' && Number.isFinite(f.gps.lat)).map(f => L.circleMarker([f.gps.lat, f.gps.lon], {radius: 7, color: '#fff', weight: 2, fillColor: OPEN.has(f.status) ? '#B7791F' : '#2E7D5B', fillOpacity: 1})
+    findLayer = L.layerGroup(all.findings.filter(f => f.gps?.source === 'device' && Number.isFinite(f.gps.lat)).map(f => L.circleMarker([f.gps.lat, f.gps.lon], {radius: 7, color: '#fff', weight: 2, fillColor: isFinal('hallazgo', f.status) ? '#2E7D5B' : '#B7791F', fillOpacity: 1})
       .bindTooltip(`${f.producer?.name || 'Por identificar'} · ${fdate(f.observedAt)}`).on('click', () => { location.hash = '#/hallazgo/' + f.id; }))).addTo(mapObj);
   }
   function restyle() { mapObj.eachLayer(l => { if (l.feature?.properties?.lotId && l.setStyle) l.setStyle(styleOf(l.feature)); }); labels(); }
@@ -149,9 +149,9 @@ export async function viewMap(params) {
     restyle(); card.hidden = false;
     if (!r) { card.innerHTML = `<div class="vc-card__head"><div><p class="vc-eyebrow">Polígono ${esc(lotId)}</p><h2>Sin registro en el Maestro vigente</h2></div><button class="vc-icon-btn" type="button" data-close-card aria-label="Cerrar">${icon('x')}</button></div>
       <p class="vc-muted">Esta geometría (GIS ${esc(version)}) no tiene suerte en la generación ${esc(reader.version().dataVersion)}. Puede ser una partición nueva o una suerte dada de baja: se informa en la conciliación Maestro–GIS y no se le asignan datos.</p>`; return; }
-    const n = all.findings.filter(x => x.lotKey === r.key && OPEN.has(x.status)).length, now = new Date().toISOString();
+    const n = all.findings.filter(x => x.lotKey === r.key && !isFinal('hallazgo', x.status)).length, now = new Date().toISOString();
     card.innerHTML = `<div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(r.farm.name)} · hacienda ${esc(r.identity.farmCode)}</p><h2>Suerte ${esc(r.identity.lot)} <span class="vc-muted vc-small">código ${esc(r.identity.lotCode)}</span></h2></div><button class="vc-icon-btn" type="button" data-close-card aria-label="Cerrar">${icon('x')}</button></div>
-      <div class="vc-chips" style="margin-bottom:8px"><span class="vc-chip">${esc(tenureOf(r))}</span><span class="vc-chip">${esc(r.farm.zone || '')}</span>${phenologyHtml(r, now)}${n ? `<span class="vc-chip vc-chip--warn">${n} hallazgo${n > 1 ? 's' : ''} abierto${n > 1 ? 's' : ''}</span>` : ''}</div>
+      <div class="vc-chips" style="margin-bottom:8px"><span class="vc-chip">${esc(tenureOf(r))}</span><span class="vc-chip">${esc(r.farm.zone || '')}</span>${phenologyHtml(r, now)}${n ? `<span class="vc-chip vc-chip--warn">${n} hallazgo${n > 1 ? 's' : ''} sin cierre</span>` : ''}</div>
       ${agroHtml(r, now, {compact: true})}
       <div class="vc-map-actions"><button class="vc-btn vc-btn--primary" type="button" data-reg="hallazgo">${icon('malezas')}Hallazgo</button><label class="vc-btn" data-capture data-reg-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
         <a class="vc-btn" href="#/nueva?finca=${esc(r.identity.farmCode)}&suerte=${encodeURIComponent(r.key)}">${icon('calendar')}Visita</a><a class="vc-btn" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha</a><a class="vc-btn" href="#/productor/${esc(r.identity.farmCode)}">${icon('folder')}Expediente</a></div>`;

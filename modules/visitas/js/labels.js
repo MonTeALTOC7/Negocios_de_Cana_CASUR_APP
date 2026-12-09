@@ -6,7 +6,8 @@
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
    Los campos vacíos se omiten; la severidad solo aparece si el técnico la evaluó; las coordenadas solo si son verificables. */
 import {iconPaths} from './icons.js';
-import {category, filledDetails, familyStyle, PROGRESS, progressOf, KIND, requestType} from './catalog.js';
+import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from './catalog.js';
+import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel} from './photos.js';
 
@@ -142,12 +143,12 @@ export async function followupSheet({finding, visit = null, record = null, photo
   const producer = finding.producer || visit?.producer || {code: '', name: 'Sin productor identificado'};
   record = record || finding.record || null; author = author || finding.author || visit?.author?.name || '';
   const W = 1240, P = 72, IW = W - P * 2, cat = category(finding.category), fam = familyStyle(finding.category), card = record ? agroCard(record, finding.observedAt) : null;
-  const step = progressOf(finding, followups), details = filledDetails(finding.category, finding.details);
+  const details = filledDetails(finding.category, finding.details), plan = plannedFollowup(finding);
   const recs = followups.filter(f => !f.removedFromVisit).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const evid = [...photos].sort((a, b) => (a.takenAt || a.addedAt).localeCompare(b.takenAt || b.addedAt));
   const bms = await Promise.all(evid.map(p => bitmap(p.blob)));
   const after = [...followPhotos].sort((a, b) => (b.takenAt || b.addedAt).localeCompare(a.takenAt || a.addedAt))[0] || null, afterBm = after ? await bitmap(after.blob) : null;
-  const history = [...(finding.history || []).map(h => ({...h, what: 'Hallazgo'})), ...recs.flatMap(r => (r.history || []).map(h => ({...h, what: KIND[r.kind].label})))].sort((a, b) => a.at.localeCompare(b.at));
+  const history = [...(finding.history || []).map(h => ({...h, what: 'Hallazgo', kind: 'hallazgo'})), ...recs.flatMap(r => (r.history || []).map(h => ({...h, what: KIND[r.kind].label, kind: r.kind})))].sort((a, b) => a.at.localeCompare(b.at));
   const m = document.createElement('canvas').getContext('2d'), L = (f, t, w = IW) => { m.font = f; return wrap(m, t, w); };
   // Bloques medidos (altura exacta antes de dibujar: nada se corta).
   const F = {title: font(800, 46), body: font(400, 30), meta: font(500, 25), small: font(500, 23), sec: font(800, 28), label: font(600, 22), val: font(700, 26)};
@@ -159,8 +160,8 @@ export async function followupSheet({finding, visit = null, record = null, photo
   const detL = details.map(d => ({label: d.label, lines: L(F.val, d.value, IW / 2 - 24)}));
   const detRows = []; for (let i = 0; i < detL.length; i += 2) detRows.push(Math.max(...detL.slice(i, i + 2).map(d => d.lines.length)));
   const recB = recs.map(r => ({r, head: [KIND[r.kind].label, r.category ? requestType(r.category).label : ''].filter(Boolean).join(' · '), lines: L(F.body, r.text || '—', IW - 40),
-    meta: L(F.small, [r.lotKey ? 'Suerte ' + r.lotKey.split('|')[1] : '', r.responsible ? 'Responsable: ' + r.responsible : '', r.dueDate ? 'Fecha: ' + fdate(r.dueDate) : '', r.quantity ? `${r.quantity} ${r.unit || ''}` : '', 'Estado: ' + r.state].filter(Boolean).join(' · '), IW - 40)}));
-  const histB = history.map(h => ({h, lines: L(F.meta, `${h.what} · ${h.state}${h.note ? ' — ' + h.note : ''}${h.by ? ' · ' + h.by : ''}`, IW - 250)}));
+    meta: L(F.small, [r.lotKey ? 'Suerte ' + r.lotKey.split('|')[1] : '', r.responsible ? 'Responsable: ' + r.responsible : '', dueOf(r) ? 'Seguimiento: ' + fdate(dueOf(r)) : '', requiredDateOf(r) ? 'Requerida: ' + fdate(requiredDateOf(r)) : '', r.quantity ? `${r.quantity} ${r.unit || ''}` : '', r.kind === 'atencion' ? '' : 'Estado: ' + stateOf(r.kind, r.state)].filter(Boolean).join(' · '), IW - 40)}));
+  const histB = history.map(h => ({h, lines: L(F.meta, `${h.what} · ${stateOf(h.kind, h.state)}${h.note ? ' — ' + h.note : ''}${h.by ? ' · ' + h.by : ''}`, IW - 250)}));
   const cols = bms.filter(Boolean).length > 1 ? 2 : 1, cellW = cols === 1 ? IW : (IW - 24) / 2, cellH = cols === 1 ? 640 : 420;
   const capOf = (p, i) => { const pl = placeText(p.location); return `${i + 1} · ${fdate(p.takenAt || p.addedAt)} ${ftime(p.takenAt || p.addedAt)} · ${pl.text}${p.caption ? ' · ' + p.caption : ''}`; };
   const evCells = evid.map((p, i) => ({p, b: bms[i], cap: L(F.small, capOf(p, i), cellW)}));
@@ -182,10 +183,10 @@ export async function followupSheet({finding, visit = null, record = null, photo
   ctx.fillStyle = C.line; ctx.fillRect(P, 158, IW, 2);
   let y = 200; ctx.fillStyle = C.ink; ctx.font = F.title; for (const l of nameL) { ctx.fillText(l, P, y + 30); y += 56; }
   ctx.fillStyle = C.soft; ctx.font = F.meta; for (const l of subL) { ctx.fillText(l, P, y + 20); y += 34; }
-  // Avance del trámite
-  y += 40; const sw = IW / PROGRESS.length;
-  PROGRESS.forEach((l, i) => { const x = P + i * sw, done = i <= step; ctx.fillStyle = done ? fam.color : '#DDE3E7'; rr(ctx, x, y, sw - 10, 12, 6); ctx.fill();
-    ctx.fillStyle = i === step ? fam.color : done ? C.ink : C.soft; ctx.font = font(i === step ? 800 : 600, 21); ctx.fillText(`${i + 1}. ${l}`, x, y + 50); });
+  // Estado real (sin etapas supuestas): estado del hallazgo y, solo si se activó, el seguimiento programado.
+  y += 40; { const chip = (t, x, bg, fg) => { ctx.font = font(700, 23); const w = ctx.measureText(t).width + 36; ctx.fillStyle = bg; rr(ctx, x, y, w, 46, 23); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(t, x + 18, y + 31); return x + w + 14; };
+    let x = chip('Estado: ' + stateOf('hallazgo', finding.status), P, fam.soft, fam.color);
+    chip(plan ? `Seguimiento programado${plan.dueDate ? ' · ' + fdate(plan.dueDate) : ''}` : finding.followup?.doneAt ? `Seguimiento realizado · ${fdate(finding.followup.doneAt)}` : 'Sin seguimiento programado', x, '#EEF2F4', C.soft); }
   y += 110;
   const section = (n, t) => { ctx.fillStyle = fam.color; rr(ctx, P, y + 34, 44, 44, 12); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = font(800, 24); ctx.textAlign = 'center'; ctx.fillText(String(n), P + 22, y + 65); ctx.textAlign = 'left';
     ctx.fillStyle = C.petrol900; ctx.font = F.sec; ctx.fillText(t, P + 62, y + 66); y += secH; };

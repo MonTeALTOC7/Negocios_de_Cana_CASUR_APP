@@ -470,3 +470,18 @@ body[aria-busy="true"] { cursor: progress; }
 .vc-syncline { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--ink-3); margin: 0; }
 .vc-syncline:empty { display: none; } .vc-syncline .ic { width: 15px; height: 15px; }
 .vc-syncline[data-state=sincronizado] { color: var(--ok); } .vc-syncline[data-state=conflicto], .vc-syncline[data-state=error] { color: var(--err); } .vc-syncline[data-state=pendiente] { color: var(--warn); }
+
+/* ---------- 1.5 · Seguimiento opcional, vínculos y cronología ---------- */
+.vc-plan { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+.vc-plan svg { width: 14px; height: 14px; }
+.vc-plan--late { color: var(--err); } .vc-plan--done { color: var(--ok); }
+.vc-item__side .vc-plan { display: flex; margin-top: 2px; }
+.vc-planbox { margin-top: 12px; }
+.vc-check { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 4px; font-weight: 600; cursor: pointer; }
+.vc-check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--p7); flex: none; }
+.vc-links { display: grid; gap: 6px; margin: 10px 0 0; }
+.vc-linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; }
+.vc-linkrow > .vc-muted:first-child { min-width: 64px; }
+.vc-linkrow .vc-link, .vc-linkrow > span:nth-child(2) { flex: 1 1 140px; min-width: 0; }
+.vc-chrono li[data-type="seguimiento"] strong { color: var(--p7); }
+.vc-chrono li[data-type="estado"] strong { font-weight: 600; }

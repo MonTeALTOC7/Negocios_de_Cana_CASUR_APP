@@ -13,7 +13,7 @@ import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 
-export const VISITAS_VERSION = '1.4.0';
+export const VISITAS_VERSION = '1.5.0';
 protectModuleActivity(window);
 const state = {routing: false};
 
@@ -48,9 +48,10 @@ function more() {
   document.body.append(s); document.body.classList.add('vc-locked');
   s.addEventListener('click', e => { if (e.target.closest('[data-close]')) { s.remove(); document.body.classList.remove('vc-locked'); } });
 }
-/** Insignia de Gestión: compromisos y recomendaciones vencidos (lo que exige acción), no el total de registros. */
+/** Insignia de Gestión: SOLO compromisos explícitos y seguimientos activados por el usuario que vencieron. */
 async function updateBadge() {
-  const n = (await store.all('followups')).filter(f => !f.removedFromVisit && M.isOverdue(f)).length, b = $('[data-badge]');
+  const [fu, fi, vi] = await Promise.all([store.all('followups'), store.all('findings'), store.all('visits')]);
+  const n = [...fu, ...fi, ...vi].filter(r => !r.removedFromVisit && !r.deletedAt && M.isOverdue(r)).length, b = $('[data-badge]');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.title = `${n} vencido${n === 1 ? '' : 's'}`; }
 }
 

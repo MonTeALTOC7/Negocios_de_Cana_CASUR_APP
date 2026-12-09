@@ -112,7 +112,8 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     const f = await db(page, (s, id) => s.get('findings', id), findingId);
     assert.deepEqual(f.details, {distribucion: 'Parches'}); assert.equal(f.severity.value, 'Media'); assert.equal(f.severity.source, 'tecnico');
     const fus = await db(page, (s, id) => s.all('followups').then(l => l.filter(x => x.findingId === id)), findingId);
-    assert.equal(fus.length, 1); assert.equal(fus[0].state, 'Pendiente');
+    assert.equal(fus.length, 1); assert.equal(fus[0].state, 'Emitida'); assert.equal(fus[0].followup, undefined, 'emitir no programa seguimiento');
+    assert.equal(f.status, 'Registrado', 'emitir una recomendación no cambia el estado del hallazgo');
     await page.locator('details.vc-details').scrollIntoViewIfNeeded(); await shot(page, '04-detalles-tecnicos');
     await page.click('text=Listo'); await page.waitForURL(/#\/hallazgo\//); await page.waitForSelector('[data-card-img]');
   });
@@ -177,8 +178,8 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/bitacora'); await ready(page); await page.waitForURL(/#\/gestion\?k=hallazgos/); await page.waitForSelector('.vc-finding');
     assert.equal(await page.locator('.vc-finding').count(), 2, 'el registro deshecho no aparece');
     assert.equal(await page.locator('#nav [aria-current="page"]').getAttribute('data-r'), 'gestion');
-    assert.ok(await page.locator('.vc-finding .vc-progress').count() >= 2, 'avance del trámite visible');
-    assert.match(await page.locator('.vc-finding:has-text("Malezas") .vc-progress [aria-current="step"]').innerText(), /Recomendado/);
+    assert.equal(await page.locator('.vc-finding .vc-progress').count(), 0, 'sin barra de etapas obligatoria');
+    assert.match(await page.locator('.vc-finding:has-text("Malezas") .vc-chip').first().innerText(), /Registrado/);
     await page.fill('[data-q]', 'coquillo'); await page.waitForTimeout(300); assert.equal(await page.locator('.vc-finding').count(), 1);
     await page.fill('[data-q]', ''); await page.click('[data-tab="recomendacion"]'); await page.waitForTimeout(300);
     assert.match(await page.locator('[data-list]').innerText(), /Aplicar control químico dirigido/);
@@ -238,13 +239,29 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
   });
   await check('Escenario 5 · Seguimiento: estado, nota, evidencia y visita vinculada', async () => {
     await page.goto(V + '#/seguimiento'); await ready(page); await page.waitForURL(/#\/gestion\?k=recomendacion/); await page.click('.vc-list .vc-item >> nth=0'); await page.waitForSelector('[data-apply]');
-    await page.selectOption('[data-state]', 'En gestión'); await page.fill('[data-note]', 'Coordinado con el productor (QA)');
+    assert.match(await page.locator('main').innerText(), /Seguimiento[\s\S]*opcional · no activado/);
+    await page.selectOption('[data-state]', 'Programada'); await page.fill('[data-note]', 'Coordinado con el productor (QA)');
     await page.setInputFiles('[data-gal] [data-gallery]', path.join(out, 'foto-galeria.png')); await page.waitForTimeout(1500);
     await page.click('[data-apply]'); await page.waitForTimeout(800);
-    const f = await db(page, s => s.all('followups').then(l => l.find(x => x.state === 'En gestión')));
-    assert.ok(f); assert.equal(f.history.at(-1).note, 'Coordinado con el productor (QA)');
+    const f = await db(page, s => s.all('followups').then(l => l.find(x => x.state === 'Programada')));
+    assert.ok(f); assert.equal(f.history.at(-1).note, 'Coordinado con el productor (QA)'); assert.equal(f.followup, undefined, 'cambiar el estado no programa seguimiento');
     const ev = await db(page, (s, id) => s.all('photos').then(l => l.filter(p => p.followupId === id)), f.id); assert.equal(ev.length, 1); assert.equal(ev[0].role, 'seguimiento');
     await page.waitForTimeout(600); await shot(page, '14-seguimiento', true);
+  });
+  await check('Seguimiento opcional: sin activar no hay agenda; activado aparece, se realiza y sale de la agenda', async () => {
+    await page.goto(V + '#/gestion?k=todos&f=agenda'); await ready(page); await page.waitForSelector('[data-list]');
+    assert.match(await page.locator('[data-list]').innerText(), /Nada programado/);
+    await page.goto(V + '#/gestion?k=recomendacion&f=todos'); await ready(page); await page.click('.vc-list .vc-item >> nth=0'); await page.waitForSelector('.vc-planbox summary');
+    await page.locator('.vc-planbox summary').click(); await page.waitForSelector('[data-plan="save"]'); await page.fill('[data-plan-due]', '2026-01-02'); await page.fill('[data-plan-reason]', 'Revisar rebrote (QA)');
+    await page.click('[data-plan="save"]'); await page.waitForSelector('[data-plan="done"]');
+    let r = await db(page, s => s.all('followups').then(l => l.find(x => x.followup?.active)));
+    assert.ok(r); assert.equal(r.followup.dueDate, '2026-01-02'); assert.equal(r.followup.history[0].action, 'activado');
+    await page.goto(V + '#/gestion?k=todos&f=vencidos'); await ready(page); await page.waitForSelector('[data-list] .vc-item');
+    assert.match(await page.locator('[data-list]').innerText(), /Vencido/); await shot(page, '14b-agenda-vencido');
+    await page.click('[data-list] .vc-item >> nth=0'); await page.waitForSelector('[data-plan="done"]'); await page.fill('[data-plan-note]', 'Sin rebrote (QA)');
+    await page.click('[data-plan="done"]'); await page.waitForSelector('[data-plan="save"]');
+    r = await db(page, (s, id) => s.get('followups', id), r.id); assert.equal(r.followup.active, false); assert.ok(r.followup.doneAt);
+    await page.goto(V + '#/gestion?k=todos&f=agenda'); await ready(page); assert.match(await page.locator('[data-list]').innerText(), /Nada programado/);
   });
   await check('Productores y expediente técnico: resumen, suertes, cronología, seguimiento por etapa y evidencias (antes/después)', async () => {
     await page.click('#nav a[data-r="productores"]'); await page.waitForSelector('.vc-avatar'); assert.match(await page.locator('[data-list]').innerText(), /Amayo/);
@@ -254,9 +271,9 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await shot(page, '16-expediente-resumen', true);
     await page.click('[data-tab="suertes"]'); assert.ok(await page.locator('.vc-lotnum').count() > 3);
     await page.click('[data-tab="cronologia"]'); await page.waitForSelector('.vc-timeline');
-    const tl = await page.locator('.vc-timeline').innerText(); assert.match(tl, /Hallazgo de campo · /); assert.match(tl, /Recomendación emitida/); assert.match(tl, /Recomendación → En gestión/); assert.match(tl, /fotografía/);
+    const tl = await page.locator('.vc-timeline').innerText(); assert.match(tl, /Hallazgo de campo · /); assert.match(tl, /Recomendación emitida/); assert.match(tl, /Recomendación → Programada/); assert.match(tl, /Seguimiento realizado/); assert.match(tl, /fotografía/);
     await shot(page, '17-expediente-cronologia', true);
-    await page.click('[data-tab="seguimiento"]'); await page.waitForSelector('.vc-stages'); assert.match(await page.locator('.vc-stages').innerText(), /1\s*Observado[\s\S]*2\s*Diagnosticado[\s\S]*3\s*Recomendado[\s\S]*4\s*En ejecución[\s\S]*5\s*Verificado/);
+    await page.click('[data-tab="seguimiento"]'); await page.waitForSelector('.vc-stages'); { const t = await page.locator('main').innerText(); assert.match(t, /Agenda[\s\S]*Hallazgos por estado[\s\S]*Registrado/); assert.doesNotMatch(t, /Diagnosticado/); }
     await shot(page, '18-expediente-seguimiento', true);
     await page.click('[data-tab="evidencias"]'); await page.waitForSelector('.vc-galgroup'); await page.waitForTimeout(500); await shot(page, '19-expediente-evidencias', true);
     await page.goto(V + '#/suerte/' + encodeURIComponent('7|01')); await ready(page); await page.waitForSelector('.vc-lotmap svg', {timeout: 30000});
@@ -265,7 +282,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
   });
   await check('Evidencia rápida sin visita: foto → identificar → comentar → etiquetar → descargar; original intacto', async () => {
     await page.goto(V + '#/inicio'); await ready(page); await page.waitForSelector('.vc-stats');
-    assert.match(await page.locator('[data-kpis]').innerText(), /Visitas formales[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Recomendaciones abiertas[\s\S]*Solicitudes pendientes[\s\S]*Compromisos vencidos/);
+    assert.match(await page.locator('[data-kpis]').innerText(), /Visitas formales[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Recomendaciones emitidas[\s\S]*Solicitudes recibidas[\s\S]*Seguimientos y compromisos/);
     await page.evaluate(async () => (await import(new URL('js/model.js', location.href).href)).clearTarget()); await page.reload(); await ready(page);
     // Sin finca seleccionada: la foto se guarda igual, como evidencia por identificar (borrador).
     await page.locator('.vc-quick4 [data-capture]').dispatchEvent('pointerdown');

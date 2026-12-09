@@ -7,7 +7,8 @@ import {$, $$, esc, fdate, fdt, fha, relTime, blobUrl} from './ui.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
-import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType} from './catalog.js';
+import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType, stateOf, isFinal} from './catalog.js';
+import * as R from './rules.js';
 import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
@@ -49,9 +50,9 @@ export async function viewProducers(params) {
   const lastBy = new Map(), openBy = new Map(), overdueBy = new Map(), regBy = new Map();
   const touch = (code, at) => { if (code && (!lastBy.has(code) || at > lastBy.get(code))) lastBy.set(code, at); };
   for (const v of data.visits) { touch(v.producer.code, v.startedAt); regBy.set(v.producer.code, (regBy.get(v.producer.code) || 0) + 1); }
-  for (const f of data.findings) { const c = codeOf(f); touch(c, f.observedAt); if (c) regBy.set(c, (regBy.get(c) || 0) + 1); if (c && OPEN.has(f.status)) openBy.set(c, (openBy.get(c) || 0) + 1); }
+  for (const f of data.findings) { const c = codeOf(f); touch(c, f.observedAt); if (c) regBy.set(c, (regBy.get(c) || 0) + 1); if (c && R.isRealPending(f)) openBy.set(c, (openBy.get(c) || 0) + 1); if (c && M.isOverdue(f)) overdueBy.set(c, (overdueBy.get(c) || 0) + 1); }
   for (const p of data.photos) touch(codeOf(p), when(p));
-  for (const f of data.followups) { if (OPEN.has(f.state)) openBy.set(f.producerCode, (openBy.get(f.producerCode) || 0) + 1); if (M.isOverdue(f)) overdueBy.set(f.producerCode, (overdueBy.get(f.producerCode) || 0) + 1); }
+  for (const f of data.followups) { if (R.isRealPending(f)) openBy.set(f.producerCode, (openBy.get(f.producerCode) || 0) + 1); if (M.isOverdue(f)) overdueBy.set(f.producerCode, (overdueBy.get(f.producerCode) || 0) + 1); }
   // Resumen agronómico por hacienda (Maestro, solo lectura).
   const summary = new Map(reader.farms().map(f => {
     const lots = reader.lotsOf(f.code), present = lots.filter(r => r.state.presence !== 'absent');
@@ -105,41 +106,42 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   visits.sort((a, b) => byDate(a.startedAt, b.startedAt));
   const records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent');
   const activeArea = records.filter(r => r.state.participatesCurrentArea && Number.isFinite(r.attributes.area)).reduce((s, r) => s + r.attributes.area, 0);
-  const openF = findings.filter(f => OPEN.has(f.status)), openFu = followups.filter(f => OPEN.has(f.state)), overdue = followups.filter(M.isOverdue);
+  // «Sin cierre» es información agronómica, no una obligación. Pendientes reales: compromisos y seguimientos activados.
+  const openF = findings.filter(f => !isFinal('hallazgo', f.status)), agendaItems = R.agenda({findings, followups, visits}), overdue = agendaItems.filter(a => a.overdue);
   const lastAt = [...visits.map(v => v.startedAt), ...findings.map(f => f.observedAt), ...photos.map(when)].sort(byDate)[0];
   let tab = params.get('tab') || 'resumen';
   const el = mount(`<section class="vc-card vc-dossier">
       <div class="vc-dossier__id"><span class="vc-avatar vc-avatar--lg">${esc(initials(farm.name))}</span><div style="min-width:0"><p class="vc-eyebrow">Expediente técnico</p><h1>${esc(farm.name)}</h1>
         <p class="vc-muted">${esc([`Hacienda ${farm.code}`, [...new Set(records.map(r => r.farm.zone))].join(', '), [...new Set(records.map(tenureOf))].join(' / '), plural(records.length, 'suerte'), activeArea ? `${fha(activeArea)} en área vigente` : ''].filter(Boolean).join(' · '))}</p></div></div>
-      <p class="vc-dossier__state">${lastAt ? `Último registro ${fdate(lastAt)} (${relTime(lastAt)})` : 'Sin registros en este teléfono'} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'problema abierto', 'problemas abiertos')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'compromiso vencido', 'compromisos vencidos')}</strong>` : ''}</p>
+      <p class="vc-dossier__state">${lastAt ? `Último registro ${fdate(lastAt)} (${relTime(lastAt)})` : 'Sin registros en este teléfono'} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'hallazgo sin cierre', 'hallazgos sin cierre')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'seguimiento vencido', 'seguimientos vencidos')}</strong>` : ''}</p>
       <div class="vc-dossier__acts"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-reg>${icon('malezas')}Hallazgo</button><a class="vc-btn vc-btn--sm" href="#/nueva?finca=${esc(farm.code)}">${icon('calendar')}Visita formal</a>
         <a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}">${icon('map')}Mapa</a><a class="vc-btn vc-btn--sm" href="#/informe/productor/${esc(farm.code)}">${icon('report')}Informe</a></div></section>
-    ${tabsHtml([['resumen', 'Resumen'], ['suertes', 'Suertes', records.length], ['cronologia', 'Cronología'], ['seguimiento', 'Seguimiento', openFu.length + openF.length], ['evidencias', 'Evidencias', photos.length]], tab)}
+    ${tabsHtml([['resumen', 'Resumen'], ['suertes', 'Suertes', records.length], ['cronologia', 'Cronología'], ['seguimiento', 'Seguimiento', agendaItems.length], ['evidencias', 'Evidencias', photos.length]], tab)}
     <div class="vc-stack" data-pane></div>`);
   const pane = $('[data-pane]', el);
   const panes = {
     resumen: () => {
       const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, openF.filter(x => familyOf(x.category) === k)]).filter(([, , l]) => l.length);
       const recurrent = Object.entries(findings.reduce((a, f) => ((a[f.category] ??= new Set()).add((f.observedAt || '').slice(0, 10)), a), {})).filter(([, s]) => s.size > 1).sort((a, b) => b[1].size - a[1].size);
-      const due = openFu.filter(f => f.dueDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5);
+      const due = agendaItems.slice(0, 5);
       return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Situación actual</h2></div>
           ${fams.length ? `<div class="vc-famgrid">${fams.map(([k, f, l]) => `<div class="vc-famcard" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-famcard__t">${esc(f.label)}</p>
             ${[...new Set(l.map(x => x.category))].map(c => { const ls = l.filter(x => x.category === c); return `<p class="vc-famcard__row">${icon(category(c).icon)}<span><strong>${esc(category(c).label)}</strong> · ${esc([...new Set(ls.map(x => x.lotKey ? 'S ' + lotNum(x.lotKey) : 'Finca'))].join(', '))}</span></p>`; }).join('')}</div>`).join('')}</div>`
-            : `<p class="vc-muted">${findings.length ? 'Sin problemas abiertos: los hallazgos registrados están resueltos o verificados.' : 'Sin hallazgos registrados.'}</p>`}</section>
+            : `<p class="vc-muted">${findings.length ? 'Todos los hallazgos registrados tienen un estado de cierre.' : 'Sin hallazgos registrados.'}</p>`}</section>
         ${recurrent.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Problemas recurrentes</h2><span class="vc-muted vc-small">observados en más de una fecha</span></div>
           <div class="vc-chips">${recurrent.map(([c, s]) => `<span class="vc-fam" style="${famVars(c)}">${icon(category(c).icon)}<span>${esc(category(c).label)} · ${plural(s.size, 'fecha')}</span></span>`).join('')}</div></section>` : ''}
-        <section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Próximos compromisos</h2></div>${due.length ? `<div class="vc-list">${due.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin compromisos con fecha pendiente.</p>'}</section>
+        <section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda del productor</h2></div>${due.length ? `<div class="vc-list">${due.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record, {photos}) : visitRow(a.record)).join('')}</div>` : '<p class="vc-muted">Sin compromisos ni seguimientos programados.</p>'}</section>
         ${visits[0] ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Última visita formal</h2></div><div class="vc-list">${visitRow(visits[0], {findings: findings.filter(f => f.visitId === visits[0].id).length, photos: photos.filter(p => p.visitId === visits[0].id).length})}</div>
           ${visits[0].general?.notes ? `<p class="vc-quote">${esc(visits[0].general.notes)}</p>` : ''}</section>` : ''}`;
     },
     suertes: () => `<section class="vc-card"><p class="vc-muted vc-small" style="margin-bottom:8px">Datos del Maestro ${esc(reader.version().dataVersion)} (aforo ${fdate(reader.version().aforoDate)}). Tocá una suerte para ver su ficha completa.</p><div class="vc-stack">${records.map(r => {
-      const c = agroCard(r, new Date().toISOString()), fs = findings.filter(f => f.lotKey === r.key), open = fs.filter(f => OPEN.has(f.status)).length;
+      const c = agroCard(r, new Date().toISOString()), fs = findings.filter(f => f.lotKey === r.key), open = fs.filter(f => R.isRealPending(f)).length;
       const facts = [c.variety, c.area !== null ? fha(c.area) : '', c.age !== null ? ageLabel(c.age) : '', c.type === 'planta' ? 'Planta' : c.cuts ? `Soca · ${c.cuts}.º corte` : '', c.irrigation, c.texture].filter(Boolean);
       return `<details class="vc-lotrow"><summary><span class="vc-lotnum">${esc(r.identity.lot)}</span><span class="vc-item__body"><span class="vc-item__title">Suerte ${esc(r.identity.lot)} <span class="vc-muted vc-small">· ${esc(r.identity.lotCode)} · ${esc(tenureOf(r))}</span></span>
-          <span class="vc-item__sub">${esc(facts.join(' · ') || 'Sin datos agronómicos')}</span><span class="vc-item__ph">${phenologyHtml(r, new Date().toISOString())}${open ? ` <span class="vc-chip vc-chip--warn">${plural(open, 'abierto')}</span>` : ''}</span></span>${icon('chevron')}</summary>
+          <span class="vc-item__sub">${esc(facts.join(' · ') || 'Sin datos agronómicos')}</span><span class="vc-item__ph">${phenologyHtml(r, new Date().toISOString())}${open ? ` <span class="vc-chip vc-chip--warn">${plural(open, 'seguimiento')}</span>` : ''}</span></span>${icon('chevron')}</summary>
         <div class="vc-lotrow__body">${agroHtml(r, new Date().toISOString())}<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha de la suerte</a><a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}&suerte=${encodeURIComponent(r.key)}">${icon('map')}Mapa</a></div></div></details>`; }).join('')}</div></section>`,
     cronologia: () => timelineHtml({visits, findings, followups, photos}),
-    seguimiento: () => followupBoard({findings, followups, photos}),
+    seguimiento: () => followupBoard({findings, followups, photos, visits}),
     evidencias: () => {
       const pairs = beforeAfter(findings, followups, photos), live = photos.filter(p => p.thumb || p.blob);
       const lots = [...new Set(live.map(p => p.lotKey || ''))].sort();
@@ -162,12 +164,15 @@ function timelineHtml({visits, findings, followups, photos}) {
   for (const v of visits) ev.push({at: v.startedAt, kind: 'visita', ic: 'calendar', title: v.followupOf ? 'Visita formal de seguimiento' : 'Visita formal', sub: v.scope === 'finca' ? 'Finca completa' : 'Suertes ' + v.lotKeys.map(lotNum).join(', '), text: v.general?.notes || '', href: '#/visita/' + v.id, by: v.author?.name});
   for (const f of findings) {
     ev.push({at: f.observedAt, kind: 'hallazgo', cat: f.category, title: `${f.visitId ? 'Hallazgo' : 'Hallazgo de campo'} · ${category(f.category).label}`, sub: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : 'Finca completa', text: [f.observation, f.diagnosis ? 'Diagnóstico: ' + f.diagnosis : ''].filter(Boolean).join('\n'), href: '#/hallazgo/' + f.id, by: f.author});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: 'flag', title: `${category(f.category).label} → ${h.state}`, sub: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : '', text: h.note, href: '#/hallazgo/' + f.id, by: h.by});
+    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: 'flag', title: `${category(f.category).label} → ${stateOf('hallazgo', h.state)}`, sub: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : '', text: h.note, href: '#/hallazgo/' + f.id, by: h.by});
   }
   for (const f of followups) {
-    const label = {recomendacion: 'Recomendación emitida', solicitud: 'Solicitud registrada', compromiso: 'Compromiso acordado'}[f.kind];
-    ev.push({at: f.createdAt, kind: f.kind, ic: KIND[f.kind].icon, title: label + (f.category ? ' · ' + requestType(f.category).label : ''), sub: [f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : '', f.dueDate ? 'para el ' + fdate(f.dueDate) : '', f.responsible].filter(Boolean).join(' · '), text: f.text, href: '#/seguimiento/' + f.id});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: h.state === 'Verificado' ? 'check' : 'flag', title: `${KIND[f.kind].label} → ${h.state}`, sub: f.text, text: h.note, href: '#/seguimiento/' + f.id, by: h.by});
+    const label = {recomendacion: 'Recomendación emitida', solicitud: 'Solicitud registrada', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'}[f.kind] || 'Registro';
+    ev.push({at: f.kind === 'atencion' ? f.attendedAt || f.createdAt : f.createdAt, kind: f.kind, ic: (KIND[f.kind] || KIND.recomendacion).icon, title: label + (f.category ? ' · ' + requestType(f.category).label : '') + (f.medium ? ' · ' + f.medium : ''), sub: [f.lotKey || f.lotKeys ? R.scopeLabel(f, lotNum) : '', f.kind === 'compromiso' && f.dueDate ? 'para el ' + fdate(f.dueDate) : '', f.responsible].filter(Boolean).join(' · '), text: f.text, href: '#/seguimiento/' + f.id});
+    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: stateOf(f.kind, h.state) === 'Verificada' ? 'check' : 'flag', title: `${(KIND[f.kind] || KIND.recomendacion).label} → ${stateOf(f.kind, h.state)}`, sub: f.text, text: h.note, href: '#/seguimiento/' + f.id, by: h.by});
+  }
+  for (const r of [...findings, ...followups]) for (const h of r.followup?.history || []) {
+    ev.push({at: h.at, kind: 'seguimiento', ic: 'calendar', title: ({activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'})[h.action] || 'Seguimiento', sub: [h.dueDate ? 'para el ' + fdate(h.dueDate) : '', r.text || (r.category && !r.kind ? category(r.category).label : '')].filter(Boolean).join(' · '), text: h.reason || h.note || '', href: r.kind ? '#/seguimiento/' + r.id : '#/hallazgo/' + r.id, by: h.by});
   }
   const shots = photos.reduce((a, p) => { const k = `${p.visitId || 'campo'}|${String(when(p)).slice(0, 10)}`; (a[k] ??= []).push(p); return a; }, {});
   for (const list of Object.values(shots)) ev.push({at: list.map(when).sort()[0], kind: 'fotos', ic: 'camera', title: plural(list.length, 'fotografía'), sub: [...new Set(list.map(photoKind))].join(' · '), photos: list.filter(p => p.thumb || p.blob), href: list[0].visitId ? '#/visita/' + list[0].visitId : '#/evidencia/' + list[0].id});
@@ -182,14 +187,16 @@ function timelineHtml({visits, findings, followups, photos}) {
   }).join('')}</ol></section>`;
 }
 
-/** Seguimiento por etapa del problema y, aparte, recomendaciones, solicitudes y compromisos. */
-function followupBoard({findings, followups, photos}) {
-  const stages = PROGRESS.map((l, i) => [l, findings.filter(f => progressOf(f, followups) === i && (i > 0 || OPEN.has(f.status)))]);
-  const kinds = ['recomendacion', 'solicitud', 'compromiso'].map(k => [k, followups.filter(f => f.kind === k).sort((a, b) => (OPEN.has(b.state) - OPEN.has(a.state)) || byDate(a.createdAt, b.createdAt))]);
-  return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('gestion')}Problemas por etapa</h2></div>
-      <div class="vc-stages">${stages.map(([l, list], i) => `<div class="vc-stage"><p class="vc-stage__t"><span class="vc-stage__n">${i + 1}</span>${esc(l)} <span class="vc-muted">${list.length}</span></p>
-        ${list.length ? `<div class="vc-stack">${list.map(f => findingRow(f, {photos})).join('')}</div>` : '<p class="vc-muted vc-small">—</p>'}</div>`).join('')}</div></section>
-    ${kinds.map(([k, list]) => list.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon(KIND[k].icon)}${KIND[k].plural}</h2><span class="vc-muted vc-small">${(n => `${n} abierta${n === 1 ? '' : 's'}`)(list.filter(f => OPEN.has(f.state)).length)}</span></div><div class="vc-list">${list.map(followupRow).join('')}</div></section>` : '').join('')}
+/** Agenda real (compromisos y seguimientos activados), hallazgos por estado y, aparte, cada tipo de registro. */
+function followupBoard({findings, followups, photos, visits = []}) {
+  const ag = R.agenda({findings, followups, visits});
+  const byState = ['Registrado', 'En atención', 'Resuelto', 'Verificado', 'Sin acción requerida'].map(st => [st, findings.filter(f => stateOf('hallazgo', f.status) === st)]).filter(([, l]) => l.length);
+  const kinds = ['recomendacion', 'solicitud', 'compromiso', 'atencion'].map(k => [k, followups.filter(f => f.kind === k).sort((a, b) => byDate(a.createdAt, b.createdAt))]);
+  return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda</h2><span class="vc-muted vc-small">compromisos y seguimientos activados</span></div>
+      ${ag.length ? `<div class="vc-list">${ag.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record, {photos}) : visitRow(a.record)).join('')}</div>` : '<p class="vc-muted">Nada programado. Los registros no generan pendientes por sí solos.</p>'}</section>
+    ${byState.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('gestion')}Hallazgos por estado</h2></div>
+      <div class="vc-stages">${byState.map(([l, list]) => `<div class="vc-stage"><p class="vc-stage__t">${esc(l)} <span class="vc-muted">${list.length}</span></p><div class="vc-stack">${list.map(f => findingRow(f, {photos})).join('')}</div></div>`).join('')}</div></section>` : ''}
+    ${kinds.map(([k, list]) => list.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon(KIND[k].icon)}${KIND[k].plural}</h2><span class="vc-muted vc-small">${list.length}</span></div><div class="vc-list">${list.map(followupRow).join('')}</div></section>` : '').join('')}
     <p class="vc-muted vc-small">Una recomendación no es una labor ejecutada y una solicitud atendida no es una ejecución agronómica: la ejecución y la verificación las declara el técnico con su nota y evidencia.</p>`;
 }
 
@@ -205,7 +212,7 @@ export async function viewLot(key) {
       <div class="vc-lotgrid"><div>${agroHtml(r, now)}<p class="vc-muted vc-small" style="margin-top:6px">Maestro ${esc(reader.version().dataVersion)} · aforo ${fdate(reader.version().aforoDate)}</p></div><div class="vc-lotmap" data-map><p class="vc-muted vc-small">Cargando mapa…</p></div></div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-reg>${icon('malezas')}Hallazgo aquí</button><label class="vc-btn" data-capture data-here-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
         <a class="vc-btn" href="#/nueva?finca=${esc(code)}&suerte=${encodeURIComponent(key)}">${icon('calendar')}Visita formal</a><a class="vc-btn" href="#/mapa?finca=${esc(code)}&suerte=${encodeURIComponent(key)}">${icon('map')}Mapa</a></div></section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Hallazgos</h2><span class="vc-muted vc-small">${plural(findings.filter(f => OPEN.has(f.status)).length, 'abierto')}</span></div>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Hallazgos</h2><span class="vc-muted vc-small">${plural(findings.length, 'registrado')}</span></div>
       ${findings.length ? `<div class="vc-stack">${findings.map(f => findingRow(f, {photos: d.photos, followups})).join('')}</div>` : '<p class="vc-muted">Sin hallazgos en esta suerte.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('check')}Recomendaciones, solicitudes y compromisos</h2></div>${followups.length ? `<div class="vc-list">${followups.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin seguimiento registrado.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias</h2><span class="vc-muted vc-small">${photos.length}</span></div>${photos.length ? group(photos) : '<p class="vc-muted">Sin fotografías de esta suerte.</p>'}</section>
@@ -220,30 +227,34 @@ export async function viewLot(key) {
 }
 
 /* ---------- Gestión ---------- */
-const GKINDS = [['hallazgos', 'Hallazgos'], ['recomendacion', 'Recomendaciones'], ['solicitud', 'Solicitudes'], ['compromiso', 'Compromisos'], ['todos', 'Todo el seguimiento']];
+const GKINDS = [['hallazgos', 'Hallazgos'], ['recomendacion', 'Recomendaciones'], ['solicitud', 'Solicitudes'], ['atencion', 'Atenciones'], ['compromiso', 'Compromisos'], ['todos', 'Todos']];
+/* Filtros: «Agenda» = solo compromisos explícitos y seguimientos activados; «Sin cierre» = estado no final (informativo). */
+const GFILTERS = [['todos', 'Todos'], ['agenda', 'Agenda'], ['vencidos', 'Vencidos'], ['sin-cierre', 'Sin cierre'], ['cerrados', 'Cerrados']];
+const kindFor = x => x.kind || 'hallazgo', stOf = x => x.kind ? x.state : x.status;
+const passFilter = (x, f) => f === 'agenda' ? R.isRealPending(x) : f === 'vencidos' ? M.isOverdue(x) : f === 'sin-cierre' ? !isFinal(kindFor(x), stOf(x)) : f === 'cerrados' ? isFinal(kindFor(x), stOf(x)) : true;
 export async function viewGestion(params) {
   let data; try { data = await M.everything(); } catch (e) { mount(errorCard('No se pudieron leer los registros de este teléfono', e)); return; }
-  let k = params.get('k') || 'hallazgos', f = params.get('f') || 'abiertos', q = '', origin = '';
+  let k = params.get('k') || 'hallazgos', f = params.get('f') || 'todos', q = '', origin = '';
+  if (f === 'abiertos') f = 'sin-cierre';
   if (k === 'vencidos') { k = 'todos'; f = 'vencidos'; }
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Gestión técnica</h1><p class="vc-muted">Problemas observados y lo que se recomendó, solicitó y acordó</p></div><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar">${icon('plus')}Registrar</a></div>
     ${tabsHtml(GKINDS, k)}
     <div class="vc-toolbar vc-toolbar--wrap" style="margin-top:10px"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, suerte o texto" data-q data-casur-query></label>
-      <div class="vc-seg" role="group" aria-label="Estado">${[['abiertos', 'Abiertos'], ['vencidos', 'Vencidos'], ['cerrados', 'Cerrados'], ['todos', 'Todos']].map(([x, l]) => `<button type="button" data-f="${x}" aria-pressed="${x === f}">${l}</button>`).join('')}</div>
+      <div class="vc-seg" role="group" aria-label="Estado">${GFILTERS.map(([x, l]) => `<button type="button" data-f="${x}" aria-pressed="${x === f}">${l}</button>`).join('')}</div>
       <select class="vc-input vc-input--pill" data-origin aria-label="Origen"><option value="">Visitas y campo</option><option value="campo">Solo hallazgos de campo</option><option value="visita">Solo de visitas formales</option></select></div></section>
     <div class="vc-stack" data-list></div>`);
   const match = (x, ...texts) => !q || texts.join(' ').toLowerCase().includes(q.toLowerCase());
   const render = () => {
     const list = $('[data-list]', el);
     if (k === 'hallazgos') {
-      const late = new Set(data.followups.filter(M.isOverdue).map(x => x.findingId).filter(Boolean));
-      const items = data.findings.filter(x => (f === 'abiertos' ? OPEN.has(x.status) : f === 'vencidos' ? late.has(x.id) : f === 'cerrados' ? !OPEN.has(x.status) : true)
+      const items = data.findings.filter(x => passFilter(x, f)
         && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producer?.name || '', x.producer?.code || '', lotNum(x.lotKey), x.observation, x.diagnosis || '', category(x.category).label)).sort((a, b) => byDate(a.observedAt, b.observedAt));
-      list.innerHTML = items.map(x => findingRow(x, {photos: data.photos, followups: data.followups})).join('') || `<p class="vc-empty">Sin hallazgos con estos filtros.</p>`;
+      list.innerHTML = items.map(x => findingRow(x, {photos: data.photos})).join('') || `<p class="vc-empty">Sin hallazgos con estos filtros.</p>`;
       hydrate(list, data.photos);
     } else {
-      const items = data.followups.filter(x => (k === 'todos' || x.kind === k) && (f === 'abiertos' ? OPEN.has(x.state) : f === 'vencidos' ? M.isOverdue(x) : f === 'cerrados' ? !OPEN.has(x.state) : true)
-        && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producerName || '', x.producerCode || '', lotNum(x.lotKey), x.text, x.responsible || '')).sort((a, b) => (a.dueDate || '9').localeCompare(b.dueDate || '9') || byDate(a.createdAt, b.createdAt));
-      list.innerHTML = items.length ? `<section class="vc-card"><div class="vc-list">${items.map(followupRow).join('')}</div></section>` : `<p class="vc-empty">Nada ${f === 'vencidos' ? 'vencido' : f === 'cerrados' ? 'cerrado' : f === 'todos' ? 'registrado' : 'abierto'} aquí.</p>`;
+      const items = data.followups.filter(x => (k === 'todos' || x.kind === k) && passFilter(x, f)
+        && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producerName || '', x.producerCode || '', lotNum(x.lotKey), x.text, x.responsible || '')).sort((a, b) => (R.dueOf(a) || '9').localeCompare(R.dueOf(b) || '9') || byDate(a.createdAt, b.createdAt));
+      list.innerHTML = items.length ? `<section class="vc-card"><div class="vc-list">${items.map(followupRow).join('')}</div></section>` : `<p class="vc-empty">${f === 'agenda' ? 'Nada programado: los registros no generan pendientes por sí solos.' : f === 'vencidos' ? 'Nada vencido.' : 'Sin registros con estos filtros.'}</p>`;
     }
     history.replaceState(null, '', `#/gestion?k=${k}&f=${f}`);
   };

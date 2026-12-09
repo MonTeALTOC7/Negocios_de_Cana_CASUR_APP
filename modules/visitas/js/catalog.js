@@ -105,10 +105,13 @@ export const familyStyle = id => FAMILIES[familyOf(id)];
    ejecución agronómica y nunca cuenta como verificación. Solo una recomendación ejecutada o verificada, o el estado
    del hallazgo declarado por el técnico, hacen avanzar a «En ejecución» o «Verificado». */
 export const PROGRESS = ['Observado', 'Diagnosticado', 'Recomendado', 'En ejecución', 'Verificado'];
+/** Heredado (1.2–1.4): etapa sugerida de un hallazgo. Ya NO se muestra como barra obligatoria ni define pendientes; la
+    trazabilidad usa la cronología real de rules.js. Se conserva para lectura de informes antiguos y compatibilidad. */
 export function progressOf(finding, followups = []) {
-  const recs = followups.filter(f => f.findingId === finding.id && f.kind === 'recomendacion' && !/Cancel/.test(f.state));
-  if (finding.status === 'Verificado' || recs.some(r => r.state === 'Verificado')) return 4;
-  if (recs.some(r => ['Ejecutado', 'Programado', 'En gestión'].includes(r.state)) || finding.status === 'Resuelto') return 3;
+  const recs = followups.filter(f => f.findingId === finding.id && f.kind === 'recomendacion' && stateOf('recomendacion', f.state) !== 'Cancelada');
+  const fs = stateOf('hallazgo', finding.status), rs = recs.map(r => stateOf('recomendacion', r.state));
+  if (fs === 'Verificado' || rs.includes('Verificada')) return 4;
+  if (rs.some(s => ['Ejecutada', 'Programada', 'En ejecución', 'En gestión'].includes(s)) || fs === 'Resuelto') return 3;
   if (recs.length) return 2;
   if (String(finding.diagnosis || '').trim()) return 1;
   return 0;
@@ -141,16 +144,40 @@ export const requestType = id => REQUEST_TYPES.find(r => r.id === id) || REQUEST
 export const UNITS = ['qq', 'kg', 'L', 'sacos', 't', 'ha', 'mz', 'horas', 'jornales', 'unidades'];
 export const PRIORITY = ['Alta', 'Media', 'Baja'];
 
-/* Estados. Una recomendación no es una labor ejecutada; una solicitud no es una entrega. No se generan registros
-   SIAGRI, órdenes ni despachos: los cambios de estado los declara una persona, con nota opcional. */
+/* Estados. Cada eje es INDEPENDIENTE: el estado de un hallazgo (su atención), la ejecución de una recomendación (que
+   decide el productor), el estado operativo de una solicitud y el seguimiento programado (opcional, ver rules.js) no
+   se arrastran entre sí. Una recomendación no es una labor ejecutada; una solicitud no es una entrega; una reserva no
+   es una entrega ni una aplicación. No se generan registros SIAGRI, órdenes ni despachos: los cambios de estado los
+   declara una persona, con nota opcional. El primer estado de cada lista es el inicial. */
 export const STATES = {
-  recomendacion: ['Pendiente', 'En gestión', 'Programado', 'Ejecutado', 'Verificado', 'Cancelado'],
-  solicitud: ['Solicitada', 'En gestión', 'Atendida', 'Rechazada', 'Cancelada'],
+  recomendacion: ['Emitida', 'Programada', 'En ejecución', 'Ejecutada', 'Verificada', 'No ejecutada', 'Cancelada'],
+  solicitud: ['Solicitada', 'Gestionada', 'Autorizada', 'Atendida parcialmente', 'Atendida', 'No autorizada', 'Cancelada'],
   compromiso: ['Pendiente', 'Cumplido', 'Incumplido', 'Cancelado'],
-  hallazgo: ['Abierto', 'En seguimiento', 'Resuelto', 'Verificado'],
+  atencion: ['Registrada'],
+  hallazgo: ['Registrado', 'En atención', 'Resuelto', 'Verificado', 'Sin acción requerida'],
 };
-export const OPEN = new Set(['Pendiente', 'En gestión', 'Programado', 'Solicitada', 'Abierto', 'En seguimiento']);
-export const CLOSED_OK = new Set(['Ejecutado', 'Verificado', 'Atendida', 'Cumplido', 'Resuelto']);
+/* Equivalencias de los valores guardados por versiones ≤ 1.4. El valor guardado NUNCA se reescribe solo (exactitud y
+   sincronización): se interpreta al mostrar y al contar. Un valor sin equivalencia exacta se muestra tal cual. */
+export const LEGACY_STATES = {
+  recomendacion: {Pendiente: 'Emitida', Programado: 'Programada', Ejecutado: 'Ejecutada', Verificado: 'Verificada', Cancelado: 'Cancelada'},
+  solicitud: {'En gestión': 'Gestionada', Rechazada: 'No autorizada'},
+  hallazgo: {Abierto: 'Registrado', 'En seguimiento': 'En atención'},
+};
+export const stateOf = (kind, raw) => LEGACY_STATES[kind]?.[raw] || raw || STATES[kind]?.[0] || '';
+/** Opciones del selector de estado: las vigentes y, si el registro guarda un valor heredado sin equivalencia, ese valor. */
+export const stateOptions = (kind, raw) => { const cur = stateOf(kind, raw); return STATES[kind].includes(cur) ? STATES[kind] : [cur, ...STATES[kind]]; };
+/* Estados finales por eje (interpretados). «Abierto» ya no significa «pendiente del técnico». */
+export const FINAL = {
+  recomendacion: new Set(['Ejecutada', 'Verificada', 'No ejecutada', 'Cancelada']),
+  solicitud: new Set(['Atendida', 'No autorizada', 'Cancelada']),
+  compromiso: new Set(['Cumplido', 'Incumplido', 'Cancelado']),
+  atencion: new Set(['Registrada']),
+  hallazgo: new Set(['Resuelto', 'Verificado', 'Sin acción requerida']),
+};
+export const isFinal = (kind, raw) => FINAL[kind]?.has(stateOf(kind, raw)) ?? false;
+/* Compatibilidad: OPEN/CLOSED_OK con valores heredados y vigentes (solo informativos; la agenda usa rules.js). */
+export const OPEN = new Set(['Pendiente', 'En gestión', 'Programado', 'Solicitada', 'Abierto', 'En seguimiento', 'Emitida', 'Programada', 'En ejecución', 'Gestionada', 'Autorizada', 'Atendida parcialmente', 'Registrado', 'En atención']);
+export const CLOSED_OK = new Set(['Ejecutado', 'Verificado', 'Atendida', 'Cumplido', 'Resuelto', 'Ejecutada', 'Verificada']);
 export const KIND = {recomendacion: {label: 'Recomendación', plural: 'Recomendaciones', icon: 'check'}, solicitud: {label: 'Solicitud', plural: 'Solicitudes', icon: 'clipboard'},
-  compromiso: {label: 'Compromiso', plural: 'Compromisos', icon: 'flag'}};
+  compromiso: {label: 'Compromiso', plural: 'Compromisos', icon: 'flag'}, atencion: {label: 'Atención al productor', plural: 'Atenciones al productor', icon: 'users'}};
 export const PHOTO_ROLES = {inicial: 'Evidencia inicial', seguimiento: 'Seguimiento', verificacion: 'Verificación'};

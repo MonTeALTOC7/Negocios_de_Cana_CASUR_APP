@@ -9,6 +9,7 @@ import {maestro, snapshotFor, snapshotRecord, refreshMaestro} from './maestro.js
 import {gps, latestFix} from './geo.js';
 import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
+import * as R from './rules.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => String(a).slice(0, 10) === String(b).slice(0, 10);
@@ -60,15 +61,19 @@ export async function addLotToVisit(visitId, lotKey, lotSource = 'manual') {
   return store.update('visits', visitId, cur => {
     if (cur.lotKeys.includes(lotKey)) return null;
     // Si la suerte no estaba en la instantánea (catálogo de la finca), se agrega desde el Maestro vigente.
-    return {...cur, scope: 'suertes', lotKeys: [...cur.lotKeys, lotKey], lotSources: {...cur.lotSources, [lotKey]: lotSource}, updatedAt: nowIso(), rev: cur.rev + 1};
+    const next = {...cur, scope: 'suertes', lotKeys: [...cur.lotKeys, lotKey], lotSources: {...cur.lotSources, [lotKey]: lotSource}, updatedAt: nowIso(), rev: cur.rev + 1};
+    if (cur.status === 'cerrada') next.revisions = [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['lotKeys'], afterClose: true, reason: 'Suerte agregada', previous: {lotKeys: cur.lotKeys, scope: cur.scope}}];
+    return next;
   }).then(async r => r || store.get('visits', visitId));
 }
-export async function saveVisit(visit, baseRev) {
+/** Guarda una visita. Si está CERRADA, la edición se permite y queda trazada: qué cambió, valores previos, quién, cuándo
+    y el motivo (opcional). La visita no se reabre ni pierde su fecha de cierre. */
+export async function saveVisit(visit, baseRev, {reason = ''} = {}) {
   const cur = await store.get('visits', visit.id);
   const next = {...visit, updatedAt: nowIso()};
   if (cur?.status === 'cerrada') {
-    const keys = ['startedAt', 'scope', 'lotKeys', 'general', 'author'], changed = keys.filter(k => JSON.stringify(cur[k]) !== JSON.stringify(next[k]));
-    if (changed.length) next.revisions = [...(cur.revisions || []), {rev: (cur.rev || 0) + 1, at: nowIso(), by: next.author?.name || '', changed, previous: Object.fromEntries(changed.map(k => [k, cur[k]]))}];
+    const keys = ['startedAt', 'scope', 'lotKeys', 'general', 'author', 'medium', 'followup'], changed = keys.filter(k => JSON.stringify(cur[k]) !== JSON.stringify(next[k]));
+    if (changed.length) next.revisions = [...(cur.revisions || []), {rev: (cur.rev || 0) + 1, at: nowIso(), by: await author() || next.author?.name || '', changed, reason: String(reason || '').trim(), afterClose: true, previous: Object.fromEntries(changed.map(k => [k, cur[k]]))}];
   }
   return store.putChecked('visits', next, baseRev);
 }
@@ -108,7 +113,7 @@ export async function createFinding({visit = null, context = null, lotKey = null
   const f = {id: store.newId('hallazgo'), schema: 3, visitId: visit?.id || null, producer: ctx.producer, producerCode: ctx.producer?.code ?? null, lotKey: ctx.lotKey,
     record: ctx.record, dataVersion: ctx.dataVersion, author: await author(), category: categoryId, createdAt: nowIso(), updatedAt: nowIso(), rev: 1,
     observedAt, observation, details, severity, gps: loc, phenology: ph?.stage ? {computed: ph.stage, ageDays: ph.ageDays, type: ph.type, corrected: null} : null,
-    status: 'Abierto', draft: draft || !ctx.producer, history: [{state: 'Abierto', at: nowIso(), note: ''}]};
+    status: STATES.hallazgo[0], draft: draft || !ctx.producer, history: [{state: STATES.hallazgo[0], at: nowIso(), note: ''}]};
   await store.put('findings', f);
   return f;
 }
@@ -122,7 +127,17 @@ export async function setFindingContext(id, farmCode, lotKey = null) {
       updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state: cur.status, at: nowIso(), note: `Identificado: ${ctx.producer.name}${ctx.lotKey ? ' · suerte ' + ctx.lotKey.split('|')[1] : ''}`}]};
   });
 }
-export const saveFinding = (f, baseRev) => store.putChecked('findings', {...f, updatedAt: nowIso()}, baseRev);
+/* Edición trazable: un registro ya consolidado (no borrador y con más de 30 min) guarda qué cambió y el valor previo. */
+const TRACKED = {findings: ['category', 'observation', 'details', 'severity', 'lotKey', 'lotKeys', 'scope', 'observedAt', 'diagnosis', 'phenology'],
+  followups: ['text', 'category', 'lotKey', 'lotKeys', 'scope', 'items', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements']};
+export async function traced(storeName, next, reason = '') {
+  const cur = await store.get(storeName, next.id);
+  if (!cur || cur.draft || Date.now() - Date.parse(cur.createdAt || 0) < 30 * 60000) return next;
+  const changed = TRACKED[storeName].filter(k => JSON.stringify(cur[k] ?? null) !== JSON.stringify(next[k] ?? null));
+  if (!changed.length) return next;
+  return {...next, revisions: [...(cur.revisions || []), {rev: (cur.rev || 0) + 1, at: nowIso(), by: await author(), changed, reason: String(reason || '').trim(), previous: Object.fromEntries(changed.map(k => [k, cur[k] ?? null]))}]};
+}
+export const saveFinding = async (f, baseRev, {reason = ''} = {}) => store.putChecked('findings', await traced('findings', {...f, updatedAt: nowIso()}, reason), baseRev);
 /** Borrado lógico reversible (deshacer). Las fotos asociadas NO se borran. */
 export const softDeleteFinding = id => store.update('findings', id, cur => ({...cur, deletedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1}));
 export const restoreFinding = id => store.update('findings', id, cur => { const {deletedAt, ...rest} = cur; return {...rest, updatedAt: nowIso(), rev: cur.rev + 1}; });
@@ -150,25 +165,69 @@ export async function quickFinding(categoryId, {visitId = null} = {}) {
 
 /* ---------- Recomendaciones, solicitudes, compromisos ---------- */
 /** El contexto sale, en este orden, del hallazgo, de la visita o del productor/suerte indicados (`context`). */
-export async function createFollowup({kind, visit = null, finding = null, findingId = null, context = null, lotKey = null, text = '', extra = {}, relatedTo = null}) {
+/** Recomendación, solicitud, compromiso o atención al productor. Emitir NO crea pendientes: un seguimiento solo existe
+    si se pasa `followup` (activado por el usuario) o si es un compromiso. `lotKeys` admite varias suertes.
+    Una atención «general» puede no tener productor (solo se sincroniza con perfiles que el servidor autorice). */
+export async function createFollowup({kind, visit = null, finding = null, findingId = null, context = null, lotKey = null, lotKeys = null, text = '', extra = {}, relatedTo = null, followup = null}) {
+  if (!STATES[kind]) throw Error('Tipo de registro no admitido: ' + kind);
   const by = await author(), initial = STATES[kind][0];
   finding ??= findingId ? await store.get('findings', findingId) : null;
   visit ??= finding?.visitId ? await store.get('visits', finding.visitId) : null;
   const producer = finding?.producer || visit?.producer || context?.producer || null;
-  if (!producer?.code) throw Error('Indicá el productor antes de registrar el seguimiento.');
-  const f = {id: store.newId(kind), schema: 3, kind, visitId: visit?.id || finding?.visitId || null, findingId: finding?.id || null, producer: {...producer}, producerCode: producer.code, producerName: producer.name,
-    lotKey: lotKey ?? finding?.lotKey ?? context?.lotKey ?? null, text, priority: null, responsible: '', dueDate: '', notes: '', ...extra, relatedTo, state: initial,
+  if (!producer?.code && kind !== 'atencion') throw Error('Indicá el productor antes de registrar el seguimiento.');
+  const keys = [...new Set((lotKeys || []).filter(Boolean))], primary = keys[0] ?? lotKey ?? finding?.lotKey ?? context?.lotKey ?? null;
+  let f = {id: store.newId(kind), schema: 4, kind, visitId: visit?.id || finding?.visitId || null, findingId: finding?.id || null, producer: producer?.code ? {...producer} : null, producerCode: producer?.code ?? null, producerName: producer?.name ?? null,
+    lotKey: producer?.code ? primary : null, ...(keys.length > 1 ? {lotKeys: keys, scope: {type: 'suertes'}} : {}), text, priority: null, responsible: '', dueDate: '', notes: '', ...extra, relatedTo, state: initial,
     createdAt: nowIso(), updatedAt: nowIso(), rev: 1, history: [{state: initial, at: nowIso(), note: 'Registrada', by}]};
+  if (!producer?.code) f.scope = {type: 'general'};
+  if (followup) f = R.activateFollowup(f, followup, {by});
   await store.put('followups', f);
   return f;
 }
-export const saveFollowup = (f, baseRev) => store.putChecked('followups', {...f, updatedAt: nowIso()}, baseRev);
+export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);
 export async function setFollowupState(id, state, note = '', evidence = null) {
   const by = await author();
   return store.update('followups', id, cur => cur.state === state && !note && !evidence ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
     history: [...(cur.history || []), {state, at: nowIso(), note, by, visitId: evidence?.visitId || null}]});
 }
-export const isOverdue = f => f.dueDate && !['Cumplido', 'Cancelado', 'Ejecutado', 'Verificado', 'Atendida', 'Rechazada', 'Cancelada'].includes(f.state) && f.dueDate < nowIso().slice(0, 10);
+/** Vencido: SOLO compromisos explícitos o seguimientos activados por el usuario (ver rules.js). */
+export const isOverdue = r => R.isOverdue(r);
+export const isRealPending = r => R.isRealPending(r);
+
+/* ---------- Seguimiento programado (opcional) en cualquier registro ---------- */
+const PLAN_STORES = new Set(['findings', 'followups', 'visits']);
+async function updatePlan(storeName, id, fn) {
+  if (!PLAN_STORES.has(storeName)) throw Error('Almacén no admitido');
+  const by = await author();
+  return store.update(storeName, id, cur => ({...fn(cur, {by, at: nowIso()}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}));
+}
+export const scheduleFollowup = (storeName, id, plan) => updatePlan(storeName, id, (cur, who) => R.activateFollowup(cur, plan, who));
+export const completeScheduledFollowup = (storeName, id, data = {}) => updatePlan(storeName, id, (cur, who) => R.completeFollowup(cur, data, who));
+export const cancelScheduledFollowup = (storeName, id, data = {}) => updatePlan(storeName, id, (cur, who) => R.cancelFollowup(cur, data, who));
+
+/* ---------- Vínculos explícitos entre registros existentes ----------
+   Nunca se crea una visita ni se duplica un registro: se cambia la relación del registro existente y queda trazada.
+   Un hallazgo sin productor que se vincula a una visita adopta el contexto de la visita (identificación explícita). */
+const LINKABLE = {findings: ['visitId'], photos: ['visitId', 'findingId', 'followupId'], followups: ['visitId', 'findingId']};
+export async function linkRecord(storeName, id, field, targetId, {note = ''} = {}) {
+  if (!LINKABLE[storeName]?.includes(field)) throw Error('Vínculo no admitido');
+  const targetStore = {visitId: 'visits', findingId: 'findings', followupId: 'followups'}[field];
+  const target = targetId ? await store.get(targetStore, targetId) : null;
+  if (targetId && (!target || target.deletedAt)) throw Error('El registro de destino no existe en este teléfono.');
+  if (targetId && targetStore === 'visits' && isIncompleteVisit(target)) throw Error('La visita no tiene productor: completala primero.');
+  const by = await author();
+  return store.update(storeName, id, cur => {
+    if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
+    let next = R.link(cur, field, targetId, {by, at: nowIso(), note});
+    if (!next) return null;
+    if (target && !(cur.producer?.code || cur.producerCode)) {
+      const ctx = targetStore === 'visits' ? contextOfVisit(target, cur.lotKey && target.lotKeys?.includes(cur.lotKey) ? cur.lotKey : target.lotKeys?.length === 1 ? target.lotKeys[0] : null)
+        : {producer: {...target.producer}, lotKey: target.lotKey ?? null, record: target.record ?? null, dataVersion: target.dataVersion ?? null};
+      next = {...next, ...ctx, producerCode: ctx.producer.code, ...(storeName === 'followups' ? {producerName: ctx.producer.name} : {}), draft: false};
+    }
+    return {...next, updatedAt: nowIso(), rev: (cur.rev || 0) + 1};
+  });
+}
 
 /* ---------- Consultas ---------- */
 /** Todos los registros vivos. Nada se descarta por estar incompleto: las visitas sin productor se informan aparte. */

@@ -68,7 +68,7 @@ Actualizado: 09-Dic-2026 · Visitas 1.5.0 · App Maestra 1.7.0 (candidata, sin p
 Desde la raíz del repositorio:
 
 ```bash
-npm test
+node --test tests/*.test.mjs
 ```
 
 ```bash

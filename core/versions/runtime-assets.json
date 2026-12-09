@@ -1,6 +1,6 @@
 {
   "appVersion": "1.7.0",
-  "releaseId": "1.7.0-50f3fb8a9fc7768a",
+  "releaseId": "1.7.0-27182eda1a25ae0e",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -156,7 +156,7 @@
     "modules/visitas/icons/visitas.svg": "b2fbd74bbb0a8fff21a1bfa639c888bd4335fbd504187665268d0d3a664763d3",
     "modules/visitas/index.html": "d223f45dbe05b52de46c1c6bebae58ab3dc7bd4e62816490c66ca35c167368f9",
     "modules/visitas/js/agro.js": "2b34cd59bbd517daf0f7029d8d3c31b12f9b58fdbf9361b6108e156c0a68168b",
-    "modules/visitas/js/app.js": "d2b6d3f5ac7efd65fa2685314eeabba23739da4c4fdbb156972d509947ecb4b6",
+    "modules/visitas/js/app.js": "32ea9b83c2cb9fc93f562de5cd6cc79765be41a6893ef3ca7d5fad20f7801777",
     "modules/visitas/js/backup.js": "679d08148bb8d97ce4542e1efaf05bfe3e90614a4c120592426104db1346c52e",
     "modules/visitas/js/catalog-siagri.js": "5b955b757f7bec1a9f69cfdaaeac00964b85adcefefab681fa534673e0095a51",
     "modules/visitas/js/catalog.js": "a28a28e20b2a443685f5b77e752b87a3bf2cd46597a142a7d6455e068e8151b5",
@@ -178,9 +178,9 @@
     "modules/visitas/js/sync.js": "99c5a3a69158e3dec592ce9b5079e4f3a58c3bc7ddff7d993052e7bc1eefec78",
     "modules/visitas/js/ui.js": "a28d6950de7b9b7290b8ea439253f20c7b2d179773fa5188ff15e40b8aa9456f",
     "modules/visitas/js/views-dossier.js": "42341b0f628b19763fa8d43dd42e63c639ddecf34b1b51d5cdecfdfeaf424a64",
-    "modules/visitas/js/views-main.js": "3cb7219cadf08a056f8ec84d9d3edd55deb89981aeace52ab10303c48c02d07d",
+    "modules/visitas/js/views-main.js": "a43590f303033b994c4ede86748bbf11cad5a171836bfbc8f898b0fdf786f659",
     "modules/visitas/js/views-map.js": "621b0328c5b8b5b703c47492a0a779af34fa7722bc5474088e913b3d9a1cd0cc",
-    "modules/visitas/js/views-more.js": "75784b460be3a6dda58a6c1f3733aac23fe1920201304170dbaa8b2ded3a8660",
+    "modules/visitas/js/views-more.js": "f423671e88f5f1b2f5f3a5b05dd756a692040885c302e65eca0e6264685f2d0c",
     "modules/visitas/js/views-requests.js": "9ac0c282c11bae078a3fb2de983cba63b629bb9771961cca57fe988f9bffc8c3",
     "modules/visitas/js/views-supports.js": "81dc2bf7f5e051b37e61e6f1263f655f6f28065f7293d12de7ee72e98c96a6fa",
     "modules/visitas/js/xlsx.js": "02fa4b9447d51b8ce97b5524941d56520d814630378757d281b3d369e9e076a8",

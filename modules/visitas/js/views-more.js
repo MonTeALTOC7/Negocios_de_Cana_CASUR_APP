@@ -15,7 +15,7 @@ import * as SY from './sync.js';
 import {buildBackup, markExported, confirmBackup, restoreBackup, partLimitBytes, fileDate} from './backup.js';
 import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, excelExport, geojsonExport, renderReport} from './reports.js';
 import {normalizeOptions} from './report-engine.js';
-import {mount, view, chooseTarget, lotNum, retroNote} from './views-main.js';
+import {mount, view, chooseTarget, lotNum, retroNote, refresh} from './views-main.js';
 
 /* ---------- Visitas ---------- */
 export async function viewVisits() {
@@ -89,15 +89,15 @@ export async function viewVisit(id) {
     findingFor: p => live.find(f => f.id === p.findingId), recordFor: p => M.recordOf(v, p.lotKey), afterGallery: list => { $('[data-count]', el).textContent = list.length; }});
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-reg]')) { e.preventDefault(); await M.setManualTarget(v.producer.code, lots.length === 1 ? lots[0].key : null); location.hash = '#/registrar?visita=' + v.id; }
-    if (e.target.closest('[data-close]')) { await M.closeVisit(v.id); toast('Visita finalizada'); await viewVisit(id); }
-    if (e.target.closest('[data-reopen]')) { await M.reopenVisit(v.id); await viewVisit(id); }
+    if (e.target.closest('[data-close]')) { await M.closeVisit(v.id); toast('Visita finalizada'); await refresh(); }
+    if (e.target.closest('[data-reopen]')) { await M.reopenVisit(v.id); await refresh(); }
     if (e.target.closest('[data-addlot]')) {
       const s = sheet(`<div class="vc-opts">${recs.filter(r => !v.lotKeys.includes(r.key) && r.state.presence !== 'absent').map(r => `<button class="vc-btn vc-btn--sm" type="button" data-k="${esc(r.key)}">${esc(r.identity.lot)}</button>`).join('')}</div>`, {title: 'Agregar suerte a la visita'});
-      s.body.addEventListener('click', async ev => { const b = ev.target.closest('[data-k]'); if (!b) return; s.close(); await M.addLotToVisit(v.id, b.dataset.k, 'manual'); await viewVisit(id); });
+      s.body.addEventListener('click', async ev => { const b = ev.target.closest('[data-k]'); if (!b) return; s.close(); await M.addLotToVisit(v.id, b.dataset.k, 'manual'); await refresh(); });
     }
     if (e.target.closest('[data-save-general]')) {
       const cur = await store.get('visits', v.id), when = $('[data-when]', el).value;
-      try { await M.saveVisit({...cur, general: {...cur.general, notes: $('[data-g="notes"]', el).value}, startedAt: when ? new Date(when).toISOString() : cur.startedAt, author: {name: $('[data-author]', el).value}}, cur.rev, {reason: $('[data-reason]', el)?.value || ''}); toast(cur.status === 'cerrada' ? 'Corrección guardada y trazada' : 'Visita guardada'); await viewVisit(id); }
+      try { await M.saveVisit({...cur, general: {...cur.general, notes: $('[data-g="notes"]', el).value}, startedAt: when ? new Date(when).toISOString() : cur.startedAt, author: {name: $('[data-author]', el).value}}, cur.rev, {reason: $('[data-reason]', el)?.value || ''}); toast(cur.status === 'cerrada' ? 'Corrección guardada y trazada' : 'Visita guardada'); await refresh(); }
       catch (err) { toast(err.message, {kind: 'error'}); }
     }
   });
@@ -195,14 +195,14 @@ export async function viewFollowup(id) {
   const gctx = {visit, visitId: f.visitId || null, followupId: f.id, lotKey: f.lotKey, context: ctx, role: 'seguimiento', findingFor: () => finding};
   await mountGallery($('[data-gal]', el), async () => (await store.all('photos')).filter(p => p.followupId === f.id), gctx);
   el.addEventListener('change', e => { if (e.target.matches('[data-role]')) gctx.role = e.target.value; });
-  bindPlan(el, {schedule: plan => M.scheduleFollowup('followups', f.id, plan), complete: d => M.completeScheduledFollowup('followups', f.id, d), cancel: d => M.cancelScheduledFollowup('followups', f.id, d), after: () => viewFollowup(id)});
-  bindLinks(el, 'followups', f, () => viewFollowup(id));
-  bindSupports(el, f, () => viewFollowup(id));
+  bindPlan(el, {schedule: plan => M.scheduleFollowup('followups', f.id, plan), complete: d => M.completeScheduledFollowup('followups', f.id, d), cancel: d => M.cancelScheduledFollowup('followups', f.id, d), after: refresh});
+  bindLinks(el, 'followups', f, refresh);
+  bindSupports(el, f, refresh);
   el.addEventListener('click', async e => {
     if (!e.target.closest('[data-apply]')) return;
     const st = $('[data-state]', el).value, note = $('[data-note]', el).value.trim();
     if (st === stateOf(f.kind, f.state) && !note) { toast('Sin cambios'); return; }
-    await M.setFollowupState(f.id, st, note); toast('Estado registrado'); await viewFollowup(id);
+    await M.setFollowupState(f.id, st, note); toast('Estado registrado'); await refresh();
   });
 }
 

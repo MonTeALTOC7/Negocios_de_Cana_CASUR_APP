@@ -126,6 +126,10 @@ Módulos nuevos:
 - Clave HMAC en caché.
 - CLI de lotes sucesivos.
 - Guía de medición `infra/visitas/CPU_WORKER_WORK.md`.
+- Corrección encontrada por la QA final: una acción terminada después de navegar (por ejemplo, «Seguimiento
+  realizado» y salida inmediata a Gestión) repintaba la ficha anterior encima de la pantalla nueva. Ahora todos los
+  repintados posteriores a una acción pasan por el enrutador (`refresh()` en `views-main.js`), que serializa las
+  navegaciones y conserva el scroll.
 - QA completa, Release Gate y esta documentación.
 
 ## 4. Antes y después
@@ -278,7 +282,7 @@ Una solicitud asociada a una atención sigue siendo una solicitud, y un hallazgo
 
 | Suite | Resultado |
 |-------|-----------|
-| Pruebas unitarias (`npm test` en la raíz) | 211/211 |
+| Pruebas unitarias (`node --test tests/*.test.mjs`) | 211/211 |
 | `qa-visitas.cjs` | 28/28 |
 | `qa-visitas-evidencias.cjs` | 6/6 |
 | `qa-visitas-solicitudes.cjs` | 10/10 |

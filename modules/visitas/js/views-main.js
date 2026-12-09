@@ -23,6 +23,9 @@ export function mount(html, cls = '') {
   const el = document.createElement('div'); el.className = 'vc-view'; el.style.display = 'contents'; el.innerHTML = html;
   main.replaceChildren(el); view.el = el; return el;
 }
+/** Vuelve a pintar la pantalla ACTUAL a través del enrutador (que serializa las navegaciones). Una acción que termina
+    después de que el usuario navegó repinta la pantalla vigente, nunca la anterior encima de la nueva. Conserva el scroll. */
+export const refresh = () => new Promise(done => window.dispatchEvent(new CustomEvent('casur-visitas:refresh', {detail: done})));
 export const lotNum = key => key ? key.split('|')[1] : '';
 /** Estado real de sincronización de los registros visibles (Guardado localmente / Pendiente / Sincronizado / Conflicto / Error). */
 export async function paintSync(root) {
@@ -367,13 +370,13 @@ export async function viewFinding(id) {
     ${p ? `<p class="vc-muted vc-small"><a class="vc-link" href="#/productor/${esc(p.code)}">Expediente de ${esc(p.name)}</a>${f.lotKey ? ` · <a class="vc-link" href="#/suerte/${encodeURIComponent(f.lotKey)}">Ficha de la suerte</a>` : ''}</p>` : ''}`);
   let photos = [];
   void paintSync(el);
-  bindPlan(el, {schedule: plan => M.scheduleFollowup('findings', f.id, plan), complete: d => M.completeScheduledFollowup('findings', f.id, d), cancel: d => M.cancelScheduledFollowup('findings', f.id, d), after: () => viewFinding(id)});
-  bindLinks(el, 'findings', f, () => viewFinding(id));
+  bindPlan(el, {schedule: plan => M.scheduleFollowup('findings', f.id, plan), complete: d => M.completeScheduledFollowup('findings', f.id, d), cancel: d => M.cancelScheduledFollowup('findings', f.id, d), after: refresh});
+  bindLinks(el, 'findings', f, refresh);
   await mountGallery($('[data-gal]', el), async () => store.byIndex('photos', 'findingId', f.id),
     {visit, visitId: f.visitId, findingId: f.id, lotKey: f.lotKey, finding: f, findingFor: () => f, recordFor: () => rec, afterGallery: list => { photos = list; $('[data-count]', el).textContent = list.length; }});
   el.addEventListener('click', async e => {
-    if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await viewFinding(id); } }
-    if (e.target.closest('[data-apply]')) { const st = $('[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await M.setFindingState(f.id, st, note); toast('Estado registrado'); await viewFinding(id); }
+    if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await refresh(); } }
+    if (e.target.closest('[data-apply]')) { const st = $('[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await M.setFindingState(f.id, st, note); toast('Estado registrado'); await refresh(); }
     if (e.target.closest('[data-delete]')) { await M.softDeleteFinding(f.id); location.hash = '#/gestion?k=hallazgos'; toast('Hallazgo eliminado (sus fotos se conservan)', {actions: [{label: 'Deshacer', run: async () => { await M.restoreFinding(f.id); location.hash = '#/hallazgo/' + f.id; }}]}); }
     if (e.target.closest('[data-card-img]')) {
       const btn = e.target.closest('[data-card-img]'); btn.disabled = true;
@@ -419,7 +422,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el); void paintSync(el);
-  bindLinks(el, 'photos', photo, async () => { await view.flush?.(); await viewEvidenceItem(id, params); });
+  bindLinks(el, 'photos', photo, refresh);
   const label = () => labeledPhoto({photo, visit, finding: finding || (cat ? {category: cat.id} : null)});
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
   let timer = null;
@@ -437,7 +440,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       const c = await chooseTarget({title: 'Hacienda y suerte de la foto'}); if (!c?.farmCode) return;
       await view.flush?.(); const ctx = await M.contextFor(c.farmCode, c.lotKey);
       await store.update('photos', id, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
-      toast('Evidencia identificada'); await viewEvidenceItem(id, params); return;
+      toast('Evidencia identificada'); await refresh(); return;
     }
     const vb = e.target.closest('[data-variant]');
     if (vb) { setLabelVariant(vb.dataset.variant); for (const b of $$('[data-variant]', el)) b.setAttribute('aria-pressed', String(b === vb)); return; }

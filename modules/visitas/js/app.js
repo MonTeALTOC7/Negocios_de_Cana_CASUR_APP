@@ -16,7 +16,7 @@ import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
 export const VISITAS_VERSION = '1.5.0';
 protectModuleActivity(window);
-const state = {routing: false};
+const state = {routing: false, keepScroll: false};
 
 /* ---------- Puente con la App Maestra y el SW: checkpoint antes de actualizar o salir ---------- */
 window.CASUR_MODULE_BRIDGE = Object.freeze({
@@ -93,10 +93,13 @@ async function route() {
         <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn" href="#/inicio">Volver al inicio</a><button class="vc-btn" type="button" onclick="location.reload()">Reintentar</button><button class="vc-btn" type="button" data-copy-diag>Copiar diagnóstico</button></div></section>`;
       $('[data-copy-diag]', el)?.addEventListener('click', () => navigator.clipboard?.writeText(diag).then(() => toast('Diagnóstico copiado'), () => toast('No se pudo copiar')));
     }
-    window.scrollTo(0, 0); void updateBadge();
+    if (state.keepScroll) state.keepScroll = false; else window.scrollTo(0, 0);
+    void updateBadge();
   } finally { state.routing = false; if (state.again) { state.again = false; void route(); } }
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { state.keepScroll = false; void route(); });
+// Repintado tras una acción (views-main.js `refresh`): pasa por la misma cola, así nunca pisa una navegación posterior.
+window.addEventListener('casur-visitas:refresh', e => { state.keepScroll = true; route().finally(() => e.detail?.()); });
 
 /* ---------- Estado GPS en la cabecera ---------- */
 async function gpsChip() {

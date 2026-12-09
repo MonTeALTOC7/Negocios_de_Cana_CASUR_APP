@@ -142,9 +142,15 @@ async function requireProfile(env, token) {
 
 /* ---------- Originales (R2 privado) ---------- */
 const objectKey = sha => `originales/${sha.slice(0, 2)}/${sha}`;
+/* La clave HMAC se importa una vez por aislamiento y secreto (importKey es lo más costoso en CPU de cada firma). */
+const hmacKeys = new Map();
+function hmacKey(secret) {
+  let k = hmacKeys.get(secret);
+  if (!k) { k = crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']); if (hmacKeys.size > 4) hmacKeys.clear(); hmacKeys.set(secret, k); }
+  return k;
+}
 async function hmacHex(secret, text) {
-  const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+  return hex(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(text)));
 }
 /* Comparación en tiempo constante de una firma hexadecimal. */
 async function hmacValid(secret, text, sigHex) {
@@ -216,10 +222,17 @@ async function putBlob(request, env, claims, token, sha) {
 /* Conciliación de reservas estancadas (solo administradores). Por cada una: HEAD en R2 (clase B, cobrada antes en la base) y
    resolución firmada con BLOB_SIGNING_SECRET. Presente con el mismo tamaño y la misma suma SHA-256 guardada por R2 → se registra;
    ausente → se libera; cualquier diferencia o error → queda pendiente (sigue contando) para revisión. Nunca borra objetos.
-   Máximo 20 por petición: 1 + 2 subpeticiones por original, dentro del límite de 50 de Workers Free. */
+   Máximo 20 por petición: 1 + 2 subpeticiones por original, dentro del límite de 50 de Workers Free.
+   1.5: lote por defecto de 5 (RECONCILE_DEFAULT_LIMIT) para acotar el CPU por invocación (Work midió 20 ms con 20);
+   la respuesta indica `more` y el administrador encadena lotes sucesivos (tools/conciliar-lotes.mjs). */
+export const reconcileLimit = (limit, env = {}) => {
+  const def = Math.min(Math.max(Math.trunc(Number(env.RECONCILE_DEFAULT_LIMIT)) || 5, 1), 20);
+  return Math.min(Math.max(Math.trunc(Number(limit)) || def, 1), 20);
+};
 async function reconcile(env, claims, token, limit) {
   need(env, 'supabase', 'photos', 'signing');
-  const list = await guardedRpc(env, token, 'admin_pending_uploads', {p_limit: Math.min(Math.max(Math.trunc(Number(limit)) || 10, 1), 20), p_charge: true});
+  const n = reconcileLimit(limit, env);
+  const list = await guardedRpc(env, token, 'admin_pending_uploads', {p_limit: n, p_charge: true});
   if (list.blocked) throw quotaError('ops_b', list.quota);
   const out = {checked: 0, registered: 0, released: 0, busy: 0, none: 0, mismatch: 0, errors: 0, items: []};
   for (const it of list.items || []) {
@@ -240,6 +253,7 @@ async function reconcile(env, claims, token, limit) {
     catch (e) { if (e instanceof HttpError && e.status === 401) throw e; note('errors', {detail: e.code || null}); }
   }
   out.quota = out.checked ? await guardedRpc(env, token, 'quota_status', {}) : list.quota;
+  out.limit = n; out.more = (list.items || []).length >= n;   // puede haber más pendientes: llamar de nuevo con otro lote
   return out;
 }
 /* Lectura de un original: perfil activo + RLS + cargo clase B antes de abrir R2. */

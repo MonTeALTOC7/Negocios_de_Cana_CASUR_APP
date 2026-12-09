@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {startStack} from '../dev/stack.mjs';
 import {startPostgres, asUser} from '../dev/pg.mjs';
-import worker from '../worker/src/index.js';
+import worker, {reconcileLimit} from '../worker/src/index.js';
 
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const rnd = () => crypto.randomBytes(32).toString('hex');
@@ -208,6 +208,16 @@ describe('originales pendientes de registro', () => {
     const g = {issued: Math.floor(Date.now() / 1000), sig: 'a'.repeat(64)}; const {rows: [p]} = await q(`select sha256 from visitas.quota_reservations limit 1`);
     await assert.rejects(as('admin', 'select visitas_api.admin_resolve_upload($1, false, null, null, $2, $3)', [p.sha256, g.issued, g.sig]), /Firma de conciliación inválida/, 'el admin no puede descontar sin la verificación firmada del Worker');
     await assert.rejects(as('tecnicoA', 'select visitas_api.admin_pending_uploads(5, false)'), /Solo un administrador/);
+  });
+  test('1.5 · conciliación en lotes sucesivos: lote por defecto 5 (CPU acotado), `more` indica si quedan y se encadena hasta vaciar', async () => {
+    await reset(); await set('pending_max_per_user', 100); const r2 = mkR2(), d = direct(r2);
+    for (let i = 0; i < 12; i++) await as('admin', 'select visitas_api.reserve_upload($1, $2, $3)', [rnd(), 100, 'image/jpeg']);
+    await expire();
+    const seen = [];
+    for (let i = 0; i < 6; i++) { const o = await (await reconcile(d, jwtFor('admin'))).json(); seen.push([o.limit, o.checked, o.more]); if (!o.more) break; }
+    assert.deepEqual(seen, [[5, 5, true], [5, 5, true], [5, 2, false]], 'tres lotes: 5 + 5 + 2');
+    assert.equal(r2.calls.filter(c => c === 'head').length, 12, 'un HEAD por original, sin repetir');
+    assert.deepEqual([reconcileLimit(undefined), reconcileLimit('3'), reconcileLimit(500), reconcileLimit(0, {RECONCILE_DEFAULT_LIMIT: '8'}), reconcileLimit(null, {RECONCILE_DEFAULT_LIMIT: '99'})], [5, 3, 20, 8, 20]);
   });
   test('conciliación frente a un reintento simultáneo: si el plazo se renovó, no libera («busy»)', async () => {
     await reset(); const h = rnd(); await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3)', [h, 900, 'image/jpeg']); await expire(h);

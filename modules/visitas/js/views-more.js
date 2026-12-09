@@ -12,7 +12,8 @@ import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findin
 import {BACKUP_STATES} from './photos.js';
 import * as SY from './sync.js';
 import {buildBackup, markExported, confirmBackup, restoreBackup, partLimitBytes, fileDate} from './backup.js';
-import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, excelExport, geojsonExport} from './reports.js';
+import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, excelExport, geojsonExport, renderReport} from './reports.js';
+import {normalizeOptions} from './report-engine.js';
 import {mount, view, chooseTarget, lotNum, retroNote} from './views-main.js';
 
 /* ---------- Visitas ---------- */
@@ -219,39 +220,52 @@ export async function viewReports() {
     if (e.target.closest('[data-geo]')) download(geojsonExport(data), `Visitas_CASUR_ubicaciones_${fileDate()}.geojson`);
   });
 }
+const REPORT_OPTS_KEY = 'casur-visitas-report-options';
+const reportOptions = () => { try { return normalizeOptions(JSON.parse(localStorage.getItem(REPORT_OPTS_KEY) || '{}')); } catch { return normalizeOptions(); } };
 export async function viewReport(kind, arg) {
-  const data = await M.everything(); let html = '', title = '';
+  const data = await M.everything(); let build = null, input = null, title = '';
   const range = () => { const [from, to] = String(arg || '').split('_'); return {from, to, inRange: d => String(d || '').slice(0, 10) >= from && String(d || '').slice(0, 10) <= to}; };
   if (kind === 'visita') {
     const visit = data.visits.find(v => v.id === arg); if (!visit) throw Error('Visita no encontrada');
     const features = await featuresFor((visit.masterSnapshot?.records || []).map(r => r.identity.lotCode)).catch(() => []);
-    html = visitReportHtml({visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features});
+    build = visitReportHtml; input = {visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features};
     title = `Visita_${safeName(visit.producer.name)}_${fdate(visit.startedAt)}`;
   } else if (kind === 'hallazgo') {
     const finding = data.findings.find(f => f.id === arg); if (!finding) throw Error('Hallazgo no encontrado');
     const visit = finding.visitId ? data.visits.find(v => v.id === finding.visitId) : null, fus = data.followups.filter(f => f.findingId === arg), ids = new Set(fus.map(f => f.id));
-    const rec = finding.record || M.recordOf(visit, finding.lotKey), features = rec ? await featuresFor([rec.identity.lotCode]).catch(() => []) : [];
-    html = findingReportHtml({finding, visit, followups: fus, photos: data.photos.filter(p => p.findingId === arg), followPhotos: data.photos.filter(p => ids.has(p.followupId) && (p.thumb || p.blob)), features});
+    const rec = finding.record || M.recordOf(visit, finding.lotKey);
+    const lots = visit?.masterSnapshot ? visit.masterSnapshot.records.map(r => r.identity.lotCode) : rec ? [rec.identity.lotCode] : [];
+    const features = lots.length ? await featuresFor(lots).catch(() => []) : [];
+    build = findingReportHtml; input = {finding, visit, followups: fus, photos: data.photos.filter(p => p.findingId === arg), followPhotos: data.photos.filter(p => ids.has(p.followupId) && (p.thumb || p.blob)), features};
     title = `Hallazgo_${safeName(category(finding.category).label)}_${safeName(finding.producer?.name || 'sin_identificar')}_${fdate(finding.observedAt)}`;
   } else if (kind === 'productor') {
     const {reader} = await maestro(), farm = reader.farm(arg); if (!farm) throw Error('Productor no encontrado en el Maestro');
-    const own = x => (x.producer?.code ?? x.producerCode) === farm.code;
-    html = producerReportHtml({farm, records: reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent'), visits: data.visits.filter(v => v.producer.code === farm.code), findings: data.findings.filter(own), followups: data.followups.filter(own), photos: data.photos.filter(own)});
+    const own = x => (x.producer?.code ?? x.producerCode) === farm.code, records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent');
+    const features = await featuresFor(records.map(r => r.identity.lotCode)).catch(() => []);
+    build = producerReportHtml; input = {farm, records, visits: data.visits.filter(v => v.producer.code === farm.code), findings: data.findings.filter(own), followups: data.followups.filter(own), photos: data.photos.filter(own), features};
     title = `Expediente_${safeName(farm.name)}_${fileDate()}`;
   } else if (kind === 'pendientes') {
-    html = pendingReportHtml(data); title = `Agenda_seguimiento_${fileDate()}`;
+    build = pendingReportHtml; input = data; title = `Agenda_seguimiento_${fileDate()}`;
   } else if (kind === 'evidencias') {
-    const {from, to, inRange} = range(); html = evidenceReportHtml({from, to, photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt) && (p.thumb || p.blob))}); title = `Evidencias_${fdate(from)}_${fdate(to)}`;
+    const {from, to, inRange} = range(); build = evidenceReportHtml; input = {from, to, photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt) && (p.thumb || p.blob))}; title = `Evidencias_${fdate(from)}_${fdate(to)}`;
   } else {
     const {from, to, inRange} = range();
-    html = periodReportHtml({from, to, visits: data.visits.filter(v => inRange(v.startedAt)), findings: data.findings.filter(f => inRange(f.observedAt)), photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt)),
-      followups: data.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at))), byTechnician: kind === 'tecnico'});
+    build = periodReportHtml; input = {from, to, visits: data.visits.filter(v => inRange(v.startedAt)), findings: data.findings.filter(f => inRange(f.observedAt)), photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt)),
+      followups: data.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at))), byTechnician: kind === 'tecnico'};
     title = `${kind === 'tecnico' ? 'Gestion_por_tecnico' : 'Gestion'}_${fdate(from)}_${fdate(to)}`;
   }
-  const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div><div class="vc-report-wrap">${html}</div>`);
+  const seg = (name, items, cur) => `<div class="vc-seg" role="group" aria-label="${esc(name)}">${items.map(([v, l]) => `<button type="button" data-opt="${esc(name)}" data-val="${v}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
+  const toolbar = o => `<div class="vc-report-opts vc-no-print" data-opts>${seg('color', [['color', 'Color'], ['gris', 'Escala de grises']], o.color)}${seg('chrono', [['asc', 'Cronología ↑'], ['desc', 'Cronología ↓']], o.chrono)}${seg('photos', [['true', 'Con fotos'], ['false', 'Sin fotos']], o.photos)}${seg('map', [['true', 'Con mapa'], ['false', 'Sin mapa']], o.map)}</div>`;
+  const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div><div data-toolbar></div><div class="vc-report-wrap" data-report></div>`);
+  const paint = () => { const o = reportOptions(); $('[data-toolbar]', el).innerHTML = toolbar(o); $('[data-report]', el).innerHTML = renderReport(build, input, o); };
+  paint();
   document.title = title;
   view.cleanup.push(() => { document.title = 'Visitas de Campo'; });
-  el.addEventListener('click', e => { if (e.target.closest('[data-print]')) window.print(); });
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-print]')) window.print();
+    const b = e.target.closest('[data-opt]');
+    if (b) { const o = reportOptions(), v = b.dataset.val; o[b.dataset.opt] = v === 'true' ? true : v === 'false' ? false : v; try { localStorage.setItem(REPORT_OPTS_KEY, JSON.stringify(o)); } catch { /* sin almacenamiento */ } paint(); }
+  });
 }
 
 /* ---------- Datos, respaldos y configuración ---------- */

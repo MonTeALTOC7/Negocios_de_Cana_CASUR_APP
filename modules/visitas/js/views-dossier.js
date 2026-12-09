@@ -12,6 +12,7 @@ import * as R from './rules.js';
 import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
+import {numberedPoints} from './report-engine.js';
 import {mount, initials, lotNum, errorCard, bindEvidence} from './views-main.js';
 import {tenureOf} from './views-map.js';
 
@@ -223,7 +224,7 @@ export async function viewLot(key) {
   el.addEventListener('click', async e => { if (e.target.closest('[data-reg]')) { await M.setManualTarget(code, key); location.hash = '#/registrar?accion=hallazgo'; } });
   const feats = await featuresFor(reader.lotsOf(code).map(x => x.identity.lotCode)).catch(() => []), box = $('[data-map]', el);
   if (box) box.innerHTML = feats.length ? farmMapSvg(feats, {highlight: new Set([r.identity.lotCode]), labels: new Map(reader.lotsOf(code).map(x => [x.identity.lotCode, x.identity.lot])),
-    points: findings.filter(f => f.gps?.source === 'device').map(f => f.gps)}) : '<p class="vc-muted vc-small">Geometría no disponible sin la capa GIS.</p>';
+    points: numberedPoints(findings.map(f => ({loc: f.gps, at: f.observedAt, label: 'Hallazgo · ' + category(f.category).label, lot: f.lotKey ? 'Suerte ' + f.lotKey.split('|')[1] : 'Finca completa'})))}) : '<p class="vc-muted vc-small">Geometría no disponible sin la capa GIS.</p>';
 }
 
 /* ---------- Gestión ---------- */

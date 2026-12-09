@@ -515,3 +515,24 @@ body[aria-busy="true"] { cursor: progress; }
 .vc-report__kpis dt { font-size: 10px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .03em; } .vc-report__kpis dd { margin: 2px 0 0; font-size: 16px; font-weight: 800; color: var(--p9); }
 .vc-report__note { font-size: 11px; color: var(--ink-3); margin: 6px 0 0; }
 .vc-field--inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; } .vc-field--inline > span { font-size: .78rem; color: var(--ink-3); }
+/* ---------- Motor de informes 1.5: mapa con leyenda, cronología, gris y saltos de página ---------- */
+.vc-report-opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.vc-report__map { margin: 0 0 10px; break-inside: avoid; }
+.vc-report__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10.5px; color: #334155; margin-top: 4px; }
+.vc-report__legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lg-sw { width: 14px; height: 10px; border: 1.6px solid #A9B6C2; background: #EEF2F5; display: inline-block; }
+.lg-sw--on { border-color: #1B4D5C; background: #B7D5DF; }
+.lg-line { width: 18px; height: 0; border-top: 4px solid #0F2A33; display: inline-block; }
+.lg-pt { width: 15px; height: 15px; border-radius: 50%; background: #B42318; color: #fff; font: 800 9px/15px system-ui, sans-serif; text-align: center; font-style: normal; display: inline-block; }
+.vc-report__points, .vc-report__chrono { font-size: 11px; }
+.vc-report__points td:first-child { width: 36px; }
+.vc-report--gris { filter: grayscale(1); }
+.vc-report--gris .vc-report__photos img { filter: grayscale(1); }
+.vc-report h2 { break-after: avoid; page-break-after: avoid; }
+.vc-report thead { display: table-header-group; }
+.vc-report tr, .vc-report__kpis div, .vc-report__rec { break-inside: avoid; page-break-inside: avoid; }
+@media print {
+  .vc-report { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .vc-report__photos { grid-template-columns: repeat(3, 1fr); }
+  .vc-report-opts { display: none !important; }
+}

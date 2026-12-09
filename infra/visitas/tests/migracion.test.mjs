@@ -99,9 +99,11 @@ test('Visitas no impide que otra aplicación elimine sus cuentas de Auth', async
   const {rows} = await P.db.query('select count(*)::int n from visitas.records where id = $1', [f]); assert.equal(rows[0].n, 1, 'el registro histórico se conserva (nunca se elimina por esta vía)');
 });
 test('reversión: borra solo Visitas y deja el proyecto compartido exactamente como estaba; rechaza borrar datos sin confirmación', async () => {
-  await assert.rejects(P.db.query(read('supabase/rollback/20261208000100_visitas_cuotas_down.sql') + read('supabase/rollback/20261202000100_visitas_schema_down.sql')), /confirmar_borrado/);
+  await assert.rejects(P.db.query(read('supabase/rollback/20261209000100_visitas_cuota_pendientes_down.sql') + read('supabase/rollback/20261208000100_visitas_cuotas_down.sql') + read('supabase/rollback/20261202000100_visitas_schema_down.sql')), /confirmar_borrado/);
   const {rows: [still]} = await P.db.query(`select count(*)::int n from pg_namespace where nspname in ('visitas', 'visitas_api')`); assert.equal(still.n, 2, 'sin confirmación no se borró nada');
   await P.db.query(`set visitas.confirmar_borrado = 'si'`);
+  await P.db.query(read('supabase/rollback/20261209000100_visitas_cuota_pendientes_down.sql'));
+  assert.equal((await P.db.query(`select to_regprocedure('visitas_api.admin_pending_uploads(integer,boolean)') r`)).rows[0].r, null, 'la reversión de pendientes quita la conciliación');
   await P.db.query(read('supabase/rollback/20261208000100_visitas_cuotas_down.sql'));
   assert.equal((await P.db.query(`select to_regprocedure('visitas_api.reserve_upload(text,bigint,text)') r`)).rows[0].r, null, 'la reversión de cuotas quita sus funciones');
   assert.ok((await P.db.query(`select to_regclass('visitas.records') r`)).rows[0].r, 'pero conserva el esquema base y sus datos');
@@ -116,7 +118,7 @@ test('preflight: si visitas o visitas_api ya existen, la migración aborta sin c
   assert.equal((await P.db.query(`select count(*)::int n from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'visitas'`)).rows[0].n > 0, true, 'lo existente no se tocó');
 });
 test('falla cerrado sin configuración: sin entorno ni secreto no hay escrituras ni registros de originales (incluido el caso NULL)', async () => {
-  await P.db.query(read('supabase/rollback/20261208000100_visitas_cuotas_down.sql')); await P.db.query(`set visitas.confirmar_borrado = 'si'`); await P.db.query(read('supabase/rollback/20261202000100_visitas_schema_down.sql')); await P.migrate();
+  await P.db.query(read('supabase/rollback/20261209000100_visitas_cuota_pendientes_down.sql') + read('supabase/rollback/20261208000100_visitas_cuotas_down.sql')); await P.db.query(`set visitas.confirmar_borrado = 'si'`); await P.db.query(read('supabase/rollback/20261202000100_visitas_schema_down.sql')); await P.migrate();
   const {rows: [u]} = await P.db.query(`select id from auth.users where email = 'riego@otra-app.test'`);
   await P.db.query(`insert into visitas.profiles (user_id, full_name, role, active) values ($1, 'Admin de prueba', 'admin', true)`, [u.id]);
   const f = 'hallazgo-' + crypto.randomUUID(), sha = crypto.randomBytes(32).toString('hex'), now = Math.floor(Date.now() / 1000);

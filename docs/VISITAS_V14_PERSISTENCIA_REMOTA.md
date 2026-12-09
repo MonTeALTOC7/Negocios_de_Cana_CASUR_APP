@@ -346,3 +346,20 @@ foto en el teléfono cuando el servidor está lleno o sin cupo y espacia el rein
 2. Desplegar el Worker con binding `PHOTOS` y los tres secretos, y verificar su hash.
 3. Aceptación real (guía, sección 4), en especial la revocación de sesión contra GoTrue real, los contadores de Cloudflare y la CPU del Worker gratuito.
 4. Regla de limitación de peticiones en Cloudflare y el resto de los riesgos de la sección 6 de la guía.
+
+## 10. Actualización del 09-Dic-2026 (backend 1.4.1): originales pendientes de registro
+
+Corrige el defecto que infraestructura reprodujo el 07-Dic-2026 (fallo de `register_blob` después de un `PHOTOS.put` exitoso) y
+una segunda vía con el mismo efecto: el vencimiento de 15 minutos de la reserva. **Solo backend** (migración aditiva y Worker): la
+PWA, su interfaz y su cliente de sincronización no cambian, y la versión de módulo sigue siendo Visitas 1.4.0.
+
+- Migración `20261209000100_visitas_cuota_pendientes.sql`, con reversión probada idéntica a la migración de cuotas.
+- Toda reserva sin registrar cuenta para 6/7/8 GB, vencida o no. El vencimiento solo la marca como estancada (`GET /v1/quota` → `pending`).
+- El Worker ya no libera reservas: `502 R2` / `503 REGISTER_PENDING` con `pending: true`; el cliente existente ya reintenta.
+- Reintento idempotente: misma reserva, sin bytes duplicados, una operación A por cada PUT real; registro idempotente y concurrente.
+- Conciliación del administrador: `POST /v1/admin/reconcile` (HEAD cobrado como clase B antes de hacerlo; presente e íntegro → registro;
+  ausente → liberación; diferencia → sigue pendiente). Nunca borra objetos de R2.
+- Tope de 20 reservas pendientes por usuario (`pending_max_per_user`).
+- Pruebas: `tests/pendientes.test.mjs` (18), más los ajustes intencionales en `cuotas.test.mjs`, `rls.test.mjs` y `migracion.test.mjs`.
+  Total del backend: 75/75. QA de punta a punta en Chromium sin cambios: 17/17.
+- Guía para infraestructura: `infra/visitas/ENTREGA_DESPLIEGUE.md`, sección 0 y pasos 1, 3, 8, 9, aceptación 10 y reversión.

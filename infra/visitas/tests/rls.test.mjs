@@ -50,7 +50,7 @@ test('idempotencia y conflicto de revisiones', async () => {
   const stale = await push('supervisor', [change({...f, observation: 'basada en v1'}, {rev: 2, baseRev: 1})]);
   assert.equal(stale[0].status, 'conflict'); assert.equal(stale[0].remoteRev, 2); assert.equal(stale[0].remote.observation, 'v2');
 });
-test('fotos: el registro exige un original verificado por el Worker (firma HMAC no forjable) y una reserva de cuota', async () => {
+test('fotos: el registro exige un original verificado por el Worker (firma HMAC no forjable); la reserva se consume si existe', async () => {
   const sha = crypto.createHash('sha256').update('original ' + uuid()).digest('hex'), photo = {id: 'foto-' + uuid(), sha256: sha, producer: {code: '993', zone: '5-Productores'}, lotKey: '993|01', rev: 1};
   const reg = (who, size, type, i, g) => as(who, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, size, type, i, g]);
   assert.equal((await push('tecnicoA', [change(photo, {store: 'photos'})]))[0].status, 'rejected', 'sin original registrado');
@@ -63,9 +63,14 @@ test('fotos: el registro exige un original verificado por el Worker (firma HMAC 
   const ok = sign(sha, 1000, 'tecnicoA');
   await assert.rejects(reg('tecnicoA', 1000, 'image/png', ok.issued, ok.sig), /Firma/, 'el tipo forma parte de la firma');
   await assert.rejects(reg('tecnicoA', 999, 'image/jpeg', ok.issued, ok.sig), /Firma/, 'el tamaño forma parte de la firma');
-  await assert.rejects(reg('tecnicoA', 1000, 'image/jpeg', ok.issued, ok.sig), /Sin reserva de cuota/, 'firma válida pero sin reserva: no se registra');
   assert.equal((await as('tecnicoA', 'select visitas_api.reserve_upload($1, 1000, $2) as r', [sha, 'image/jpeg'])).rows[0].r.status, 'reserved');
   await reg('tecnicoA', 1000, 'image/jpeg', ok.issued, ok.sig);
+  assert.equal((await S.db.query('select count(*)::int n from visitas.quota_reservations where sha256 = $1', [sha])).rows[0].n, 0, 'el registro consume la reserva');
+  // 1.4.1: con firma válida y SIN reserva (p. ej. conciliada mientras el PUT seguía en curso) también se registra: el original ya
+  // está en R2 y registrarlo solo puede hacer el total más exacto. La firma prueba que pasó por la verificación del Worker.
+  const sha2 = crypto.createHash('sha256').update('sin reserva ' + uuid()).digest('hex'), s2 = sign(sha2, 1000, 'tecnicoA');
+  await as('tecnicoA', 'select visitas_api.register_blob($1, 1000, $2, $3, $4)', [sha2, 'image/jpeg', s2.issued, s2.sig]);
+  assert.equal((await S.db.query('select count(*)::int n from visitas.blobs where sha256 = $1', [sha2])).rows[0].n, 1);
   assert.equal((await push('tecnicoA', [change(photo, {store: 'photos'})]))[0].status, 'ok');
   const can = async who => (await asUser(S.url, S.ids[who], 'select visitas_api.can_read_blob($1) as v', [sha])).rows[0].v;
   assert.equal(await can('tecnicoA'), true); assert.equal(await can('supervisor'), true); assert.equal(await can('tecnicoB'), false);

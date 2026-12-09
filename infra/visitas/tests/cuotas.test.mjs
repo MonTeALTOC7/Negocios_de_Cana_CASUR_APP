@@ -85,15 +85,17 @@ test('los contadores son por mes calendario UTC: otro período no cuenta', async
   const {rows} = await S.db.query(`select period, used::int from visitas.ops_usage where op_class = 'A' order by period`); assert.equal(rows.length, 2); assert.equal(rows[1].used, 1);
   assert.match(rows[1].period, /^\d{4}-\d{2}$/);
 });
-test('reservas: vencen a los 15 minutos, se liberan solo por su dueño y registrar exige una vigente', async () => {
+test('reservas (1.4.1): el vencimiento ya no descuenta bytes, nadie las libera a pedido y registrar sigue siendo posible', async () => {
   await reset(); const h = sha();
   await reserve('tecnicoA', h, 4 * MB); assert.equal((await status('admin')).bytes.reserved, 4 * MB);
   assert.equal((await as('tecnicoB', 'select visitas_api.release_upload($1) as r', [h])).rows[0].r, false, 'otro usuario no libera');
-  assert.equal((await as('tecnicoA', 'select visitas_api.release_upload($1) as r', [h])).rows[0].r, true); assert.equal((await status('admin')).bytes.reserved, 0);
-  await reserve('tecnicoA', h, 4 * MB); await S.db.query(`update visitas.quota_reservations set expires_at = now() - interval '1 second'`);
-  assert.equal((await status('admin')).bytes.reserved, 0, 'una reserva vencida ya no cuenta');
-  await assert.rejects(register('tecnicoA', h, 4 * MB), /Sin reserva de cuota/);
-  await reserve('tecnicoA', h, 4 * MB); await assert.rejects(register("tecnicoA", h, 4 * MB + 1), /Sin reserva de cuota/, "tamaño distinto del reservado"); await register('tecnicoA', h, 4 * MB);
+  assert.equal((await as('tecnicoA', 'select visitas_api.release_upload($1) as r', [h])).rows[0].r, false, 'tampoco el dueño: el original pudo quedar en R2');
+  assert.equal((await status('admin')).bytes.reserved, 4 * MB);
+  await S.db.query(`update visitas.quota_reservations set expires_at = now() - interval '1 second'`);
+  const q = await status('admin'); assert.equal(q.bytes.reserved, 4 * MB, 'una reserva vencida SIGUE contando'); assert.deepEqual([q.pending.count, q.pending.stale, q.pending.staleBytes], [1, 1, 4 * MB]);
+  await assert.rejects(register('tecnicoA', h, 4 * MB + 1), /Tamaño distinto/, 'tamaño distinto del reservado');
+  await register('tecnicoA', h, 4 * MB);
+  const q2 = await status('admin'); assert.deepEqual([q2.bytes.stored, q2.bytes.reserved, q2.pending.count], [4 * MB, 0, 0], 'registrar tras el vencimiento: pasa a «stored» sin contarse dos veces');
   const {rows} = await S.db.query('select count(*)::int n from visitas.quota_reservations'); assert.equal(rows[0].n, 0, 'registrar consume la reserva');
 });
 test('perfil activo obligatorio y entradas inválidas: sin perfil no se reserva, no se cuenta y no se lee', async () => {

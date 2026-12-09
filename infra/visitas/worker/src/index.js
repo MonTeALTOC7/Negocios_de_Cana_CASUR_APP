@@ -10,8 +10,12 @@
        (bytes y operación clase A) en la base · 7) PUT en R2 · 8) registro del original con firma HMAC (sha:tamaño:tipo:usuario:instante).
      Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
      RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
+     Desde 1.4.1, una reserva concedida NO se libera aunque fallen el PUT o el registro: el original pudo quedar en R2 y sigue
+     contando para el bloqueo de 8 GB. El reintento de la misma foto reutiliza la reserva (sin duplicar bytes) y un
+     administrador concilia las estancadas con POST /v1/admin/reconcile (HEAD en R2: presente → se registra, ausente → se libera).
    - Ningún secreto se expone: todos son «secrets» del Worker (wrangler secret put), nunca variables públicas.
-   Protocolo (modules/visitas/js/sync.js): /auth/login · /auth/refresh · /auth/logout · /v1/changes · /v1/blobs · /v1/quota. */
+   Protocolo (modules/visitas/js/sync.js): /auth/login · /auth/refresh · /auth/logout · /v1/changes · /v1/blobs · /v1/quota.
+   Administración: POST /v1/admin/reconcile?limit=N (conciliación de originales pendientes). */
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -172,6 +176,7 @@ export function sniffsAs(type, b) {
 }
 const secondsToNextMonth = () => { const n = new Date(); return Math.max(60, Math.ceil((Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1) - n.getTime()) / 1000)); };
 function quotaError(reason, quota) {
+  if (reason === 'pending') return new HttpError(503, 'Hay originales anteriores pendientes de confirmar; se reintentará cuando se confirmen o la administración los concilie', 'QUOTA_PENDING', {quota});
   if (reason === 'bytes') return new HttpError(507, 'Se alcanzó el límite de almacenamiento de originales; no se aceptan más fotos hasta que la administración libere o amplíe el espacio', 'QUOTA_BYTES', {quota});
   const cls = reason === 'ops_b' ? 'B' : 'A';
   return new HttpError(429, `Se alcanzó el tope mensual de operaciones de clase ${cls} del almacenamiento`, 'QUOTA_OPS_' + cls, {quota}, {'Retry-After': String(secondsToNextMonth())});
@@ -190,15 +195,48 @@ async function putBlob(request, env, claims, token, sha) {
   const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: bytes.byteLength, p_type: type});          // 6) cuota atómica (bytes + clase A)
   if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
   if (rsv.status === 'exists') return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);   // idempotente: ya estaba registrado
-  const release = () => rpc(env, token, 'release_upload', {p_sha: sha}).catch(() => {});
+  // Desde aquí la reserva NO se libera: si el PUT o el registro fallan (o la respuesta es ambigua), el original pudo quedar en R2
+  // y debe seguir contando. El reintento reutiliza la misma reserva; la conciliación resuelve las que nadie reintenta.
   try {
     await env.PHOTOS.put(objectKey(sha), bytes, {sha256: sha, httpMetadata: {contentType: type}, customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});   // 7)
-  } catch { await release(); throw new HttpError(502, 'El almacenamiento de originales no respondió', 'R2'); }
+  } catch { throw new HttpError(502, 'El almacenamiento de originales no respondió; la foto queda pendiente y se reintentará', 'R2', {pending: true}); }
   const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${bytes.byteLength}:${type}:${claims.sub}:${issued}`);
   let reg;
   try { reg = await rpc(env, token, 'register_blob', {p_sha: sha, p_size: bytes.byteLength, p_type: type, p_issued: issued, p_sig: sig}); }   // 8)
-  catch (e) { await release(); throw e; }
+  catch (e) {
+    if (e instanceof HttpError && e.status !== 503) { e.extra = {...e.extra, pending: true}; throw e; }   // sesión vencida o rechazo explícito
+    throw new HttpError(503, 'El original quedó guardado pero su registro no se confirmó; sigue contabilizado y se reintentará', 'REGISTER_PENDING', {pending: true});
+  }
   return json({sha256: sha, size: bytes.byteLength, quota: reg?.quota ?? null}, 201);
+}
+/* Conciliación de reservas estancadas (solo administradores). Por cada una: HEAD en R2 (clase B, cobrada antes en la base) y
+   resolución firmada con BLOB_SIGNING_SECRET. Presente con el mismo tamaño y la misma suma SHA-256 guardada por R2 → se registra;
+   ausente → se libera; cualquier diferencia o error → queda pendiente (sigue contando) para revisión. Nunca borra objetos.
+   Máximo 20 por petición: 1 + 2 subpeticiones por original, dentro del límite de 50 de Workers Free. */
+async function reconcile(env, claims, token, limit) {
+  need(env, 'supabase', 'photos', 'signing');
+  const list = await guardedRpc(env, token, 'admin_pending_uploads', {p_limit: Math.min(Math.max(Math.trunc(Number(limit)) || 10, 1), 20), p_charge: true});
+  if (list.blocked) throw quotaError('ops_b', list.quota);
+  const out = {checked: 0, registered: 0, released: 0, busy: 0, none: 0, mismatch: 0, errors: 0, items: []};
+  for (const it of list.items || []) {
+    out.checked++;
+    const note = (result, extra = {}) => { out[result in out ? result : 'errors']++; out.items.push({sha256: it.sha256, result, ...extra}); };
+    if (!SHA_RE.test(it.sha256 || '')) { note('errors'); continue; }
+    let obj;
+    try { obj = await env.PHOTOS.head(objectKey(it.sha256)); } catch { note('errors', {detail: 'R2'}); continue; }
+    const issued = Math.floor(Date.now() / 1000);
+    let args;
+    if (!obj) args = {p_found: false, p_size: null, p_type: null, p_sig: await hmacHex(env.BLOB_SIGNING_SECRET, `${it.sha256}:0:absent:${claims.sub}:${issued}`)};
+    else {
+      const sum = obj.checksums?.sha256 ? hex(obj.checksums.sha256) : null, type = it.type || obj.httpMetadata?.contentType || '';
+      if (obj.size !== it.size || sum !== it.sha256 || !IMAGE_TYPES.test(type)) { note('mismatch', {r2Size: obj.size, r2Sha256: sum}); continue; }
+      args = {p_found: true, p_size: obj.size, p_type: type, p_sig: await hmacHex(env.BLOB_SIGNING_SECRET, `${it.sha256}:${obj.size}:${type}:${claims.sub}:${issued}`)};
+    }
+    try { const r = await rpc(env, token, 'admin_resolve_upload', {p_sha: it.sha256, ...args, p_issued: issued}); note(r?.result || 'errors'); }
+    catch (e) { if (e instanceof HttpError && e.status === 401) throw e; note('errors', {detail: e.code || null}); }
+  }
+  out.quota = out.checked ? await guardedRpc(env, token, 'quota_status', {}) : list.quota;
+  return out;
 }
 /* Lectura de un original: perfil activo + RLS + cargo clase B antes de abrir R2. */
 async function authorizeRead(env, token, sha, charge) {
@@ -247,6 +285,8 @@ export default {
           res = json(await rpc(env, token, 'pull', {p_since: Number(url.searchParams.get('since') || 0), p_limit: Math.min(Number(url.searchParams.get('limit') || 200), 500)}));
         } else if (p === '/v1/quota' && request.method === 'GET') {
           res = json(await guardedRpc(env, token, 'quota_status', {}));
+        } else if (p === '/v1/admin/reconcile' && request.method === 'POST') {
+          res = json(await reconcile(env, claims, token, url.searchParams.get('limit')));
         } else if (blob && !blob[2] && request.method === 'PUT') res = await putBlob(request, env, claims, token, blob[1]);
         else if (blob && !blob[2] && request.method === 'HEAD') {              // se responde desde la base: no cuesta operación en R2
           const g = await authorizeRead(env, token, blob[1], false);

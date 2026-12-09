@@ -10,6 +10,9 @@ union all select 'sin clave foránea hacia auth.users', not exists (select 1 fro
 union all select 'configuración completa (entorno y secreto)', visitas.config_ready()
 union all select 'catálogo del Maestro cargado', (select count(*) from visitas.catalog_haciendas) > 0
 union all select 'al menos un administrador activo', exists (select 1 from visitas.profiles where role = 'admin' and active)
-union all select 'funciones de cuota presentes', to_regprocedure('visitas_api.reserve_upload(text,bigint,text)') is not null and to_regprocedure('visitas_api.authorize_read(text,boolean)') is not null;
+union all select 'funciones de cuota presentes', to_regprocedure('visitas_api.reserve_upload(text,bigint,text)') is not null and to_regprocedure('visitas_api.authorize_read(text,boolean)') is not null
+union all select 'conciliación de originales pendientes presente (1.4.1)', to_regprocedure('visitas_api.admin_pending_uploads(integer,boolean)') is not null
+  and to_regprocedure('visitas_api.admin_resolve_upload(text,boolean,bigint,text,bigint,text)') is not null
+  and exists (select 1 from information_schema.columns where table_schema = 'visitas' and table_name = 'quota_reservations' and column_name = 'attempts');
 -- Exposición en la API: el esquema visitas_api debe figurar en «Exposed schemas» junto con los que ya había; visitas NO.
 -- (Se comprueba en Settings → API, o consultando: select setting from pg_settings where name = 'pgrst.db_schemas'; según la plataforma.)

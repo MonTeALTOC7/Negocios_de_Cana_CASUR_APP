@@ -245,3 +245,36 @@ export function attendedProducers({visits = [], findings = [], photos = []}) {
   return m;
 }
 export {snapshotRecord};
+
+/* ---------- Reservas y entregas SIAGRI (registro manual, trazable) ---------- */
+export async function addReservation(followupId, {number, date, items, note = ''}) {
+  const n = String(number || '').trim(); if (!n) throw Error('Indicá el número de reserva de SIAGRI.');
+  const list = (items || []).filter(i => Number(i.quantity) > 0).map(i => ({code: i.code || null, name: i.name || '', unit: i.unit || '', quantity: Number(i.quantity)}));
+  if (!list.length) throw Error('Indicá al menos un concepto con cantidad reservada.');
+  const by = await author(), at = nowIso();
+  return store.update('followups', followupId, cur => {
+    if (!cur || cur.kind !== 'solicitud') throw Error('Solo las solicitudes llevan reservas.');
+    if ((cur.reservations || []).some(r => !r.removedAt && !r.annulledAt && r.number === n)) throw Error(`La reserva ${n} ya está registrada en esta solicitud.`);
+    const res = {id: store.newId('reserva'), number: n, date: date || at.slice(0, 10), items: list, deliveries: [], note: String(note).trim(), createdAt: at, by};
+    return {...cur, reservations: [...(cur.reservations || []), res], updatedAt: at, rev: cur.rev + 1, history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva SIAGRI ${n} registrada`}]};
+  });
+}
+export async function addDelivery(followupId, reservationId, {date, items, note = ''}) {
+  const by = await author(), at = nowIso();
+  return store.update('followups', followupId, cur => {
+    const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
+    const list = R.validateDelivery(res, items), del = {id: store.newId('entrega'), date: date || at.slice(0, 10), items: list, note: String(note).trim(), createdAt: at, by};
+    const next = {...res, deliveries: [...(res.deliveries || []), del]};
+    return {...cur, reservations: cur.reservations.map(r => r.id === reservationId ? next : r), updatedAt: at, rev: cur.rev + 1,
+      history: [...(cur.history || []), {state: cur.state, at, by, note: `Entrega de la reserva ${res.number}: ${list.map(i => `${i.quantity} ${i.unit} ${i.name}`.trim()).join(', ')} (${R.reservationState(next)})`}]};
+  });
+}
+export async function annulReservation(followupId, reservationId, note) {
+  const why = String(note || '').trim(); if (!why) throw Error('Indicá el motivo de la anulación.');
+  const by = await author(), at = nowIso();
+  return store.update('followups', followupId, cur => {
+    const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
+    return {...cur, reservations: cur.reservations.map(r => r.id === reservationId ? {...r, annulledAt: at, annulledBy: by, annulNote: why} : r), updatedAt: at, rev: cur.rev + 1,
+      history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva ${res.number} anulada: ${why}`}]};
+  });
+}

@@ -25,10 +25,12 @@ export function photoPath(photo, visit) {
   return `fotos/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${p ? `${clean(p.code)}_${clean(p.name)}` : 'sin_identificar'}/${clean(folder)}/${clean(photo.id)}.${photoExtension(photo)}`;
 }
 const meta = photo => { const {blob, thumb, ...rest} = photo; return rest; };
+const docMeta = d => { const {copy, thumb, ...rest} = d; return rest; };
+export const docPath = d => `documentos/${clean(d.id)}.${d.copyType === 'application/pdf' ? 'pdf' : 'jpg'}`;
 const json = v => new Blob([JSON.stringify(v)], {type: 'application/json'});
 
 export async function buildBackup({scope = 'pending', limit = partLimitBytes(), onProgress = () => {}} = {}) {
-  const [visits, findings, followups, photos] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos')]);
+  const [visits, findings, followups, photos, documents] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos'), store.all('documents').catch(() => [])]);
   const byVisit = new Map(visits.map(v => [v.id, v]));
   const chosen = photos.filter(p => p.blob && (scope === 'all' || p.backupState !== 'confirmada'));
   const groups = [[]]; let size = 0;
@@ -47,6 +49,10 @@ export async function buildBackup({scope = 'pending', limit = partLimitBytes(), 
       {name: 'manifest.json', blob: json(manifest)}, {name: 'datos/visitas.json', blob: json(visits)}, {name: 'datos/hallazgos.json', blob: json(findings)},
       {name: 'datos/seguimientos.json', blob: json(followups)}, {name: 'datos/fotos.json', blob: json(photos.map(meta))},
       ...group.map(p => ({name: photoPath(p, byVisit.get(p.visitId)), blob: p.blob, date: new Date(p.takenAt || p.addedAt)})),
+      // Soportes documentales (1.5): metadatos y copias optimizadas en la primera parte. Los originales en carpeta
+      // local quedan fuera del ZIP (ya están en el dispositivo). Archivos opcionales: respaldos anteriores los ignoran.
+      ...(i === 0 && documents.length ? [{name: 'datos/documentos.json', blob: json(documents.map(docMeta))},
+        ...documents.filter(d => d.copy).map(d => ({name: docPath(d), blob: d.copy, date: new Date(d.createdAt)}))] : []),
     ]);
     parts.push({name: `Respaldo_Visitas_${stamp}${groups.length > 1 ? `_parte_${i + 1}_de_${groups.length}` : ''}.zip`, blob, photoIds: group.map(p => p.id), bytes: blob.size});
   }
@@ -124,6 +130,19 @@ export async function restoreBackup(files, {onProgress = () => {}} = {}) {
       if (await sha256(blob) !== m.sha256 || entry.sha256 !== m.sha256) { report.photos.corrupt.push(m.id); continue; }
       await store.put('photos', {...m, blob, thumb: null, backupState: 'restaurada', restoredAt: new Date().toISOString()});
       report.photos.restored++;
+    }
+  }
+  for (const file of files) {   // soportes documentales (opcionales): se agregan los que faltan; nunca se sobrescribe uno local
+    let entries; try { entries = await readStoredZip(file); } catch { continue; }
+    const byName = new Map(entries.map(e => [e.name, e])), meta = byName.get('datos/documentos.json'); if (!meta) continue;
+    let list; try { list = JSON.parse(await (await meta.read()).text()); } catch { continue; }
+    const local = new Set((await store.all('documents')).map(d => d.id));
+    for (const d of list) {
+      if (!d?.id || local.has(d.id)) continue;
+      const e = byName.get(docPath(d)); let copy = null;
+      if (e && d.copySha256) { const b = (await e.read()).slice(0, d.copySize, d.copyType || 'application/octet-stream'); if (await sha256(b) === d.copySha256) copy = b; }
+      await store.put('documents', {...d, copy, thumb: null, restoredAt: new Date().toISOString()}); local.add(d.id);
+      report.documents = (report.documents || 0) + 1;
     }
   }
   for (const [id, s] of partsSeen) if (s.got.size < s.total) report.incomplete.push({backupId: id, createdAt: s.createdAt, total: s.total, missing: Array.from({length: s.total}, (_, i) => i + 1).filter(n => !s.got.has(n))});

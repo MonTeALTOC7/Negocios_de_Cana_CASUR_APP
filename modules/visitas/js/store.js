@@ -4,15 +4,17 @@
    - Cada registro lleva `rev`; una escritura con una revisión vieja se rechaza (otra pestaña cambió el registro).
    - Los cambios se anuncian a otras pestañas por BroadcastChannel. */
 export const DB_NAME = 'casur-visitas';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 /* v3: hallazgos, fotos y seguimientos tienen identidad y contexto propios (productor, suerte, instantánea agronómica);
-   `visitId` es opcional. Los índices nuevos se agregan a los almacenes existentes sin recrearlos. */
+   `visitId` es opcional. Los índices nuevos se agregan a los almacenes existentes sin recrearlos.
+   v4: almacén «documents» (soportes documentales). Solo se agrega: los datos existentes no se tocan. */
 const STORES = {
   visits: {keyPath: 'id', indexes: [['updatedAt', 'updatedAt'], ['producerCode', 'producer.code'], ['status', 'status']]},
   findings: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['producerCode', 'producerCode'], ['observedAt', 'observedAt'], ['lotKey', 'lotKey']]},
   followups: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['state', 'state'], ['kind', 'kind'], ['findingId', 'findingId'], ['producerCode', 'producerCode']]},
   photos: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['backupState', 'backupState'], ['findingId', 'findingId'], ['producerCode', 'producerCode']]},
   backups: {keyPath: 'id', indexes: [['createdAt', 'createdAt']]},
+  documents: {keyPath: 'id', indexes: [['recordId', 'recordId'], ['producerCode', 'producerCode']]},
   settings: {keyPath: 'key'},
   // Sincronización (offline-first): cola persistente de cambios y estado remoto confirmado de cada registro.
   outbox: {keyPath: 'key', indexes: [['status', 'status'], ['store', 'store']]},
@@ -158,7 +160,7 @@ export function putChecked(store, value, baseRev) {
 }
 /** Datos del técnico en este dispositivo: registros, fotos, respaldos, cola y estado remoto, más la configuración personal.
  *  Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
-export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'backups', 'outbox', 'syncState'];
+export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'];
 export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats'];
 /**
  * Borrado al cerrar sesión (sync.logout): SOLO se llama cuando el servidor ya confirmó todo (cola vacía). Es una única

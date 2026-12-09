@@ -536,3 +536,10 @@ body[aria-busy="true"] { cursor: progress; }
   .vc-report__photos { grid-template-columns: repeat(3, 1fr); }
   .vc-report-opts { display: none !important; }
 }
+/* ---------- 1.5: reservas SIAGRI y soportes documentales ---------- */
+.vc-res { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.vc-res__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vc-res__items { margin: 0; padding-left: 18px; font-size: .86rem; color: var(--ink-2); }
+.vc-doc .vc-item__ic img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.vc-docform { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.vc-file-btn { cursor: pointer; justify-self: start; }

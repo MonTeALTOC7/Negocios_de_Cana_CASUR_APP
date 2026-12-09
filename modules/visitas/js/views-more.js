@@ -8,6 +8,7 @@ import {gps, featuresFor, startGps, stopGps} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, STATES, OPEN, KIND, REQUEST_TYPES, requestType, UNITS, PRIORITY, stateOf, stateOptions, isFinal} from './catalog.js';
 import * as R from './rules.js';
 import {viewRequestNew, viewAttentionNew, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
+import {supportsHtml, bindSupports} from './views-supports.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
 import {BACKUP_STATES} from './photos.js';
 import * as SY from './sync.js';
@@ -181,9 +182,10 @@ export async function viewFollowup(id) {
       ${f.kind === 'atencion' ? `${fromAttention.length ? `<p class="vc-label" style="margin-top:10px">Registros de esta atención</p><div class="vc-list">${fromAttention.map(followupRow).join('')}</div>` : ''}
         ${f.producer?.code ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm" href="#/solicitud/nueva?atencion=${esc(f.id)}">${icon('clipboard')}Registrar solicitud</a><a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=compromiso&atencion=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : ''}` : ''}
       ${f.kind === 'compromiso' ? '' : planHtml(f)}</section>
+    ${await supportsHtml(f)}
     ${before.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('image')}Evidencia inicial (antes)</h2><span class="vc-muted vc-small">Comparala con la evidencia del seguimiento</span></div><div data-before>${galleryHtml(before)}</div></section>` : ''}
     <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('flag')}Registrar seguimiento</h2></div>
-      <div class="vc-grid2"><label class="vc-field"><span>Estado</span><select data-state>${stateOptions(f.kind, f.state).map(s => `<option ${s === stateOf(f.kind, f.state) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota (gestión, respuesta, verificación)</span><input data-note></label></div>
+      <div class="vc-grid2"><label class="vc-field" ${f.kind === 'atencion' ? 'hidden' : ''}><span>Estado</span><select data-state>${stateOptions(f.kind, f.state).map(s => `<option ${s === stateOf(f.kind, f.state) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota (gestión, respuesta, verificación)</span><input data-note></label></div>
       <div class="vc-grid2"><label class="vc-field"><span>Las fotos nuevas son evidencia de</span><select data-role><option value="seguimiento">Seguimiento o ejecución</option><option value="verificacion">Verificación (después)</option></select></label></div>
       <p class="vc-label">Evidencia de este seguimiento</p><div data-gal></div>
       <div class="vc-row-actions"><a class="vc-btn" href="#/nueva?finca=${esc(f.producerCode)}&seguimiento=${esc(f.id)}">${icon('calendar')}Visita formal de seguimiento</a><button class="vc-btn vc-btn--primary" type="button" data-apply>${icon('check')}Registrar</button></div>
@@ -195,6 +197,7 @@ export async function viewFollowup(id) {
   el.addEventListener('change', e => { if (e.target.matches('[data-role]')) gctx.role = e.target.value; });
   bindPlan(el, {schedule: plan => M.scheduleFollowup('followups', f.id, plan), complete: d => M.completeScheduledFollowup('followups', f.id, d), cancel: d => M.cancelScheduledFollowup('followups', f.id, d), after: () => viewFollowup(id)});
   bindLinks(el, 'followups', f, () => viewFollowup(id));
+  bindSupports(el, f, () => viewFollowup(id));
   el.addEventListener('click', async e => {
     if (!e.target.closest('[data-apply]')) return;
     const st = $('[data-state]', el).value, note = $('[data-note]', el).value.trim();

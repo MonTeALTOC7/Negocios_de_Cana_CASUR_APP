@@ -158,7 +158,7 @@ export function indicators({visits = [], findings = [], followups = [], photos =
     producers: producers.size, farms: producers.size,   // en el Maestro la finca se identifica por el código del productor
     lots: lots.size, findings: H.length, evidences: P.length,
     recommendations: REC.length, requestsReceived: SOL.length, requestsManaged: managed.length,
-    reservations: SOL.reduce((n, s) => n + (Array.isArray(s.reservations) ? s.reservations.filter(x => x?.number).length : 0), 0),
+    reservations: SOL.reduce((n, s) => n + (Array.isArray(s.reservations) ? s.reservations.filter(x => x?.number && !x.annulledAt && !x.removedAt).length : 0), 0),
     followupsScheduled: plans.filter(h => ['activado', 'reprogramado'].includes(h.action) && inP(h.at)).map(h => h.r.id).filter((x, i, a) => a.indexOf(x) === i).length,
     followupsDone: plans.filter(h => h.action === 'realizado' && inP(h.at)).length,
     realPending: all.filter(isRealPending).length,
@@ -188,3 +188,46 @@ export function normalizeItem(item, catalog = []) {
 export const itemsSummary = (items, typeLabel = t => t || '') => items.map(i => [i.name || typeLabel(i.type), i.quantity !== null && i.quantity !== undefined ? `${i.quantity} ${i.unit || ''}`.trim() : '', i.area ? `${i.area} ha` : ''].filter(Boolean).join(' · ')).join('; ');
 /** Reservas documentadas (número de reserva SIAGRI); varias por solicitud. Las entregas parciales se suman aparte. */
 export const reservationsOf = r => Array.isArray(r?.reservations) ? r.reservations.filter(x => x && !x.removedAt) : [];
+
+/* ---------- Reservas y entregas SIAGRI (registro manual; sin integración automática) ----------
+   Una solicitud puede tener varias reservas (número de SIAGRI) y cada reserva varias entregas parciales.
+   Solicitud ≠ reserva ≠ entrega ≠ ejecución agronómica: cada una tiene su propio dato y nada se deduce de otra. */
+const itemKey = i => i?.code ? 'c:' + i.code : 'n:' + String(i?.name || '').trim().toLowerCase();
+const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+/** Totales por concepto de una reserva: reservado, entregado y pendiente. */
+export function reservationTotals(res) {
+  const m = new Map();
+  for (const it of res?.items || []) { const k = itemKey(it), o = m.get(k) || {key: k, code: it.code || null, name: it.name || '', unit: it.unit || '', reserved: 0, delivered: 0}; o.reserved += num(it.quantity); m.set(k, o); }
+  for (const d of (res?.deliveries || []).filter(d => !d.removedAt)) for (const it of d.items || []) {
+    const k = itemKey(it), o = m.get(k) || {key: k, code: it.code || null, name: it.name || '', unit: it.unit || '', reserved: 0, delivered: 0}; o.delivered += num(it.quantity); m.set(k, o);
+  }
+  return [...m.values()].map(o => ({...o, reserved: round3(o.reserved), delivered: round3(o.delivered), pending: round3(Math.max(0, o.reserved - o.delivered))}));
+}
+const round3 = n => Math.round(n * 1000) / 1000;
+/** Estado de una reserva, calculado (no se guarda): Reservada · Entregada parcialmente · Entregada · Anulada. */
+export function reservationState(res) {
+  if (res?.annulledAt) return 'Anulada';
+  const t = reservationTotals(res), delivered = t.some(x => x.delivered > 0);
+  if (t.length && t.every(x => x.reserved > 0 && x.delivered >= x.reserved)) return 'Entregada';
+  return delivered ? 'Entregada parcialmente' : 'Reservada';
+}
+/** Valida una entrega frente a lo pendiente de su reserva: no se entrega más de lo reservado ni conceptos ajenos. */
+export function validateDelivery(res, items) {
+  if (res?.annulledAt) throw Error('La reserva está anulada.');
+  const list = (items || []).filter(i => num(i.quantity) > 0); if (!list.length) throw Error('Indicá al menos una cantidad entregada.');
+  const pend = new Map(reservationTotals(res).map(t => [t.key, t]));
+  for (const it of list) {
+    const t = pend.get(itemKey(it)); if (!t) throw Error(`«${it.name || it.code}» no está en la reserva.`);
+    if (num(it.quantity) > t.pending + 1e-9) throw Error(`«${t.name}»: se entregan ${num(it.quantity)} ${t.unit} y quedan ${t.pending} pendientes.`);
+  }
+  return list.map(i => ({code: i.code || null, name: i.name || '', unit: i.unit || '', quantity: num(i.quantity)}));
+}
+/** Abastecimiento de una solicitud por concepto: solicitado, reservado (sin anuladas) y entregado. */
+export function requestSupply(r) {
+  const m = new Map();
+  for (const it of itemsOf(r)) { const k = itemKey(it), o = m.get(k) || {key: k, name: it.name || '', unit: it.unit || '', requested: 0, reserved: 0, delivered: 0}; o.requested += num(it.quantity); m.set(k, o); }
+  for (const res of reservationsOf(r).filter(x => !x.annulledAt)) for (const t of reservationTotals(res)) {
+    const o = m.get(t.key) || {key: t.key, name: t.name, unit: t.unit, requested: 0, reserved: 0, delivered: 0}; o.reserved += t.reserved; o.delivered += t.delivered; m.set(t.key, o);
+  }
+  return [...m.values()].map(o => ({...o, requested: round3(o.requested), reserved: round3(o.reserved), delivered: round3(o.delivered)}));
+}

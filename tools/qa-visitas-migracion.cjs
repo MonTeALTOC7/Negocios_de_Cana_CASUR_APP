@@ -56,8 +56,8 @@ const V2_STORES = {...V1_STORES, findings: [['visitId', 'visitId'], ['producerCo
     });
     await check(`${label}: migración v3 no destructiva (ids, relaciones, originales y contexto propio)`, async () => {
       const st = await page.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); const d = await s.openStore();
-        return {version: d.version, photoIdx: [...d.transaction('photos').objectStore('photos').indexNames], visits: await s.all('visits'), findings: await s.all('findings'), followups: await s.all('followups'), photos: (await s.all('photos')).map(p => ({...p, blob: !!p.blob, size: p.size}))}; });
-      assert.equal(st.version, 3); assert.ok(st.photoIdx.includes('findingId') && st.photoIdx.includes('producerCode'));
+        return {version: d.version, stores: [...d.objectStoreNames], photoIdx: [...d.transaction('photos').objectStore('photos').indexNames], visits: await s.all('visits'), findings: await s.all('findings'), followups: await s.all('followups'), photos: (await s.all('photos')).map(p => ({...p, blob: !!p.blob, size: p.size}))}; });
+      assert.equal(st.version, 4); assert.ok(st.stores.includes('documents'), 'v4: almacén de documentos agregado'); assert.ok(st.photoIdx.includes('findingId') && st.photoIdx.includes('producerCode'));   // v4 (1.5) solo agrega «documents»
       assert.equal(st.visits.length, data.visits.length, 'ninguna visita perdida');
       for (const v of data.visits) assert.ok(st.visits.some(x => x.id === v.id), 'conserva ' + v.id);
       for (const p of data.photos) { const m = st.photos.find(x => x.id === p.id); assert.ok(m && m.blob && m.size === jpg.length, 'foto original conservada ' + p.id); assert.equal(m.visitId, p.visitId); assert.equal(m.producer?.code, '7', 'contexto desde la visita'); assert.equal(m.schema, 3); }

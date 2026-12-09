@@ -22,6 +22,9 @@ const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, 
 const b64urlToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0));
 const SHA_RE = /^[0-9a-f]{64}$/, UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const IMAGE_TYPES = /^image\/(jpeg|png|webp|heic|heif|gif)$/;
+/* 1.5 (propuesta, desactivada por defecto): copias de soportes documentales en PDF. Solo con ACCEPT_DOCUMENTS = '1'
+   y después de aplicar supabase/propuestas/20261210000100_visitas_documentos.sql (ver DOCUMENTOS_WORK.md). */
+const acceptsType = (env, type) => IMAGE_TYPES.test(type) || (type === 'application/pdf' && String(env.ACCEPT_DOCUMENTS || '') === '1');
 
 class HttpError extends Error { constructor(status, message, code, extra = {}, headers = {}) { super(message); this.status = status; this.code = code; this.extra = extra; this.headers = headers; } }
 
@@ -170,6 +173,7 @@ export function sniffsAs(type, b) {
     case 'image/png': return b[0] === 0x89 && at(1, 'PNG') && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a;
     case 'image/gif': return at(0, 'GIF87a') || at(0, 'GIF89a');
     case 'image/webp': return at(0, 'RIFF') && at(8, 'WEBP');
+    case 'application/pdf': return at(0, '%PDF-');
     case 'image/heic': case 'image/heif': return at(4, 'ftyp') && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(String.fromCharCode(...b.subarray(8, 12)));
     default: return false;
   }
@@ -185,7 +189,7 @@ function quotaError(reason, quota) {
 async function putBlob(request, env, claims, token, sha) {
   need(env, 'supabase', 'photos', 'signing');
   const max = Math.min(Number(env.MAX_PHOTO_BYTES || 26214400), 26214400), type = (request.headers.get('Content-Type') || '').split(';')[0].trim();
-  if (!IMAGE_TYPES.test(type)) throw new HttpError(415, 'Solo se aceptan imágenes');
+  if (!acceptsType(env, type)) throw new HttpError(415, 'Solo se aceptan imágenes');
   await requireProfile(env, token);                                                                                          // 2) perfil activo
   if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, 'La foto supera el máximo permitido');
   const bytes = await readCapped(request, max);                                                                              // 3) tope de lectura
@@ -229,7 +233,7 @@ async function reconcile(env, claims, token, limit) {
     if (!obj) args = {p_found: false, p_size: null, p_type: null, p_sig: await hmacHex(env.BLOB_SIGNING_SECRET, `${it.sha256}:0:absent:${claims.sub}:${issued}`)};
     else {
       const sum = obj.checksums?.sha256 ? hex(obj.checksums.sha256) : null, type = it.type || obj.httpMetadata?.contentType || '';
-      if (obj.size !== it.size || sum !== it.sha256 || !IMAGE_TYPES.test(type)) { note('mismatch', {r2Size: obj.size, r2Sha256: sum}); continue; }
+      if (obj.size !== it.size || sum !== it.sha256 || !acceptsType(env, type)) { note('mismatch', {r2Size: obj.size, r2Sha256: sum}); continue; }
       args = {p_found: true, p_size: obj.size, p_type: type, p_sig: await hmacHex(env.BLOB_SIGNING_SECRET, `${it.sha256}:${obj.size}:${type}:${claims.sub}:${issued}`)};
     }
     try { const r = await rpc(env, token, 'admin_resolve_upload', {p_sha: it.sha256, ...args, p_issued: issued}); note(r?.result || 'errors'); }

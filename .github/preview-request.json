@@ -1,5 +1,5 @@
 {
-  "sha": "99522d8e194aff12cc665c4b6060bd9a1eb3b868",
+  "sha": "8f70ee246b3a7a00833aa88d70ce3fd0d35ba261",
   "pr": 79,
-  "nota": "Visitas 1.4.0: migración aditiva para Supabase compartido, Worker con perfil previo a R2 y cuotas 6/7/8 GB + operaciones A/B (desarrollo, datos sintéticos)"
+  "nota": "Visitas 1.5.0: seguimiento opcional, solicitudes y atenciones, etiquetas con minimapa, motor de informes y soportes documentales locales (QA, datos sintéticos; backend QA sigue en 1.4.1)"
 }

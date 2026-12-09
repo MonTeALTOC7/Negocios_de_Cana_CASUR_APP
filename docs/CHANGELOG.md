@@ -2,7 +2,28 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.0 · Visitas de Campo 1.3.0 (candidata, sin publicar)
+## App Maestra 1.7.0 · Visitas de Campo 1.5.0 (candidata, sin publicar)
+
+- **Visitas 1.5.0: seguimiento opcional, gestión del productor, soportes documentales y rediseño de etiquetas e informes.**
+  - Seguimiento, ejecución y verificación son opcionales: emitir una recomendación no crea pendientes ni cambia el
+    estado del hallazgo. Estados independientes por eje, vínculos flexibles y correcciones trazables de visitas cerradas.
+  - Solicitudes con varios conceptos del catálogo SIAGRI (las entradas manuales quedan marcadas), opciones de asociación,
+    atención al productor por medio e indicadores sin doble conteo.
+  - Foto etiquetada compacta: «Finca · Suerte NN / Cód. finca» y minimapa vectorial offline al 15–22 % del ancho;
+    variantes Compacta, Técnica y Sin mapa. Integridad GPS: nunca se dibuja un centroide ni una posición aproximada.
+  - Motor común con 6 tipos de informe, mapa de finca (contorno como unión de suertes, norte, escala, leyenda y puntos
+    numerados), cronología flexible e impresión en color y en escala de grises.
+  - Reservas y entregas parciales SIAGRI registradas a mano; documentos adjuntos optimizados (150–500 KB por página)
+    en modo app, carpeta local o híbrido. IndexedDB v4, solo aditivo.
+  - Backend solo en aislamiento: propuesta SQL y su reversión, PDF en el Worker detrás de `ACCEPT_DOCUMENTS`, conciliación
+    en lotes de 5. **Nada aplicado en Supabase ni Cloudflare.** La CPU real del Worker está pendiente de medir por Work.
+- Detalle: `docs/VISITAS_V15_EVOLUCION.md` y `docs/VISITAS_CONTINUIDAD.md`.
+
+### Visitas de Campo 1.4.0 y 1.4.1 (misma candidata)
+
+- Persistencia remota (Supabase, Worker y R2) en QA. Detalle: `docs/VISITAS_V14_PERSISTENCIA_REMOTA.md`.
+
+### Visitas de Campo 1.3.0 (misma candidata)
 
 - **Visitas 1.3.0: recuperación funcional, datos reales, registro independiente y sincronización.**
   - Corrige el error «Cannot read properties of null (reading 'code')». Su causa: los borradores de VC01 sin productor,

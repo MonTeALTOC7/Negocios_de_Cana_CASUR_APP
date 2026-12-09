@@ -1,0 +1,126 @@
+# Visitas de Campo: documento maestro de continuidad
+
+Punto de entrada para cualquier persona o agente que retome el módulo Visitas. **No contiene secretos.** Los tokens y
+las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
+repositorio.
+
+Actualizado: 09-Dic-2026 · Visitas 1.5.0 · App Maestra 1.7.0 (candidata, sin publicar).
+
+## 1. Estado actual
+
+| Aspecto | Estado |
+|---------|--------|
+| Rama de trabajo | `claude/maestro-central-visitas` (PR #79). Sin merge, sin producción |
+| Base de producción | `main`, sin cambios de Visitas 1.x publicados |
+| Supabase / Worker / R2 | En QA, operados por Work. Proyecto prohibido: `control-tarjetas-demo` |
+| Worker QA | `casur-visitas-14-qa` (URL en el cuerpo del PR #79) |
+| Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica desde `preview-deploy/**` solo con autorización |
+| Presupuesto | US$0 mensuales. No contratar planes de pago |
+
+## 2. Roles
+
+- **Claude:** desarrollador exclusivo.
+- **ChatGPT:** asesoría y auditoría.
+- **ChatGPT Work:** infraestructura y pruebas reales (Supabase, Cloudflare, dispositivos).
+- **El responsable del proyecto** autoriza el merge, la publicación y los cambios de infraestructura.
+
+## 3. Principios no negociables
+
+1. Prioridad: exactitud de datos > funcionalidad > trazabilidad > UX > estética.
+2. El seguimiento, la ejecución y la verificación son **opcionales**. Ninguna recomendación se convierte en una
+   obligación del técnico.
+3. No alterar los datos oficiales, el aforo del 12-Oct-2026 ni las geometrías oficiales. La fecha de actualización
+   del Maestro no es la fecha del aforo.
+4. No tocar los módulos Riego, Inventario, TCH, SIAGRI ni otros, ni sus diseños.
+5. Los cambios de backend son aditivos y reversibles: se desarrollan en aislamiento y Work los aplica con una guía.
+6. Offline-first: nunca perder datos locales en una actualización. Las migraciones de IndexedDB solo agregan.
+7. GPS: nunca presentar una posición aproximada ni un centroide como punto de toma.
+
+## 4. Mapa del código
+
+- **Cliente: `modules/visitas/`** (PWA en módulos ES, sin dependencias externas)
+  - `js/store.js`: IndexedDB `casur-visitas` v4.
+    - Almacenes sincronizados: visits, findings, followups y photos.
+    - Almacén local: documents.
+  - `js/model.js`: creación y revisión con historial; reservas y entregas.
+  - `js/rules.js`: reglas puras.
+    - Pendientes reales, agenda y alcance.
+    - Vínculos, cronología e indicadores.
+    - Conceptos, reservas y entregas.
+  - `js/label-model.js`, `js/geo-draw.js` y `js/labels.js`: foto etiquetada y minimapa.
+  - `js/report-engine.js` y `js/reports.js`: informes y mapa de finca.
+  - `js/documents.js` y `js/views-supports.js`: documentos y reservas en la ficha.
+  - `js/views-requests.js`: solicitudes y atenciones.
+  - `js/backup.js`: respaldo ZIP por partes con SHA-256.
+  - `js/sync.js`: sincronización.
+  - `js/catalog-siagri.js`: generado; no editar a mano.
+- **Backend: `infra/visitas/`**
+  - `supabase/migrations/`: lo aplicado en QA. Las pruebas lo aplican automáticamente.
+  - `supabase/propuestas/`: migraciones propuestas con su reversión. **No se aplican automáticamente.**
+  - `worker/src/index.js`: autenticación, sincronización, blobs R2 con cuotas y conciliación.
+  - `tools/conciliar-lotes.mjs`: conciliación en lotes sucesivos.
+  - `tests/`: PostgreSQL 16 real (`dev/pg.mjs`) y el Worker en Node.
+  - Guías: `ENTREGA_DESPLIEGUE.md`, `DOCUMENTOS_WORK.md` y `CPU_WORKER_WORK.md`.
+- **QA: `tools/qa-visitas*.cjs`** (Playwright con datos sintéticos).
+
+## 5. Cómo verificar
+
+Desde la raíz del repositorio:
+
+```bash
+npm test
+```
+
+```bash
+(cd infra/visitas && npm test)
+```
+
+```bash
+python3 -m http.server 4590 --bind 127.0.0.1
+```
+
+Con el servidor en marcha, en otra terminal:
+
+```bash
+NODE_PATH=$(npm root -g) node tools/qa-visitas.cjs http://127.0.0.1:4590/ /tmp/qa
+```
+
+Las demás suites se ejecutan igual: `qa-visitas-evidencias`, `-solicitudes`, `-etiquetas`, `-informes`, `-documentos`,
+`-migracion`, `-remoto` y `-sync`. La excepción es `qa-visitas-update.cjs`, que recibe solo el directorio de salida.
+
+```bash
+node tools/runtime-assets.mjs --write
+```
+
+Ejecútalo tras cualquier cambio en JS o CSS de un módulo.
+
+```bash
+bash tools/release-gate-local.sh origin/main
+```
+
+## 6. Pendientes que dependen de terceros
+
+| Pendiente | Responsable | Guía |
+|-----------|-------------|------|
+| Medir la CPU real del Worker (lotes de 20, 10, 5 y 3; rutas frecuentes) | Work | `infra/visitas/CPU_WORKER_WORK.md` |
+| Aplicar en QA la propuesta de documentos y activar `ACCEPT_DOCUMENTS=1` | Work, con autorización | `infra/visitas/DOCUMENTOS_WORK.md` |
+| Pruebas en teléfonos reales: cámara, GPS, carpeta local e impresión | Work y técnicos | `docs/VISITAS_V15_EVOLUCION.md` §15 |
+| Actualizar el preview del PR #79 | Claude, con autorización | Rama `preview-deploy/**` |
+| Merge y publicación | Responsable del proyecto | Release Gate en CI |
+
+## 7. Historial de versiones de Visitas
+
+| Versión | Contenido | Documento |
+|---------|-----------|-----------|
+| 1.1 | Rediseño | `docs/VISITAS_V11_REDISENO.md` |
+| 1.2 | Identidad centrada en el productor | `docs/VISITAS_V12_IDENTIDAD.md` |
+| 1.3 | Recuperación y modelo v3 | `docs/VISITAS_V13_RECUPERACION.md`, `docs/VISITAS_SINCRONIZACION.md` |
+| 1.4 y 1.4.1 | Persistencia remota y cuota de R2 | `docs/VISITAS_V14_PERSISTENCIA_REMOTA.md` |
+| 1.5 | Seguimiento opcional, solicitudes y atenciones, etiquetas, informes, soportes | `docs/VISITAS_V15_EVOLUCION.md` |
+
+## 8. Reglas de Git
+
+- Trabajar solo en la rama de trabajo, con commits por etapa.
+- Sin push a `main`, sin force push y sin merge sin autorización.
+- No incluir archivos de QA generados (ZIP, PDF de prueba) fuera de `docs/evidencias-*`.
+- El control de artefactos del Release Gate rechaza archivos `.xlsx` en `docs/`.

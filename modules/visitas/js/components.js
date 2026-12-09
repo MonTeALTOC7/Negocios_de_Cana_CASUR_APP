@@ -5,7 +5,7 @@ import {agroCard, ageLabel, STAGES} from './agro.js';
 import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
 import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel} from './rules.js';
 import {BACKUP_STATES, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
-import {labeledPhoto} from './labels.js';
+import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
 import * as store from './store.js';
 import {author, everything, linkRecord} from './model.js';
 const isOverdue = overdueOf;
@@ -99,6 +99,7 @@ export function openViewer(photos, start, ctx) {
     onDownload: async (p, mode) => { if (!p.blob) return; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
     onShare: async (p, mode) => { if (!p.blob) return; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
     describe: p => [fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[p.backupState], p.caption].filter(Boolean).map(esc).join(' · '),
+    variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
   });
 }
 

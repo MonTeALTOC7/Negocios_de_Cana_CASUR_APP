@@ -52,7 +52,7 @@ export function blobUrl(blob) { const u = URL.createObjectURL(blob); urls.add(u)
 export function releaseUrls() { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); }
 
 /* ---------- Visor de fotos ---------- */
-export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, describe = () => ''} = {}) {
+export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, describe = () => '', variants = null} = {}) {
   let i = start, mode = 'original', labelUrl = null;
   const host = document.createElement('div'); host.className = 'vc-lightbox'; host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true');
   document.body.append(host); document.body.classList.add('vc-locked');
@@ -65,6 +65,7 @@ export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDo
       <div class="vc-seg vc-seg--dark" role="group" aria-label="Versión">${['original', 'etiquetada'].map(m => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${m === 'original' ? 'Original' : 'Etiquetada'}</button>`).join('')}</div>
       <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="download" aria-label="Descargar">${icon('download')}</button>
       <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="share" aria-label="Compartir">${icon('share')}</button></div>
+      ${mode === 'etiquetada' && variants ? `<div class="vc-lightbox__variants"><div class="vc-seg vc-seg--dark" role="group" aria-label="Variante de etiqueta">${variants.list.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${variants.get() === v.id}" title="${v.hint}">${v.label}</button>`).join('')}</div></div>` : ''}
       <div class="vc-lightbox__stage">${src ? `<img src="${src}" alt="Fotografía ${i + 1}">` : '<p>Original no disponible en este dispositivo</p>'}
         ${items.length > 1 ? `<button class="vc-lightbox__nav vc-lightbox__nav--prev" type="button" data-a="prev" aria-label="Anterior">${icon('back')}</button><button class="vc-lightbox__nav vc-lightbox__nav--next" type="button" data-a="next" aria-label="Siguiente">${icon('chevron')}</button>` : ''}</div>
       <div class="vc-lightbox__info">${describe(it)}</div>`;
@@ -74,8 +75,9 @@ export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDo
   const key = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
   document.addEventListener('keydown', key);
   host.addEventListener('click', async e => {
-    const b = e.target.closest('[data-a],[data-mode]'); if (!b) return;
+    const b = e.target.closest('[data-a],[data-mode],[data-variant]'); if (!b) return;
     if (b.dataset.mode) { mode = b.dataset.mode; await render(); return; }
+    if (b.dataset.variant) { variants?.set(b.dataset.variant); await render(); return; }
     const a = b.dataset.a;
     if (a === 'close') close(); else if (a === 'prev') go(-1); else if (a === 'next') go(1);
     else if (a === 'download') onDownload?.(items[i], mode); else if (a === 'share') onShare?.(items[i], mode);

@@ -377,6 +377,7 @@ html.casur-embedded .vc-tabs { top: 0; }
 .vc-lightbox__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .vc-lightbox__nav--prev { left: 8px; } .vc-lightbox__nav--next { right: 8px; }
 .vc-lightbox__info { padding: 10px 14px calc(14px + var(--safe-b)); font-size: .84rem; color: #C9DDE4; }
+.vc-lightbox__variants { display: flex; justify-content: center; padding: 0 8px 8px; }
 
 /* Aviso */
 .vc-toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px); max-width: 560px; margin: 0 auto; z-index: 1100; display: flex; align-items: center; gap: 8px;

@@ -12,7 +12,7 @@ import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, F
 import * as R from './rules.js';
 import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, planTag, bindLinks} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
-import {followupSheet, labeledPhoto, placeText} from './labels.js';
+import {followupSheet, labeledPhoto, placeText, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
 import {BACKUP_STATES, beginCapture, photoExtension} from './photos.js';
 
 export const view = {el: null, cleanup: []};
@@ -412,7 +412,9 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       ${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
       <p class="vc-label">Vínculos <span class="vc-muted vc-small">(la foto se conserva; solo cambia a qué registro pertenece)</span></p>${linksHtml({visit, finding, allowVisit: true, allowFinding: true})}
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button></div>
+      <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
+      <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button></div>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('malezas')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
@@ -436,6 +438,18 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       await view.flush?.(); const ctx = await M.contextFor(c.farmCode, c.lotKey);
       await store.update('photos', id, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
       toast('Evidencia identificada'); await viewEvidenceItem(id, params); return;
+    }
+    const vb = e.target.closest('[data-variant]');
+    if (vb) { setLabelVariant(vb.dataset.variant); for (const b of $$('[data-variant]', el)) b.setAttribute('aria-pressed', String(b === vb)); return; }
+    const pv = e.target.closest('[data-preview-label]');
+    if (pv) {
+      if (!photo.blob) { toast('El original no está en este teléfono'); return; }
+      pv.disabled = true;
+      try {
+        await view.flush?.(); const b = await label(), url = URL.createObjectURL(b);
+        sheet(`<img src="${url}" alt="Foto etiquetada" data-label-preview style="width:100%;border-radius:12px;border:1px solid var(--line)"><p class="vc-muted vc-small">Variante ${esc(LABEL_VARIANTS.find(v => v.id === labelVariant()).label)} · el original se conserva intacto.</p>`, {title: 'Foto etiquetada', wide: true, onClose: () => URL.revokeObjectURL(url)});
+      } catch (err) { toast('No se pudo preparar la foto: ' + err.message, {kind: 'error'}); } finally { pv.disabled = false; }
+      return;
     }
     const act = e.target.closest('[data-share-label],[data-dl-label],[data-dl-orig]');
     if (act) {

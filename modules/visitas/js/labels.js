@@ -1,6 +1,7 @@
 /* Evidencias documentales propias de Visitas (canvas). Los originales nunca se modifican: aquí solo se generan copias.
-   - Foto etiquetada: la fotografía queda ENTERA y sin cubrir; debajo se agrega un pie documental blanco con productor,
-     suerte, categoría, fecha, ubicación verificable (o «Sin ubicación verificable») y la descripción completa.
+   - Foto etiquetada: la fotografía queda ENTERA y sin cubrir; debajo se agrega un pie compacto (sin bloques blancos)
+     con finca y suerte, código de finca, categoría, fecha, ubicación verificable o su caso de integridad GPS, la
+     descripción completa y un minimapa vectorial offline (15–22 % del ancho). Variantes: Compacta, Técnica, Sin mapa.
    - Ficha de seguimiento técnico: documento vertical con Observación → Recomendación y solicitudes → Seguimiento,
      evidencias numeradas (sin recorte: cada foto completa dentro de su celda), antes/después y minimapa vectorial.
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
@@ -10,6 +11,9 @@ import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from '
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel} from './photos.js';
+import {byLot, coordsOf, drawUnion, northArrow, projector} from './geo-draw.js';
+import {DEFAULT_VARIANT, GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
+export {LABEL_VARIANTS} from './label-model.js';
 
 const C = {petrol900: '#0F2A33', petrol800: '#143A46', petrol700: '#1B4D5C', petrol600: '#23647A', petrol500: '#2F7E97', petrol100: '#DCEBF0', petrol50: '#EEF5F7',
   ink: '#0B1720', soft: '#475569', line: '#D5DEE4', white: '#FFFFFF', gold: '#F4C542', sev: {Baja: '#2E7D5B', Media: '#B7791F', Alta: '#B42318'}};
@@ -59,76 +63,119 @@ export function drawIcon(ctx, name, x, y, size, color, width = 1.9) {
 }
 const toBlob = (canvas, type = 'image/jpeg', q = 0.92) => new Promise(r => canvas.toBlob(r, type, q));
 
-/* ---------- Foto etiquetada: imagen completa + pie documental ---------- */
-const lotText = (record, lotKey) => record ? `Suerte ${record.identity.lot}` : lotKey ? `Suerte ${lotKey.split('|')[1]}` : 'Finca completa';
+/* ---------- Foto etiquetada: imagen completa + pie compacto (variantes Compacta / Técnica / Sin mapa) ---------- */
 const kindText = (photo, finding) => finding ? category(finding.category).label : photo.followupId ? 'Seguimiento' : photo.category ? category(photo.category).label : photo.visitId ? 'Evidencia de la visita' : 'Evidencia de campo';
+const kindIcon = (photo, finding) => finding ? category(finding.category).icon : photo.followupId ? 'seguimiento' : photo.category ? category(photo.category).icon : 'camera';
 /** Texto de ubicación para documentos: exacta y verificable, aproximada (rotulada) o ausente. */
 export function placeText(loc) {
   const exact = coordsText(loc); if (exact) return {text: exact + (loc.source === 'exif' ? ' · GPS de la cámara' : ' · GPS del teléfono'), ok: true};
   if (loc && loc.source !== 'none' && Number.isFinite(loc.lat)) return {text: locationLabel(loc), ok: false};
   return {text: 'Sin ubicación verificable', ok: false};
 }
-export async function labeledPhoto({photo, visit = null, finding = null, record = null, author = ''}) {
+const VARIANT_KEY = 'casur-visitas-label-variant';
+export function labelVariant() { try { return variantOf(localStorage.getItem(VARIANT_KEY)); } catch { return DEFAULT_VARIANT; } }
+export function setLabelVariant(v) { try { localStorage.setItem(VARIANT_KEY, variantOf(v)); } catch { /* sin almacenamiento */ } }
+/** Geometrías para el minimapa, sin bloquear: si el GIS no responde a tiempo (o no está en caché offline)
+    la etiqueta se genera sin mapa en lugar de mostrar un recuadro vacío. */
+async function labelFeatures(lots, ms = 2500) {
+  if (!lots.length) return [];
+  try {
+    const {featuresFor} = await import('./geo.js');
+    return await Promise.race([featuresFor(lots).catch(() => []), new Promise(r => setTimeout(() => r([]), ms))]);
+  } catch { return []; }
+}
+const LT = {bg: '#0F2A33', bg2: '#143A46', text: '#FFFFFF', soft: '#C9DCE3', mute: '#93AFB9', ok: '#9FE0C2', warn: '#F4C542'};
+
+export async function labeledPhoto({photo, visit = null, finding = null, record = null, author = '', variant = null, features = null}) {
   await fonts();
-  // Contexto propio de la foto (v3); la visita y el hallazgo solo completan lo que falte.
+  variant = variantOf(variant || labelVariant());
   const producer = photo.producer || finding?.producer || visit?.producer || null, lotKey = photo.lotKey || finding?.lotKey || null;
   record = record || photo.record || finding?.record || null;
   author = author || finding?.author || visit?.author?.name || '';
   const bmp = await bitmap(photo.blob); if (!bmp) throw Error('Formato de imagen no compatible para etiquetar');
   const long = Math.max(bmp.width, bmp.height), scale = Math.min(2048 / long, Math.max(1, 1080 / bmp.width));
-  const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale), u = W / 1080, P = 44 * u;
-  const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol700, soft: C.petrol50};
-  const m = document.createElement('canvas').getContext('2d'), maxW = W - P * 2;
-  const when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
-  const title = producer ? [producer.name, lotText(record, lotKey)].join(' · ') : 'Evidencia sin productor identificado';
-  const lotCode = record?.identity?.lotCode;
-  const meta = [`${fdate(when)} ${ftime(when)}`, producer?.code ? `Hacienda ${producer.code}` : '', lotCode ? `Código de suerte ${lotCode}` : '', card?.variety ? `Variedad ${card.variety}` : '', card?.age !== null && card?.age !== undefined ? `Edad ${ageLabel(card.age)}` : ''].filter(Boolean).join(' · ');
-  const place = placeText(photo.location), desc = photo.caption || finding?.observation || '';
-  m.font = font(800, 40 * u); const tL = wrap(m, title, maxW);
-  m.font = font(500, 27 * u); const mL = wrap(m, meta, maxW), pL = wrap(m, place.text, maxW - 34 * u);
-  m.font = font(400, 29 * u); const dL = desc ? wrap(m, desc, maxW) : [];
-  const lg = await logo(), pillH = 50 * u;
-  const footH = 10 * u + P * 0.8 + pillH + 22 * u + tL.length * 50 * u + 8 * u + mL.length * 36 * u + 10 * u + pL.length * 36 * u + (dL.length ? 26 * u + dL.length * 40 * u : 0) + 30 * u + 2 * u + 56 * u;
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = Math.round(H + footH);
+  const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale), u = unitOf(W, H), P = 26 * u, gap = 20 * u;
+  const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol500, soft: C.petrol50};
+  // Geometrías: solo si la variante lleva mapa y hay suerte identificada. La suerte es el foco; el resto, contexto.
+  const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
+  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit}));
+  const focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
+  const gc = gpsCase(photo.location, focus), withMap = variant !== 'sinmapa' && (focus.length > 0 || (feats.length > 0 && !!gc.point));
+  const id = labelIdentity({producer, record, lotKey}), when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
+  const tech = variant === 'tecnica';
+  const head = `${kindText(photo, finding).toUpperCase()}  ·  ${fdate(when)} ${ftime(when)}`;
+  const sub = [id.code, id.producer ? `Productor: ${id.producer}` : '', tech && card?.variety ? `Variedad ${card.variety}` : '', tech && card?.age !== null && card?.age !== undefined ? `Edad ${ageLabel(card.age)}` : ''].filter(Boolean).join('  ·  ');
+  const place = placeText(photo.location), note = GPS_NOTE[gc.kind];
+  const placeLine = gc.verifiable ? place.text + (gc.kind === 'fuera' ? ' · ' + note : '') : note + (gc.kind === 'aproximada' ? ` (${place.text})` : '');
+  const desc = photo.caption || finding?.observation || '';
+  const foot = tech ? [author ? `Técnico: ${author}` : '', `ID ${photo.id.slice(-8)}`, photo.sha256 ? `SHA-256 ${String(photo.sha256).slice(0, 10)}…` : ''].filter(Boolean).join('  ·  ') : '';
+  // Medición: el ancho del texto depende de si hay mapa; el alto final del pie sale del contenido.
+  const m = document.createElement('canvas').getContext('2d');
+  const textW0 = withMap ? footerLayout({W, textH: 0, pad: P, gap, withMap}).textW : W - P * 2;
+  const F = {head: [700, 19 * u, 26 * u], title: [800, 31 * u, 38 * u], sub: [500, 21 * u, 28 * u], place: [500, 20 * u, 27 * u], desc: [400, 22 * u, 29 * u], foot: [500, 17 * u, 23 * u]};
+  const lines = {};
+  const measure = (k, text, w = textW0) => { if (!text) return (lines[k] = []); m.font = font(F[k][0], F[k][1]); return (lines[k] = wrap(m, text, w)); };
+  measure('head', head, textW0 - 34 * u); measure('title', id.title); measure('sub', sub); measure('place', placeLine, textW0 - 26 * u); measure('desc', desc); measure('foot', foot);
+  const blocks = ['head', 'title', 'sub', 'place', 'desc', 'foot'].filter(k => lines[k].length);
+  const space = 6 * u, textH = blocks.reduce((s, k) => s + lines[k].length * F[k][2], 0) + space * (blocks.length - 1) + 22 * u;
+  const L = footerLayout({W, textH, pad: P, gap, withMap});
+  const accent = 6 * u, canvas = document.createElement('canvas'); canvas.width = W; canvas.height = Math.round(H + accent + L.footH);
   const ctx = canvas.getContext('2d'); ctx.drawImage(bmp, 0, 0, W, H); bmp.close?.();
-  ctx.fillStyle = C.white; ctx.fillRect(0, H, W, footH); ctx.fillStyle = fam.color; ctx.fillRect(0, H, W, 10 * u);
-  let y = H + 10 * u + P * 0.8;
-  // Píldora de categoría con el color de su familia (o del tipo de evidencia) y logo institucional a la derecha.
-  ctx.font = font(700, 25 * u); const label = kindText(photo, finding), pw = pillH + ctx.measureText(label).width + 26 * u;
-  ctx.fillStyle = fam.soft; rr(ctx, P, y, pw, pillH, pillH / 2); ctx.fill();
-  drawIcon(ctx, finding ? category(finding.category).icon : photo.followupId ? 'seguimiento' : photo.category ? category(photo.category).icon : 'camera', P + 12 * u, y + 9 * u, 32 * u, fam.color, 2.2);
-  ctx.fillStyle = fam.color; ctx.textBaseline = 'middle'; ctx.fillText(label, P + pillH, y + pillH / 2 + 1); ctx.textBaseline = 'alphabetic';
-  if (lg) { const lh = 52 * u, lw = lh * lg.width / lg.height; ctx.drawImage(lg, W - P - lw, y - 1 * u, lw, lh); }
-  y += pillH + 22 * u;
-  ctx.fillStyle = C.ink; ctx.font = font(800, 40 * u); for (const l of tL) { y += 50 * u; ctx.fillText(l, P, y - 10 * u); }
-  y += 8 * u; ctx.fillStyle = C.soft; ctx.font = font(500, 27 * u); for (const l of mL) { y += 36 * u; ctx.fillText(l, P, y - 8 * u); }
-  y += 10 * u; drawIcon(ctx, 'pin', P - 2 * u, y + 6 * u, 26 * u, place.ok ? C.petrol600 : C.soft, 2);
-  ctx.fillStyle = place.ok ? C.petrol700 : C.soft; ctx.font = font(place.ok ? 600 : 500, 27 * u); pL.forEach((l, i) => ctx.fillText(l, P + 34 * u, y + 28 * u + i * 36 * u)); y += pL.length * 36 * u;
-  if (dL.length) { y += 26 * u; ctx.fillStyle = C.ink; ctx.font = font(400, 29 * u); for (const l of dL) { y += 40 * u; ctx.fillText(l, P, y - 8 * u); } }
-  y += 30 * u; ctx.fillStyle = C.line; ctx.fillRect(P, y, maxW, 2 * u); y += 2 * u;
-  ctx.font = font(600, 22 * u); ctx.fillStyle = C.petrol800; ctx.fillText('Evidencia de campo · Negocios de Caña · CASUR', P, y + 38 * u);
-  ctx.textAlign = 'right'; ctx.fillStyle = C.soft; ctx.font = font(500, 22 * u); ctx.fillText([author ? `Técnico: ${author}` : '', `ID ${photo.id.slice(-8)}`].filter(Boolean).join(' · '), W - P, y + 38 * u); ctx.textAlign = 'left';
-  return toBlob(canvas, 'image/jpeg', 0.92);
+  ctx.fillStyle = LT.bg; ctx.fillRect(0, H, W, canvas.height - H); ctx.fillStyle = fam.color; ctx.fillRect(0, H, W, accent);
+  let y = H + accent + P;
+  const draw = (k, color, x = P, ico = null) => {
+    if (!lines[k].length) return; ctx.font = font(F[k][0], F[k][1]); ctx.fillStyle = color;
+    if (ico) drawIcon(ctx, ico.name, P, y + (F[k][2] - ico.size) / 2 - 1 * u, ico.size, ico.color, 2.1);
+    for (const l of lines[k]) { ctx.fillText(l, x, y + F[k][2] * 0.78); y += F[k][2]; }
+    y += space;
+  };
+  draw('head', LT.soft, P + 34 * u, {name: kindIcon(photo, finding), size: 24 * u, color: fam.color === C.petrol500 ? LT.soft : fam.soft});
+  draw('title', LT.text); draw('sub', LT.soft);
+  draw('place', gc.kind === 'exacta' || gc.kind === 'sin-geometria' ? LT.ok : LT.warn, P + 26 * u, {name: 'pin', size: 20 * u, color: gc.verifiable && gc.kind !== 'fuera' ? LT.ok : LT.warn});
+  draw('desc', LT.text); draw('foot', LT.mute);
+  // Marca discreta en la esquina inferior derecha del bloque de texto.
+  ctx.font = font(700, 15 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right';
+  ctx.fillText('CASUR · Negocios de Caña', P + L.textW, H + accent + L.footH - 10 * u); ctx.textAlign = 'left';
+  if (withMap) drawLabelMap(ctx, W - P - L.mapW, H + accent + P, L.mapW, L.mapH, {features: feats, focusId, gc, u});
+  canvas.dataset.layout = JSON.stringify({W, H, footH: L.footH + accent, textH: Math.round(textH), mapW: L.mapW, mapH: L.mapH, variant, gps: gc.kind, withMap});
+  const blob = await toBlob(canvas, 'image/jpeg', 0.9);
+  try { Object.defineProperty(blob, 'layout', {value: JSON.parse(canvas.dataset.layout)}); } catch { /* opcional */ }
+  return blob;
+}
+
+/** Minimapa vectorial del pie (sin teselas, funciona offline): suerte resaltada, vecinas en gris, norte y punto
+    de captura SOLO si es verificable (rojo dentro de la suerte; ámbar con anillo si cae fuera). */
+function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
+  const r = 10 * u, groups = byLot(features), focus = groups.get(focusId) || [];
+  ctx.save(); ctx.fillStyle = '#E9F1F4'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
+  const fit = coordsOf(focus.length ? focus : features); if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
+  const P = projector(fit, {x, y, w, h, pad: 12 * u, zoom: 0.86});
+  if (P) {
+    for (const [lotId, group] of groups) if (lotId !== focusId) drawUnion(ctx, group, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.25)', stroke: '#A3B1BF', line: 1 * u, gap: 1.2 * u});
+    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(47,126,151,0.45)', stroke: C.petrol800, line: 2.4 * u, gap: 1.6 * u});
+    if (gc.point) {
+      const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
+      if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(px, py, 6 * u, 0, Math.PI * 2); ctx.fillStyle = out ? '#B7791F' : '#B42318'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
+  }
+  northArrow(ctx, x + w - 13 * u, y + 9 * u, 14 * u, C.petrol900);
+  ctx.restore();
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1 * u; rr(ctx, x, y, w, h, r); ctx.stroke(); ctx.restore();
 }
 
 /* ---------- Minimapa vectorial ---------- */
 function drawMiniMap(ctx, x, y, w, h, {features = [], focusId = null, point = null}) {
   ctx.save(); ctx.fillStyle = '#F4F7F9'; rr(ctx, x, y, w, h, 14); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke(); ctx.clip();
-  const rings = f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).map(p => p[0]);
-  const focus = features.filter(f => f.properties?.lotId === focusId);
-  const ref = (focus.length ? focus : features).flatMap(rings).flat();
-  if (point) ref.push([point.lon, point.lat]);
-  if (!ref.length) { ctx.restore(); return; }
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]; for (const [a, b] of ref) { x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, a); y1 = Math.max(y1, b); }
-  const k = Math.cos((y0 + y1) / 2 * Math.PI / 180), pad = 22, sx = (w - pad * 2) / Math.max((x1 - x0) * k, 1e-6), sy = (h - pad * 2) / Math.max(y1 - y0, 1e-6), s = Math.min(sx, sy) * (focus.length ? 0.72 : 1);
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, P = ([a, b]) => [x + w / 2 + (a - cx) * k * s, y + h / 2 - (b - cy) * s];
-  for (const f of features) {
-    const on = f.properties?.lotId === focusId; ctx.beginPath();
-    for (const r of rings(f)) r.forEach((pt, i) => { const [px, py] = P(pt); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-    ctx.fillStyle = on ? 'rgba(47,126,151,0.35)' : 'rgba(148,163,184,0.18)'; ctx.fill();
-    ctx.strokeStyle = on ? C.petrol800 : '#94A3B8'; ctx.lineWidth = on ? 3 : 1.2; ctx.stroke();
+  const groups = byLot(features), focus = groups.get(String(focusId || '').toUpperCase()) || [];
+  const fit = coordsOf(focus.length ? focus : features); if (point) fit.push([point.lon, point.lat]);
+  const P = projector(fit, {x, y, w, h, pad: 22, zoom: focus.length ? 0.72 : 1});
+  if (P) {
+    for (const [id, g] of groups) if (g !== focus) drawUnion(ctx, g, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.18)', stroke: '#94A3B8', line: 1.2, gap: 1.4});
+    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(47,126,151,0.35)', stroke: C.petrol800, line: 3, gap: 1.6});
+    if (point) { const [px, py] = P([point.lon, point.lat]); ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fillStyle = '#B42318'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+    northArrow(ctx, x + w - 18, y + 12, 18, C.petrol900);
   }
-  if (point) { const [px, py] = P([point.lon, point.lat]); ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fillStyle = '#B42318'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
   ctx.restore();
 }
 
@@ -223,7 +270,7 @@ export async function followupSheet({finding, visit = null, record = null, photo
     containImage(ctx, pair.before.b, P, y, w, 420); containImage(ctx, afterBm, P + w + 24, y, w, 420);
     ctx.fillStyle = C.soft; ctx.font = F.small; ctx.fillText(`Antes · ${fdate(pair.before.p.takenAt || pair.before.p.addedAt)}`, P, y + 456); ctx.fillText(`Después · ${fdate(after.takenAt || after.addedAt)}`, P + w + 24, y + 456); y += 420 + 50 - 40 + 40;
   }
-  if (mapH) { y += 40; const loc = finding.gps && finding.gps.source !== 'none' ? finding.gps : null; drawMiniMap(ctx, P, y, IW, mapH, {features, focusId: record?.identity.lotCode, point: loc}); y += mapH; }
+  if (mapH) { y += 40; const loc = gpsCase(finding.gps).point; /* solo un punto verificable */ drawMiniMap(ctx, P, y, IW, mapH, {features, focusId: record?.identity.lotCode, point: loc}); y += mapH; }
   bms.forEach(b => b?.close?.()); afterBm?.close?.();
   // Pie
   ctx.fillStyle = C.line; ctx.fillRect(P, H - 96, IW, 2); ctx.fillStyle = C.soft; ctx.font = F.small;

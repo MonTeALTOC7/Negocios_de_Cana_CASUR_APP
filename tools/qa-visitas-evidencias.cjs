@@ -38,10 +38,13 @@ const check = async (name, fn) => { try { await fn(); results.push(['PASS', name
     const r = await run(async ({L, photo, rec, visit, toBytes}, text) => {
       const p = {id: 'foto-qa-vertical-0001', blob: await photo(1200, 1600, 'Vertical', 110), takenAt: '2026-11-28T08:32:00', caption: text,
         location: {source: 'device-before', lat: 11.4512, lon: -85.8231, accuracy: 6}, findingId: 'h1'};
-      return toBytes(await L.labeledPhoto({photo: p, visit, finding: {category: 'malezas', observation: ''}, record: rec, author: 'Técnico QA'}));
+      const long = await toBytes(await L.labeledPhoto({photo: p, visit, finding: {category: 'malezas', observation: ''}, record: rec, author: 'Técnico QA'}));
+      const short = await toBytes(await L.labeledPhoto({photo: {...p, caption: 'Breve.'}, visit, finding: {category: 'malezas', observation: ''}, record: rec, author: 'Técnico QA'}));
+      return {long, short};
     }, LONG);
-    save('muestra-foto-etiquetada-vertical-largo.jpg', r); const [w, h] = await dims(r);
-    assert.equal(w, 1200); assert.ok(h > 1600 + 450, `${w}×${h}: el pie de un comentario largo debe crecer (no cortarse)`);
+    save('muestra-foto-etiquetada-vertical-largo.jpg', r.long); const [w, h] = await dims(r.long), [, hs] = await dims(r.short);
+    // Pie compacto (1.5): el alto crece con el comentario en lugar de cortarlo (≥ 3 líneas más que un comentario breve).
+    assert.equal(w, 1200); assert.ok(h > 1600 && h - hs > 80, `${w}×${h} (breve ${hs}): el pie de un comentario largo debe crecer (no cortarse)`);
   });
   await check('Foto etiquetada horizontal sin ubicación: «Sin ubicación verificable» y proporción conservada', async () => {
     const r = await run(async ({L, photo, rec, visit, toBytes}) => {
@@ -58,7 +61,7 @@ const check = async (name, fn) => { try { await fn(); results.push(['PASS', name
       return {bytes: await toBytes(await L.labeledPhoto({photo: p, visit, finding: {category: 'riego'}, record: rec})), place: L.placeText(loc), exact: L.coordsText(loc)};
     });
     save('muestra-foto-etiquetada-aproximada.jpg', r.bytes); const [w, h] = await dims(r.bytes);
-    assert.equal(w, 1080); assert.ok(h > 810 + 300); assert.equal(r.exact, ''); assert.equal(r.place.ok, false); assert.match(r.place.text, /aproximada/i);
+    assert.equal(w, 1080); assert.ok(h > 810 + 150); assert.equal(r.exact, ''); assert.equal(r.place.ok, false); assert.match(r.place.text, /aproximada/i);
   });
   let oneH = 0;
   await check('Ficha de seguimiento técnico con una foto', async () => {

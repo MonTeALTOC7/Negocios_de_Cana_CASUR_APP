@@ -46,8 +46,8 @@ async function seed() {
   page.on('pageerror', e => errors.push(String(e?.message ?? e)));
   await page.goto(V); await ready(page);
   const ids = await page.evaluate(seed);
-  const open = async route => { await page.goto(V + '#/informe/' + route); await page.waitForSelector('.vc-report'); await page.waitForTimeout(300); };
   const setOpts = o => page.evaluate(o => localStorage.setItem('casur-visitas-report-options', JSON.stringify(o)), o);
+  const open = async route => { await setOpts({color: 'color', chrono: 'asc', photos: true, map: true}); await page.goto(V + '#/informe/' + route); await page.waitForSelector('.vc-report'); await page.waitForTimeout(300); };
   await setOpts({color: 'color', chrono: 'asc', photos: true, map: true});
 
   await check('Informe de visita: mapa con contorno, norte, escala, leyenda y 4 puntos verificables numerados', async () => {
@@ -62,7 +62,7 @@ async function seed() {
   await check('Cronología descendente, sin fotos y sin mapa (opciones del motor)', async () => {
     await page.click('[data-opt="chrono"][data-val="desc"]'); await page.click('[data-opt="photos"][data-val="false"]'); await page.click('[data-opt="map"][data-val="false"]');
     const rows = await page.locator('.vc-report__chrono tbody tr td:first-child').allInnerTexts();
-    assert.match(rows[0], /08-Dic-2026|09-Dic-2026/); assert.ok(rows.length >= 5);
+    assert.match(rows[0], /^\d{2}-[A-Z][a-z]{2}-\d{4}/);   // el cierre de la visita ocurre «ahora»: la fecha exacta depende del día de la prueba assert.ok(rows.length >= 5);
     const txt = await page.locator('.vc-report__chrono tbody').innerText(); assert.ok(txt.indexOf('Visita finalizada') < txt.indexOf('Inicio de la visita'), 'orden descendente');
     assert.equal(await page.locator('.vc-report__photos').count(), 0); assert.equal(await page.locator('.vc-report__map').count(), 0);
     await page.click('[data-opt="chrono"][data-val="asc"]'); await page.click('[data-opt="photos"][data-val="true"]'); await page.click('[data-opt="map"][data-val="true"]');

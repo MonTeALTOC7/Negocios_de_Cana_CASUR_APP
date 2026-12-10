@@ -7,7 +7,8 @@ La arquitectura, la seguridad, los costos y el estado están en `docs/VISITAS_V1
 
 Requisitos:
 - Node 22.
-- PostgreSQL 16 en `/usr/lib/postgresql/16/bin`.
+- PostgreSQL 16 en `/usr/lib/postgresql/16/bin` (por defecto). Con `PG_VERSION=17` se usa `/usr/lib/postgresql/17/bin`
+  (17.x, la versión de Supabase QA verificada por Work: 17.11). La suite debe pasar en las dos.
 - Ejecución como root, porque la pila usa `runuser -u postgres`.
 
 Comandos:
@@ -24,7 +25,12 @@ npm test --prefix infra/visitas
 node infra/visitas/dev/stack.mjs
 ```
 
-- `npm test` corre la matriz RLS y las pruebas del Worker (HS256 y ES256).
+- `npm test` corre la matriz RLS, las pruebas del Worker (HS256 y ES256), la propuesta documental (contrato r2,
+  `documentos-integridad`), la validación PDF del Worker (`worker-documentos`) y el ensayo de respaldo y restauración
+  (`respaldo`). `PG_VERSION=17 npm test --prefix infra/visitas` repite todo en PostgreSQL 17.
+- PDF de prueba: `tests/fixtures/pdf/` (sintéticos, versionados). Se regeneran con
+  `node tools/generar-fixtures-pdf.mjs` (requiere Playwright y `qpdf`, solo herramientas de desarrollo).
+- Costo de la validación por tamaño: `node tools/medir-validacion-pdf.mjs` (ver `CPU_WORKER_WORK.md` § 3.5).
 - `node dev/stack.mjs` levanta la pila e imprime las URL y las contraseñas efímeras de los usuarios sintéticos.
 
 QA de punta a punta en navegador. Primero, con la PWA servida en el puerto 4590:

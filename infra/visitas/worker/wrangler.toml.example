@@ -9,6 +9,8 @@ ENVIRONMENT = "desarrollo"                       # «produccion» solo en el Wor
 SUPABASE_URL = "https://<proyecto-visitas-desarrollo>.supabase.co"   # proyecto PROPIO de Visitas, nunca el de Riego/Inventario
 ALLOWED_ORIGINS = "https://pr-79.casur-maestro-ux-review.pages.dev"  # orígenes de la PWA autorizados (separados por comas)
 MAX_PHOTO_BYTES = "26214400"
+# ACCEPT_DOCUMENTS = "1"                        # 1.5.2: PDF solo DESPUÉS de aplicar la propuesta documental (DOCUMENTOS_WORK.md)
+# MAX_DOCUMENT_BYTES = "2621440"                # tope de las copias PDF (por defecto 2,5 MiB; máximo 25 MiB)
 FILE_URL_TTL = "300"                              # vigencia de los enlaces a originales (máximo 600 s)
 SESSION_CHECK_TTL = "30"                          # segundos que se recuerda una sesión válida de Auth (0 = consultar siempre; máximo 120)
 

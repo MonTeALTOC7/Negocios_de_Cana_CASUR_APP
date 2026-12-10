@@ -1,9 +1,12 @@
 # Medición de CPU del Worker Visitas en QA (guía para Work)
 
-> Estado: **pendiente de medición real.** Este documento NO afirma que el Worker cumpla el límite de CPU del plan
+> Estado (1.5.2): **pendiente de medición real.** Este documento NO afirma que el Worker cumpla el límite de CPU del plan
 > gratuito de Cloudflare. Las cifras locales de abajo vienen de Node, no de workerd, y solo sirven para orientarse.
 
 ## 1. Contexto
+
+- **Referencia medida por Work (Worker vigente 1.5.1, antes de 1.5.2):** 654 invocaciones, 0 errores; CPU P50 1,653 ms,
+  P99 12,549 ms, máximo 45,980 ms. La conciliación de 20 reservas usó unos 20 ms en una invocación.
 
 - En la prueba real de Work, la conciliación con `limit=20` consumió unos **20 ms de CPU** en una sola invocación.
   Ese valor queda justo en el límite publicado para Workers Free (10 ms de CPU por invocación; Cloudflare tolera
@@ -80,12 +83,44 @@ Observability / Metrics → CPU time**, filtra por la ventana de la prueba y ano
 
 ### 3.4 Medir también las rutas frecuentes
 
-Con la app QA haz unas 20 subidas de fotografías y unos 5 respaldos. Anota el `cpuTime` de:
+Con la app QA haz unas 20 subidas de fotografías y unos 5 respaldos. Anota el `cpuTime` de las rutas reales del Worker
+(corrección 1.5.2: la versión anterior de esta guía nombraba rutas que no existen):
 
-- `/v1/blobs/reserve`
-- `PUT` de blob
-- `/v1/blobs/commit`
-- `/v1/sync/*`
+- `PUT /v1/blobs/:sha` (verificación, reserva de cuota, R2 y registro en una sola petición)
+- `HEAD /v1/blobs/:sha` y `GET /v1/blobs/:sha`
+- `POST /v1/blobs/:sha/link` y `GET /v1/files/:sha`
+- `POST /v1/changes` y `GET /v1/changes`
+- `GET /v1/quota`
+
+### 3.5 Documentos (1.5.2): fotos de 1, 3 y 5 MB y PDF representativos
+
+Solo después de aplicar la propuesta SQL y con `ACCEPT_DOCUMENTS = "1"` en el Worker QA (`DOCUMENTOS_WORK.md` § 3–4).
+Con el tail abierto, sube con un token de técnico de QA (en variable de entorno) fotos sintéticas de 1, 3 y 5 MB
+(requiere `MAX_PHOTO_BYTES` ≥ 5 MB) y cada PDF de `tests/fixtures/pdf/`, más un PDF truncado (debe dar 422 sin reservar):
+
+```bash
+for f in infra/visitas/tests/fixtures/pdf/*.pdf; do h=$(sha256sum "$f" | cut -d' ' -f1); curl -s -o /dev/null -w "%{http_code} $f\n" -X PUT -H "Authorization: Bearer $VISITAS_TECNICO_TOKEN" -H "Content-Type: application/pdf" --data-binary @"$f" "$WORKER_QA/v1/blobs/$h"; done
+```
+
+```bash
+jq -r 'select(.event.request.url|test("/v1/blobs/")) | [.event.request.method, .event.request.url, .cpuTime, .wallTime, .outcome] | @tsv' tail-documentos.jsonl
+```
+
+Referencia local reproducible (no es CPU de Cloudflare): `node infra/visitas/tools/medir-validacion-pdf.mjs`. En el
+equipo de desarrollo (Node 22, 30 repeticiones, milisegundos de reloj):
+
+| Caso | Bytes | p50 | p99 |
+|---|---|---|---|
+| validatePdf, tabla clásica (digital, escaneado, multipágina, incremental, linealizado) | 10–21 K | 0,03–0,12 | 0,16–0,68 |
+| validatePdf, referencias comprimidas (FlateDecode) | 17 K | 0,30–0,69 | 0,68–1,46 |
+| validatePdf, PDF generado de 1 MB / 2,5 MiB | 1 M / 2,6 M | 0,19 | 0,33–0,37 |
+| rechazo: truncado / solo «%PDF-» | — | 0,005–0,013 | 0,01–0,08 |
+| SHA-256 (ya existía en 1.5.1) de 1 / 3 / 5 MB | — | 0,8 / 2,1 / 3,3 | 3,3–4,6 |
+
+Lectura: el costo de la validación **no crece con el tamaño** (lee la cola, las referencias y una muestra de objetos)
+y es menor que el SHA-256 que el Worker ya calculaba. Un PDF inválido se rechaza antes del SHA-256, de la reserva y de
+R2, así que cuesta menos que una carga válida. El costo dominante de `PUT` sigue siendo el SHA-256 del archivo
+completo, proporcional al tamaño: una foto de 5 MB puede acercarse al límite de 10 ms en workerd y debe medirse.
 
 ## 4. Qué registrar
 
@@ -95,7 +130,10 @@ Con la app QA haz unas 20 subidas de fotografías y unos 5 respaldos. Anota el `
 | reconcile | 10 | | | | | |
 | reconcile | 5 | | | | | |
 | reconcile | 3 | | | | | |
-| reserve / put / commit | — | | | | | |
+| PUT foto 1 / 3 / 5 MB | — | | | | | |
+| PUT PDF (cada fixture) | — | | | | | |
+| PUT PDF truncado (422) | — | | | | | |
+| changes / quota | — | | | | | |
 
 ## 5. Criterio de decisión
 
@@ -104,11 +142,15 @@ Con la app QA haz unas 20 subidas de fotografías y unos 5 respaldos. Anota el `
 - Si con lote 5 sigue habiendo picos de 10 ms o más, prueba con 3. Si el CPU **no baja** al reducir el lote, el costo
   no está en el lote: avisa a Claude y adjunta el JSONL **sin tokens** para perfilar (posibles causas: parseo de
   respuestas de Supabase, tamaño de la consulta de pendientes).
-- Si alguna ruta frecuente (reserve, put o commit) supera 10 ms de forma sostenida, es un hallazgo **bloqueante para
+- Si `PUT` de PDF válido supera en más de 1 ms (P50) al `PUT` de una foto de tamaño parecido, la validación cuesta más
+  de lo previsto: avisa a Claude con el JSONL sin tokens.
+- Si alguna ruta frecuente (`PUT /v1/blobs/:sha` o `/v1/changes`) supera 10 ms de forma sostenida, es un hallazgo **bloqueante para
   el plan Free** y hay que informarlo antes de liberar.
 - No se contrata el plan de pago. Objetivo: US$0 mensuales.
 
 ## 6. Reversión
+
+- Documentos: quitar `ACCEPT_DOCUMENTS` (los PDF se rechazan con 415 antes de leer el cuerpo, sin costo de validación).
 
 - Sin desplegar: define `RECONCILE_DEFAULT_LIMIT=20` para recuperar el comportamiento anterior. El límite máximo
   sigue siendo 20.

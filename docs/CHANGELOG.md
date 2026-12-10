@@ -4,6 +4,17 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.5.2 (solo backend, sin cambios en la app servida): hotfix de integridad documental.**
+  - Propuesta SQL r2: modalidad documental obligatoria; copia verificada y **poseída** en `app` e `hibrido` (conocer
+    un SHA-256 no da acceso); registro asociado visible y del mismo productor; rutas de carpeta solo relativas.
+  - Worker: validación estructural acotada de PDF antes de reservar cuota o escribir en R2; tope `MAX_DOCUMENT_BYTES`;
+    originales servidos como descarga aislada.
+  - Respaldo y restauración verificables (huella sin secretos). Hallazgo: restaurar un `pg_dump` en Supabase amplía
+    permisos si no se normalizan.
+  - Probado solo en aislamiento (PostgreSQL 16.15 y 17.11). Sin aplicar en Supabase ni desplegar. Sincronización
+    documental del cliente sigue desactivada.
+  - Detalle: `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md`.
+
 - **Visitas 1.5.1: ajustes de consolidación funcional** (sin cambios de backend, datos oficiales ni otros módulos).
   - Soportes documentales con indicadores compactos: en este equipo, sincronización documental no habilitada, respaldo
     ZIP y original en carpeta local. La sincronización de los datos del registro se rotula aparte.

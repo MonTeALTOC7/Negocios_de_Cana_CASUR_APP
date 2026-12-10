@@ -76,7 +76,11 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
           await c.query('set local role authenticated');
           const {rows: [r]} = await c.query(`select visitas_api.${m[1]}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, names.map(n => typeof args[n] === 'object' && args[n] !== null ? JSON.stringify(args[n]) : args[n]));
           await c.query('commit'); return send(res, 200, r.r);
-        } catch (e) { await c.query('rollback').catch(() => {}); return send(res, e.code === '42501' ? 403 : 400, {code: e.code, message: e.message}); }
+        } catch (e) {
+          await c.query('rollback').catch(() => {});
+          if (e.code === '42883') return send(res, 404, {code: 'PGRST202', message: 'Could not find the function visitas_api.' + m[1]});   // como PostgREST
+          return send(res, e.code === '42501' ? 403 : 400, {code: e.code, message: e.message});
+        }
         finally { c.release(); }
       }
       send(res, 404, {message: 'no encontrado'});

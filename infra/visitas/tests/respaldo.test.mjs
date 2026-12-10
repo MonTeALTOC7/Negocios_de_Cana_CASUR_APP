@@ -48,3 +48,18 @@ test(`respaldo pg_dump (visitas + visitas_api) restaurado en aislamiento con hue
   fs.writeFileSync(bad, lines.join('\n'));
   const r2 = verify(bad, hfile); assert.equal(r2.status, 1); assert.match(r2.stdout, /DIFERENCIAS[\s\S]*records/);
 });
+
+test(`1.5.3: con la propuesta r3 aplicada la huella incluye posesiones y la restauración las conserva (PostgreSQL ${PG_VERSION})`, async () => {
+  const pre = JSON.parse((await S.db.query(HUELLA)).rows[0].huella);
+  assert.equal(pre.posesiones, null, 'antes de la propuesta: sin tabla de posesiones');
+  await S.db.query(fs.readFileSync(path.join(root, 'supabase/propuestas/20261210000100_visitas_documentos.sql'), 'utf8'));
+  const huella = JSON.parse((await S.db.query(HUELLA)).rows[0].huella);
+  assert.equal(huella.propuesta_documental, '20261210000100-r3');
+  assert.deepEqual(huella.posesiones, {existente: 1}); assert.equal(huella.asociaciones_no_verificadas, 0); assert.match(huella.posesiones_md5, /^[0-9a-f]{32}$/);
+  assert.equal(huella.records_md5, pre.records_md5, 'la propuesta no toca registros'); assert.equal(huella.blobs_md5, pre.blobs_md5);
+  const dump = path.join(dir, 'visitas-r3.sql'), hfile = path.join(dir, 'huella-r3.json');
+  execFileSync(`/usr/lib/postgresql/${PG_VERSION}/bin/pg_dump`, ['--dbname', S.url, '--schema=visitas', '--schema=visitas_api', '--no-owner', '--format=plain', '--file', dump]);
+  fs.writeFileSync(hfile, JSON.stringify(huella));
+  const r = verify(dump, hfile);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /Restauración verificada/);
+});

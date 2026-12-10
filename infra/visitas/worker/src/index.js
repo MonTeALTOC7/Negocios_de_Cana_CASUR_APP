@@ -10,6 +10,10 @@
        (bytes y operación clase A) en la base · 7) PUT en R2 · 8) registro del original con firma HMAC (sha:tamaño:tipo:usuario:instante).
      Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
      RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
+     1.5.3 (con la propuesta r3 aplicada): POSESIÓN de archivos (visitas.blob_grants) para fotos y documentos. Solo se posee
+     por carga verificada, conciliación autorizada o deduplicación demostrando el contenido completo (PUT con SHA correcto →
+     claim_blob firmado). Conocer un SHA o recibir «exists» no da posesión. HEAD responde 200 solo al poseedor; quien solo
+     puede leer recibe 404 y sube los bytes una vez (sin escribir en R2). Base sin r3: comportamiento anterior intacto.
      Desde 1.4.1, una reserva concedida NO se libera aunque fallen el PUT o el registro: el original pudo quedar en R2 y sigue
      contando para el bloqueo de 8 GB. El reintento de la misma foto reutiliza la reserva (sin duplicar bytes) y un
      administrador concilia las estancadas con POST /v1/admin/reconcile (HEAD en R2: presente → se registra, ausente → se libera).
@@ -217,9 +221,10 @@ async function putBlob(request, env, claims, token, sha) {
   const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: bytes.byteLength, p_type: type});          // 6) cuota atómica (bytes + clase A)
   if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
   if (rsv.status === 'exists') {                                                                                            // idempotente: ya estaba registrado
-    // 1.5.2: con documentos habilitados, quien demuestra tener el contenido completo (SHA verificado arriba) queda registrado
-    // como poseedor (visitas.blob_grants). Sin esto, conocer un SHA no permite asociar ni leer el archivo de otro usuario.
-    if (acceptsDocuments(env)) await claimBlob(env, token, claims, sha, bytes.byteLength, type);
+    // 1.5.3: quien demuestra tener el contenido COMPLETO (SHA verificado arriba) queda registrado como poseedor
+    // (visitas.blob_grants), para fotos y documentos, con o sin ACCEPT_DOCUMENTS. Sin esto, conocer un SHA no permite
+    // asociar ni leer el archivo de otro usuario. No escribe en R2, no suma bytes ni cobra operaciones.
+    await claimBlob(env, token, claims, sha, bytes.byteLength, type);
     return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);
   }
   // Desde aquí la reserva NO se libera: si el PUT o el registro fallan (o la respuesta es ambigua), el original pudo quedar en R2
@@ -241,6 +246,9 @@ async function claimBlob(env, token, claims, sha, size, type) {
   try { await rpc(env, token, 'claim_blob', {p_sha: sha, p_size: size, p_type: type, p_issued: issued, p_sig: sig}); }
   catch (e) {
     if (e instanceof HttpError && e.status === 401) throw e;
+    // Base SIN la propuesta r3 (PostgREST PGRST202: la función no existe): no hay posesiones que registrar y la base
+    // vigente no las exige; se mantiene el comportamiento anterior. Cualquier otro error falla cerrado.
+    if (e instanceof HttpError && e.code === 'PGRST202') return;
     throw new HttpError(503, 'El archivo ya existía pero no se pudo confirmar que este usuario lo posee; se reintentará', 'CLAIM_PENDING', {pending: true});
   }
 }
@@ -337,6 +345,9 @@ export default {
         } else if (blob && !blob[2] && request.method === 'PUT') res = await putBlob(request, env, claims, token, blob[1]);
         else if (blob && !blob[2] && request.method === 'HEAD') {              // se responde desde la base: no cuesta operación en R2
           const g = await authorizeRead(env, token, blob[1], false);
+          // 1.5.3: 200 solo a quien POSEE el archivo (authorize_read informa «held»). Quien solo puede leerlo recibe 404 y
+          // el cliente sube los bytes: el Worker acredita la posesión (claim_blob) sin escribir en R2. Base sin r3: «held» no existe.
+          if (g.held === false) throw new HttpError(404, 'Original no disponible para este usuario');
           res = new Response(null, {status: 200, headers: {...SECURITY, 'X-Original-Size': String(g.size), 'X-Original-Type': g.type}});
         } else if (blob && !blob[2] && request.method === 'GET') {
           need(env, 'photos'); await authorizeRead(env, token, blob[1], true); res = await serveObject(env, blob[1]);

@@ -185,11 +185,12 @@ describe(`Worker con documentos (PostgreSQL ${PG_VERSION} + propuesta aplicada)`
     assert.ok(d.r2.calls.filter(c => c === 'put').length <= 1, 'deduplicado: a lo sumo una escritura (ninguna si ya existía)');
   });
 
-  test('con documentos desactivados, el reenvío idempotente no registra posesión (no depende de la propuesta)', async () => {
+  test('1.5.3: con documentos desactivados, la deduplicación de FOTOS también acredita la posesión (no depende de ACCEPT_DOCUMENTS)', async () => {
     const on = direct(), off = direct({ACCEPT_DOCUMENTS: ''}), body = fresh(), h = sha(body);
     assert.equal((await put(on, jwtFor('tecnicoA'), body, 'image/jpeg')).status, 201);
-    assert.equal((await put(off, jwtFor('tecnicoB'), body, 'image/jpeg')).status, 201);
-    assert.equal((await q(`select count(*)::int as n from visitas.blob_grants where sha256 = $1 and user_id = $2`, [h, S.users.tecnicoB.id])).rows[0].n, 0);
+    const r = await put(off, jwtFor('tecnicoB'), body, 'image/jpeg'); assert.equal(r.status, 201); assert.equal((await r.json()).existed, true);
+    assert.deepEqual(off.r2.calls, [], 'sin escritura en R2');
+    assert.deepEqual((await q(`select source from visitas.blob_grants where sha256 = $1 and user_id = $2`, [h, S.users.tecnicoB.id])).rows.map(x => x.source), ['duplicado']);
   });
 
   test('servicio privado: PDF como descarga (attachment) con CSP sandbox; fotos con CSP y sin descarga forzada', async () => {

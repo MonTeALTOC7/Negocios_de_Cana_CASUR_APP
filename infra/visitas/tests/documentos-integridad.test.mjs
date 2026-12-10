@@ -1,4 +1,4 @@
-// 1.5.2 · Integridad documental de la PROPUESTA (supabase/propuestas, NO en migrations) sobre PostgreSQL REAL (16 por
+// 1.5.2–1.5.3 · Integridad documental de la PROPUESTA (r3) (supabase/propuestas, NO en migrations) sobre PostgreSQL REAL (16 por
 // defecto; PG_VERSION=17 para 17.x, p. ej. 17.11 como en el preflight de Work). Reproduce el fallo bloqueante A (copia
 // obligatoria aceptada sin SHA-256) y verifica el contrato de modalidades, la posesión del archivo (un SHA-256 ajeno no
 // da acceso), la asociación con un registro autorizado, la deduplicación legítima, las fotos sin regresión y la
@@ -184,7 +184,8 @@ test('reversión: se niega con documentos; sobre una base sin datos restituye ex
       (select string_agg(conname || ':' || pg_get_constraintdef(oid), ' | ' order by conname) from pg_constraint where conname in ('records_store_check', 'blobs_content_type_check', 'quota_reservations_content_type_check')) g,
       (select string_agg(p.oid::regprocedure::text, ',' order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('visitas', 'visitas_api')) h,
       (select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname = 'visitas') i,
-      (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'visitas') j`)).rows[0];
+      (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'visitas') j,
+      pg_get_functiondef('visitas_api.authorize_read(text, boolean)'::regprocedure) k`)).rows[0];
   try {
     const before = await snapshot();
     await T.db.query(APPLY);
@@ -196,5 +197,25 @@ test('reversión: se niega con documentos; sobre una base sin datos restituye ex
     await assert.rejects(T.db.query(ROLLBACK), /no está aplicada/, 'la reversión no se aplica dos veces');
     await T.db.query(APPLY); await T.db.query(ROLLBACK);                     // ciclo repetible
     assert.deepEqual(await snapshot(), before);
+    // r3 con FOTOS y posesiones reconstruibles («carga»): la reversión procede y nadie pierde acceso ni datos.
+    const tq = (who, sql, params) => asUser(T.url, T.ids[who], sql, params);
+    const treg = async (who, sha, size) => { await tq(who, 'select visitas_api.reserve_upload($1, $2, $3)', [sha, size, 'image/jpeg']); const issued = Math.floor(Date.now() / 1000);
+      return tq(who, 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [sha, size, 'image/jpeg', issued, crypto.createHmac('sha256', T.blobSecret).update(`${sha}:${size}:image/jpeg:${T.ids[who]}:${issued}`).digest('hex')]); };
+    await T.db.query(APPLY);
+    const f1 = shaOf('foto-r3-' + uuid()); await treg('tecnicoA', f1, 4000);
+    const rec = {id: 'foto-' + uuid(), sha256: f1, producer: {code: '993'}, lotKey: '993|01', rev: 1};
+    assert.equal((await tq('tecnicoA', 'select visitas_api.push($1, $2::jsonb) as r', ['d', JSON.stringify([{store: 'photos', id: rec.id, rev: 1, baseRev: null, data: rec}])])).rows[0].r.results[0].status, 'ok');
+    const readT = async who => (await tq(who, 'select visitas_api.authorize_read($1, false) as r', [f1])).rows[0].r.allowed;
+    assert.deepEqual([await readT('tecnicoA'), await readT('supervisor'), await readT('tecnicoB')], [true, true, false]);
+    await T.db.query(ROLLBACK);
+    assert.deepEqual(await snapshot(), before, 'reversión exacta también con fotos registradas bajo r3');
+    assert.deepEqual([await readT('tecnicoA'), await readT('supervisor'), await readT('tecnicoB')], [true, true, false], 'mismo acceso tras revertir');
+    assert.equal((await T.db.query(`select count(*)::int as n from visitas.records where id = $1`, [rec.id])).rows[0].n, 1, 'el registro sigue');
+    // Con una posesión por deduplicación (no reconstruible desde uploaded_by): se niega sin tocar nada.
+    await T.db.query(APPLY);
+    const issued = Math.floor(Date.now() / 1000);
+    await tq('tecnicoB', 'select visitas_api.claim_blob($1, $2, $3, $4, $5)', [f1, 4000, 'image/jpeg', issued, crypto.createHmac('sha256', T.blobSecret).update(`${f1}:4000:image/jpeg:${T.ids.tecnicoB}:${issued}`).digest('hex')]);
+    await assert.rejects(T.db.query(ROLLBACK), /posesiones por deduplicación/);
+    assert.equal((await T.db.query(`select value from visitas.settings where key = 'proposal_documents'`)).rows[0].value, '20261210000100-r3', 'sigue aplicada e intacta');
   } finally { await T.stop(); }
 });

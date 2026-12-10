@@ -1,4 +1,4 @@
-/* Contrato de soportes documentales sincronizados (Visitas 1.5.2). Módulo PURO, sin dependencias, compartido por:
+/* Contrato de soportes documentales sincronizados (Visitas 1.5.2; política de archivos 1.5.3, propuesta r3). Módulo PURO, sin dependencias, compartido por:
    - las pruebas de la propuesta SQL (supabase/propuestas/20261210000100_visitas_documentos.sql), que verifican que el
      servidor acepta exactamente lo que este contrato produce y rechaza lo demás;
    - la futura activación del cliente (modules/visitas/js/documents.js), que hoy mantiene DOC_SYNC.enabled = false.
@@ -17,7 +17,22 @@
    - «solo-metadatos»: carpeta, o híbrido con excepción. Nunca se ofrece como archivo disponible en otro equipo.
    - «obligatoria-pendiente»: requiere copia y aún no se confirmó su carga (el servidor responde «Falta la copia verificada»).
    - «registrada»: la copia está en el servidor (PUT del Worker aceptado) y los metadatos fueron aceptados.
-   - «sin-copia-local»: requiere copia pero el equipo ya no la tiene (error: no se sincroniza; se informa). */
+   - «sin-copia-local»: requiere copia pero el equipo ya no la tiene (error: no se sincroniza; se informa).
+
+   Política de archivos 1.5.3 (fotos Y documentos; independiente de ACCEPT_DOCUMENTS; la aplica el servidor):
+   - POSESIÓN (visitas.blob_grants) solo por: carga verificada (register_blob firmado), conciliación de un administrador
+     (admin_resolve_upload), deduplicación demostrando el contenido completo (PUT con SHA verificado → claim_blob firmado),
+     respaldo histórico desde uploaded_by («existente») o confirmación manual con motivo (admin_confirm_file, «revision»).
+     Conocer un SHA-256 o recibir «exists» NUNCA da posesión.
+   - ESCRIBIR un registro photos/documents que crea o CAMBIA el archivo exige que el actor Y el autor del registro lo posean
+     (el administrador está exento). Editar sin cambiar el SHA no exige posesión; la RLS de alcance sigue decidiendo.
+   - Una foto solo puede referir un blob image/* (nunca un PDF ni la imagen de otro documento ajeno: además exige posesión).
+   - LEER un archivo: administrador, poseedor, o quien ve (RLS) un registro que lo refiere cuyo autor lo posee. Perfil activo
+     obligatorio. Las asociaciones históricas sin posesión del autor no abren el archivo a nadie; se listan
+     (admin_unverified_files) sin borrarse ni cambiar de dueño.
+   - HEAD 200 solo al poseedor; el lector no poseedor sube los bytes una vez para acreditarse (sin almacenamiento duplicado). */
+export const PHOTO_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif']);   // igual que IMAGE_TYPES del Worker
+export const GRANT_SOURCES = Object.freeze(['existente', 'carga', 'duplicado', 'conciliacion', 'revision']);
 
 export const DOC_MODES = Object.freeze(['app', 'carpeta', 'hibrido']);
 export const COPY_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);

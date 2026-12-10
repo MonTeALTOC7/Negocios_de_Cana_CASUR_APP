@@ -1,4 +1,4 @@
--- Huella del estado de Visitas (1.5.2). Solo LECTURA. No devuelve valores secretos (de visitas.settings solo nombres de
+-- Huella del estado de Visitas (1.5.2; 1.5.3 añade posesiones de archivos). Solo LECTURA. No devuelve valores secretos (de visitas.settings solo nombres de
 -- clave y la longitud de blob_secret), ni contenido de registros: cantidades y resúmenes MD5 de identificadores.
 -- Uso: en el SQL editor del proyecto QA antes de aplicar la propuesta (y después de restaurar, para comparar), o con
 -- tools/verificar-respaldo.mjs sobre una restauración aislada. Las dos huellas deben ser idénticas.
@@ -16,6 +16,13 @@ select jsonb_pretty(jsonb_build_object(
   'blobs', (select count(*) from visitas.blobs),
   'blobs_md5', (select md5(coalesce(string_agg(sha256 || ':' || size || ':' || content_type, ',' order by sha256), '')) from visitas.blobs),
   'blobs_bytes', (select coalesce(sum(size), 0) from visitas.blobs),
+  -- 1.5.3: posesiones (blob_grants) y asociaciones sin posesión verificable; null mientras la propuesta no esté aplicada.
+  'posesiones', case when to_regclass('visitas.blob_grants') is null then null else (xpath('/row/n/text()', query_to_xml(
+    'select coalesce(jsonb_object_agg(source, n), ''{}'')::text as n from (select source, count(*) as n from visitas.blob_grants group by source) t', false, true, '')))[1]::text::jsonb end,
+  'posesiones_md5', case when to_regclass('visitas.blob_grants') is null then null else (xpath('/row/n/text()', query_to_xml(
+    'select md5(coalesce(string_agg(sha256 || '':'' || user_id || '':'' || source, '','' order by sha256, user_id), '''')) as n from visitas.blob_grants', false, true, '')))[1]::text end,
+  'asociaciones_no_verificadas', case when to_regclass('visitas.blob_grants') is null then null else (xpath('/row/n/text()', query_to_xml(
+    'select count(*) as n from visitas.records r join visitas.blobs b on b.sha256 = case when r.store = ''photos'' then r.data ->> ''sha256'' else r.data ->> ''copySha256'' end where r.store in (''photos'', ''documents'') and not exists (select 1 from visitas.blob_grants g where g.sha256 = b.sha256 and g.user_id = r.owner_id)', false, true, '')))[1]::text::int end,
   'fotos_sin_blob', (select count(*) from visitas.records r where r.store = 'photos' and not r.deleted and not exists (select 1 from visitas.blobs b where b.sha256 = r.data ->> 'sha256')),
   'profiles', (select count(*) from visitas.profiles),
   'profiles_md5', (select md5(coalesce(string_agg(user_id || ':' || role || ':' || active, ',' order by user_id), '')) from visitas.profiles),

@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {startStack} from '../dev/stack.mjs';
 import {asUser, PG_VERSION} from '../dev/pg.mjs';
 import worker from '../worker/src/index.js';
+import {r2Receive} from '../dev/r2-fiel.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APPLY = fs.readFileSync(path.join(here, '../supabase/propuestas/20261210000100_visitas_documentos.sql'), 'utf8');
@@ -23,7 +24,7 @@ describe(`Seguridad de archivos r3 (PostgreSQL ${PG_VERSION})`, () => {
   let S;
   const store = new Map();   // R2 espía compartido: clave → {bytes, type}
   const spy = () => { const calls = []; return {calls,
-    put: async (k, val, o) => { calls.push('put'); store.set(k, {bytes: Buffer.from(val), type: o?.httpMetadata?.contentType}); },
+    put: async (k, val, o) => { calls.push('put'); const {bytes, obj} = await r2Receive(k, val, o); store.set(k, {bytes: Buffer.from(bytes), type: o?.httpMetadata?.contentType}); return obj; },
     get: async k => { calls.push('get'); const o = store.get(k); return o ? {body: new Blob([o.bytes]).stream(), size: o.bytes.length, httpMetadata: {contentType: o.type}} : null; },
     head: async k => { calls.push('head'); const o = store.get(k); return o ? {size: o.bytes.length, checksums: {sha256: crypto.createHash('sha256').update(o.bytes).digest()}, httpMetadata: {contentType: o.type}} : null; },
     list: async () => ({objects: []}), delete: async () => { calls.push('delete'); }}; };

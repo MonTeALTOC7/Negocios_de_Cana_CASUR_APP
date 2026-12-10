@@ -13,6 +13,7 @@ import {startStack} from '../dev/stack.mjs';
 import {PG_VERSION} from '../dev/pg.mjs';
 import worker, {maxBytesFor} from '../worker/src/index.js';
 import {validatePdf, PDF_LIMITS} from '../worker/src/pdf.js';
+import {r2Receive} from '../dev/r2-fiel.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), FIX = path.join(here, 'fixtures/pdf');
 const APPLY = fs.readFileSync(path.join(here, '../supabase/propuestas/20261210000100_visitas_documentos.sql'), 'utf8');
@@ -97,7 +98,7 @@ describe(`Worker con documentos (PostgreSQL ${PG_VERSION} + propuesta aplicada)`
   const q = (sql, args) => S.db.db.query(sql, args);
   const store = new Map();
   const spy = () => { const calls = []; return {calls,
-    put: async (k, val, o) => { calls.push('put'); store.set(k, {bytes: Buffer.from(val), type: o?.httpMetadata?.contentType}); },
+    put: async (k, val, o) => { calls.push('put'); const {bytes, obj} = await r2Receive(k, val, o); store.set(k, {bytes: Buffer.from(bytes), type: o?.httpMetadata?.contentType}); return obj; },
     get: async k => { calls.push('get'); const o = store.get(k); return o ? {body: new Blob([o.bytes]).stream(), size: o.bytes.length, httpMetadata: {contentType: o.type}} : null; },
     head: async () => { calls.push('head'); return null; }, list: async () => { calls.push('list'); return {objects: []}; }, delete: async () => { calls.push('delete'); }}; };
   const direct = (extra = {}) => { const r2 = spy(), env = {ENVIRONMENT: 'desarrollo', SUPABASE_URL: S.api.url, SUPABASE_PUBLISHABLE_KEY: S.api.anonKey, ...(S.api.jwtSecret ? {SUPABASE_JWT_SECRET: S.api.jwtSecret} : {}),

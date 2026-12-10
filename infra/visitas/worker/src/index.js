@@ -8,6 +8,10 @@
        1) token y sesión válidos · 2) perfil ACTIVO de Visitas (RPC me) · 3) cuerpo leído con tope de tamaño aunque no haya
        Content-Length · 4) tipo y firma de contenido (bytes iniciales) · 5) SHA-256 coincide · 6) reserva atómica de cuota
        (bytes y operación clase A) en la base · 7) PUT en R2 · 8) registro del original con firma HMAC (sha:tamaño:tipo:usuario:instante).
+     1.5.4: en una IMAGEN con Content-Length (lo que envía la PWA), 4) mira solo los primeros bytes, 6) reserva y 7) el cuerpo
+     va directo a R2 por un FixedLengthStream con la opción sha256: R2 verifica el SHA-256 de los bytes y rechaza si no
+     coincide; 8) se registra solo si R2 confirma ese SHA-256 y el tamaño. Si el original ya existía no se escribe: el
+     Worker calcula el SHA-256 del cuerpo completo antes de acreditar la posesión. PDF o cuerpo sin longitud: orden 1–8.
      Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
      RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
      1.5.3 (con la propuesta r3 aplicada): POSESIÓN de archivos (visitas.blob_grants) para fotos y documentos. Solo se posee
@@ -169,6 +173,33 @@ async function hmacValid(secret, text, sigHex) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['verify']);
   return crypto.subtle.verify('HMAC', key, Uint8Array.from(sigHex.match(/../g), h => parseInt(h, 16)), enc.encode(text));
 }
+/* 1.5.4 · Longitud declarada (Content-Length): entero exacto o null si no viene (cuerpo «chunked»). Un valor mal formado se
+   rechaza. Con longitud declarada, el marco HTTP garantiza que el cuerpo no la excede; si llega incompleto, la lectura falla. */
+export function declaredLength(request) {
+  const v = request.headers.get('Content-Length');
+  if (v == null || v === '') return null;
+  if (!/^\d{1,10}$/.test(v)) throw new HttpError(400, 'Content-Length inválido', 'LENGTH');
+  return Number(v);
+}
+const concatBytes = (parts, n) => { if (parts.length === 1) return parts[0]; const out = new Uint8Array(n); let o = 0; for (const c of parts) { out.set(c, o); o += c.byteLength; } return out; };
+/* 1.5.4 · Lee solo los primeros bytes (firma de contenido) y LIBERA el flujo: el resto sigue sin pasar por JavaScript. */
+async function peekHead(body, need = 16) {
+  const reader = body.getReader(), parts = []; let n = 0, done = false;
+  try { while (n < need) { const r = await reader.read(); if (r.done) { done = true; break; } parts.push(r.value); n += r.value.byteLength; } }
+  finally { reader.releaseLock(); }
+  return {head: concatBytes(parts, n), done};
+}
+/* 1.5.4 · Cuerpo completo en UNA lectura nativa (sin el bucle de fragmentos ni la copia de readCapped) cuando la longitud
+   está declarada y dentro del tope; si no, lectura acotada por fragmentos (readCapped). Siempre comprueba el tamaño. */
+async function readBody(request, len, max, what) {
+  if (len === null) return readCapped(request, max, what);
+  if (!request.body || len === 0) return new Uint8Array(0);
+  let buf;
+  try { buf = new Uint8Array(await request.arrayBuffer()); } catch { throw new HttpError(400, `${what} llegó incompleto; se reintentará`, 'INCOMPLETE'); }
+  if (buf.byteLength !== len) throw new HttpError(400, `${what} llegó incompleto; se reintentará`, 'INCOMPLETE');
+  return buf;
+}
+const hexOf = v => v == null ? null : typeof v === 'string' ? v.toLowerCase() : hex(v);
 /* Lee el cuerpo respetando el tope aunque no exista Content-Length (o sea falso). */
 async function readCapped(request, max, what = 'La foto') {
   if (!request.body) return new Uint8Array(0);
@@ -203,14 +234,37 @@ function quotaError(reason, quota) {
   return new HttpError(429, `Se alcanzó el tope mensual de operaciones de clase ${cls} del almacenamiento`, 'QUOTA_OPS_' + cls, {quota}, {'Retry-After': String(secondsToNextMonth())});
 }
 
+/* 1.5.4 · Carga de originales optimizada para el límite de CPU de Workers Free (ver CPU_WORKER_WORK.md § 3.7).
+   Dos rutas con las MISMAS garantías (tope, firma de contenido, cuota antes de escribir, SHA-256 verificado del lado
+   confiable antes de registrar o acreditar, registro firmado, conciliación):
+   A) IMAGEN con Content-Length (lo que envía la PWA): se leen solo los primeros bytes (firma de contenido), se reserva la
+      cuota y el cuerpo va DIRECTO a R2 por un FixedLengthStream de la longitud declarada, con la opción sha256 = el SHA de
+      la URL. R2 calcula el SHA-256 de los bytes recibidos y RECHAZA la escritura si no coincide (código 10037): no queda
+      objeto. Antes de firmar el registro se comprueba además que R2 informe ese mismo SHA-256 y tamaño (falla cerrado).
+      Si el original ya existía, NO se escribe: el cuerpo se lee una vez y se calcula su SHA-256 en el Worker antes de
+      acreditar la posesión (claim_blob). Conocer el SHA sigue sin bastar.
+   B) PDF (la validación estructural necesita el archivo completo antes de escribir) o cuerpo sin Content-Length: se lee
+      el cuerpo (una lectura nativa si la longitud es conocida), se valida, se calcula el SHA-256 ANTES de reservar y se
+      escribe con la misma opción sha256 (doble verificación).
+   Diferencia con 1.5.3 en la ruta A: la reserva (y el cargo de una operación A) ocurre antes de que R2 verifique el SHA. Si
+   R2 lo rechaza, la reserva queda pendiente como cualquier carga interrumpida (cuenta en el total; tope por usuario; la
+   conciliación la libera al no hallar el objeto). */
 async function putBlob(request, env, claims, token, sha) {
   need(env, 'supabase', 'photos', 'signing');
   const type = (request.headers.get('Content-Type') || '').split(';')[0].trim(), isPdf = type === 'application/pdf', max = maxBytesFor(env, type);
   const what = isPdf ? 'El documento' : 'La foto';
   if (!acceptsType(env, type)) throw new HttpError(415, isPdf ? 'Los documentos PDF no están habilitados en este servidor' : (acceptsDocuments(env) ? 'Solo se aceptan imágenes o PDF' : 'Solo se aceptan imágenes'), 'TYPE');
   await requireProfile(env, token);                                                                                          // 2) perfil activo
-  if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, `${what} supera el máximo permitido`);
-  const bytes = await readCapped(request, max, what);                                                                        // 3) tope de lectura
+  const len = declaredLength(request);
+  if (len !== null && len > max) throw new HttpError(413, `${what} supera el máximo permitido`);
+  if (len === 0 || !request.body) throw new HttpError(400, 'Archivo vacío');
+  if (!isPdf && len !== null && typeof FixedLengthStream === 'function') return putStreamed(request, env, claims, token, sha, type, len, what);
+  return putBuffered(request, env, claims, token, sha, type, len, max, what, isPdf);
+}
+
+/* Ruta B: cuerpo en memoria (PDF, o sin Content-Length, o entorno sin FixedLengthStream). */
+async function putBuffered(request, env, claims, token, sha, type, len, max, what, isPdf) {
+  const bytes = await readBody(request, len, max, what);                                                                    // 3) tope de lectura
   if (!bytes.byteLength) throw new HttpError(400, 'Archivo vacío');
   if (!sniffsAs(type, bytes)) throw new HttpError(415, isPdf ? 'El contenido no es un PDF' : 'El contenido no es una imagen del tipo declarado');   // 4) firma de contenido
   if (isPdf) {                                                                                                               // 4b) estructura PDF acotada (1.5.2)
@@ -218,28 +272,79 @@ async function putBlob(request, env, claims, token, sha) {
     if (!v.ok) throw new HttpError(422, `El PDF está dañado, truncado o no es compatible: ${v.reason}`, 'PDF_INVALID');
   }
   if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');   // 5)
-  const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: bytes.byteLength, p_type: type});          // 6) cuota atómica (bytes + clase A)
-  if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
+  const rsv = await reserve(env, token, sha, bytes.byteLength, type);                                                       // 6) cuota atómica (bytes + clase A)
   if (rsv.status === 'exists') {                                                                                            // idempotente: ya estaba registrado
-    // 1.5.3: quien demuestra tener el contenido COMPLETO (SHA verificado arriba) queda registrado como poseedor
-    // (visitas.blob_grants), para fotos y documentos, con o sin ACCEPT_DOCUMENTS. Sin esto, conocer un SHA no permite
-    // asociar ni leer el archivo de otro usuario. No escribe en R2, no suma bytes ni cobra operaciones.
+    // 1.5.3: quien demuestra tener el contenido COMPLETO (SHA verificado arriba) queda registrado como poseedor.
     await claimBlob(env, token, claims, sha, bytes.byteLength, type);
-    return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);
+    return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201, {'X-Visitas-Carga': 'memoria-existente'});
   }
-  // Desde aquí la reserva NO se libera: si el PUT o el registro fallan (o la respuesta es ambigua), el original pudo quedar en R2
-  // y debe seguir contando. El reintento reutiliza la misma reserva; la conciliación resuelve las que nadie reintenta.
-  try {
-    await env.PHOTOS.put(objectKey(sha), bytes, {sha256: sha, httpMetadata: {contentType: type}, customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});   // 7)
-  } catch { throw new HttpError(502, 'El almacenamiento de originales no respondió; la foto queda pendiente y se reintentará', 'R2', {pending: true}); }
-  const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${bytes.byteLength}:${type}:${claims.sub}:${issued}`);
+  // Desde aquí la reserva NO se libera (1.4.1): si el PUT o el registro fallan, el original pudo quedar en R2 y debe contar.
+  let obj;
+  try { obj = await env.PHOTOS.put(objectKey(sha), bytes, putOptions(env, claims, sha, type)); }                         // 7)
+  catch (e) { throw r2Error(e); }
+  return registerStored(env, token, claims, sha, bytes.byteLength, type, obj, 'memoria');
+}
+
+/* Ruta A: imagen con longitud declarada; los bytes no pasan por JavaScript en una carga nueva. */
+async function putStreamed(request, env, claims, token, sha, type, len, what) {
+  let head, done;
+  try { ({head, done} = await peekHead(request.body)); } catch { throw new HttpError(400, `${what} llegó incompleto; se reintentará`, 'INCOMPLETE'); }
+  if (!head.byteLength) throw new HttpError(400, 'Archivo vacío');
+  if (head.byteLength > len || (done && head.byteLength !== len)) throw new HttpError(400, `${what} llegó incompleto; se reintentará`, 'INCOMPLETE');
+  if (!sniffsAs(type, head)) { await request.body.cancel().catch(() => {}); throw new HttpError(415, 'El contenido no es una imagen del tipo declarado'); }   // 4) firma de contenido
+  let rsv;
+  try { rsv = await reserve(env, token, sha, len, type); }                                                                   // 6) cuota ANTES de escribir
+  catch (e) { await request.body.cancel().catch(() => {}); throw e; }
+  if (rsv.status === 'exists') {
+    // Deduplicación: el contenido completo se verifica aquí (una lectura nativa + SHA-256) antes de acreditar la posesión.
+    // Un flujo ya leído en parte no puede envolverse en Response: cabecera + resto se canalizan (nativo) por un
+    // FixedLengthStream de la longitud declarada y se leen de una vez, sin concatenar.
+    const t = new FixedLengthStream(len), whole = new Response(t.readable).arrayBuffer();
+    const [a, f] = await Promise.allSettled([whole, feed(t.writable, head, request.body, done)]);
+    if (a.status === 'rejected' || f.status === 'rejected' || a.value.byteLength !== len) throw new HttpError(400, `${what} llegó incompleto; se reintentará`, 'INCOMPLETE');
+    if (hex(await crypto.subtle.digest('SHA-256', a.value)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');
+    await claimBlob(env, token, claims, sha, len, type);
+    return json({sha256: sha, size: len, existed: true, quota: rsv.quota}, 201, {'X-Visitas-Carga': 'flujo-existente'});
+  }
+  // Carga nueva: R2 recibe exactamente `len` bytes y verifica el SHA-256 declarado. La reserva no se libera (1.4.1).
+  const {readable, writable} = new FixedLengthStream(len);
+  const stored = env.PHOTOS.put(objectKey(sha), readable, putOptions(env, claims, sha, type));                               // 7)
+  const [p, f] = await Promise.allSettled([stored, feed(writable, head, request.body, done)]);
+  if (p.status === 'rejected') throw r2Error(p.reason);
+  if (f.status === 'rejected') throw new HttpError(502, 'La carga se interrumpió; la foto queda pendiente y se reintentará', 'R2', {pending: true});
+  return registerStored(env, token, claims, sha, len, type, p.value, 'flujo');
+}
+
+/* Escribe la cabecera ya leída y canaliza el resto del cuerpo (sin pasar por JavaScript) hacia `writable`. */
+async function feed(writable, head, body, done) {
+  const w = writable.getWriter(); await w.write(head); w.releaseLock();
+  if (done) await writable.close(); else await body.pipeTo(writable);
+}
+const putOptions = (env, claims, sha, type) => ({sha256: sha, httpMetadata: {contentType: type},
+  customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});
+async function reserve(env, token, sha, size, type) {
+  const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: size, p_type: type});
+  if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
+  return rsv;
+}
+/* R2 rechazó por SHA-256 (código 10037): no hay objeto; el contenido estaba incompleto o alterado. Otro fallo: ambiguo. */
+function r2Error(e) {
+  if (/10037|checksum/i.test(String(e?.message || e))) return new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');
+  return new HttpError(502, 'El almacenamiento de originales no respondió; la foto queda pendiente y se reintentará', 'R2', {pending: true});
+}
+/* Registro firmado, solo si R2 confirma el SHA-256 y el tamaño de lo que guardó (falla cerrado si no lo informa). */
+async function registerStored(env, token, claims, sha, size, type, obj, via) {
+  if (!obj || obj.size !== size || hexOf(obj.checksums?.sha256) !== sha) {
+    throw new HttpError(502, 'El almacenamiento no confirmó la suma SHA-256 del original; queda pendiente para conciliación', 'R2', {pending: true});
+  }
+  const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${size}:${type}:${claims.sub}:${issued}`);
   let reg;
-  try { reg = await rpc(env, token, 'register_blob', {p_sha: sha, p_size: bytes.byteLength, p_type: type, p_issued: issued, p_sig: sig}); }   // 8)
+  try { reg = await rpc(env, token, 'register_blob', {p_sha: sha, p_size: size, p_type: type, p_issued: issued, p_sig: sig}); }   // 8)
   catch (e) {
     if (e instanceof HttpError && e.status !== 503) { e.extra = {...e.extra, pending: true}; throw e; }   // sesión vencida o rechazo explícito
     throw new HttpError(503, 'El original quedó guardado pero su registro no se confirmó; sigue contabilizado y se reintentará', 'REGISTER_PENDING', {pending: true});
   }
-  return json({sha256: sha, size: bytes.byteLength, quota: reg?.quota ?? null}, 201);
+  return json({sha256: sha, size, quota: reg?.quota ?? null}, 201, {'X-Visitas-Carga': via});   // diagnóstico: ruta usada
 }
 async function claimBlob(env, token, claims, sha, size, type) {
   const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${size}:${type}:${claims.sub}:${issued}`);

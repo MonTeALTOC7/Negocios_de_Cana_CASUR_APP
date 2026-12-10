@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {startStack} from '../dev/stack.mjs';
 import worker, {sniffsAs} from '../worker/src/index.js';
+import {r2Receive} from '../dev/r2-fiel.mjs';
 
 const ORIGIN = 'https://pwa.visitas.dev';
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -46,7 +47,10 @@ for (const [alg, ports] of [['HS256', [54334, 54342, 4622]], ['ES256', [54335, 5
     });
     test('originales en R2: SHA-256 verificado, carga incompleta rechazada, tipo y tamaño controlados', async () => {
       const h = sha(jpeg);
-      assert.equal((await call('/v1/blobs/' + h, {token: A.token, method: 'PUT', body: jpeg.subarray(0, 1000), headers: {'Content-Type': 'image/jpeg'}})).status, 422, 'carga incompleta');
+      // 1.5.4: el cuerpo truncado se rechaza (422) sin guardar nada. Se usa OTRO original: en la ruta en flujo la reserva
+      // precede a la verificación de R2 y la del intento truncado queda pendiente hasta la conciliación (carga-flujo.test).
+      const otro = Buffer.concat([jpeg, Buffer.from('otro')]);
+      assert.equal((await call('/v1/blobs/' + sha(otro), {token: A.token, method: 'PUT', body: otro.subarray(0, 1000), headers: {'Content-Type': 'image/jpeg'}})).status, 422, 'carga incompleta');
       assert.equal((await call('/v1/blobs/' + h, {token: A.token, method: 'PUT', body: jpeg, headers: {'Content-Type': 'text/html'}})).status, 415);
       const big = Buffer.concat([jpeg, crypto.randomBytes(1_000_000)]);
       assert.equal((await call('/v1/blobs/' + sha(big), {token: A.token, method: 'PUT', body: big, headers: {'Content-Type': 'image/jpeg'}})).status, 413, 'tamaño excedido');
@@ -72,7 +76,7 @@ for (const [alg, ports] of [['HS256', [54334, 54342, 4622]], ['ES256', [54335, 5
       const u = new URL(url); u.searchParams.set('exp', String(Math.floor(Date.now() / 1000) - 5)); assert.equal((await fetch(u)).status, 403, 'vencido');
     });
     /* ---- Orden de operaciones: el Worker real (módulo) con un R2 espía, sobre la misma base y la misma API de Auth ---- */
-    const spy = () => { const calls = []; const mk = n => async (...a) => { calls.push(n); return n === 'get' || n === 'head' ? null : {}; }; return {calls, put: async (k, v) => { calls.push('put'); store.set(k, v); }, get: async k => { calls.push('get'); return store.has(k) ? {body: new Blob([store.get(k)]).stream(), size: store.get(k).byteLength, httpMetadata: {contentType: 'image/jpeg'}} : null; }, head: mk('head'), list: mk('list'), delete: mk('delete')}; };
+    const spy = () => { const calls = []; const mk = n => async (...a) => { calls.push(n); return n === 'get' || n === 'head' ? null : {}; }; return {calls, put: async (k, v, o) => { calls.push('put'); const {bytes, obj} = await r2Receive(k, v, o); store.set(k, bytes); return obj; }, get: async k => { calls.push('get'); return store.has(k) ? {body: new Blob([store.get(k)]).stream(), size: store.get(k).byteLength, httpMetadata: {contentType: 'image/jpeg'}} : null; }, head: mk('head'), list: mk('list'), delete: mk('delete')}; };
     const store = new Map();
     const direct = (extra = {}) => { const r2 = spy(), env = {ENVIRONMENT: 'desarrollo', SUPABASE_URL: S.api.url, SUPABASE_PUBLISHABLE_KEY: S.api.anonKey, ...(S.api.jwtSecret ? {SUPABASE_JWT_SECRET: S.api.jwtSecret} : {}),
       BLOB_SIGNING_SECRET: S.db.blobSecret, FILE_URL_SECRET: crypto.randomBytes(32).toString('hex'), PHOTOS: r2, MAX_PHOTO_BYTES: '1000000', SESSION_CHECK_TTL: '0', ...extra};

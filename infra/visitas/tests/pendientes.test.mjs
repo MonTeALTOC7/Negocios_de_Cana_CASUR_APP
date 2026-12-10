@@ -10,6 +10,7 @@ import path from 'node:path';
 import {startStack} from '../dev/stack.mjs';
 import {startPostgres, asUser} from '../dev/pg.mjs';
 import worker, {reconcileLimit} from '../worker/src/index.js';
+import {r2Receive} from '../dev/r2-fiel.mjs';
 
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const rnd = () => crypto.randomBytes(32).toString('hex');
@@ -33,7 +34,7 @@ const failRpc = (fn, mode, times = 1) => { let n = 0; hook = async (u, init) => 
 function mkR2() {
   const store = new Map(), calls = []; let failPut = 0, failHead = 0;
   return {calls, store, failPuts(n = 1) { failPut = n; }, failHeads(n = 1) { failHead = n; },
-    async put(k, v, o = {}) { calls.push('put'); if (failPut > 0) { failPut--; throw new Error('R2 no respondió'); } store.set(k, {bytes: new Uint8Array(v), sha256: o.sha256 || null, type: o.httpMetadata?.contentType}); return {}; },
+    async put(k, v, o = {}) { calls.push('put'); if (failPut > 0) { failPut--; throw new Error('R2 no respondió'); } const {bytes, obj} = await r2Receive(k, v, o); store.set(k, {bytes, sha256: o.sha256 || null, type: o.httpMetadata?.contentType}); return obj; },
     async head(k) { calls.push('head'); if (failHead > 0) { failHead--; throw new Error('R2 no respondió'); } const o = store.get(k); if (!o) return null;
       return {size: o.bytes.byteLength, checksums: {sha256: o.sha256 ? Uint8Array.from(Buffer.from(o.sha256, 'hex')).buffer : undefined}, httpMetadata: {contentType: o.type}}; },
     async get(k) { calls.push('get'); const o = store.get(k); return o ? {body: new Blob([o.bytes]).stream(), size: o.bytes.byteLength, httpMetadata: {contentType: o.type}} : null; },

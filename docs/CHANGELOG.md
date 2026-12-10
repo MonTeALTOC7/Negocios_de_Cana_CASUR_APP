@@ -4,6 +4,22 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.5.3 (solo backend, sin cambios en la app servida): cierre de seguridad de archivos.**
+  - Propuesta SQL **r3** consolidada (reemplaza a la r2, nunca aplicada): asociar una foto exige poseer el archivo,
+    igual que los documentos (`blob_grants`). Conocer un SHA-256 ya no permite asociar ni leer una foto ajena. Una
+    foto solo puede referir una imagen.
+  - Lectura: administrador, poseedor, o quien ve un registro que refiere el archivo y cuyo autor lo posee. La búsqueda
+    ahora usa índice: con 2 000 fotos, una lectura ajena baja de ~110 ms a menos de 1 ms (medido en aislamiento).
+  - Worker: la deduplicación acredita la posesión también para fotos, sin depender de `ACCEPT_DOCUMENTS`. HEAD
+    responde 200 solo al poseedor. Sigue siendo compatible con una base sin r3.
+  - Históricos: posesión desde `uploaded_by`. Las asociaciones no verificables se listan (`admin_unverified_files`) y
+    se confirman una a una con motivo (`admin_confirm_file`). Nada se borra ni cambia de dueño.
+  - Reversión exacta. Se niega si hay posesiones no reconstruibles y advierte que revertir reabre la vulnerabilidad.
+    La huella de respaldo incluye las posesiones.
+  - Probado solo en aislamiento (PostgreSQL 16.15 y 17.11; Worker en Node y workerd). Sin aplicar ni desplegar. La
+    app servida es idéntica a 1.5.1.
+  - Detalle: `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md`.
+
 - **Visitas 1.5.2 (solo backend, sin cambios en la app servida): hotfix de integridad documental.**
   - Propuesta SQL r2: modalidad documental obligatoria; copia verificada y **poseída** en `app` e `hibrido` (conocer
     un SHA-256 no da acceso); registro asociado visible y del mismo productor; rutas de carpeta solo relativas.

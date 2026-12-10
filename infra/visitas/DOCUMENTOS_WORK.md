@@ -1,19 +1,61 @@
-# Visitas 1.5.2 · Soportes documentales sincronizados — guía para ChatGPT Work
+# Visitas 1.5.3 · Seguridad de archivos y soportes documentales — guía para ChatGPT Work
 
-> **Estado:** propuesta **r2** corregida tras el preflight de Work en PostgreSQL 17.11, que encontró dos fallos
-> bloqueantes en la r1. **Solo se probó en aislamiento** (PostgreSQL 16.15 y 17.11 locales, Worker en Node y en
-> workerd/Miniflare). **No** se aplicó en Supabase, **no** se desplegó el Worker y **no** hay pruebas reales aprobadas.
-> Ninguna instrucción de este documento debe ejecutarse sin autorización expresa. No contiene secretos.
-> Nunca se interviene `control-tarjetas-demo`.
+> **Estado:** propuesta **r3** consolidada (reemplaza a la r2, que nunca se aplicó: Work aplica **solo** la r3).
+> **Solo se probó en aislamiento** (PostgreSQL 16.15 y 17.11 locales, Worker en Node y en workerd/Miniflare, datos
+> sintéticos). **No** se aplicó en Supabase, **no** se desplegó el Worker y **no** hay pruebas reales aprobadas. El
+> respaldo real de QA sigue **pendiente**: el ensayo sintético no lo sustituye. Ninguna instrucción de este documento
+> debe ejecutarse sin autorización expresa. No contiene secretos. Nunca se interviene `control-tarjetas-demo`.
 
-## 0. Qué corrige la r2 (resumen)
+## 0. Qué cambia la r3 respecto de la r2
 
-| Fallo del preflight | Causa raíz | Corrección |
+| Tema | r2 (1.5.2) | r3 (1.5.3) |
 |---|---|---|
-| **A.** Documento de modalidad «app» aceptado sin SHA-256 (y con el blob de otro usuario) | `records_guard` solo verificaba la copia **cuando** `copySha256` venía informado: la ausencia del SHA se interpretaba como «documento solo local». Además no comprobaba quién poseía el archivo. | Modalidad explícita y obligatoria (`app`, `carpeta`, `hibrido`); la copia es **obligatoria** en `app` e `hibrido` (salvo la excepción documentada `pdf-grande`); tipo, tamaño y registro coherentes; **posesión** del archivo (`visitas.blob_grants`); registro asociado visible y del mismo productor. |
-| **B.** El Worker aceptaba un PDF truncado | `sniffsAs` solo miraba los 5 primeros bytes (`%PDF-`). | Validación estructural acotada (`worker/src/pdf.js`) **antes** de reservar cuota o escribir en R2; tope propio `MAX_DOCUMENT_BYTES`; servicio privado como descarga con CSP `sandbox`. |
+| Fotos: conocer el SHA de una foto ajena | **Vulnerable** (preexistente): crear un registro `photos` propio con ese SHA daba lectura del original | **Cerrado**: crear el registro o cambiar su archivo exige que quien escribe **y** el autor del registro **posean** el archivo (`visitas.file_link_check`, `blob_grants`) |
+| Tipo de archivo de una foto | sin control | solo `image/*`: una foto nunca puede referir un PDF ni, sin poseerla, la imagen de un documento ajeno |
+| Política de lectura `blobs_read` | admin, quien lo cargó, o **cualquier** registro `photos` que lo mencione | admin; quien lo posee (o lo cargó); o quien **ve** (RLS) un registro foto/documento que lo refiere **y cuyo autor lo posee**, buscado por índice (`visitas.file_ref_visible`): la política vigente recorría todas las fotos (~110 ms por lectura ajena con 2 000 fotos; < 1 ms con r3) |
+| `HEAD /v1/blobs/:sha` | 200 a quien pueda leer | 200 **solo al poseedor** (`authorize_read` informa `held`); el lector no poseedor sube los bytes una vez y el Worker acredita la posesión sin escribir en R2 |
+| Deduplicación en el Worker | `claim_blob` solo con `ACCEPT_DOCUMENTS = '1'` | `claim_blob` **siempre** (la seguridad de fotos no depende de `ACCEPT_DOCUMENTS`); con base sin r3 (PostgREST `PGRST202`) se conserva el comportamiento anterior |
+| Históricos | posesión desde `uploaded_by` | igual, más: inventario de asociaciones no verificables (`visitas_api.admin_unverified_files`) y confirmación manual con motivo (`visitas_api.admin_confirm_file`, origen `revision`, auditada). Nada se borra ni cambia de dueño |
+| Reversión | se niega con documentos/PDF | además se niega con posesiones `duplicado`/`revision` (no reconstruibles); **advierte** que revertir reabre la vulnerabilidad |
+| Huella de respaldo | — | `posesiones`, `posesiones_md5`, `asociaciones_no_verificadas` (null antes de aplicar) |
 
-## 1. Contrato final de modalidades
+Sin cambios respecto de la r2: contrato de modalidades documentales, validación estructural de PDF, cuotas, conciliación
+y el cliente (1.5.1, `DOC_SYNC.enabled = false`, `documents` fuera de `SYNC_STORES`).
+
+## 1. Política final de autorización de archivos (fotos y documentos)
+
+Una única fuente de verdad: `visitas.blob_grants` (sha256, user_id, source) con RLS sin políticas ni privilegios para
+`authenticated`. No hay un sistema paralelo: se reutilizan las firmas HMAC del Worker (`sha:tamaño:tipo:usuario:instante`).
+
+**Cómo se obtiene la posesión** (y solo así):
+
+| Origen (`source`) | Vía | Evidencia |
+|---|---|---|
+| `carga` | `register_blob` tras un PUT nuevo | firma HMAC del Worker emitida tras verificar el SHA-256 de los bytes |
+| `duplicado` | `claim_blob` cuando el PUT trae el contenido **completo** de un archivo ya existente | misma firma; auditoría `blob_claim` |
+| `conciliacion` | `admin_resolve_upload` (POST `/v1/admin/reconcile`) | HEAD de R2 con checksum + administrador |
+| `existente` | aplicación de la r3, desde `blobs.uploaded_by` | autor registrado por el servidor con firma o conciliación |
+| `revision` | `visitas_api.admin_confirm_file(store, id, motivo)` | decisión de un administrador con motivo (10–500 caracteres); auditoría `file_confirm` |
+
+**Nunca** dan posesión: conocer el SHA-256, recibir `exists` de `reserve_upload`, `blob_registered`, ver un registro
+que lo menciona, ni la referencia de una foto (no se acredita masivamente desde referencias).
+
+**Escritura** (`records_guard`, para `photos` y `documents`):
+- Crear el registro o **cambiar** su archivo (`sha256` / `copySha256`): el blob debe estar registrado; quien escribe
+  debe poseerlo (`forbidden`: «La foto no pertenece a este usuario…» / «La copia no pertenece…»); el **autor** del
+  registro también (cubre la edición por un supervisor: no puede asociar a un registro ajeno un archivo que el autor no
+  tiene). El administrador está exento. Una foto solo refiere `image/*` (`rejected`, después del control de posesión
+  para no revelar el tipo de un archivo ajeno).
+- Editar **sin** cambiar el archivo (pie de foto, vínculos, hacienda/suerte, estado): no exige posesión; la RLS de
+  alcance decide como siempre. Mover un registro de productor/finca/suerte no amplía el acceso al archivo más allá de
+  quien ya podía ver ese registro, y si el autor no posee el archivo no abre nada.
+
+**Lectura** (`blobs_read`, que usan `authorize_read`, GET, enlace temporal y descarga): perfil activo **y** (admin, o
+posee/cargó el archivo, o ve por RLS un registro foto/documento que lo refiere cuyo autor lo posee). Revocar la
+asignación corta el acceso de inmediato para nuevas lecturas y enlaces; un enlace ya emitido vale hasta su vencimiento
+(`FILE_URL_TTL`, 300 s por defecto, máx. 600 s). Usuario sin perfil o inactivo: 403 antes de tocar la base.
+
+### 1.1 Contrato de modalidades documentales (sin cambios desde la r2)
 
 Fuente única: `contracts/documentos.mjs` (módulo puro). El servidor **no confía** en él: `visitas.document_copy_check`
 y `visitas.document_parent_check` repiten cada regla dentro de `records_guard`.
@@ -32,15 +74,23 @@ Reglas comunes: `recordStore` ∈ visits/findings/followups con id válido; el r
 viene, es hex de 64. Una modificación que conserva el mismo `copySha256` no vuelve a exigir posesión (el editor
 legítimo puede no ser quien cargó el archivo); cambiar a otra copia sí.
 
-**Conocer un SHA-256 no da acceso.** Para que un documento referencie un blob, el usuario debe poseerlo: lo registra
-`register_blob` al cargarlo (`carga`), `admin_resolve_upload` en la conciliación (`conciliacion`) o `claim_blob` cuando
-el Worker recibe el contenido completo de un archivo que ya existía (`duplicado`, deduplicación legítima). Las tres vías
-exigen la firma HMAC del Worker, que solo se emite tras verificar el SHA-256 de los bytes recibidos. La tabla
-`blob_grants` tiene RLS sin políticas y sin privilegios para `authenticated`.
-
 Estados que verá el usuario (cuando se active el cliente): `solo-metadatos` (nunca se ofrece como archivo disponible
 en otro equipo), `obligatoria-pendiente`, `registrada`, `sin-copia-local` (requiere copia pero el equipo ya no la
 tiene: no se sincroniza y se informa).
+
+### 1.2 Tratamiento histórico
+
+- Al aplicar la r3 se acredita `existente` a cada `blobs.uploaded_by`. Fotos, SHA-256, registros, asociaciones,
+  autoría, revisiones y respaldos **no se modifican** (la prueba compara instantáneas antes y después).
+- Una asociación es **no verificable** si el autor del registro no posee el archivo (p. ej. registros creados por la
+  vulnerabilidad, o importaciones antiguas). La aplicación lo cuenta (`audit` `proposal_r3` y un NOTICE) y
+  `select visitas_api.admin_unverified_files(200);` los lista (`store, id, owner, sha256, uploadedBy, producer, deleted,
+  createdAt`). Desde el SQL editor funciona como operador; en la API solo para administradores.
+- Esas asociaciones **no se borran ni cambian de dueño**. Mientras no se confirmen, el original solo lo leen el
+  administrador y quien lo posee (normalmente quien lo cargó). Si la revisión concluye que es legítima:
+  `select visitas_api.admin_confirm_file('photos', '<id>', '<motivo de al menos 10 caracteres>');`
+- El acceso legítimo se mantiene: autor, técnicos y supervisores con alcance sobre registros cuyo autor posee el
+  archivo, y el administrador. Un supervisor que edita sin cambiar la foto no necesita poseerla.
 
 ## 2. Respaldo y restauración (antes de cualquier cambio)
 
@@ -56,6 +106,7 @@ tiene: no se sincroniza y se informa).
 | Roles y extensiones | Huella: `pgcrypto` (versión y esquema `extensions`), permisos MD5 de `anon`/`authenticated`/`service_role` | Los roles los gestiona Supabase; no se crean ni alteran |
 | Configuración | Huella: claves de `visitas.settings` y longitud de `blob_secret`; variables y secretos del Worker anotados **por nombre** (nunca valores) | `BLOB_SIGNING_SECRET` del Worker debe seguir siendo igual a `blob_secret` |
 | Registros y referencias a blobs | Huella: `records` por almacén, `records_md5`, `blobs`, `blobs_md5`, `fotos_sin_blob` | |
+| Posesiones (1.5.3) | Huella: `posesiones` por origen, `posesiones_md5`, `asociaciones_no_verificadas` | `null` antes de aplicar la r3; `pg_dump` incluye `blob_grants` |
 | Objetos R2 | Anotar cantidad de objetos y bytes del bucket QA (panel de R2) y compararlos con `blobs` y `blobs_bytes` de la huella | **Nunca se borran objetos de R2**, ni para respaldar ni para revertir |
 
 ### 2.2 Volcado
@@ -74,7 +125,8 @@ cd infra/visitas && PG_VERSION=17 node tools/verificar-respaldo.mjs /ruta/visita
 ```
 
 Debe imprimir «Restauración verificada». Restaura en un PostgreSQL 17 local y efímero con la secuencia exacta de 2.4.
-Ensayado con datos sintéticos en `tests/respaldo.test.mjs` (que también comprueba que un volcado alterado se detecta).
+Ensayado con datos sintéticos en `tests/respaldo.test.mjs`: antes y después de aplicar la r3, y comprobando que un
+volcado alterado se detecta.
 
 ### 2.4 Restaurar de verdad (solo ante pérdida de datos y con autorización expresa)
 
@@ -90,32 +142,51 @@ Ensayado con datos sintéticos en `tests/respaldo.test.mjs` (que también compru
 Restaurar **no** es el camino de reversión de la propuesta (ver § 6): requiere esquemas vacíos y solo se usa ante
 pérdida de datos.
 
-## 3. Aplicar la propuesta en QA
+## 3. Procedimiento único para Work (en este orden; cada paso con evidencia)
 
-1. Preflight: `select current_setting('server_version');` (esperado 17.x) y huella guardada (§ 2).
-2. SQL editor de QA: ejecutar **completo** `supabase/propuestas/20261210000100_visitas_documentos.sql`. Es un único
-   bloque: si un fragmento esperado no aparece exactamente una vez, aborta sin cambiar nada. Se niega a aplicarse dos veces.
-3. Verificación:
+| Paso | Qué | Evidencia |
+|---|---|---|
+| 1 | Respaldo de QA (§ 2.2) y huella (§ 2.1) **antes** de tocar nada | archivo de volcado cifrado + JSON de huella |
+| 2 | Verificar la restauración en aislamiento (§ 2.3) | «Restauración verificada» |
+| 3 | Aplicar `supabase/propuestas/20261210000100_visitas_documentos.sql` (r3) completo en el SQL editor de QA | NOTICE con asociaciones no verificadas |
+| 4 | Consultas de verificación (§ 3.1) | resultados esperados |
+| 5 | Inventario histórico: `admin_unverified_files` (§ 1.2); decidir caso por caso, sin borrar | lista anotada |
+| 6 | Desplegar el Worker 1.5.3 en QA **sin** `ACCEPT_DOCUMENTS` (§ 4) — **siempre después del SQL** | fotos como 1.5.1 |
+| 7 | Pruebas reales de fotos (§ 5, F1–F14) | tabla completa |
+| 8 | CPU (`CPU_WORKER_WORK.md` § 3.5–3.6) | percentiles |
+| 9 | `ACCEPT_DOCUMENTS = "1"`, redeplegar; pruebas de documentos (§ 5, D1–D13) | tabla completa |
+| 10 | Huella final y comparación (cambian solo `posesiones*`, `funciones*`, `politicas_md5`, `restricciones_md5`, `ejecucion_md5`, `audit`, `propuesta_documental`) | diferencia anotada |
+
+Si algo falla: detener, no improvisar, seguir § 6 y consultar a Claude.
+
+### 3.1 Verificación SQL tras aplicar
 
 ```sql
-select value from visitas.settings where key = 'proposal_documents';             -- '20261210000100-r2'
-select count(*) from visitas.blob_grants;                                         -- = blobs con uploaded_by (respaldo de posesión)
-select pg_get_functiondef('visitas.records_guard'::regproc) like '%document_guard%';   -- true
+select value from visitas.settings where key = 'proposal_documents';             -- '20261210000100-r3'
+select source, count(*) from visitas.blob_grants group by 1;                      -- solo 'existente' = blobs con uploaded_by
+select pg_get_functiondef('visitas.records_guard'::regproc) like '%file_link_check%';   -- true
+select pg_get_functiondef('visitas.records_guard'::regproc) like '%document_guard%';    -- true
 select has_table_privilege('authenticated', 'visitas.blob_grants', 'select');     -- false
+select has_function_privilege('authenticated', 'visitas.operator_or_admin()', 'execute');   -- false
 select proname from pg_proc where pronamespace in ('visitas'::regnamespace, 'visitas_api'::regnamespace)
-  and proname in ('grant_blob', 'claim_blob', 'document_copy_check', 'document_parent_check', 'document_guard') order by 1;   -- 5 filas
+  and proname in ('grant_blob', 'claim_blob', 'holds_blob', 'file_ref_visible', 'file_link_check', 'document_copy_check',
+                  'document_parent_check', 'document_guard', 'operator_or_admin', 'admin_unverified_files', 'admin_confirm_file') order by 1;   -- 11 filas
+select visitas_api.admin_unverified_files(50);                                     -- {total, items}
 ```
 
-## 4. Worker candidato en QA
+Comprobar también en *Settings → API → Exposed schemas* que la API expone `visitas_api` y **no** `visitas`: la
+política de lectura admite `uploaded_by` como evidencia y la tabla `blobs` nunca debe ser escribible desde la API.
 
-Orden obligatorio: **primero el SQL (§ 3), después el Worker.** Con `ACCEPT_DOCUMENTS = '1'` el Worker llama a
-`claim_blob`, que solo existe con la propuesta aplicada.
+## 4. Worker 1.5.3 en QA
 
-1. Desplegar el código de esta rama en el Worker **QA** sin `ACCEPT_DOCUMENTS` (o vacío). Comprobar que las fotos
-   funcionan igual que en 1.5.1 (carga, reenvío idempotente, lectura, enlace, conciliación).
-2. Agregar las variables no secretas `ACCEPT_DOCUMENTS = "1"` y, si se quiere explicitar, `MAX_DOCUMENT_BYTES = "2621440"`
-   (por defecto 2,5 MiB, igual que el cliente; máximo admitido 25 MiB). Volver a desplegar el Worker QA.
-3. No se agregan secretos nuevos.
+Orden obligatorio: **primero el SQL (§ 3), después el Worker.** El Worker 1.5.3 es compatible con una base sin r3
+(trata `PGRST202` de `claim_blob` como base anterior y, sin `held`, HEAD responde como antes), pero la vulnerabilidad de
+fotos solo se cierra con la r3 aplicada.
+
+1. Desplegar el código de esta rama en el Worker **QA** sin `ACCEPT_DOCUMENTS` (o vacío). Comprobar fotos (§ 5, F*).
+2. Para documentos: variables no secretas `ACCEPT_DOCUMENTS = "1"` y, si se quiere explicitar,
+   `MAX_DOCUMENT_BYTES = "2621440"` (máx. 25 MiB). Volver a desplegar.
+3. No se agregan secretos nuevos. `BLOB_SIGNING_SECRET` sigue igual a `visitas.settings.blob_secret`.
 
 ### 4.1 Validación PDF del Worker (estrategia y límites)
 
@@ -144,36 +215,63 @@ descarga (`Content-Disposition: attachment`), con `Content-Security-Policy: defa
 
 ## 5. Pruebas reales en QA (las ejecuta Work; hoy **no** hay ninguna aprobada)
 
-Usar archivos **sintéticos** (por ejemplo `infra/visitas/tests/fixtures/pdf/*.pdf`) y cuentas de prueba de QA.
+Solo archivos **sintéticos** (por ejemplo `infra/visitas/tests/fixtures/pdf/*.pdf` e imágenes generadas) y cuentas de
+prueba de QA: técnico A, técnico B (otra zona), supervisor con alcance sobre A, administrador, un usuario inactivo.
+Las mismas pruebas, en aislamiento, están en `tests/archivos-seguridad.test.mjs` y `tests/worker-documentos.test.mjs`.
+
+**Fotos (r3, con o sin `ACCEPT_DOCUMENTS`)**
 
 | # | Prueba | Esperado |
 |---|---|---|
-| 1 | PUT de cada PDF de `tests/fixtures/pdf` (digital, escaneado, multipágina, xref comprimida, incremental, incremental comprimido, linealizado) | 201 |
-| 2 | PUT de un PDF truncado (`head -c 9000 digital.pdf`) | 422 `PDF_INVALID`; sin objeto nuevo en R2; cuota sin cambios |
-| 3 | PUT de `%PDF-` solo; HTML declarado como PDF; JPEG declarado como PDF | 422 / 415 / 415 |
-| 4 | PUT de PDF > 2,5 MiB | 413 |
-| 5 | Documento `app` sin `copySha256` vía `/v1/changes` | `rejected` («Copia obligatoria sin SHA-256 válido») |
-| 6 | Documento `app` con la copia recién cargada | `ok` |
-| 7 | Documento `carpeta` con `folderPath` relativo; con ruta absoluta | `ok`; `rejected` |
-| 8 | Técnico B referencia el SHA de un PDF del técnico A sin cargarlo | `forbidden`; `GET /v1/blobs/:sha` de B → 404 |
-| 9 | Técnico B carga el mismo PDF completo y luego lo referencia en su registro | 201 `existed: true`; documento `ok` |
-| 10 | Documento de un productor distinto al del registro asociado | `rejected` |
-| 11 | `GET` del PDF | `attachment`, CSP `sandbox`, `nosniff` |
-| 12 | Fotos: carga, idempotencia, lectura, enlace, conciliación por lotes de 5 y 3 | sin cambios respecto de 1.5.1 |
-| 13 | `ACCEPT_DOCUMENTS` vacío | PDF → 415; fotos normales |
+| F1 | A sube una foto (PUT) y crea su registro | 201; `ok` |
+| F2 | B, conociendo solo el SHA, crea su propio registro `photos` con ese SHA | `forbidden` («La foto no pertenece a este usuario…») |
+| F3 | B cambia el SHA de una foto propia por el de A | `forbidden` |
+| F4 | B: `HEAD`, `GET`, `POST /v1/blobs/:sha/link` del SHA de A | 404 / 404 / 404 (sin cargo de lectura) |
+| F5 | B sube **los mismos bytes** completos | 201 `existed: true`; sin objeto nuevo en R2; cuota de bytes sin cambio; después su registro `ok` |
+| F6 | Supervisor lee la foto de A (GET y enlace) | 200 |
+| F7 | Supervisor edita el pie / hacienda-suerte del registro de A sin cambiar la foto | `ok`, SHA intacto |
+| F8 | Supervisor cambia la foto del registro de A por una que A no posee | `forbidden` («El autor del registro no posee este archivo») |
+| F9 | Usuario sin alcance modifica la asociación de un registro de A | `forbidden` |
+| F10 | B refiere desde `photos` el SHA de un PDF ajeno; y el de la imagen de un documento ajeno | `forbidden` (y `rejected` «Una foto solo puede referir una imagen» si lo posee) |
+| F11 | Usuario inactivo / sin perfil | 401/403 en lectura, HEAD, enlace y carga; nunca 200 |
+| F12 | Quitar la asignación del supervisor; probar lectura y enlace nuevos; un enlace emitido antes | 404; el enlace previo vale hasta `exp` (≤ 600 s) y después 403 |
+| F13 | Administrador: lectura, enlace, conciliación (`/v1/admin/reconcile`), `admin_unverified_files`, `admin_confirm_file` | 200 / `ok` |
+| F14 | Regresiones 1.5.1: fotos de 1, 3 y 5 MB, reenvío idempotente, sincronización bidireccional, recuperación en otro equipo, conflicto | sin cambios (en otro equipo, si el usuario no posee la foto, HEAD 404 y GET 200: la descarga funciona) |
+
+**Documentos (con `ACCEPT_DOCUMENTS = "1"`)**
+
+| # | Prueba | Esperado |
+|---|---|---|
+| D1 | PUT de cada PDF de `tests/fixtures/pdf` (digital, escaneado, multipágina, xref comprimida, incremental, incremental comprimido, linealizado) | 201 |
+| D2 | PUT de un PDF truncado (`head -c 9000 digital.pdf`) | 422 `PDF_INVALID`; sin objeto nuevo en R2; cuota sin cambios |
+| D3 | PUT de `%PDF-` solo; HTML declarado como PDF; JPEG declarado como PDF | 422 / 415 / 415 |
+| D4 | PUT de PDF > 2,5 MiB | 413 |
+| D5 | Documento `app` sin `copySha256` vía `/v1/changes` | `rejected` («Copia obligatoria sin SHA-256 válido») |
+| D6 | Documento `app` con la copia recién cargada | `ok` |
+| D7 | Documento `carpeta` con `folderPath` relativo; con ruta absoluta | `ok`; `rejected` |
+| D8 | B referencia el SHA de un PDF de A sin cargarlo | `forbidden`; `GET` de B → 404 |
+| D9 | B carga el mismo PDF completo y luego lo referencia | 201 `existed: true`; documento `ok` |
+| D10 | Documento de un productor distinto al del registro asociado | `rejected` |
+| D11 | `GET` del PDF | `attachment`, CSP `sandbox`, `nosniff` |
+| D12 | SHA-256 del archivo descargado = SHA declarado | idéntico |
+| D13 | `ACCEPT_DOCUMENTS` vacío | PDF → 415; fotos normales y **siguen protegidas** |
 
 ## 6. Reversión (segura, nunca borra datos)
 
-1. Quitar `ACCEPT_DOCUMENTS` del Worker QA y volver a desplegar (el código 1.5.2 sin la variable se comporta como 1.5.1
-   para fotos; los PDF se rechazan con 415).
-2. Si se quiere volver también al código anterior del Worker: redeplegar 387e964 (1.5.1).
-3. SQL: `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql`. **Se niega** si existen documentos
-   sincronizados o blobs PDF registrados («la reversión no borra datos»): en ese caso se deja la propuesta aplicada con
-   el Worker sin `ACCEPT_DOCUMENTS` (inofensivo) y se consulta a Claude. **Nunca** borrar documentos, blobs, registros
-   ni objetos de R2 para forzar la reversión.
-4. Sin datos documentales, la reversión restituye funciones, políticas, restricciones e índices **idénticos** a los
-   previos (verificado en aislamiento comparando instantáneas). Comprobar con la huella del § 2 (debe coincidir salvo
-   `audit`, que puede crecer).
+> **Advertencia:** revertir el SQL **reabre** la vulnerabilidad de fotos. Es el último recurso.
+
+1. Documentos: quitar `ACCEPT_DOCUMENTS` del Worker QA y volver a desplegar (PDF → 415; fotos siguen protegidas).
+2. Código del Worker: redeplegar 1.5.2 (`936273333f88`) o 1.5.1 (`387e964`) solo si el 1.5.3 falla. Ambos funcionan con
+   la base r3 (sin acreditar deduplicaciones de fotos: con r3 aplicada, un usuario que sube una foto que ya existía y
+   no la posee no podrá asociarla hasta volver al Worker 1.5.3).
+3. SQL: `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql`. **Se niega sin tocar nada** si existen
+   documentos sincronizados, blobs PDF o posesiones `duplicado`/`revision` («la reversión no borra datos»). En ese caso
+   se deja la propuesta aplicada (lo seguro) y se consulta a Claude. **Nunca** borrar documentos, blobs, registros,
+   posesiones ni objetos de R2 para forzar la reversión.
+4. Cuando procede, restituye funciones, políticas, restricciones e índices **idénticos** a los previos (verificado en
+   aislamiento comparando instantáneas, también con fotos cargadas bajo r3) y el acceso a fotos vuelve al de 1.5.1.
+   Comprobar con la huella del § 2 (coincide salvo `audit`, que crece, y `posesiones*`, que vuelven a null).
+5. Restaurar el volcado (§ 2.4) **no** es reversión: solo ante pérdida de datos y con autorización expresa.
 
 ## 7. Activación del cliente (posterior; la hará Claude)
 
@@ -181,10 +279,10 @@ Hoy: `DOC_SYNC.enabled = false` y `documents` **no** está en `SYNC_STORES` (lo 
 `tests/visitas-documentos-sync-gate.test.mjs`). La preview no lo activa.
 
 Precondiciones, todas con evidencia de Work: respaldo y restauración verificados (§ 2); SQL aprobado y aplicado en QA
-(§ 3); Worker desplegado y validado (§ 4); pruebas reales del § 5 aprobadas; CPU medido (`CPU_WORKER_WORK.md` § 3.5).
+(§ 3); Worker desplegado y validado (§ 4); pruebas reales del § 5 aprobadas; CPU medido (`CPU_WORKER_WORK.md` § 3.5–3.6).
 
 Contrato del cliente (`syncPlan` de `contracts/documentos.mjs`): 1) subir la copia (`PUT /v1/blobs/:sha`), 2) confirmar
-que el SHA quedó registrado (201, o `HEAD` 200), 3) recién entonces enviar los metadatos por `/v1/changes`. Sin copia
+que el SHA quedó registrado (201, o `HEAD` 200, que desde 1.5.3 implica además posesión), 3) recién entonces enviar los metadatos por `/v1/changes`. Sin copia
 obligatoria, solo metadatos. Errores: 413/415/422 → estado `error` con el mensaje (no se reintenta); 503
 `QUOTA_PENDING`/`REGISTER_PENDING`/`CLAIM_PENDING` y 502 → reintento con espera creciente; `rejected`/`forbidden` en
 metadatos → error visible sin perder el documento local; conflicto de revisión → mismo tratamiento que los demás
@@ -192,12 +290,36 @@ almacenes. Recuperación desde otro equipo: lectura privada `GET /v1/blobs/:sha`
 original en carpeta, los documentos de IndexedDB y los respaldos ZIP; un documento `carpeta` o `pdf-grande` se muestra
 como «solo en el equipo de origen».
 
-## 8. Riesgos conocidos
+## 8. Riesgos residuales
 
-- **Fotos (preexistente, no se cambia en 1.5.2):** un usuario que conozca el SHA de una foto ajena puede crear su
-  propio registro `photos` con ese SHA y así leer el original (la política `blobs_read` admite blobs referidos por
-  fotos visibles). Para documentos esto ya está cerrado con `blob_grants`. Extenderlo a fotos es un cambio de
-  comportamiento del flujo vigente; queda propuesto como seguimiento.
-- La posesión del archivo se registra para quien lo carga; un supervisor que edite un documento ajeno sin cambiar su
-  copia no necesita poseerla (diseño).
+- **Enlaces ya emitidos:** siguen valiendo hasta su vencimiento tras revocar la asignación (≤ 600 s; 300 s por defecto).
+- **Oráculo de existencia:** quien conoce un SHA puede saber si el archivo existe (`reserve_upload` → `exists`,
+  `blob_registered`). No da acceso al contenido. Cerrarlo exigiría cambiar el protocolo de cuotas; se acepta.
+- **La posesión del contenido es transferible por naturaleza:** quien recibe los bytes por otro medio (o un supervisor
+  que descargó la foto y la vuelve a subir al editarla) obtiene posesión `duplicado`. Es la deduplicación legítima
+  pedida; queda auditada (`blob_claim`).
+- **Esquema `visitas` expuesto:** si alguna vez se expusiera por la API, `blobs.uploaded_by` permitiría «ocupar» un SHA.
+  Verificar § 3.1. Hoy solo se expone `visitas_api`.
+- **Asociaciones históricas no verificables:** el cliente reintenta en cada ciclo la descarga (GET 404, sin cargo de
+  lectura) de fotos que el usuario ya no puede leer; costo bajo, se resuelve con `admin_confirm_file` o dejándolas así.
+- **Reversión:** reabre la vulnerabilidad (§ 6).
 - La validación PDF no detecta contenido malicioso (ver § 4.1).
+- Todo lo anterior se verificó solo en aislamiento; nada de esto sustituye las pruebas reales del § 5 ni el respaldo
+  real de QA.
+
+## 9. SHA-256 de los archivos críticos de despliegue
+
+Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos valores antes de aplicar o desplegar.
+
+| Archivo (`infra/visitas/…`) | SHA-256 |
+|---|---|
+| `worker/src/index.js` | `da9c26e781e2f7a95e5471ddd625b1c7261770baf8301de44aea8f1dd9fbe261` |
+| `worker/src/pdf.js` | `532cd91bf12a96b24a546fddfa3293a0c6aee39aac2c857ce62329a206b2eeb3` |
+| `supabase/propuestas/20261210000100_visitas_documentos.sql` | `1ad85ecc931c947df05e421460e395b124975da433850f12b09ff032e8e0155e` |
+| `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql` | `b28f18120edc28a5c5723c530306771dd0241ba3c3911d9d566d183464ad2dad` |
+| `tools/huella-visitas.sql` | `6ee78bdc9649741740c9a6b64cec8e4cb4308c9f109ce5dc42fef5c2154b7c7d` |
+| `tools/verificar-respaldo.mjs` | `8e67ed81c13a474a3598fc538c03d47c1d0aa170f63d7eedb52616e276c23aa0` |
+| `tools/normalizar-permisos-restauracion.sql` | `faa7b0904104d5fb191691ae7170b4560ca8ac7e969e6557f5d1853db3ec9e36` |
+| `contracts/documentos.mjs` | `15342fbe7b732af6a2a303f8720263aa6f42fbe6c9e662229b7fd2e46c9ae515` |
+
+Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/20261210000100_visitas_documentos*.sql tools/*.sql tools/verificar-respaldo.mjs contracts/documentos.mjs`.

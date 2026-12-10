@@ -4,7 +4,7 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-Actualizado: 10-Dic-2026 · Visitas 1.5.1 (frontend) + hotfix de backend 1.5.2 · App Maestra 1.7.0 (candidata, sin publicar).
+Actualizado: 10-Dic-2026 · Visitas 1.5.1 (frontend) + backend 1.5.3 (seguridad de archivos; incluye el hotfix 1.5.2) · App Maestra 1.7.0 (candidata, sin publicar).
 
 ## 1. Estado actual
 
@@ -16,7 +16,8 @@ Actualizado: 10-Dic-2026 · Visitas 1.5.1 (frontend) + hotfix de backend 1.5.2 �
 | Worker QA | `casur-visitas-14-qa` (URL en el cuerpo del PR #79) |
 | Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
 | Presupuesto | US$0 mensuales. No contratar planes de pago |
-| Soportes documentales sincronizados | **No activos.** Propuesta SQL r2 y Worker 1.5.2 probados solo en aislamiento (PostgreSQL 16.15 y 17.11). Sin aplicar en Supabase ni desplegar. Cliente con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ver `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
+| Soportes documentales sincronizados | **No activos.** Propuesta SQL **r3** y Worker 1.5.3 probados solo en aislamiento (PostgreSQL 16.15 y 17.11). Sin aplicar en Supabase ni desplegar. Cliente con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ver `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
+| Seguridad de archivos (fotos) | Vulnerabilidad preexistente (conocer el SHA de una foto ajena permitía leerla) **cerrada en la propuesta r3**, que aún no está aplicada: **en QA sigue abierta** hasta que Work aplique r3 y despliegue el Worker 1.5.3. Ver `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md` |
 
 ## 2. Roles
 
@@ -112,11 +113,11 @@ bash tools/release-gate-local.sh origin/main
 
 | Pendiente | Responsable | Guía |
 |-----------|-------------|------|
-| Medir la CPU real del Worker (lotes de 5 y 3; rutas frecuentes; fotos de 1, 3 y 5 MB; PDF) | Work | `infra/visitas/CPU_WORKER_WORK.md` §3.3–3.5 |
+| Medir la CPU real del Worker (lotes de 5 y 3; rutas frecuentes; fotos de 1, 3 y 5 MB; PDF; autorización de archivos) | Work | `infra/visitas/CPU_WORKER_WORK.md` §3.3–3.6 |
 | Respaldo y restauración verificados de QA (huella + `verificar-respaldo.mjs`) | Work | `infra/visitas/DOCUMENTOS_WORK.md` §2 |
-| Aplicar en QA la propuesta r2, desplegar el Worker 1.5.2, activar `ACCEPT_DOCUMENTS=1` y ejecutar las pruebas reales 1–13 | Work, con autorización | `infra/visitas/DOCUMENTOS_WORK.md` §3–5 |
+| Procedimiento único: respaldo real de QA, aplicar la propuesta **r3** (no la r2), desplegar el Worker 1.5.3, pruebas reales F1–F14 (fotos) y D1–D13 (documentos con `ACCEPT_DOCUMENTS=1`) | Work, con autorización | `infra/visitas/DOCUMENTOS_WORK.md` §3–5 |
+| Revisar las asociaciones históricas no verificables (`admin_unverified_files`) sin borrar nada | Work y responsable | `infra/visitas/DOCUMENTOS_WORK.md` §1.2 |
 | Activar la sincronización documental en el cliente (tras todo lo anterior) | Claude | `infra/visitas/DOCUMENTOS_WORK.md` §7 |
-| Extender la posesión de blobs a fotos (riesgo preexistente) | Claude, con autorización | `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` §7 |
 | Pruebas en teléfonos reales: cámara, GPS, carpeta local e impresión | Work y técnicos | `docs/VISITAS_V15_EVOLUCION.md` §15 |
 | Actualizar el preview del PR #79 | Claude, con autorización | Rama `preview-deploy/**` |
 | Merge y publicación | Responsable del proyecto | Release Gate en CI |
@@ -132,6 +133,7 @@ bash tools/release-gate-local.sh origin/main
 | 1.5 | Seguimiento opcional, solicitudes y atenciones, etiquetas, informes, soportes | `docs/VISITAS_V15_EVOLUCION.md` |
 | 1.5.1 | Consolidación: indicadores documentales, expediente desde Informes, filtros de evidencias, modos de agenda, informes individuales | `docs/VISITAS_V151_CONSOLIDACION.md` |
 | 1.5.2 (backend) | Hotfix de integridad documental (contrato de copia y posesión en SQL), validación estructural de PDF en el Worker, respaldo verificable | `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
+| 1.5.3 (backend) | Seguridad de archivos: posesión obligatoria también para fotos, lectura por índice, tratamiento histórico sin borrar, propuesta r3 consolidada | `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md` |
 
 ## 8. Reglas de Git
 

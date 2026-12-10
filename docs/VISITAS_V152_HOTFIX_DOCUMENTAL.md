@@ -1,5 +1,8 @@
 # Visitas 1.5.2 · Hotfix de integridad documental y validación de backend
 
+> **Superado por 1.5.3** (`docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md`): la propuesta r2 se consolidó en la **r3**, que
+> además cierra el riesgo de fotos del § 7. Work aplica solo la r3; este documento queda como historial.
+
 Fecha: 10-Dic-2026 · Rama `claude/maestro-central-visitas` (PR #79) · Base 1.5.1 (`387e964`).
 Alcance: **solo backend y pruebas** (propuesta SQL, Worker, contrato, guías). El frontend servido es el de 1.5.1, sin
 cambios: no hay cambio de versión de la app ni republicación de la preview. No se aplicó nada en Supabase ni en

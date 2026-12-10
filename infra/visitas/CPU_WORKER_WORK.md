@@ -1,6 +1,6 @@
 # Medición de CPU del Worker Visitas en QA (guía para Work)
 
-> Estado (1.5.2): **pendiente de medición real.** Este documento NO afirma que el Worker cumpla el límite de CPU del plan
+> Estado (1.5.3): **pendiente de medición real.** Este documento NO afirma que el Worker cumpla el límite de CPU del plan
 > gratuito de Cloudflare. Las cifras locales de abajo vienen de Node, no de workerd, y solo sirven para orientarse.
 
 ## 1. Contexto
@@ -121,6 +121,37 @@ Lectura: el costo de la validación **no crece con el tamaño** (lee la cola, la
 y es menor que el SHA-256 que el Worker ya calculaba. Un PDF inválido se rechaza antes del SHA-256, de la reserva y de
 R2, así que cuesta menos que una carga válida. El costo dominante de `PUT` sigue siendo el SHA-256 del archivo
 completo, proporcional al tamaño: una foto de 5 MB puede acercarse al límite de 10 ms en workerd y debe medirse.
+
+### 3.6 Seguridad de archivos (1.5.3): costo adicional de la autorización
+
+Qué agrega la r3 al trabajo del Worker (CPU propia; el tiempo de espera de la base **no** cuenta como CPU de Cloudflare):
+
+| Ruta | Antes (1.5.2) | 1.5.3 | CPU adicional del Worker |
+|---|---|---|---|
+| `PUT` de archivo nuevo | SHA-256 + reserva + R2 + `register_blob` | igual | ninguna |
+| `PUT` de archivo que ya existía | SHA-256 + reserva (`exists`) | + 1 RPC `claim_blob` (firma HMAC de ~100 bytes) | una firma HMAC y un `fetch`; despreciable frente al SHA-256 |
+| `HEAD` | 1 RPC `authorize_read` | igual (lee `held` de la misma respuesta) | ninguna; sin consultas repetidas |
+| `GET` / enlace / descarga | 1 RPC `authorize_read` | igual | ninguna |
+| `/v1/changes` con fotos | `push` | igual (la verificación de posesión ocurre dentro de la base) | ninguna |
+| Recuperación en otro equipo | HEAD 200 → sin PUT | si el usuario no posee la foto: HEAD 404 → `PUT` una vez (SHA-256 del archivo) → `claim_blob` | un SHA-256 por foto **no poseída** y solo la primera vez; el GET de descarga no cambia |
+
+Costo en la **base** (lo paga Supabase, no el Worker), medido en aislamiento con
+`node infra/visitas/tools/medir-autorizacion-archivos.mjs 2000` (PostgreSQL 16 local, 2 000 fotos, 300 llamadas, ms
+de reloj incluyendo el viaje local):
+
+| Llamada | Antes de r3 p50 / p99 | Con r3 p50 / p99 |
+|---|---|---|
+| `authorize_read` del autor | 0,5 / 0,9 | 0,6 / 0,9 |
+| `authorize_read` del supervisor (lee, no posee) | **112 / 154** | 0,9 / 1,3 |
+| `authorize_read` denegado (usuario ajeno) | **115 / 148** | 0,8 / 1,3 |
+| `push` de una foto nueva | 1,1 / 2,0 | 1,2 / 2,5 |
+
+Hallazgo: la política de lectura **vigente** recorre todas las fotos en cada lectura de quien no es el autor (la
+subconsulta bajo la RLS de `records` no puede usar el índice por SHA), y crece con la cantidad de fotos. La r3 lo
+resuelve con `visitas.file_ref_visible`, que busca por índice y aplica el mismo predicado de `records_read` (prueba de
+paridad en `tests/archivos-seguridad.test.mjs`). Cifras locales: **no** prueban el comportamiento en Supabase ni el
+cumplimiento del plan gratuito de Cloudflare; Work debe medir en QA (`wrangler tail` sobre `HEAD`, `GET`, `PUT` existente
+y `/v1/changes`, con fotos de 1, 3 y 5 MB, como en § 3.5).
 
 ## 4. Qué registrar
 

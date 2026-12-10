@@ -1,5 +1,5 @@
 {
-  "sha": "8f70ee246b3a7a00833aa88d70ce3fd0d35ba261",
+  "sha": "e152fd619ed9e8d2fb9cad590d12ae84af2c23b6",
   "pr": 79,
-  "nota": "Visitas 1.5.0: seguimiento opcional, solicitudes y atenciones, etiquetas con minimapa, motor de informes y soportes documentales locales (QA, datos sintéticos; backend QA sigue en 1.4.1)"
+  "nota": "Visitas 1.5.1: consolidación funcional (indicadores documentales, expediente desde Informes, filtros de evidencias, modos de agenda, informes individuales). QA con datos sintéticos; backend QA sigue en 1.4.1"
 }

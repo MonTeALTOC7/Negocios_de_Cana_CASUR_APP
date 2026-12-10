@@ -1,4 +1,4 @@
-// SOLO DESARROLLO: PostgreSQL 16 efímero (loopback, autenticación local «trust») con el shim mínimo de Supabase, la
+// SOLO DESARROLLO: PostgreSQL efímero (16 por defecto; PG_VERSION=17 usa 17.x, p. ej. 17.11 como en la verificación de Work) (loopback, autenticación local «trust») con el shim mínimo de Supabase, la
 // migración real de Visitas y una semilla de usuarios SINTÉTICOS. Los secretos se generan en cada ejecución.
 import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import {catalogSql} from '../tools/generar-catalogo.mjs';
 
-const BIN = '/usr/lib/postgresql/16/bin';
+export const PG_VERSION = String(process.env.PG_VERSION || '16').replace(/[^0-9]/g, '') || '16';
+const BIN = `/usr/lib/postgresql/${PG_VERSION}/bin`;
 const here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '..');
 const asPostgres = (cmd, args) => execFileSync('runuser', ['-u', 'postgres', '--', path.join(BIN, cmd), ...args], {stdio: 'pipe'});
 

@@ -9,7 +9,7 @@ La tarjeta «Soportes documentales» muestra indicadores compactos:
 
 | Indicador | Significado |
 |-----------|-------------|
-| Disponible en este equipo | Hay una copia en la app, el original en la carpeta local o una miniatura |
+| Disponible en este equipo (n de m) | Hay una copia en la app, el original en la carpeta local o una miniatura. Sin documentos no se muestra |
 | Sincronización documental no habilitada | Los documentos **no** viajan al servidor (`DOC_SYNC.enabled = false`) |
 | En respaldo ZIP (n de m) | Documentos cuya copia viaja dentro del respaldo ZIP |
 | Original en carpeta local (n) | Documentos cuyo original vive en la carpeta elegida |
@@ -76,8 +76,8 @@ Expediente, Gestión del período, Agenda y Evidencias consolidadas siguen en In
 
 | Prueba | Resultado |
 |--------|-----------|
-| Pruebas unitarias (`node --test tests/*.test.mjs`) | 219/219, de ellas 8 nuevas en `tests/visitas-consolidacion.test.mjs` |
-| `tools/qa-visitas-consolidacion.cjs` (nueva) | 11/11 |
+| Pruebas unitarias (`node --test tests/*.test.mjs`) | 220/220, de ellas 9 nuevas en `tests/visitas-consolidacion.test.mjs` |
+| `tools/qa-visitas-consolidacion.cjs` (nueva) | 13/13 |
 | Regresiones E2E: base, evidencias, solicitudes, etiquetas, informes, documentos, migración, remoto, sync, update | Ver el cuerpo del PR #79 |
 
 Las capturas curadas están en `docs/evidencias-visitas-v15/` con el prefijo `v151-`.

@@ -84,3 +84,10 @@ test('productos documentales: seis individuales y los cuatro consolidados se con
   assert.deepEqual(INDIVIDUAL_TYPES.map(t => t.id), ['evidencia', 'hallazgo', 'visita', 'atencion', 'solicitud', 'ficha']);
   for (const id of ['productor', 'periodo', 'pendientes', 'evidencias']) assert.ok(REPORT_TYPES.some(t => t.id === id), id);
 });
+
+test('documentos: sin documentos no se afirma «disponible en este equipo»', () => {
+  const vacio = docsSummary([]);
+  assert.equal(vacio.count, 0); assert.equal(vacio.local, 0); assert.equal(vacio.sync, 'no-habilitada');
+  const s = docsSummary([{copy: {}}, {folderPath: 'CASUR/x.pdf'}, {}]);
+  assert.equal(s.local, 2); assert.equal(s.inBackup, 1); assert.equal(s.inFolder, 1);
+});

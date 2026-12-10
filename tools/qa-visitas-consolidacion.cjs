@@ -78,6 +78,14 @@ async function seed() {
     await page.locator('[data-doc-state]').scrollIntoViewIfNeeded();
     await page.screenshot({path: path.join(out, 'c01-soportes-indicadores.png'), fullPage: true});
   });
+  await check('Sin documentos adjuntos no se afirma «Disponible en este equipo»', async () => {
+    const id = await page.evaluate(async () => { const M = await import(new URL('js/model.js', location.href).href); const c = await M.contextFor('7', '7|01');
+      return (await M.createFollowup({kind: 'solicitud', context: c, text: 'Solicitud sin documentos (QA)', extra: {items: [{type: 'herbicidas', name: 'Manual QA', source: 'manual', quantity: 1, unit: 'L'}]}})).id; });
+    await go('#/seguimiento/' + id); await page.waitForSelector('[data-doc-state]');
+    assert.equal(await page.locator('[data-doc-chip="local"]').count(), 0);
+    assert.match(await page.locator('[data-doc-chip="sync"]').innerText(), /Sincronización documental no habilitada/);
+    await go('#/seguimiento/' + ids.req); await page.waitForSelector('[data-doc-state]');
+  });
   await check('La sincronización de datos del registro se rotula aparte de la documental', async () => {
     await page.waitForFunction(() => document.querySelector('[data-sync-scope="registro"]')?.textContent.trim().length > 0);
     assert.match(await page.locator('[data-sync-scope="registro"]').innerText(), /^Datos del registro: /);

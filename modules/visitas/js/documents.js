@@ -41,7 +41,7 @@ export function docStatus(doc, {sync = DOC_SYNC} = {}) {
 /** Resumen de una lista (para la cabecera de la tarjeta). */
 export function docsSummary(docs, opts) {
   const st = docs.map(d => docStatus(d, opts));
-  return {count: docs.length, inBackup: st.filter(s => s.inBackup).length, inFolder: st.filter(s => s.inFolder).length, sync: st.length ? st.every(s => s.sync === st[0].sync) ? st[0].sync : 'mixto' : (opts?.sync || DOC_SYNC).enabled ? 'pendiente' : 'no-habilitada'};
+  return {count: docs.length, local: st.filter(s => s.local).length, inBackup: st.filter(s => s.inBackup).length, inFolder: st.filter(s => s.inFolder).length, sync: st.length ? st.every(s => s.sync === st[0].sync) ? st[0].sync : 'mixto' : (opts?.sync || DOC_SYNC).enabled ? 'pendiente' : 'no-habilitada'};
 }
 
 export const isPdf = f => f?.type === 'application/pdf' || /\.pdf$/i.test(f?.name || '');

@@ -4,6 +4,20 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.5.4 (solo Worker, sin SQL ni cambios en la app servida): carga de archivos para Workers Free.**
+  - Work midió el Worker 1.5.3 en QA: `PUT` de 1, 3 y 5 MB usaba 11, 19 y 35 ms de CPU. Causa: el archivo pasaba
+    tres veces por JavaScript (lectura en bucle, SHA-256 en el Worker y copia a R2).
+  - Las imágenes nuevas con `Content-Length` van ahora en flujo a R2. R2 verifica el SHA-256 de lo recibido y rechaza si
+    no coincide. El Worker exige el tamaño y la suma del objeto antes de registrar y emitir la posesión. Los PDF, los
+    cuerpos sin longitud y la deduplicación siguen verificando en el Worker.
+  - En local (perfil de workerd): entre 31 y 58 % menos CPU de 1 a 10 MB; duplicados entre 15 y 45 % menos; PDF entre
+    6 y 17 % menos. **No certifica el plan Free**: falta la medición real (protocolo en `CPU_WORKER_WORK.md` § 3.7).
+  - Nueva cabecera de diagnóstico `X-Visitas-Carga`. Nuevas herramientas `tools/perfilar-carga.mjs` y
+    `tools/medir-carga-qa.mjs`. Nuevas pruebas de carga en flujo y de fallos de R2. Los dobles de R2 verifican ahora el
+    SHA-256.
+  - r3 intacta. Reversión: volver a desplegar el Worker 1.5.3.
+  - Detalle: `docs/VISITAS_V154_CARGA_CPU.md`.
+
 - **Visitas 1.5.3 (solo backend, sin cambios en la app servida): cierre de seguridad de archivos.**
   - Propuesta SQL **r3** consolidada (reemplaza a la r2, nunca aplicada): asociar una foto exige poseer el archivo,
     igual que los documentos (`blob_grants`). Conocer un SHA-256 ya no permite asociar ni leer una foto ajena. Una

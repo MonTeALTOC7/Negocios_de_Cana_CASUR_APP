@@ -6,6 +6,13 @@
 > respaldo real de QA sigue **pendiente**: el ensayo sintético no lo sustituye. Ninguna instrucción de este documento
 > debe ejecutarse sin autorización expresa. No contiene secretos. Nunca se interviene `control-tarjetas-demo`.
 
+> **Actualización 1.5.4 (Worker candidato, sin SQL nuevo).** Según Work, en QA (`fbatjsbdybliradxjhdm`) ya están hechos
+> el respaldo real, la restauración aislada, la r3 aplicada y el Worker 1.5.3 desplegado
+> (`casur-visitas-14-qa`, versión `252ebdad-df0c-42cc-9fb2-e264d41aa944`). Se conservaron 11 registros, 24 archivos, 4
+> perfiles y 0 asociaciones no verificables. La 1.5.4 cambia **solo el Worker**: las imágenes nuevas viajan en flujo a
+> R2, que verifica el SHA-256. **No** modifica la r3, **no** agrega migraciones y **no** toca datos. Despliegue,
+> pruebas y reversión en § 4.2. Medición de CPU en `CPU_WORKER_WORK.md` § 3.7. `ACCEPT_DOCUMENTS` sigue sin activarse.
+
 ## 0. Qué cambia la r3 respecto de la r2
 
 | Tema | r2 (1.5.2) | r3 (1.5.3) |
@@ -213,6 +220,40 @@ por lectores tolerantes pero con referencias rotas (lo correcto: que el usuario 
 descarga (`Content-Disposition: attachment`), con `Content-Security-Policy: default-src 'none'; sandbox`,
 `X-Content-Type-Options: nosniff` y `Cache-Control: private, no-store`, nunca embebidos en el origen del Worker.
 
+### 4.2 Worker 1.5.4 en QA: carga en flujo (sobre la r3 ya aplicada)
+
+Qué cambia en `PUT /v1/blobs/:sha` (el detalle está en `CPU_WORKER_WORK.md` § 3.7):
+
+- **Imagen nueva con `Content-Length`**, el caso normal de la app. El Worker lee solo los primeros 16 bytes para el
+  tipo real, reserva la cuota y envía el cuerpo directo a R2 con la opción `sha256`. R2 rechaza si los bytes no
+  coinciden (422 `SHA`). El Worker exige además que el objeto devuelto declare ese SHA y el tamaño exacto (si no, 502
+  y queda pendiente). Solo entonces firma y registra (`register_blob`, posesión `carga`).
+- **Sin cambios**: los PDF, los cuerpos sin `Content-Length` y la deduplicación siguen calculando el SHA-256 en el
+  Worker. También siguen iguales `claim_blob`, `HEAD`, `GET`, enlaces, `/v1/changes`, cuotas, conciliación y firmas.
+- Cabecera nueva de diagnóstico en la respuesta del `PUT`: `X-Visitas-Carga` = `flujo` | `flujo-existente` | `memoria` |
+  `memoria-existente`. No cambia el cuerpo JSON ni el cliente.
+
+Despliegue (Work, solo QA):
+
+1. Comprueba los SHA-256 del § 9 sobre el commit entregado.
+2. Despliega `infra/visitas/worker` con la configuración QA vigente. No hay variables ni secretos nuevos, y **no** se
+   activa `ACCEPT_DOCUMENTS`.
+3. Ejecuta `CPU_WORKER_WORK.md` § 3.7: primero la prueba de alterado (`--probar-alterado`, debe dar `OK`), después
+   la serie de medición.
+4. Repite las pruebas de fotos F1–F14 (§ 5). Además:
+
+| # | Prueba | Esperado |
+|---|---|---|
+| C1 | Foto nueva desde la app | 201, `X-Visitas-Carga: flujo`, sincroniza y se ve en otro equipo |
+| C2 | Misma foto reenviada (reintento) | 201 `existed`, `flujo-existente`, sin objeto nuevo |
+| C3 | Otro técnico sube los mismos bytes | 201 `existed`, posesión `duplicado`, sin objeto nuevo |
+| C4 | Prueba de alterado | 422 `SHA`, HEAD 404, luego 201 `flujo` |
+| C5 | Corte de red a mitad de una foto de 5 MB | sin objeto; al volver la red se sube completa (201) |
+| C6 | `admin_unverified_files` y huella antes y después | 0 asociaciones; solo cambian blobs, posesiones y cuota por los archivos sintéticos |
+
+Reversión: vuelve a desplegar el Worker 1.5.3 (`1ea9c58`). No hay SQL que revertir; la r3 sigue aplicada. Los objetos
+subidos por 1.5.4 son idénticos a los de 1.5.3, con la misma clave, los mismos metadatos y la misma suma SHA-256.
+
 ## 5. Pruebas reales en QA (las ejecuta Work; hoy **no** hay ninguna aprobada)
 
 Solo archivos **sintéticos** (por ejemplo `infra/visitas/tests/fixtures/pdf/*.pdf` e imágenes generadas) y cuentas de
@@ -261,17 +302,18 @@ Las mismas pruebas, en aislamiento, están en `tests/archivos-seguridad.test.mjs
 > **Advertencia:** revertir el SQL **reabre** la vulnerabilidad de fotos. Es el último recurso.
 
 1. Documentos: quitar `ACCEPT_DOCUMENTS` del Worker QA y volver a desplegar (PDF → 415; fotos siguen protegidas).
-2. Código del Worker: redeplegar 1.5.2 (`936273333f88`) o 1.5.1 (`387e964`) solo si el 1.5.3 falla. Ambos funcionan con
+2. Worker 1.5.4 (carga en flujo): si falla, redeplegar el Worker 1.5.3 (`1ea9c58`). No se toca la base.
+3. Código del Worker: redeplegar 1.5.2 (`936273333f88`) o 1.5.1 (`387e964`) solo si el 1.5.3 falla. Ambos funcionan con
    la base r3 (sin acreditar deduplicaciones de fotos: con r3 aplicada, un usuario que sube una foto que ya existía y
    no la posee no podrá asociarla hasta volver al Worker 1.5.3).
-3. SQL: `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql`. **Se niega sin tocar nada** si existen
+4. SQL: `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql`. **Se niega sin tocar nada** si existen
    documentos sincronizados, blobs PDF o posesiones `duplicado`/`revision` («la reversión no borra datos»). En ese caso
    se deja la propuesta aplicada (lo seguro) y se consulta a Claude. **Nunca** borrar documentos, blobs, registros,
    posesiones ni objetos de R2 para forzar la reversión.
-4. Cuando procede, restituye funciones, políticas, restricciones e índices **idénticos** a los previos (verificado en
+5. Cuando procede, restituye funciones, políticas, restricciones e índices **idénticos** a los previos (verificado en
    aislamiento comparando instantáneas, también con fotos cargadas bajo r3) y el acceso a fotos vuelve al de 1.5.1.
    Comprobar con la huella del § 2 (coincide salvo `audit`, que crece, y `posesiones*`, que vuelven a null).
-5. Restaurar el volcado (§ 2.4) **no** es reversión: solo ante pérdida de datos y con autorización expresa.
+6. Restaurar el volcado (§ 2.4) **no** es reversión: solo ante pérdida de datos y con autorización expresa.
 
 ## 7. Activación del cliente (posterior; la hará Claude)
 
@@ -303,6 +345,13 @@ como «solo en el equipo de origen».
 - **Asociaciones históricas no verificables:** el cliente reintenta en cada ciclo la descarga (GET 404, sin cargo de
   lectura) de fotos que el usuario ya no puede leer; costo bajo, se resuelve con `admin_confirm_file` o dejándolas así.
 - **Reversión:** reabre la vulnerabilidad (§ 6).
+- **Carga en flujo (1.5.4):**
+  - La reserva y la operación A se cobran antes de que R2 verifique. Un contenido alterado deja una reserva pendiente,
+    hasta 20 por usuario, que la conciliación libera.
+  - Un `Content-Length` falso con el SHA de una foto ajena aún no subida bloquea esa carga (503) hasta la caducidad de 15
+    minutos y la conciliación. No se pierden datos.
+  - Un cliente sin `Content-Length` usa la ruta en memoria.
+  - Ver `CPU_WORKER_WORK.md` § 3.7.
 - La validación PDF no detecta contenido malicioso (ver § 4.1).
 - Todo lo anterior se verificó solo en aislamiento; nada de esto sustituye las pruebas reales del § 5 ni el respaldo
   real de QA.
@@ -313,7 +362,7 @@ Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos
 
 | Archivo (`infra/visitas/…`) | SHA-256 |
 |---|---|
-| `worker/src/index.js` | `da9c26e781e2f7a95e5471ddd625b1c7261770baf8301de44aea8f1dd9fbe261` |
+| `worker/src/index.js` | `d8cdb02e4b6898697a40c99b289949079f6fe5a74d515df9bbd94221d6321908` |
 | `worker/src/pdf.js` | `532cd91bf12a96b24a546fddfa3293a0c6aee39aac2c857ce62329a206b2eeb3` |
 | `supabase/propuestas/20261210000100_visitas_documentos.sql` | `1ad85ecc931c947df05e421460e395b124975da433850f12b09ff032e8e0155e` |
 | `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql` | `b28f18120edc28a5c5723c530306771dd0241ba3c3911d9d566d183464ad2dad` |
@@ -321,5 +370,9 @@ Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos
 | `tools/verificar-respaldo.mjs` | `8e67ed81c13a474a3598fc538c03d47c1d0aa170f63d7eedb52616e276c23aa0` |
 | `tools/normalizar-permisos-restauracion.sql` | `faa7b0904104d5fb191691ae7170b4560ca8ac7e969e6557f5d1853db3ec9e36` |
 | `contracts/documentos.mjs` | `15342fbe7b732af6a2a303f8720263aa6f42fbe6c9e662229b7fd2e46c9ae515` |
+| `tools/medir-carga-qa.mjs` (1.5.4) | `541abbb3c53265de46461f0f0ac4a5c614acf7e1e35b0a0673db6cf9c692fd9b` |
+
+Con la 1.5.4 solo cambia `worker/src/index.js`. El valor de 1.5.3 era `da9c26e7…fbe261` y el Worker de reversión está
+en el commit `1ea9c58`. Los demás valores no cambian.
 
 Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/20261210000100_visitas_documentos*.sql tools/*.sql tools/verificar-respaldo.mjs contracts/documentos.mjs`.

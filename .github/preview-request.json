@@ -1,5 +1,5 @@
 {
-  "sha": "e152fd619ed9e8d2fb9cad590d12ae84af2c23b6",
+  "sha": "387e96458e05fc5515aecd0a7125638b37239cb2",
   "pr": 79,
   "nota": "Visitas 1.5.1: consolidación funcional (indicadores documentales, expediente desde Informes, filtros de evidencias, modos de agenda, informes individuales). QA con datos sintéticos; backend QA sigue en 1.4.1"
 }

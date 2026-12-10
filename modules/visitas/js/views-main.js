@@ -31,7 +31,7 @@ export const lotNum = key => key ? key.split('|')[1] : '';
 export async function paintSync(root) {
   for (const n of $$('[data-sync]', root)) {
     const [st, id] = n.dataset.sync.split(':'), s = await SY.statusOf(st, id).catch(() => 'local');
-    n.dataset.state = s; n.innerHTML = `${icon(s === 'sincronizado' ? 'check' : s === 'conflicto' || s === 'error' ? 'alert' : 'sync')}${esc(SY.SYNC_LABEL[s])}${s === 'local' ? ' · sincronización no configurada' : ''}`;
+    n.dataset.state = s; n.innerHTML = `${icon(s === 'sincronizado' ? 'check' : s === 'conflicto' || s === 'error' ? 'alert' : 'sync')}${n.dataset.syncScope === 'registro' ? 'Datos del registro: ' : ''}${esc(SY.SYNC_LABEL[s])}${s === 'local' ? ' · sincronización no configurada' : ''}`;
   }
 }
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
@@ -376,21 +376,26 @@ export async function viewFinding(id) {
     {visit, visitId: f.visitId, findingId: f.id, lotKey: f.lotKey, finding: f, findingFor: () => f, recordFor: () => rec, afterGallery: list => { photos = list; $('[data-count]', el).textContent = list.length; }});
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await refresh(); } }
-    if (e.target.closest('[data-apply]')) { const st = $('[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await M.setFindingState(f.id, st, note); toast('Estado registrado'); await refresh(); }
+    if (e.target.closest('[data-apply]')) { const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await M.setFindingState(f.id, st, note); toast('Estado registrado'); await refresh(); }
     if (e.target.closest('[data-delete]')) { await M.softDeleteFinding(f.id); location.hash = '#/gestion?k=hallazgos'; toast('Hallazgo eliminado (sus fotos se conservan)', {actions: [{label: 'Deshacer', run: async () => { await M.restoreFinding(f.id); location.hash = '#/hallazgo/' + f.id; }}]}); }
-    if (e.target.closest('[data-card-img]')) {
-      const btn = e.target.closest('[data-card-img]'); btn.disabled = true;
-      try {
-        const lots = visit?.masterSnapshot ? visit.masterSnapshot.records.map(r => r.identity.lotCode) : rec ? [rec.identity.lotCode] : [];
-        const feats = lots.length ? await featuresFor(lots).catch(() => []) : [];
-        const ids = new Set(fus.map(x => x.id)), all = await store.all('photos');
-        const blob = await followupSheet({finding: f, visit, record: rec, photos: photos.filter(x => x.blob), followPhotos: all.filter(x => ids.has(x.followupId) && x.blob), followups: fus, features: feats});
-        const url = URL.createObjectURL(blob), name = `Ficha_seguimiento_${safeName(cat.label)}_${safeName(p?.name || 'sin_identificar')}_${fdate(f.observedAt)}.png`;
-        const s = sheet(`<img src="${url}" alt="Ficha de seguimiento técnico" style="width:100%;border-radius:12px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-sh>${icon('share')}Compartir</button></div>`, {title: 'Ficha de seguimiento técnico', wide: true, onClose: () => URL.revokeObjectURL(url)});
-        s.body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(blob, name); if (ev.target.closest('[data-sh]')) void share([blob], [name], `${cat.label} · ${p?.name || ''}`); });
-      } catch (err) { toast('No se pudo generar la ficha: ' + err.message, {kind: 'error'}); } finally { btn.disabled = false; }
-    }
+    if (e.target.closest('[data-card-img]')) { const btn = e.target.closest('[data-card-img]'); btn.disabled = true; try { await showFollowupSheet(f.id); } finally { btn.disabled = false; } }
   });
+}
+
+/** Ficha de seguimiento técnico (imagen) de un hallazgo: se abre desde el hallazgo y desde los registros vinculados a él. */
+export async function showFollowupSheet(findingId) {
+  try {
+    const f = await store.get('findings', findingId); if (!f || f.deletedAt) throw Error('El hallazgo no existe o fue eliminado.');
+    const visit = f.visitId ? await store.get('visits', f.visitId) : null, rec = f.record || M.recordOf(visit, f.lotKey), cat = category(f.category), p = M.producerOf(f);
+    const fus = (await store.byIndex('followups', 'findingId', f.id)).filter(x => !x.removedFromVisit), photos = await store.byIndex('photos', 'findingId', f.id);
+    const lots = visit?.masterSnapshot ? visit.masterSnapshot.records.map(r => r.identity.lotCode) : rec ? [rec.identity.lotCode] : [];
+    const feats = lots.length ? await featuresFor(lots).catch(() => []) : [];
+    const ids = new Set(fus.map(x => x.id)), all = await store.all('photos');
+    const blob = await followupSheet({finding: f, visit, record: rec, photos: photos.filter(x => x.blob), followPhotos: all.filter(x => ids.has(x.followupId) && x.blob), followups: fus, features: feats});
+    const url = URL.createObjectURL(blob), name = `Ficha_seguimiento_${safeName(cat.label)}_${safeName(p?.name || 'sin_identificar')}_${fdate(f.observedAt)}.png`;
+    const s = sheet(`<img src="${url}" alt="Ficha de seguimiento técnico" style="width:100%;border-radius:12px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-sh>${icon('share')}Compartir</button></div>`, {title: 'Ficha de seguimiento técnico', wide: true, onClose: () => URL.revokeObjectURL(url)});
+    s.body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(blob, name); if (ev.target.closest('[data-sh]')) void share([blob], [name], `${cat.label} · ${p?.name || ''}`); });
+  } catch (err) { toast('No se pudo generar la ficha: ' + err.message, {kind: 'error'}); }
 }
 
 /* ---------- Evidencia (una foto): identificar, comentar, etiquetar, compartir, convertir en hallazgo ---------- */
@@ -417,7 +422,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button></div>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('malezas')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }

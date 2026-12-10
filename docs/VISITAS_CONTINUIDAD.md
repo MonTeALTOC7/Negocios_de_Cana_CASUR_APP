@@ -4,7 +4,7 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-Actualizado: 09-Dic-2026 · Visitas 1.5.0 · App Maestra 1.7.0 (candidata, sin publicar).
+Actualizado: 10-Dic-2026 · Visitas 1.5.1 · App Maestra 1.7.0 (candidata, sin publicar).
 
 ## 1. Estado actual
 
@@ -14,7 +14,7 @@ Actualizado: 09-Dic-2026 · Visitas 1.5.0 · App Maestra 1.7.0 (candidata, sin p
 | Base de producción | `main`, sin cambios de Visitas 1.x publicados |
 | Supabase / Worker / R2 | En QA, operados por Work. Proyecto prohibido: `control-tarjetas-demo` |
 | Worker QA | `casur-visitas-14-qa` (URL en el cuerpo del PR #79) |
-| Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica desde `preview-deploy/**` solo con autorización |
+| Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
 | Presupuesto | US$0 mensuales. No contratar planes de pago |
 
 ## 2. Roles
@@ -49,7 +49,10 @@ Actualizado: 09-Dic-2026 · Visitas 1.5.0 · App Maestra 1.7.0 (candidata, sin p
     - Conceptos, reservas y entregas.
   - `js/label-model.js`, `js/geo-draw.js` y `js/labels.js`: foto etiquetada y minimapa.
   - `js/report-engine.js` y `js/reports.js`: informes y mapa de finca.
+    - Informes individuales: evidencia, hallazgo, visita, atención, solicitud y ficha.
+    - Filtros en cascada de evidencias (`evidenceCascade`).
   - `js/documents.js` y `js/views-supports.js`: documentos y reservas en la ficha.
+    - Estado por documento (`docStatus`): en el equipo, en el ZIP, en la carpeta y sincronización documental (`DOC_SYNC`, deshabilitada).
   - `js/views-requests.js`: solicitudes y atenciones.
   - `js/backup.js`: respaldo ZIP por partes con SHA-256.
   - `js/sync.js`: sincronización.
@@ -86,7 +89,7 @@ NODE_PATH=$(npm root -g) node tools/qa-visitas.cjs http://127.0.0.1:4590/ /tmp/q
 ```
 
 Las demás suites se ejecutan igual: `qa-visitas-evidencias`, `-solicitudes`, `-etiquetas`, `-informes`, `-documentos`,
-`-migracion`, `-remoto` y `-sync`. La excepción es `qa-visitas-update.cjs`, que recibe solo el directorio de salida.
+`-migracion`, `-remoto`, `-sync` y `-consolidacion`. La excepción es `qa-visitas-update.cjs`, que recibe solo el directorio de salida.
 
 ```bash
 node tools/runtime-assets.mjs --write
@@ -117,6 +120,7 @@ bash tools/release-gate-local.sh origin/main
 | 1.3 | Recuperación y modelo v3 | `docs/VISITAS_V13_RECUPERACION.md`, `docs/VISITAS_SINCRONIZACION.md` |
 | 1.4 y 1.4.1 | Persistencia remota y cuota de R2 | `docs/VISITAS_V14_PERSISTENCIA_REMOTA.md` |
 | 1.5 | Seguimiento opcional, solicitudes y atenciones, etiquetas, informes, soportes | `docs/VISITAS_V15_EVOLUCION.md` |
+| 1.5.1 | Consolidación: indicadores documentales, expediente desde Informes, filtros de evidencias, modos de agenda, informes individuales | `docs/VISITAS_V151_CONSOLIDACION.md` |
 
 ## 8. Reglas de Git
 

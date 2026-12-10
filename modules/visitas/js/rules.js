@@ -50,6 +50,18 @@ export function agenda({findings = [], followups = [], visits = []} = {}, {day =
   return items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 
+/* ---------- Agenda: modos de consulta (informe) ----------
+   Ninguna opción crea pendientes: todas filtran la agenda real (compromisos explícitos y seguimientos activados).
+   En «período», los vencidos con fecha ANTERIOR al período no se ocultan: se devuelven aparte (priorOverdue). */
+export const AGENDA_MODES = {todos: 'Todos los pendientes reales', vencidos: 'Pendientes vencidos', periodo: 'Seguimientos del período', 'sin-fecha': 'Sin fecha programada'};
+export function agendaSelect(items, {mode = 'todos', from = '', to = '9999-12-31'} = {}) {
+  const m = AGENDA_MODES[mode] ? mode : 'todos';
+  if (m === 'vencidos') return {mode: m, main: items.filter(i => i.overdue), priorOverdue: []};
+  if (m === 'sin-fecha') return {mode: m, main: items.filter(i => !i.due), priorOverdue: []};
+  if (m === 'periodo') return {mode: m, main: items.filter(i => i.due && i.due >= from && i.due <= to), priorOverdue: from ? items.filter(i => i.overdue && i.due < from) : []};
+  return {mode: m, main: items, priorOverdue: []};
+}
+
 /* ---------- Operaciones puras sobre el plan (el modelo las persiste con rev e historial) ---------- */
 const clean = v => String(v ?? '').trim();
 export function activateFollowup(record, {dueDate = '', reason = '', responsible = '', priority = null} = {}, {by = '', at = new Date().toISOString()} = {}) {

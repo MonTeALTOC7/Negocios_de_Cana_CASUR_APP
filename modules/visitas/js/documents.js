@@ -25,6 +25,25 @@ export const COPY_TARGET = {min: 150 * 1024, max: 500 * 1024, maxSide: 1800};
 export const PDF_COPY_LIMIT = 2.5 * 1024 * 1024;
 export const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
 
+/* ---------- Estado de almacenamiento (indicadores compactos) ----------
+   La sincronización DOCUMENTAL es independiente de la del registro: una solicitud o su reserva pueden estar
+   sincronizadas mientras sus documentos siguen solo en este equipo. Hoy no está habilitada (propuesta en
+   infra/visitas/DOCUMENTOS_WORK.md); cuando lo esté, `remote.state` de cada documento alimenta estos mismos
+   indicadores sin cambiar la interfaz. */
+export const DOC_SYNC = {enabled: false};
+export const DOC_SYNC_LABELS = {'no-habilitada': 'Sincronización documental no habilitada', pendiente: 'Documento pendiente de sincronizar', sincronizado: 'Documento sincronizado', error: 'Error al sincronizar el documento'};
+/** Estado puro de un documento: dónde está, si va en el respaldo ZIP y su sincronización documental. */
+export function docStatus(doc, {sync = DOC_SYNC} = {}) {
+  const inApp = !!doc?.copy, inFolder = !!doc?.folderPath;
+  const state = !sync.enabled ? 'no-habilitada' : ['pendiente', 'sincronizado', 'error'].includes(doc?.remote?.state) ? doc.remote.state : 'pendiente';
+  return {local: inApp || inFolder || !!doc?.thumb, inApp, inFolder, inBackup: inApp, backupMetaOnly: !inApp, sync: state, syncLabel: DOC_SYNC_LABELS[state]};
+}
+/** Resumen de una lista (para la cabecera de la tarjeta). */
+export function docsSummary(docs, opts) {
+  const st = docs.map(d => docStatus(d, opts));
+  return {count: docs.length, inBackup: st.filter(s => s.inBackup).length, inFolder: st.filter(s => s.inFolder).length, sync: st.length ? st.every(s => s.sync === st[0].sync) ? st[0].sync : 'mixto' : (opts?.sync || DOC_SYNC).enabled ? 'pendiente' : 'no-habilitada'};
+}
+
 export const isPdf = f => f?.type === 'application/pdf' || /\.pdf$/i.test(f?.name || '');
 /** Calidad inicial y pasos (puro, verificable): baja la calidad y luego el tamaño hasta entrar en `max`. */
 export function nextAttempt({quality, side}, size, {max = COPY_TARGET.max} = {}) {

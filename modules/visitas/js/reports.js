@@ -9,6 +9,7 @@ import {locationLabel} from './photos.js';
 import {placeText} from './labels.js';
 import {workbook} from './xlsx.js';
 import * as E from './report-engine.js';
+import {docType, docStatus, DOC_MODES} from './documents.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
 let O = E.DEFAULT_OPTIONS;
 export function renderReport(build, data, opts) { const prev = O; O = E.normalizeOptions(opts); try { return build(data); } finally { O = prev; } }
@@ -139,19 +140,73 @@ export function periodReportHtml({from, to, visits, findings, followups, photos 
     ${pend.length ? `<h2>Seguimientos programados y compromisos</h2><table><thead><tr><th>Tipo</th><th>Productor</th><th>Detalle</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>${pend.map(f => row(f.kind ? KIND[f.kind].label : 'Hallazgo', esc(pname(f)), esc(f.text || (f.kind ? '—' : category(f.category).label)), dueCell(f), f.kind ? st(f) : esc(isOverdue(f) ? 'Vencido' : stateOf('hallazgo', f.status)))).join('')}</tbody></table>` : ''}
     ${footer()}</article>`;
 }
-/** Agenda: SOLO compromisos explícitos y seguimientos activados por el usuario (vencidos y próximos). */
-export function pendingReportHtml({followups, findings, visits = []}) {
-  const items = R.agenda({followups, findings, visits}), byId = new Map(findings.map(f => [f.id, f]));
-  return `<article class="${E.docClass(O)}">${header('Agenda de seguimiento', [`${items.length} programados · ${items.filter(a => a.overdue).length} vencidos`, 'Incluye solo compromisos acordados y seguimientos activados por el técnico'])}
-    ${items.length ? `<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Productor</th><th>Suerte</th><th>Detalle</th><th>Hallazgo</th><th>Motivo</th><th>Responsable</th><th>Estado</th></tr></thead><tbody>${items.map(({record: f, type, due, overdue, plan}) => row(due ? fdate(due) : '—', type === 'seguimiento' ? KIND[f.kind].label : type === 'hallazgo' ? 'Hallazgo' : 'Visita', esc(pname(f)), esc(R.scopeLabel(f, lotNum)), esc(f.text || (type === 'hallazgo' ? category(f.category).label : '—')), esc(byId.get(f.findingId) ? category(byId.get(f.findingId).category).label : '—'), esc(plan?.reason || (f.kind === 'compromiso' ? 'Compromiso' : '—')), esc(plan?.responsible || f.responsible || '—'), overdue ? 'Vencido' : 'Programado')).join('')}</tbody></table>` : '<p>Nada programado: los registros no generan pendientes por sí solos.</p>'}
+/** Agenda: SOLO compromisos explícitos y seguimientos activados por el usuario. Modos: todos, vencidos, del período
+    (con los vencidos anteriores al período aparte, nunca ocultos) y sin fecha programada. Ningún modo crea pendientes. */
+export function pendingReportHtml({followups, findings, visits = [], mode = 'todos', from = '', to = ''}) {
+  const all = R.agenda({followups, findings, visits}), byId = new Map(findings.map(f => [f.id, f]));
+  const sel = R.agendaSelect(all, {mode, from, to: to || '9999-12-31'});
+  const table = items => `<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Productor</th><th>Suerte</th><th>Detalle</th><th>Hallazgo</th><th>Motivo</th><th>Responsable</th><th>Estado</th></tr></thead><tbody>${items.map(({record: f, type, due, overdue, plan}) => row(due ? fdate(due) : 'Sin fecha', type === 'seguimiento' ? KIND[f.kind].label : type === 'hallazgo' ? 'Hallazgo' : 'Visita', esc(pname(f)), esc(R.scopeLabel(f, lotNum)), esc(f.text || (type === 'hallazgo' ? category(f.category).label : '—')), esc(byId.get(f.findingId) ? category(byId.get(f.findingId).category).label : '—'), esc(plan?.reason || (f.kind === 'compromiso' ? 'Compromiso' : '—')), esc(plan?.responsible || f.responsible || '—'), overdue ? 'Vencido' : due ? 'Programado' : 'Sin fecha')).join('')}</tbody></table>`;
+  const scope = sel.mode === 'periodo' ? `${R.AGENDA_MODES.periodo}: del ${fdate(from)} al ${fdate(to)}` : R.AGENDA_MODES[sel.mode];
+  return `<article class="${E.docClass(O)}" data-agenda-mode="${sel.mode}">${header('Agenda de seguimiento', [scope, `${sel.main.length} en la selección · ${all.length} pendientes reales en total · ${all.filter(a => a.overdue).length} vencidos`, 'Incluye solo compromisos acordados y seguimientos activados por el técnico'])}
+    ${sel.main.length ? table(sel.main) : `<p>${sel.mode === 'todos' ? 'Nada programado: los registros no generan pendientes por sí solos.' : 'Sin pendientes en esta selección.'}</p>`}
+    ${sel.priorOverdue.length ? `<h2 data-prior-overdue>Vencidos con fecha anterior al período (${sel.priorOverdue.length})</h2>${table(sel.priorOverdue)}` : ''}
     ${footer()}</article>`;
 }
 /** Evidencias fotográficas de un período, por productor y origen. */
-export function evidenceReportHtml({from, to, photos}) {
+export function evidenceReportHtml({from, to, photos, applied = []}) {
   const groups = Object.entries(photos.reduce((a, p) => { const k = p.producer?.name || 'Sin identificar'; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => a[0].localeCompare(b[0]));
   const kind = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida';
-  return `<article class="${E.docClass(O)}">${header('Evidencias fotográficas', [`Del ${fdate(from)} al ${fdate(to)}`, `${photos.length} fotografías originales`])}
+  return `<article class="${E.docClass(O)}">${header('Evidencias fotográficas', [`Del ${fdate(from)} al ${fdate(to)}`, applied.length ? 'Filtros: ' + applied.join(' · ') : '', `${photos.length} fotografías originales`])}
     ${groups.map(([name, list]) => `<h2>${esc(name)}</h2>${photoGrid(list, p => [kind(p), p.lotKey ? 'Suerte ' + lotNum(p.lotKey) : ''].filter(Boolean).join(' · '))}`).join('') || '<p>Sin fotografías en el período.</p>'}
+    ${footer()}</article>`;
+}
+
+/* ---------- Productos documentales individuales (desde la ficha de cada registro) ---------- */
+const kv = pairs => `<dl class="vc-report__kv">${pairs.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const photoOrigin = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida';
+/** Evidencia de campo: la foto etiquetada (regenerada desde el original) con su ficha; el original no se modifica. */
+export function evidencePhotoReportHtml({photo: p, labeled = null, finding = null, visit = null, followup = null}) {
+  const img = labeled || p.blob || p.thumb, at = p.takenAt || p.addedAt;
+  return `<article class="${E.docClass(O)}" data-doc="evidencia">${header('Evidencia de campo', [`${pname(p)}${p.producer?.code ? ' · Hacienda ' + p.producer.code : ''}${p.lotKey ? ' · Suerte ' + lotNum(p.lotKey) : ''}`, `${fdate(at)} ${ftime(at)} · ${photoOrigin(p)}`])}
+    ${img ? `<figure class="vc-report__evidence"><img src="${blobUrl(img)}" alt="Evidencia de campo"></figure>` : '<p>Original no disponible en este teléfono.</p>'}
+    <h2>Datos de la evidencia</h2>${kv([['Fecha y hora', `${fdate(at)} ${ftime(at)}`], ['Productor', esc(pname(p))], ['Hacienda', esc(p.producer?.code || '')], ['Suerte', p.lotKey ? esc(lotNum(p.lotKey)) : 'Finca completa'],
+      ['Ubicación', esc(placeText(p.location).text)], ['Origen', photoOrigin(p)], ['Hallazgo', finding ? esc(category(finding.category).label) : ''], ['Visita', visit ? fdate(visit.startedAt) : ''],
+      ['Seguimiento', followup ? esc(`${KIND[followup.kind].label}: ${followup.text || ''}`) : ''], ['Comentario', esc(p.caption || '')], ['SHA-256 del original', p.sha256 ? `<code>${esc(p.sha256)}</code>` : '']])}
+    ${footer()}</article>`;
+}
+/** Informe de atención al productor: medio, acuerdos y lo que se derivó de ella (solicitudes, compromisos). */
+export function attentionReportHtml({attention: a, derived = [], visit = null, finding = null, photos = [], documents = []}) {
+  return `<article class="${E.docClass(O)}" data-doc="atencion">${header('Informe de atención al productor', [`${pname(a)}${a.producerCode ? ' · Hacienda ' + a.producerCode : ''}`, `${fdate(a.attendedAt || a.createdAt)} · ${a.medium || 'Medio no indicado'}${a.author ? ' · ' + a.author : ''}`])}
+    ${kv([['Medio', esc(a.medium || '—')], ['Fecha', fdate(a.attendedAt || a.createdAt)], ['Alcance', esc(R.scopeLabel(a, lotNum))], ['Participantes', esc(a.participants || '')], ['Visita vinculada', visit ? fdate(visit.startedAt) : ''], ['Hallazgo vinculado', finding ? esc(category(finding.category).label) : '']])}
+    <h2>Motivo</h2><p>${esc(a.text || '—')}</p>
+    ${a.agreements ? `<h2>Acuerdos</h2><p>${esc(a.agreements)}</p>` : ''}
+    ${derived.length ? `<h2>Registros derivados de la atención</h2><table><thead><tr><th>Tipo</th><th>Detalle</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>${derived.map(x => row(esc(KIND[x.kind].label), esc(x.text || '—'), dueCell(x), st(x))).join('')}</tbody></table>` : ''}
+    ${docsTable(documents)}
+    ${photos.length && O.photos ? `<h2>Evidencias</h2>${photoGrid(photos)}` : ''}
+    <h2>Cronología</h2>${E.chronologyTable((a.history || []).map(h => ({at: h.at, label: stateOf('atencion', h.state), text: h.note || '', by: h.by || ''})), {order: O.chrono, empty: '<p>Sin eventos registrados.</p>'})}
+    ${footer()}</article>`;
+}
+function docsTable(documents) {
+  if (!documents.length) return '';
+  return `<h2>Referencias documentales</h2><table><thead><tr><th>Documento</th><th>Tipo</th><th>Fecha</th><th>Vinculado a</th><th>Almacenamiento</th><th>SHA-256 (original)</th></tr></thead><tbody>${documents.map(d => { const s = docStatus(d);
+    return row(esc(d.title), esc(docType(d.docType).label), fdate(d.createdAt), esc(d.reservationLabel || 'Registro completo'), esc([DOC_MODES[d.mode] || d.mode, s.inBackup ? 'en respaldo ZIP' : 'ZIP: solo ficha', s.syncLabel].join(' · ')), `<code>${esc(String(d.originalSha256 || '').slice(0, 16))}…</code>`); }).join('')}</tbody></table>`;
+}
+/** Reporte de solicitud de insumos, labores o servicios: conceptos (catálogo o manual), cantidades y unidades,
+    reservas SIAGRI, entregas parciales, estado operativo y referencias documentales. Nada se deduce: cada dato es el registrado. */
+export function requestReportHtml({request: f, attention = null, visit = null, finding = null, photos = [], documents = []}) {
+  const items = R.itemsOf(f), res = R.reservationsOf(f), supply = R.requestSupply(f), q = (n, u) => n || n === 0 ? `${fnum(n)} ${u || ''}`.trim() : '—';
+  // La historia ya registra cada reserva, entrega y anulación (model.js): es la única fuente de la cronología.
+  const events = (f.history || []).map(h => ({at: h.at, label: stateOf('solicitud', h.state), text: h.note || '', by: h.by || ''}));
+  return `<article class="${E.docClass(O)}" data-doc="solicitud">${header('Reporte de solicitud', [`${pname(f)}${f.producerCode ? ' · Hacienda ' + f.producerCode : ''}`, `${f.category ? requestType(f.category).label + ' · ' : ''}${fdate(f.createdAt)} · Estado: ${stateOf('solicitud', f.state)}`])}
+    ${kv([['Detalle', esc(f.text || '—')], ['Alcance', esc(R.scopeLabel(f, lotNum))], ['Fecha requerida por el productor', R.requiredDateOf(f) ? fdate(R.requiredDateOf(f)) : ''], ['Responsable', esc(f.responsible || '')], ['Atención de origen', attention ? `${esc(attention.medium || '')} · ${fdate(attention.attendedAt || attention.createdAt)}` : ''], ['Visita vinculada', visit ? fdate(visit.startedAt) : ''], ['Hallazgo vinculado', finding ? esc(category(finding.category).label) : '']])}
+    <h2>Conceptos solicitados</h2>${items.length ? `<table><thead><tr><th>Concepto</th><th>Tipo</th><th>Origen</th><th>Cantidad</th><th>Área</th><th>Notas</th></tr></thead><tbody>${items.map(i => row(esc(i.name || '—'), esc(i.type ? requestType(i.type).label : '—'), i.source === 'catalogo' ? 'Catálogo SIAGRI' + (i.code ? ' · ' + esc(i.code) : '') : i.source === 'manual' ? 'Ingreso manual' : '—', q(i.quantity, i.unit), i.area || i.area === 0 ? fnum(i.area) + ' ha' : '—', esc(i.notes || ''))).join('')}</tbody></table>` : '<p>Sin conceptos detallados.</p>'}
+    ${res.length ? `<h2>Reservas SIAGRI</h2><table><thead><tr><th>Reserva</th><th>Fecha</th><th>Estado</th><th>Concepto</th><th>Reservado</th><th>Entregado</th><th>Pendiente</th></tr></thead><tbody>${res.flatMap(r => R.reservationTotals(r).map((t, i) => row(i ? '' : esc(r.number), i ? '' : fdate(r.date), i ? '' : esc(R.reservationState(r)), esc(t.name), q(t.reserved, t.unit), q(t.delivered, t.unit), r.annulledAt ? '—' : q(t.pending, t.unit)))).join('')}</tbody></table>
+      ${res.some(r => (r.deliveries || []).some(d => !d.removedAt)) ? `<h2>Entregas parciales</h2><table><thead><tr><th>Fecha</th><th>Reserva</th><th>Conceptos entregados</th><th>Nota</th></tr></thead><tbody>${res.flatMap(r => (r.deliveries || []).filter(d => !d.removedAt).map(d => row(fdate(d.date), esc(r.number), esc((d.items || []).map(i => `${i.name} ${q(i.quantity, i.unit)}`).join('; ')), esc(d.note || '')))).join('')}</tbody></table>` : ''}
+      <h2>Solicitado, reservado y entregado</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th></tr></thead><tbody>${supply.map(t => row(esc(t.name), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit))).join('')}</tbody></table>
+      <p class="vc-report__note">Las reservas anuladas no suman en lo reservado. La entrega no implica ejecución agronómica: esa se registra en la recomendación o en el hallazgo.</p>` : ''}
+    ${docsTable(documents)}
+    ${photos.length && O.photos ? `<h2>Evidencias</h2>${photoGrid(photos)}` : ''}
+    <h2>Cronología</h2>${E.chronologyTable(events, {order: O.chrono, empty: '<p>Sin eventos registrados.</p>'})}
     ${footer()}</article>`;
 }
 

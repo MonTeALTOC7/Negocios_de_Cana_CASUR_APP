@@ -60,7 +60,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await shot(page, 'b03-solicitud-ficha');
   });
   await check('Estados de la solicitud: atendida parcialmente ≠ ejecución agronómica', async () => {
-    await page.selectOption('[data-state]', 'Atendida parcialmente'); await page.fill('[data-note]', 'Entregado 10 L (QA)'); await page.click('[data-apply]');
+    await page.selectOption('select[data-state]', 'Atendida parcialmente'); await page.fill('[data-note]', 'Entregado 10 L (QA)'); await page.click('[data-apply]');
     await page.waitForFunction(() => /Entregado 10 L/.test(document.querySelector('.vc-history')?.innerText || ''));
     assert.match(await page.locator('main').innerText(), /entregó \(total o parcialmente\)[\s\S]*ejecución agronómica y su verificación son opcionales/);
   });

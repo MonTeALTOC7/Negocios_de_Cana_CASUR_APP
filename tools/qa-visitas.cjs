@@ -240,7 +240,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
   await check('Escenario 5 · Seguimiento: estado, nota, evidencia y visita vinculada', async () => {
     await page.goto(V + '#/seguimiento'); await ready(page); await page.waitForURL(/#\/gestion\?k=recomendacion/); await page.click('.vc-list .vc-item >> nth=0'); await page.waitForSelector('[data-apply]');
     assert.match(await page.locator('main').innerText(), /Seguimiento[\s\S]*opcional · no activado/);
-    await page.selectOption('[data-state]', 'Programada'); await page.fill('[data-note]', 'Coordinado con el productor (QA)');
+    await page.selectOption('select[data-state]', 'Programada'); await page.fill('[data-note]', 'Coordinado con el productor (QA)');
     await page.setInputFiles('[data-gal] [data-gallery]', path.join(out, 'foto-galeria.png')); await page.waitForTimeout(1500);
     await page.click('[data-apply]'); await page.waitForTimeout(800);
     const f = await db(page, s => s.all('followups').then(l => l.find(x => x.state === 'Programada')));

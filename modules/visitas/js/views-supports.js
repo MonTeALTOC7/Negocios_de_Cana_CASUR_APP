@@ -13,7 +13,7 @@ const resTone = s => s === 'Entregada' ? 'vc-tag--ok' : s === 'Anulada' ? '' : '
 
 function reservationsHtml(f) {
   const list = R.reservationsOf(f), supply = R.requestSupply(f);
-  return `<section class="vc-card" data-res-card><div class="vc-card__head"><h2>${icon('archive')}Reservas y entregas SIAGRI</h2><button class="vc-btn vc-btn--sm" type="button" data-res-add>${icon('plus')}Reserva</button></div>
+  return `<section class="vc-card" data-res-card><div class="vc-card__head"><h2>${icon('archive')}Reservas y entregas SIAGRI</h2><span class="vc-tag" data-res-sync title="Las reservas y entregas son datos de la solicitud: se sincronizan con ella. Sus documentos adjuntos, no.">Datos de la solicitud</span><button class="vc-btn vc-btn--sm" type="button" data-res-add>${icon('plus')}Reserva</button></div>
     <p class="vc-muted vc-small">Registro manual de los números de SIAGRI (sin integración automática). Una solicitud puede tener varias reservas y cada reserva varias entregas parciales. La entrega no implica que la labor se haya ejecutado.</p>
     ${supply.length && list.length ? `<table class="vc-table vc-table--compact" data-supply><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th></tr></thead><tbody>${supply.map(s => `<tr><td>${esc(s.name || '—')}</td><td>${s.requested ? esc(qty(s.requested, s.unit)) : '—'}</td><td>${esc(qty(s.reserved, s.unit))}</td><td>${esc(qty(s.delivered, s.unit))}</td></tr>`).join('')}</tbody></table>` : ''}
     ${list.length ? `<div class="vc-list" data-res-list>${list.map(r => { const st = R.reservationState(r), t = R.reservationTotals(r);
@@ -26,9 +26,11 @@ function reservationsHtml(f) {
 
 async function documentsHtml(f) {
   const docs = await D.documentsOf('followups', f.id), folder = await D.folderHandle().catch(() => null);
+  const sum = D.docsSummary(docs), syncCls = sum.sync === 'sincronizado' ? 'ok' : sum.sync === 'error' ? 'err' : 'warn';
   return `<section class="vc-card" data-docs-card><div class="vc-card__head"><h2>${icon('folder')}Soportes documentales</h2><span class="vc-muted vc-small">${docs.length} documento${docs.length === 1 ? '' : 's'}</span></div>
+    <div class="vc-chips vc-docstate" data-doc-state aria-label="Almacenamiento de los documentos"><span class="vc-chip vc-chip--ghost" data-doc-chip="local">${icon('check')}Disponible en este equipo</span><span class="vc-chip vc-chip--${syncCls}" data-doc-chip="sync" data-doc-sync="${sum.sync}">${icon('sync')}${esc(sum.sync === 'mixto' ? 'Sincronización documental parcial' : D.DOC_SYNC_LABELS[sum.sync])}</span>${sum.inBackup ? `<span class="vc-chip vc-chip--ghost" data-doc-chip="zip">${icon('archive')}En respaldo ZIP${sum.inBackup < sum.count ? ` (${sum.inBackup} de ${sum.count})` : ''}</span>` : ''}${sum.inFolder ? `<span class="vc-chip vc-chip--ghost" data-doc-chip="folder">${icon('folder')}Original en carpeta local${sum.inFolder < sum.count ? ` (${sum.inFolder})` : ''}</span>` : ''}</div>
     ${docs.length ? `<div class="vc-list" data-doc-list>${docs.map(d => `<div class="vc-item vc-doc" data-doc="${esc(d.id)}"><span class="vc-item__ic">${d.thumb ? `<img alt="" src="${blobUrl(d.thumb)}">` : icon(d.copyType === 'application/pdf' || /pdf/.test(d.originalType) ? 'report' : 'image')}</span>
-      <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ' · copia ' + Math.round(d.copySize / 1024) + ' KB' : ''} · original ${Math.round(d.originalSize / 1024)} KB${d.folderPath ? ' · ' + esc(d.folderPath) : ''}${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span></span>
+      <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ' · copia ' + Math.round(d.copySize / 1024) + ' KB' : ''} · original ${Math.round(d.originalSize / 1024)} KB${d.folderPath ? ' · ' + esc(d.folderPath) : ''}${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span>${docTags(d)}</span>
       <button class="vc-btn vc-btn--sm" type="button" data-doc-open="${esc(d.id)}">Abrir</button><button class="vc-icon-btn" type="button" data-doc-del="${esc(d.id)}" aria-label="Retirar documento">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="vc-empty">Sin documentos adjuntos.</p>'}
     <div class="vc-form vc-docform">
       <div class="vc-grid2"><label class="vc-field"><span>Tipo de documento</span><select data-doc-type>${D.DOC_TYPES.map(t => `<option value="${t.id}" ${f.kind === 'solicitud' && t.id === 'reserva' ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
@@ -38,6 +40,12 @@ async function documentsHtml(f) {
       <p class="vc-muted vc-small" data-folder-line>${D.folderSupported() ? (folder ? `Carpeta local: <strong>${esc(folder.name)}</strong> <button class="vc-link" type="button" data-folder-pick>cambiar</button>` : `Sin carpeta local. <button class="vc-link" type="button" data-folder-pick>Elegir carpeta</button>`) : 'Este navegador no permite elegir una carpeta local: se guarda una copia optimizada (150–500 KB por página) en la app.'}</p>
       <label class="vc-btn vc-btn--primary vc-file-btn">${icon('plus')}Adjuntar documento<input type="file" accept="${D.ACCEPT}" data-doc-file hidden></label>
     </div></section>`;
+}
+
+/** Indicadores por documento: en este equipo, respaldo ZIP (solo con copia en la app), carpeta y sincronización documental. */
+function docTags(d) {
+  const s = D.docStatus(d);
+  return `<span class="vc-chips vc-doc__tags" data-doc-tags><span class="vc-tag" data-tag="local">En este equipo</span>${s.inBackup ? '<span class="vc-tag" data-tag="zip">ZIP</span>' : '<span class="vc-tag" data-tag="zip-meta" title="El respaldo ZIP guarda la ficha; el original queda en la carpeta">ZIP: solo ficha</span>'}${s.inFolder ? '<span class="vc-tag" data-tag="folder">Carpeta</span>' : ''}<span class="vc-tag vc-tag--reg" data-tag="sync" title="${esc(s.syncLabel)}">${s.sync === 'no-habilitada' ? 'Sin sincronización documental' : esc(s.syncLabel)}</span></span>`;
 }
 
 /** HTML de las secciones (asíncrono por los documentos). */

@@ -15,6 +15,38 @@ export const REPORT_TYPES = [
   {id: 'pendientes', title: 'Agenda de seguimiento', scope: 'Solo compromisos acordados y seguimientos activados'},
   {id: 'evidencias', title: 'Evidencias fotográficas', scope: 'Fotografías de un período por productor'},
 ];
+/** Productos documentales INDIVIDUALES (se generan desde la ficha del registro, con el mismo motor y opciones). */
+export const INDIVIDUAL_TYPES = [
+  {id: 'evidencia', title: 'Evidencia de campo', from: 'Ficha de la evidencia'},
+  {id: 'hallazgo', title: 'Reporte de hallazgo técnico', from: 'Ficha del hallazgo'},
+  {id: 'visita', title: 'Informe de visita técnica', from: 'Ficha de la visita'},
+  {id: 'atencion', title: 'Informe de atención al productor', from: 'Ficha de la atención'},
+  {id: 'solicitud', title: 'Reporte de solicitud de insumos, labores o servicios', from: 'Ficha de la solicitud'},
+  {id: 'ficha', title: 'Ficha de seguimiento técnico', from: 'Hallazgo o registro vinculado a un hallazgo'},
+];
+
+/* ---------- Filtros en cascada del informe de evidencias (todos opcionales) ----------
+   Orden: zona → productor → finca → suerte → tema. Las opciones de cada nivel salen de las fotos que pasan los
+   niveles anteriores; un valor que deja de existir se descarta. En el Maestro la finca (hacienda) se identifica por
+   el código del productor, así que productor y finca se acotan mutuamente. */
+export const EVIDENCE_LEVELS = ['zona', 'productor', 'finca', 'suerte', 'tema'];
+const NONE = '__none';
+export function evidenceCascade(photos, filters = {}, {topicOf = () => ({id: NONE, label: 'Sin tema'})} = {}) {
+  const code = p => String(p.producer?.code ?? p.producerCode ?? '') || NONE;
+  const val = {zona: p => p.producer?.zone || NONE, productor: code, finca: code, suerte: p => p.lotKey || NONE, tema: p => topicOf(p).id};
+  const label = {zona: (v, p) => v === NONE ? 'Sin zona' : v, productor: (v, p) => v === NONE ? 'Sin identificar' : p.producer?.name || p.producerName || v,
+    finca: v => v === NONE ? 'Sin hacienda' : 'Hacienda ' + v, suerte: v => v === NONE ? 'Finca completa / sin suerte' : 'Suerte ' + String(v).split('|')[1], tema: (v, p) => topicOf(p).label};
+  const f = {}, options = {};
+  let pool = photos;
+  for (const lvl of EVIDENCE_LEVELS) {
+    const m = new Map(); for (const p of pool) { const v = val[lvl](p); if (!m.has(v)) m.set(v, label[lvl](v, p)); }
+    options[lvl] = [...m].sort((a, b) => a[0] === NONE ? 1 : b[0] === NONE ? -1 : a[1].localeCompare(b[1], 'es', {numeric: true}));
+    const want = filters[lvl] || ''; if (want && m.has(want)) { f[lvl] = want; pool = pool.filter(p => val[lvl](p) === want); }
+  }
+  const applied = EVIDENCE_LEVELS.filter(l => f[l]).map(l => options[l].find(o => o[0] === f[l])[1]);
+  return {filters: f, options, photos: pool, applied};
+}
+
 export const DEFAULT_OPTIONS = {color: 'color', chrono: 'asc', photos: true, map: true};
 export function normalizeOptions(o = {}) {
   return {color: o.color === 'gris' ? 'gris' : 'color', chrono: o.chrono === 'desc' ? 'desc' : 'asc', photos: o.photos !== false, map: o.map !== false};

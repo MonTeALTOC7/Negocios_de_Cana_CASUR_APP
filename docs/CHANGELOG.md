@@ -2,7 +2,20 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.0 · Visitas de Campo 1.5.0 (candidata, sin publicar)
+## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
+
+- **Visitas 1.5.1: ajustes de consolidación funcional** (sin cambios de backend, datos oficiales ni otros módulos).
+  - Soportes documentales con indicadores compactos: en este equipo, sincronización documental no habilitada, respaldo
+    ZIP y original en carpeta local. La sincronización de los datos del registro se rotula aparte.
+  - Expediente del productor desde Informes, con búsqueda por productor, finca o suerte.
+  - Evidencias con filtros en cascada opcionales: período, zona, productor, finca, suerte y tema.
+  - Agenda con cuatro modos. Los vencidos anteriores al período no se ocultan y no se crean pendientes artificiales.
+  - Informes individuales de evidencia, atención y solicitud, con reservas, entregas y documentos. La ficha de
+    seguimiento también se genera desde el seguimiento vinculado.
+- Detalle: `docs/VISITAS_V151_CONSOLIDACION.md`.
+
+### Visitas de Campo 1.5.0 (misma candidata)
+
 
 - **Visitas 1.5.0: seguimiento opcional, gestión del productor, soportes documentales y rediseño de etiquetas e informes.**
   - Seguimiento, ejecución y verificación son opcionales: emitir una recomendación no crea pendientes ni cambia el

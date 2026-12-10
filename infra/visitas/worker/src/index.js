@@ -17,6 +17,8 @@
    Protocolo (modules/visitas/js/sync.js): /auth/login · /auth/refresh · /auth/logout · /v1/changes · /v1/blobs · /v1/quota.
    Administración: POST /v1/admin/reconcile?limit=N (conciliación de originales pendientes). */
 
+import {validatePdf} from './pdf.js';
+
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const b64urlToBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0));
@@ -24,7 +26,12 @@ const SHA_RE = /^[0-9a-f]{64}$/, UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const IMAGE_TYPES = /^image\/(jpeg|png|webp|heic|heif|gif)$/;
 /* 1.5 (propuesta, desactivada por defecto): copias de soportes documentales en PDF. Solo con ACCEPT_DOCUMENTS = '1'
    y después de aplicar supabase/propuestas/20261210000100_visitas_documentos.sql (ver DOCUMENTOS_WORK.md). */
-const acceptsType = (env, type) => IMAGE_TYPES.test(type) || (type === 'application/pdf' && String(env.ACCEPT_DOCUMENTS || '') === '1');
+const acceptsDocuments = env => String(env.ACCEPT_DOCUMENTS || '') === '1';
+const acceptsType = (env, type) => IMAGE_TYPES.test(type) || (type === 'application/pdf' && acceptsDocuments(env));
+/* 1.5.2: tope propio de las copias PDF (por defecto 2,5 MiB, igual que el cliente; nunca más de 25 MiB). */
+export const maxBytesFor = (env, type) => type === 'application/pdf'
+  ? Math.min(Math.max(Math.trunc(Number(env.MAX_DOCUMENT_BYTES)) || 2621440, 1), 26214400)
+  : Math.min(Number(env.MAX_PHOTO_BYTES || 26214400), 26214400);
 
 class HttpError extends Error { constructor(status, message, code, extra = {}, headers = {}) { super(message); this.status = status; this.code = code; this.extra = extra; this.headers = headers; } }
 
@@ -159,13 +166,13 @@ async function hmacValid(secret, text, sigHex) {
   return crypto.subtle.verify('HMAC', key, Uint8Array.from(sigHex.match(/../g), h => parseInt(h, 16)), enc.encode(text));
 }
 /* Lee el cuerpo respetando el tope aunque no exista Content-Length (o sea falso). */
-async function readCapped(request, max) {
+async function readCapped(request, max, what = 'La foto') {
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader(), chunks = []; let total = 0;
   for (;;) {
     const {done, value} = await reader.read(); if (done) break;
     total += value.byteLength;
-    if (total > max) { await reader.cancel().catch(() => {}); throw new HttpError(413, 'La foto supera el máximo permitido'); }
+    if (total > max) { await reader.cancel().catch(() => {}); throw new HttpError(413, `${what} supera el máximo permitido`); }
     chunks.push(value);
   }
   const out = new Uint8Array(total); let o = 0; for (const c of chunks) { out.set(c, o); o += c.byteLength; }
@@ -194,17 +201,27 @@ function quotaError(reason, quota) {
 
 async function putBlob(request, env, claims, token, sha) {
   need(env, 'supabase', 'photos', 'signing');
-  const max = Math.min(Number(env.MAX_PHOTO_BYTES || 26214400), 26214400), type = (request.headers.get('Content-Type') || '').split(';')[0].trim();
-  if (!acceptsType(env, type)) throw new HttpError(415, 'Solo se aceptan imágenes');
+  const type = (request.headers.get('Content-Type') || '').split(';')[0].trim(), isPdf = type === 'application/pdf', max = maxBytesFor(env, type);
+  const what = isPdf ? 'El documento' : 'La foto';
+  if (!acceptsType(env, type)) throw new HttpError(415, isPdf ? 'Los documentos PDF no están habilitados en este servidor' : (acceptsDocuments(env) ? 'Solo se aceptan imágenes o PDF' : 'Solo se aceptan imágenes'), 'TYPE');
   await requireProfile(env, token);                                                                                          // 2) perfil activo
-  if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, 'La foto supera el máximo permitido');
-  const bytes = await readCapped(request, max);                                                                              // 3) tope de lectura
+  if (Number(request.headers.get('Content-Length') || 0) > max) throw new HttpError(413, `${what} supera el máximo permitido`);
+  const bytes = await readCapped(request, max, what);                                                                        // 3) tope de lectura
   if (!bytes.byteLength) throw new HttpError(400, 'Archivo vacío');
-  if (!sniffsAs(type, bytes)) throw new HttpError(415, 'El contenido no es una imagen del tipo declarado');                  // 4) firma de contenido
+  if (!sniffsAs(type, bytes)) throw new HttpError(415, isPdf ? 'El contenido no es un PDF' : 'El contenido no es una imagen del tipo declarado');   // 4) firma de contenido
+  if (isPdf) {                                                                                                               // 4b) estructura PDF acotada (1.5.2)
+    const v = await validatePdf(bytes);
+    if (!v.ok) throw new HttpError(422, `El PDF está dañado, truncado o no es compatible: ${v.reason}`, 'PDF_INVALID');
+  }
   if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');   // 5)
   const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: bytes.byteLength, p_type: type});          // 6) cuota atómica (bytes + clase A)
   if (rsv.status === 'blocked') throw quotaError(rsv.reason, rsv.quota);
-  if (rsv.status === 'exists') return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);   // idempotente: ya estaba registrado
+  if (rsv.status === 'exists') {                                                                                            // idempotente: ya estaba registrado
+    // 1.5.2: con documentos habilitados, quien demuestra tener el contenido completo (SHA verificado arriba) queda registrado
+    // como poseedor (visitas.blob_grants). Sin esto, conocer un SHA no permite asociar ni leer el archivo de otro usuario.
+    if (acceptsDocuments(env)) await claimBlob(env, token, claims, sha, bytes.byteLength, type);
+    return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201);
+  }
   // Desde aquí la reserva NO se libera: si el PUT o el registro fallan (o la respuesta es ambigua), el original pudo quedar en R2
   // y debe seguir contando. El reintento reutiliza la misma reserva; la conciliación resuelve las que nadie reintenta.
   try {
@@ -218,6 +235,14 @@ async function putBlob(request, env, claims, token, sha) {
     throw new HttpError(503, 'El original quedó guardado pero su registro no se confirmó; sigue contabilizado y se reintentará', 'REGISTER_PENDING', {pending: true});
   }
   return json({sha256: sha, size: bytes.byteLength, quota: reg?.quota ?? null}, 201);
+}
+async function claimBlob(env, token, claims, sha, size, type) {
+  const issued = Math.floor(Date.now() / 1000), sig = await hmacHex(env.BLOB_SIGNING_SECRET, `${sha}:${size}:${type}:${claims.sub}:${issued}`);
+  try { await rpc(env, token, 'claim_blob', {p_sha: sha, p_size: size, p_type: type, p_issued: issued, p_sig: sig}); }
+  catch (e) {
+    if (e instanceof HttpError && e.status === 401) throw e;
+    throw new HttpError(503, 'El archivo ya existía pero no se pudo confirmar que este usuario lo posee; se reintentará', 'CLAIM_PENDING', {pending: true});
+  }
 }
 /* Conciliación de reservas estancadas (solo administradores). Por cada una: HEAD en R2 (clase B, cobrada antes en la base) y
    resolución firmada con BLOB_SIGNING_SECRET. Presente con el mismo tamaño y la misma suma SHA-256 guardada por R2 → se registra;
@@ -266,7 +291,11 @@ async function authorizeRead(env, token, sha, charge) {
 async function serveObject(env, sha) {
   const obj = await env.PHOTOS.get(objectKey(sha));
   if (!obj) throw new HttpError(404, 'Original no encontrado');
-  return new Response(obj.body, {headers: {'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream', 'Content-Length': String(obj.size), ...SECURITY, 'Cache-Control': 'private, no-store'}});
+  const type = obj.httpMetadata?.contentType || 'application/octet-stream';
+  // 1.5.2: el contenido servido nunca ejecuta nada en el origen del Worker (CSP sandbox) y los PDF se entregan como
+  // descarga (attachment), no como página: el visor del equipo los abre aislados.
+  const extra = type === 'application/pdf' ? {'Content-Disposition': `attachment; filename="documento-${sha.slice(0, 12)}.pdf"`} : {};
+  return new Response(obj.body, {headers: {'Content-Type': type, 'Content-Length': String(obj.size), ...SECURITY, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", ...extra}});
 }
 
 /* ---------- Enrutador ---------- */

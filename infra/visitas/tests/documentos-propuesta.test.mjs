@@ -66,5 +66,6 @@ test('Worker: firma %PDF- reconocida; PDF solo con ACCEPT_DOCUMENTS = 1 (por def
   assert.equal(sniffsAs('application/pdf', new TextEncoder().encode('%PDF-1.4 ...')), true);
   assert.equal(sniffsAs('application/pdf', new Uint8Array([0xff, 0xd8, 0xff])), false);
   const src = fs.readFileSync(path.join(here, '../worker/src/index.js'), 'utf8');
-  assert.match(src, /type === 'application\/pdf' && String\(env\.ACCEPT_DOCUMENTS \|\| ''\) === '1'/);
+  assert.match(src, /const acceptsDocuments = env => String\(env\.ACCEPT_DOCUMENTS \|\| ''\) === '1'/);
+  assert.match(src, /type === 'application\/pdf' && acceptsDocuments\(env\)/);
 });

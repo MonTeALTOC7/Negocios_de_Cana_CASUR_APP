@@ -1,9 +1,14 @@
 # Medición de CPU del Worker Visitas en QA (guía para Work)
 
-> Estado (1.5.4): **pendiente de medición real del Worker 1.5.4.** Este documento NO afirma que el Worker cumpla el límite
-> de CPU del plan gratuito de Cloudflare. Work midió 1.5.3 en QA: el `PUT` de fotos de 1, 3 y 5 MB usó 11, 19 y 35 ms.
-> La 1.5.4 (§ 3.7) envía el cuerpo de las imágenes nuevas en flujo a R2, que verifica el SHA-256. En local reduce entre
-> 31 y 58 % el CPU de cargas de 1 a 10 MB. Las cifras locales sirven para elegir, no para certificar.
+> Estado (1.5.5): **Worker 1.5.4 desplegado en QA y medido por Work.** La carga nueva cuesta 3 ms (P50) y 3–5 ms
+> (máximo) a 1, 3 y 5 MB. El «reintento» por `PUT` directo llegaba a 11–14 ms a 5 MB.
+>
+> La **1.5.5** (§ 3.8, candidata, sin desplegar) confirma sin calcular el SHA-256:
+> - al usuario que ya posee el archivo;
+> - a quien edita un registro que ya refiere ese archivo (propuesta SQL aditiva 20261211000100).
+>
+> La deduplicación entre usuarios sigue verificando los bytes. Este documento **no** afirma que el Worker cumpla el
+> límite de CPU del plan gratuito de Cloudflare: las cifras locales sirven para elegir, no para certificar.
 
 ## 1. Contexto
 
@@ -332,6 +337,208 @@ archivos grandes, o fijar un tope documentado.
   cambios en el cliente (nueva publicación del frontend), CORS en el bucket, una ruta nueva y migración SQL aditiva para
   el estado «prefirmado». Es más superficie de ataque y más complejidad.
 
+### 3.8 Reintentos, deduplicación y PDF (1.5.5)
+
+**Medición real de Work con el Worker 1.5.4 en QA** (versión `c16ab826-df5a-42f8-bb13-190b086f189e`; CPU P50 / máximo
+en ms):
+
+| Formato | Tamaño | Carga nueva (`flujo`) | Reintento (`flujo-existente`) |
+|---|---|---|---|
+| JPEG | 1 MB | 3 / 4 | 4 / 6 |
+| JPEG | 3 MB | 3 / 4 | 7 / 11 |
+| JPEG | 5 MB | 3 / 4 | 11 / 14 |
+| PNG | 1 MB | 3 / 5 | 4 / 5 |
+| PNG | 3 MB | 3 / 3 | 7 / 7 |
+| PNG | 5 MB | 3 / 4 | 9 / 10 |
+
+- La carga nueva cumple con margen y **no cambia en 1.5.5**.
+- El «reintento» sintético era un `PUT` del mismo técnico. El Worker 1.5.4 volvía a recibir el archivo completo y a
+  calcular su SHA-256: unos 1,6 ms por MB, y supera los 10 ms desde unos 4–5 MB.
+
+**Reintentos reales frente a pruebas sintéticas.** `uploadBlob` (`modules/visitas/js/sync.js`) hace `HEAD` antes de
+`PUT`, y con 200 no vuelve a subir. Desde 1.5.3, `HEAD` da 200 solo a quien **posee** el archivo. Así queda cada caso:
+
+| Caso | Qué hace la PWA | Ruta en el Worker 1.5.4 | Ruta en el Worker 1.5.5 | Frecuencia esperada |
+|---|---|---|---|---|
+| A · carga nueva | HEAD 404 → PUT | `flujo` (R2 verifica) | igual | cada foto nueva |
+| B · mismo usuario, respuesta perdida | HEAD **200** → no sube | (un PUT directo: verificación completa) | HEAD; un PUT directo → 200 `poseido`, sin SHA | habitual, ya barato en la PWA |
+| C · objeto en R2, registro pendiente | HEAD 404 → PUT | `flujo` (reescribe la misma clave y registra) | igual | rara (fallo de registro) |
+| D · otro usuario que **lee** y no posee, **edita** la foto ajena (pie, etiquetas, vínculos) | HEAD 404 → PUT del original completo | verificación completa + `claim_blob` | con la propuesta 20261211000100: 200 `registro-existente`, **sin SHA y sin acreditar posesión**; sin ella, igual que 1.5.4 | **cada primera edición de una foto ajena** (supervisores) |
+| E · sin lectura, solo conoce el SHA | (no es un flujo de la PWA) | verificación: 422 | igual: el id del registro no sirve sin lectura | ataque |
+| F · otro usuario con todos los bytes, registro **nuevo** | HEAD 404 → PUT | verificación + `claim_blob` | igual (+1 consulta de posesión) | rara (misma foto en dos registros de usuarios distintos) |
+| G · concurrencia | — | una escritura | igual; confirmaciones concurrentes sin efecto | rara |
+| H · otro equipo de la misma cuenta | HEAD 200 → no sube | (PUT directo: verificación) | HEAD; PUT directo → `poseido` | habitual, ya barato |
+| I · PDF (cuando se active) | `syncPlan`: PUT y luego confirmar | memoria: lectura + validación + SHA + R2 | memoria: lectura + validación + R2 (**R2 verifica el SHA de un PDF nuevo**); el poseedor se confirma sin SHA | baja |
+| J · alterado como duplicado | — | 422 `SHA`, sin posesión | igual. Con un registro existente o un poseedor, el cuerpo se descarta: nada se escribe ni se acredita | ataque |
+
+El caso real costoso que faltaba resolver era **D**. La r3 admite sin posesión una edición que conserva el archivo
+(`visitas.file_link_check`), pero la PWA no lo sabe: recibe 404 en HEAD y vuelve a subir el original completo. Eso
+gasta datos móviles y unos 1,6 ms de CPU por MB.
+
+**Solución 1.5.5 (Worker; SQL aditivo opcional).** Cuando `reserve_upload` informa que el original **ya existe**, el
+Worker consulta `authorize_read` sin cobrar operación (lo mismo que usa HEAD):
+
+1. **El usuario ya lo posee** y el tipo y el tamaño coinciden con lo registrado: responde **200** `{existed: true,
+   verified: false, held: true, confirmation: 'posesion'}`, con la cabecera `poseido`.
+2. **No lo posee**, pero el registro de foto que envía (cabecera `X-Photo-Id`, que la PWA ya manda) existe, lo ve por
+   RLS y refiere **este mismo** archivo (`visitas_api.record_has_file`, propuesta 20261211000100): responde **200**
+   `{verified: false, held: false, confirmation: 'registro'}`, con la cabecera `registro-existente`. **No acredita
+   posesión.** Si después ese usuario quisiera asociar el archivo a un registro **nuevo**, la r3 lo rechaza y el PUT
+   con ese registro nuevo exige los bytes completos.
+3. **Cualquier otro caso**, incluso si la consulta falla o la propuesta no está aplicada: verificación completa de los
+   bytes + `claim_blob`, igual que 1.5.4. Conocer un SHA nunca basta.
+
+Las confirmaciones responden **200, nunca 201**, con `verified: false`: no afirman haber verificado bytes en esa
+petición. El cuerpo se recibe y se **descarta** por la vía nativa (`FixedLengthStream` → `arrayBuffer`), sin SHA-256.
+Responder con la subida a medias cortaba la conexión en clientes HTTP/1.1 (ECONNRESET, visto en el perfil local), y la
+PWA lo trataría como falta de red. Un `WritableStream` de JavaScript resultó **más caro** que el propio SHA y se
+descartó.
+
+PDF y cuerpos sin longitud (ruta en memoria): la validación estructural de 1.5.2 sigue **antes** de reservar. Para un
+archivo **nuevo**, el SHA-256 lo verifica R2 (opción `sha256`), como en las imágenes desde 1.5.4. El Worker solo lo
+calcula para acreditar una posesión.
+
+**Comparación local** (perfilador V8 de workerd; mediana de CPU en ms; R2 externo fuera del hilo). Los valores
+absolutos locales **no** son CPU de Cloudflare: la carga nueva de 5 MB da 3 ms en QA y más de 20 ms en local. Además,
+la máquina de desarrollo cambió durante la medición, así que solo valen las rondas **alternadas**:
+
+| Caso (4 rondas alternadas, 7 rep. c/u; PDF 3 rondas) | 1.5.4 | 1.5.5 |
+|---|---|---|
+| JPEG 1 MB · carga nueva | 13,5 | 14,7 (ruido; ruta sin cambios) |
+| JPEG 5 MB · carga nueva | 22,1 | 25,3 (ruido; ruta sin cambios) |
+| JPEG 1 MB · PUT del poseedor | 10,1 (verifica) | 9,9 (`poseido`) |
+| JPEG 5 MB · PUT del poseedor | 21,4 (verifica) | 17,0 (`poseido`) |
+| JPEG 1 MB · deduplicación verificada | 10,0 | 11,9 |
+| JPEG 5 MB · deduplicación verificada | 20,5 | 23,6 |
+| PDF 500 KB · nuevo | 13,8 | 13,9 |
+| PDF 2,5 MiB · nuevo | 24,4 | 22,5 |
+| PDF 2,5 MiB · PUT del poseedor | 13,5 | 11,7 |
+| PDF 2,5 MiB · deduplicación verificada | 14,1 | 14,1 |
+
+Lectura: en local la recepción del cuerpo domina (la carga nueva, que en QA cuesta 3 ms, aquí cuesta 14–25 ms), así que
+el ahorro del SHA se ve atenuado. La deduplicación verificada paga **una consulta más** a la base (`authorize_read`, y
+`record_has_file` si llega `X-Photo-Id`): en local, donde cada `fetch` cuesta varios ms de JavaScript del simulador,
+son +2–3 ms; en Cloudflare una subpetición cuesta del orden de 0,3–0,5 ms. Se acepta porque es la ruta rara y porque
+elimina por completo la ruta frecuente del caso D.
+
+**Qué esperar en QA real** (orientativo, no certificado):
+
+- `poseido` y `registro-existente`: la consulta a la base más la recepción del cuerpo sin SHA. Debería quedar por debajo
+  del «reintento» de 1.5.4 (4 / 7 / 9–11 ms a 1 / 3 / 5 MB) y crecer poco con el tamaño, porque la carga nueva, que
+  también recibe todo el cuerpo, cuesta 3 ms planos en QA. Solo Work puede confirmarlo.
+- Deduplicación verificada (F, E, J): igual que el reintento de 1.5.4, más una consulta (~0,3–0,5 ms). **Por encima de
+  ~5 MB puede superar 10 ms.** Es una ruta rara en la PWA: otro usuario con exactamente los mismos bytes para un
+  registro **nuevo**.
+- PDF nuevo: sin el SHA del Worker. La validación estructural no crece con el tamaño (§ 3.5).
+
+**Medición real reutilizando archivos existentes** (`tools/medir-carga-qa.mjs reutilizar`; no crea objetos en R2):
+
+1. Obtén la lista de originales sintéticos ya cargados. En el editor SQL de QA (solo lectura), con el UUID del técnico
+   sintético que los subió:
+   ```sql
+   select sha256, size, content_type from visitas.blobs
+    where uploaded_by = '<uuid del técnico sintético>' and content_type in ('image/jpeg', 'image/png')
+    order by uploaded_at desc limit 120;
+   ```
+   Exporta el resultado como TSV a `lista-qa.tsv`, en el orden sha, tamaño, tipo. Las cargas que se hagan desde
+   ahora con `cargar` ya guardan el SHA en su salida JSONL, que sirve directamente como `--lista`. Con `--semilla`,
+   los bytes se regeneran sin lista.
+2. Con el tail abierto, mide estas fases:
+   ```bash
+   node infra/visitas/tools/medir-carga-qa.mjs reutilizar --url="$WORKER_QA" --lista=lista-qa.tsv --fases=head,reintento,duplicado --confirmar
+   ```
+   - `head`: reintento real de la PWA.
+   - `reintento`: confirmación `poseido`, con un cuerpo de relleno del tamaño exacto.
+   - `duplicado`: deduplicación verificada por otro técnico (`VISITAS_TECNICO2_TOKEN`). Descarga cada original una vez
+     con el técnico 1 (lectura clase B). Solo vale la primera vez por usuario y archivo; después aparece como
+     `duplicado-omitido`.
+
+   Para más muestras de deduplicación, repite con otro técnico sintético como técnico 2.
+3. **D en la PWA** (no se puede simular con archivos sueltos: requiere un registro):
+   - Con un perfil supervisor de QA, edita el pie o las etiquetas de unas 10 fotos de un técnico. Que sean de 1, 3 y
+     5 MB, que el supervisor nunca haya subido.
+   - En las herramientas de red, el `PUT` debe responder 200 con `X-Visitas-Carga: registro-existente`, y el registro
+     debe sincronizar sin error.
+   - Sin la propuesta 20261211000100, la respuesta es 201 `flujo-existente`.
+   - El costo no depende del tamaño, así que bastan unas 10 muestras.
+4. Resume con `node infra/visitas/tools/medir-carga-qa.mjs resumir --tail=tail-155.jsonl`. Aparece un grupo por caso
+   (`?m=…-head`, `…-reintento`, `…-duplicado`).
+
+**Recuperación de reserva pendiente con objeto presente (C) y conciliación con objetos.** Hasta ahora Work solo midió
+la conciliación sin objeto: 8 ms con lote de 5 y 5 ms con lote de 3. Para crear pendientes **con objeto** sin tocar el
+código:
+
+1. Genera los archivos:
+   ```bash
+   node infra/visitas/tools/medir-carga-qa.mjs generar --semilla=qa-155-pend --tamanos=20000000 --tipos=image/jpeg --reps=5 --dir=pend-qa
+   ```
+2. Con un técnico **sintético** (nunca tu cuenta personal), lanza en paralelo las 5 subidas con velocidad limitada,
+   para que tarden unos 2 minutos cada una:
+   ```bash
+   cut -f1,4 pend-qa/manifiesto.tsv | while read h f; do curl -s -o /dev/null -w "%{http_code} $f\n" --limit-rate 160k -X PUT -H "Authorization: Bearer $VISITAS_TECNICO_TOKEN" -H "Content-Type: image/jpeg" --data-binary @"pend-qa/$f" "$WORKER_QA/v1/blobs/$h?m=pendiente" & done; wait
+   ```
+3. Durante la subida, cuando ya hayan empezado (la reserva se hace al inicio), desactiva el perfil del técnico
+   sintético en el editor SQL de QA:
+   ```sql
+   update visitas.profiles set active = false where user_id = '<uuid del técnico sintético>';
+   ```
+   Al terminar cada subida, R2 guarda el objeto, pero `register_blob` se niega y la respuesta es 403 con
+   `pending: true`. **Reactiva el perfil en cuanto terminen**:
+   ```sql
+   update visitas.profiles set active = true where user_id = '<uuid del técnico sintético>';
+   ```
+4. Comprueba los pendientes con objeto presente:
+   ```sql
+   select sha256, size, expires_at from visitas.quota_reservations;
+   ```
+   Para cada SHA, HEAD con el administrador debe dar 404, porque aún no hay registro.
+5. Espera más de 15 minutos (caducidad) y concilia con el tail abierto: primero lote de 3, luego lote de 5 (repite los
+   pasos 1–4 con otra semilla para el segundo lote).
+   ```bash
+   VISITAS_ADMIN_TOKEN="$TOKEN_QA" node infra/visitas/tools/conciliar-lotes.mjs "$WORKER_QA" 3 10 1500
+   ```
+   Cada elemento debe dar `registered`. Comprueba después: originales intactos (GET con el técnico y SHA-256 igual),
+   posesión `conciliacion`, cuota contada una vez y 0 reservas.
+6. Mantén `RECONCILE_DEFAULT_LIMIT = 5` salvo que el lote de 5 con objetos supere 10 ms. En ese caso, define 3 sin
+   desplegar código.
+
+**PDF: comprobación controlada del backend sin activar el cliente.** Es la aprobación del backend documental. **No**
+es la activación del cliente ni la liberación.
+
+- Solo en el Worker **QA**, con autorización expresa y por una ventana acotada: `ACCEPT_DOCUMENTS = "1"`. El frontend
+  sigue con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ninguna app los envía.
+- Genera los PDF de prueba (válidos para la validación 1.5.2 y reproducibles):
+  ```bash
+  node infra/visitas/tools/medir-carga-qa.mjs generar --semilla=qa-155-pdf --tamanos=150000,300000,500000,1000000,2621340 --tipos=application/pdf --reps=3 --dir=pdf-qa
+  ```
+- Con un técnico sintético, sube con curl cada PDF de `pdf-qa/` y de `infra/visitas/tests/fixtures/pdf/`. Las fixtures
+  son digital, escaneado, multipágina, linealizado, incremental y con xref comprimida. Ejemplo:
+  ```bash
+  cut -f1,4 pdf-qa/manifiesto.tsv | while read h f; do curl -s -o /dev/null -w "%{http_code} $f\n" -X PUT -H "Authorization: Bearer $VISITAS_TECNICO_TOKEN" -H "Content-Type: application/pdf" --data-binary @"pdf-qa/$f" "$WORKER_QA/v1/blobs/$h?m=pdf-nuevo"; sleep 0.4; done
+  ```
+  Después:
+  - repite con `?m=pdf-poseedor` (200 `poseido`);
+  - repite con `VISITAS_TECNICO2_TOKEN` y `?m=pdf-duplicado` (201 `memoria-existente`);
+  - sube un PDF truncado: `head -c 200000` de uno de ellos, con su propio SHA (422 `PDF_INVALID`, sin reserva).
+
+  Con la lista `pdf-qa/manifiesto.tsv`, `reutilizar --lista=pdf-qa/manifiesto.tsv` mide también las tres fases con
+  PDF.
+- Criterio: máximo < 10 ms por grupo y 0 `exceededCpu`. Además, la descarga devuelve el mismo SHA-256 con
+  `Content-Disposition: attachment`.
+- Al terminar, quita `ACCEPT_DOCUMENTS` y vuelve a desplegar. Los PDF de prueba quedan como originales sintéticos de
+  QA.
+
+**Criterios de aceptación 1.5.5 en QA real:**
+
+- Carga nueva: sin regresión respecto de § 3.7.
+- `poseido` y `registro-existente`: máximo < 10 ms a 1, 3 y 5 MB.
+- Deduplicación verificada: informa la cifra por tamaño. Si 5 MB supera 10 ms, se decide aparte (ver riesgos), porque
+  es una ruta rara.
+- PDF ≤ 2,5 MiB: máximo < 10 ms.
+- Conciliación con objetos: lotes de 3 y 5 < 10 ms.
+- En todos los casos: 0 `exceededCpu`, 0 pérdidas (SHA-256 de cada descarga igual al registrado), sin posesiones
+  indebidas, y P99 < 8 ms cuando haya 100 o más muestras por grupo.
+
 ## 4. Qué registrar
 
 | Ruta | Lote | n invocaciones | CPU P50 (ms) | CPU máx (ms) | Wall P50 (ms) | outcome ≠ ok |
@@ -346,6 +553,12 @@ archivos grandes, o fijar un tope documentado.
 | PUT nuevo `flujo` JPEG/PNG 5 MB (1.5.4) | — | ≥ 30 | | | | |
 | PUT `flujo-existente` reintento / duplicado (1.5.4) | — | ≥ 30 | | | | |
 | PUT 250 KB / 500 KB / 10 MB (1.5.4) | — | 10 | | | | |
+| PUT `poseido` 1 / 3 / 5 MB (1.5.5, `reutilizar` fase reintento) | — | ≥ 30 c/u | | | | |
+| HEAD del poseedor (1.5.5, fase head) | — | ≥ 30 | | | | |
+| PUT deduplicación verificada 1 / 3 / 5 MB (1.5.5, fase duplicado) | — | ≥ 10 c/u | | | | |
+| PUT `registro-existente` (1.5.5 + SQL 20261211000100, edición en la PWA) | — | ≥ 10 | | | | |
+| reconcile con objeto presente, lote 3 / 5 (§ 3.8) | 3 / 5 | ≥ 2 c/u | | | | |
+| PUT PDF 150 KB … 2,5 MiB nuevo / poseedor / duplicado (§ 3.8) | — | 3 c/u | | | | |
 | prueba de alterado (422 + 201) | — | 1 | | | | |
 | PUT PDF (cada fixture) | — | | | | | |
 | PUT PDF truncado (422) | — | | | | | |
@@ -365,9 +578,17 @@ archivos grandes, o fijar un tope documentado.
 - Cargas 1.5.4: aplica el criterio de aceptación de § 3.7 (máximo < 10 ms; P99 < 8 ms si es estimable; 0
   `exceededCpu`; 0 pérdidas; prueba de alterado OK). Si no se cumple, **no** se declara cumplimiento del plan Free:
   informa las cifras y elige entre las opciones de § 3.7.
+- 1.5.5: aplica los criterios de aceptación de § 3.8. Si la deduplicación verificada de 5 MB supera 10 ms y lo demás
+  cumple, **no** bloquea por sí sola: es una ruta rara en la PWA. Informa la cifra y su frecuencia observada (grupo
+  `flujo-existente` en el tail de una semana de QA) para decidir con datos.
 - No se contrata el plan de pago. Objetivo: US$0 mensuales.
 
 ## 6. Reversión
+
+- 1.5.5: vuelve a desplegar el Worker 1.5.4 (`infra/visitas/worker/src/` del commit `021b5a2`). Si se aplicó la
+  propuesta 20261211000100, puedes dejarla (el Worker 1.5.4 no la usa) o revertirla con
+  `supabase/propuestas/20261211000100_visitas_confirmacion_archivo.rollback.sql`, **antes** de cualquier reversión de
+  r3. No hay datos que migrar: la 1.5.5 no escribe objetos, registros ni posesiones distintos de los de 1.5.4.
 
 - Cargas 1.5.4: vuelve a desplegar el Worker 1.5.3 (`infra/visitas/worker/src/` del commit `1ea9c58`). **No hay SQL
   que revertir**: la 1.5.4 no cambia la base y la r3 sigue aplicada. Los objetos subidos en flujo son idénticos a los

@@ -254,6 +254,65 @@ Despliegue (Work, solo QA):
 Reversión: vuelve a desplegar el Worker 1.5.3 (`1ea9c58`). No hay SQL que revertir; la r3 sigue aplicada. Los objetos
 subidos por 1.5.4 son idénticos a los de 1.5.3, con la misma clave, los mismos metadatos y la misma suma SHA-256.
 
+### 4.3 Worker 1.5.5 en QA: reintentos y deduplicación (sobre el Worker 1.5.4 y la r3)
+
+Qué cambia en `PUT /v1/blobs/:sha` cuando el original **ya existe** (detalle y mediciones: `CPU_WORKER_WORK.md` § 3.8):
+
+| Situación | 1.5.4 | 1.5.5 |
+|---|---|---|
+| El usuario ya **posee** el archivo (reintento, otro equipo, concurrencia) | verifica los bytes otra vez; 201 | **200** `{existed: true, verified: false, held: true}`, `X-Visitas-Carga: poseido`. No calcula el SHA ni acredita nada nuevo |
+| No lo posee, pero **edita un registro que ya refiere ese archivo** (supervisor que cambia el pie de una foto ajena) | descarga y vuelve a subir el original; verificación + posesión `duplicado` | con la propuesta SQL 20261211000100: **200** `{verified: false, held: false}`, `registro-existente`, **sin posesión**. Sin la propuesta: igual que 1.5.4 |
+| No lo posee y no hay registro que lo refiera (otro usuario con los mismos bytes, o quien solo conoce el SHA) | verificación completa: 201 + `duplicado`, o 422 `SHA` | **igual** (+1 consulta) |
+| PDF nuevo o cuerpo sin longitud | validación PDF + SHA en el Worker + R2 | validación PDF + R2 (**R2 verifica el SHA**, como las imágenes desde 1.5.4) |
+
+Garantías:
+
+- Conocer un SHA nunca concede posesión. La confirmación sin bytes solo se da a quien ya posee el archivo, o a quien ve
+  por RLS un registro que ya lo refiere (y entonces sin posesión).
+- Para asociar ese archivo a un registro **nuevo**, la r3 sigue exigiendo posesión. Sin ella, el `PUT` exige los bytes
+  completos (422 si no coinciden).
+- Un `200` nunca dice `verified: true`. El cliente actual (1.5.1) acepta cualquier respuesta `ok` con el SHA correcto,
+  así que **no hace falta publicar el frontend**.
+
+**Propuesta SQL opcional** `supabase/propuestas/20261211000100_visitas_confirmacion_archivo.sql`:
+
+- Es aditiva y reversible. Requiere la r3.
+- Crea una sola función de lectura, `visitas_api.record_has_file(store, id, sha)`, `security invoker` (respeta la RLS
+  de `records`), y la marca `proposal_file_confirmation` en `settings`.
+- No cambia tablas, políticas, datos ni funciones existentes, y no modifica la r3.
+
+Despliegue (Work, solo QA, en este orden):
+
+1. Comprueba los SHA-256 del § 9 sobre el commit entregado.
+2. **Worker primero**: despliega `infra/visitas/worker` con la configuración QA vigente. No hay variables ni secretos
+   nuevos, y **no** se activa `ACCEPT_DOCUMENTS`. Sin la propuesta SQL, el Worker 1.5.5 funciona: solo el caso
+   «registro existente» sigue verificando bytes.
+3. Mide (`CPU_WORKER_WORK.md` § 3.8, `reutilizar`) y repite C1–C6.
+4. **SQL después**, solo si 2–3 salen bien:
+   - Respaldo y huella (§ 2), luego aplica la propuesta en el SQL editor de QA.
+   - Huella posterior: solo cambian `funciones` (+1), `funciones_md5`, `ejecucion_md5`, `settings_claves` (+
+     `proposal_file_confirmation`) y `audit` (+1). Todo lo demás, idéntico.
+   - Comprueba con `select visitas_api.record_has_file('photos', 'photo-inexistente', repeat('0', 64));`, que debe
+     dar `false`.
+5. Pruebas adicionales:
+
+| # | Prueba | Esperado |
+|---|---|---|
+| C7 | Reintento del poseedor por `PUT` directo (`reutilizar`, fase reintento) | 200 `poseido`, `verified: false`; sin objeto nuevo, cuota y posesiones sin cambio |
+| C8 | En la PWA, el supervisor edita el pie de una foto de un técnico que nunca descargó ni subió | `PUT` 200 `registro-existente` (con la SQL) o 201 `flujo-existente` (sin ella); el registro sincroniza `ok`; el supervisor no gana posesión (`blob_grants` sin fila nueva) |
+| C9 | El técnico B (otra zona) envía `X-Photo-Id` de una foto de A con bytes de relleno | 422 `SHA`; sin posesión |
+| C10 | El supervisor envía `X-Photo-Id` de A con bytes alterados | 200 `registro-existente` (no se escribe nada; el original sigue intacto: GET y SHA-256 iguales) |
+| C11 | Perfil desactivado / asignación revocada | 403 / vuelve a exigir bytes (422 con bytes alterados) |
+| C12 | Recuperación de reserva pendiente con objeto presente (`CPU_WORKER_WORK.md` § 3.8) | `registered`; una sola cuenta; posesión `conciliacion` |
+
+Reversión:
+
+- Despliega de nuevo el Worker 1.5.4 (`021b5a2`).
+- La SQL se puede dejar o revertir con
+  `supabase/propuestas/20261211000100_visitas_confirmacion_archivo.rollback.sql`, que quita la función y la marca y no
+  toca datos. Revertirla siempre **antes** de cualquier reversión de la r3.
+- Con el Worker 1.5.5 y sin la función, el Worker vuelve a verificar los bytes sin errores (probado).
+
 ## 5. Pruebas reales en QA (las ejecuta Work; hoy **no** hay ninguna aprobada)
 
 Solo archivos **sintéticos** (por ejemplo `infra/visitas/tests/fixtures/pdf/*.pdf` e imágenes generadas) y cuentas de
@@ -302,6 +361,8 @@ Las mismas pruebas, en aislamiento, están en `tests/archivos-seguridad.test.mjs
 > **Advertencia:** revertir el SQL **reabre** la vulnerabilidad de fotos. Es el último recurso.
 
 1. Documentos: quitar `ACCEPT_DOCUMENTS` del Worker QA y volver a desplegar (PDF → 415; fotos siguen protegidas).
+2. Worker 1.5.5 (reintentos): si falla, redeplegar el Worker 1.5.4 (`021b5a2`). La propuesta 20261211000100 puede
+   quedar aplicada o revertirse con su `.rollback.sql`; si se revierte la r3, **primero** esta propuesta.
 2. Worker 1.5.4 (carga en flujo): si falla, redeplegar el Worker 1.5.3 (`1ea9c58`). No se toca la base.
 3. Código del Worker: redeplegar 1.5.2 (`936273333f88`) o 1.5.1 (`387e964`) solo si el 1.5.3 falla. Ambos funcionan con
    la base r3 (sin acreditar deduplicaciones de fotos: con r3 aplicada, un usuario que sube una foto que ya existía y
@@ -322,6 +383,18 @@ Hoy: `DOC_SYNC.enabled = false` y `documents` **no** está en `SYNC_STORES` (lo 
 
 Precondiciones, todas con evidencia de Work: respaldo y restauración verificados (§ 2); SQL aprobado y aplicado en QA
 (§ 3); Worker desplegado y validado (§ 4); pruebas reales del § 5 aprobadas; CPU medido (`CPU_WORKER_WORK.md` § 3.5–3.6).
+
+Criterios de activación (1.5.5). Son cuatro decisiones **separadas**, cada una con su evidencia:
+
+| Puerta | Qué se aprueba | Evidencia mínima | Quién |
+|---|---|---|---|
+| 1. Backend documental | r3 + Worker aceptan, validan, guardan y protegen PDF | D1–D13 del § 5 con `ACCEPT_DOCUMENTS = "1"` **solo en QA**, en una ventana acotada; después se vuelve a quitar | Work |
+| 2. Rendimiento PDF | CPU del `PUT` de PDF | `CPU_WORKER_WORK.md` § 3.8 (150 KB … 2,5 MiB, fixtures; nuevo, poseedor y duplicado): máximo < 10 ms y 0 `exceededCpu`. Si los pequeños cumplen y los grandes no, se informa y se decide **sin reducir el límite de 2,5 MiB** | Work mide; decisión del responsable |
+| 3. Cliente | `DOC_SYNC.enabled = true` y `documents` en `SYNC_STORES` | Puertas 1 y 2 aprobadas; nueva versión del frontend, con su preview y QA de la app | Claude, por pedido explícito |
+| 4. Liberación | Producción | Puertas 1–3, respaldo de producción y autorización expresa | Responsable del proyecto |
+
+Ninguna puerta abre la siguiente por sí sola. Hasta la puerta 3, `ACCEPT_DOCUMENTS` debe quedar **apagado** fuera de
+las ventanas de prueba.
 
 Contrato del cliente (`syncPlan` de `contracts/documentos.mjs`): 1) subir la copia (`PUT /v1/blobs/:sha`), 2) confirmar
 que el SHA quedó registrado (201, o `HEAD` 200, que desde 1.5.3 implica además posesión), 3) recién entonces enviar los metadatos por `/v1/changes`. Sin copia
@@ -352,6 +425,13 @@ como «solo en el equipo de origen».
     minutos y la conciliación. No se pierden datos.
   - Un cliente sin `Content-Length` usa la ruta en memoria.
   - Ver `CPU_WORKER_WORK.md` § 3.7.
+- **Reintentos y deduplicación (1.5.5):**
+  - Quien ve un registro puede confirmar el archivo de ese registro sin enviar los bytes. No obtiene posesión, solo
+    evita una subida inútil: es lo mismo que la r3 ya permite al editar un registro sin cambiar su archivo.
+  - La deduplicación verificada entre usuarios sigue costando unos 1,6 ms de CPU por MB. Con 5 MB o más puede superar
+    10 ms; es una ruta rara.
+  - Si el Worker 1.5.5 recibe un cuerpo que no se lee (confirmación), lo descarta por la vía nativa. Un cliente que
+    corta la conexión no deja nada escrito.
 - La validación PDF no detecta contenido malicioso (ver § 4.1).
 - Todo lo anterior se verificó solo en aislamiento; nada de esto sustituye las pruebas reales del § 5 ni el respaldo
   real de QA.
@@ -362,17 +442,21 @@ Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos
 
 | Archivo (`infra/visitas/…`) | SHA-256 |
 |---|---|
-| `worker/src/index.js` | `d8cdb02e4b6898697a40c99b289949079f6fe5a74d515df9bbd94221d6321908` |
+| `worker/src/index.js` | `7a21a80f8157b35b7efcb0bda6de665168c1a678d0f9f06b3199d73ed0b1c720` |
 | `worker/src/pdf.js` | `532cd91bf12a96b24a546fddfa3293a0c6aee39aac2c857ce62329a206b2eeb3` |
 | `supabase/propuestas/20261210000100_visitas_documentos.sql` | `1ad85ecc931c947df05e421460e395b124975da433850f12b09ff032e8e0155e` |
 | `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql` | `b28f18120edc28a5c5723c530306771dd0241ba3c3911d9d566d183464ad2dad` |
+| `supabase/propuestas/20261211000100_visitas_confirmacion_archivo.sql` (1.5.5) | `6c44881d2feff14c4a6f38846c3968e4db54f16f4e27b7d0c429603808bc1f7f` |
+| `supabase/propuestas/20261211000100_visitas_confirmacion_archivo.rollback.sql` (1.5.5) | `670cb810625cb285e6fb8cd5fada222f800a0a5f871e5c224635651ae5130847` |
 | `tools/huella-visitas.sql` | `6ee78bdc9649741740c9a6b64cec8e4cb4308c9f109ce5dc42fef5c2154b7c7d` |
 | `tools/verificar-respaldo.mjs` | `8e67ed81c13a474a3598fc538c03d47c1d0aa170f63d7eedb52616e276c23aa0` |
 | `tools/normalizar-permisos-restauracion.sql` | `faa7b0904104d5fb191691ae7170b4560ca8ac7e969e6557f5d1853db3ec9e36` |
 | `contracts/documentos.mjs` | `15342fbe7b732af6a2a303f8720263aa6f42fbe6c9e662229b7fd2e46c9ae515` |
-| `tools/medir-carga-qa.mjs` (1.5.4) | `541abbb3c53265de46461f0f0ac4a5c614acf7e1e35b0a0673db6cf9c692fd9b` |
+| `tools/medir-carga-qa.mjs` (1.5.5) | `57811b65f1f71c7f7f03cce768c33f7be6ba5ee0e828f29efa1589b17f25e309` |
+| `tools/conciliar-lotes.mjs` | `2e4ee8254054986e3d18970fdd3d985dd1441ee0ea2beced3eef5ed634b9373a` |
 
-Con la 1.5.4 solo cambia `worker/src/index.js`. El valor de 1.5.3 era `da9c26e7…fbe261` y el Worker de reversión está
-en el commit `1ea9c58`. Los demás valores no cambian.
+Con la 1.5.5 cambian `worker/src/index.js` y `tools/medir-carga-qa.mjs`, y se agrega la propuesta 20261211000100.
+Valores anteriores: `index.js` 1.5.4 = `d8cdb02e…6321908` (reversión: commit `021b5a2`) y 1.5.3 = `da9c26e7…fbe261`
+(commit `1ea9c58`). `pdf.js`, la r3, la huella y los contratos no cambian.
 
-Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/20261210000100_visitas_documentos*.sql tools/*.sql tools/verificar-respaldo.mjs contracts/documentos.mjs`.
+Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/2026121*.sql tools/*.sql tools/verificar-respaldo.mjs tools/medir-carga-qa.mjs tools/conciliar-lotes.mjs contracts/documentos.mjs`.

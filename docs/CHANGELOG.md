@@ -4,6 +4,24 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.5.5 (Worker + SQL aditiva opcional, sin cambios en la app servida): reintentos y deduplicación.**
+  - Work midió el Worker 1.5.4 en QA. La carga nueva cuesta 3 ms (P50) y hasta 5 ms; el «reintento» por `PUT`
+    directo, hasta 14 ms a 5 MB.
+  - Diagnóstico:
+    - Los reintentos reales de la PWA no vuelven a subir (HEAD 200 del poseedor).
+    - La ruta costosa frecuente era otra: un supervisor que edita una foto ajena recibe HEAD 404 y vuelve a subir el
+      original completo, que el Worker verificaba.
+  - El Worker confirma sin calcular el SHA-256, con 200 y `verified: false`:
+    - a quien ya **posee** el archivo (`poseido`);
+    - con la propuesta SQL 20261211000100 (`visitas_api.record_has_file`, aditiva y reversible), a quien edita un
+      registro que ya refiere ese archivo (`registro-existente`, **sin acreditar posesión**).
+  - La deduplicación entre usuarios sigue verificando todos los bytes. Conocer un SHA nunca concede posesión.
+  - Los PDF nuevos ya no repiten el SHA en el Worker: lo verifica R2.
+  - La herramienta `medir-carga-qa.mjs` gana `reutilizar` (mide sobre originales ya registrados, sin crear objetos),
+    `--semilla` (bytes reproducibles) y `generar` (archivos y PDF válidos para curl). Hay pruebas nuevas de los casos
+    A–J.
+  - Sin desplegar ni aplicar. No certifica el plan Free. Detalle: `docs/VISITAS_V155_REINTENTOS_DEDUP.md`.
+
 - **Visitas 1.5.4 (solo Worker, sin SQL ni cambios en la app servida): carga de archivos para Workers Free.**
   - Work midió el Worker 1.5.3 en QA: `PUT` de 1, 3 y 5 MB usaba 11, 19 y 35 ms de CPU. Causa: el archivo pasaba
     tres veces por JavaScript (lectura en bucle, SHA-256 en el Worker y copia a R2).

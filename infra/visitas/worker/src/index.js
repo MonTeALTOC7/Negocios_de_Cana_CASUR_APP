@@ -12,6 +12,9 @@
      va directo a R2 por un FixedLengthStream con la opción sha256: R2 verifica el SHA-256 de los bytes y rechaza si no
      coincide; 8) se registra solo si R2 confirma ese SHA-256 y el tamaño. Si el original ya existía no se escribe: el
      Worker calcula el SHA-256 del cuerpo completo antes de acreditar la posesión. PDF o cuerpo sin longitud: orden 1–8.
+     1.5.5: si el original ya existía y el usuario YA lo posee, o el registro que edita ya refiere ese mismo archivo, se
+     confirma sin leer el cuerpo (200, verified: false; sin acreditar nada nuevo). PDF o sin longitud nuevos: el SHA-256 lo
+     verifica R2, como en las imágenes; el Worker lo calcula solo para acreditar una posesión.
      Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
      RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
      1.5.3 (con la propuesta r3 aplicada): POSESIÓN de archivos (visitas.blob_grants) para fotos y documentos. Solo se posee
@@ -244,8 +247,8 @@ function quotaError(reason, quota) {
       Si el original ya existía, NO se escribe: el cuerpo se lee una vez y se calcula su SHA-256 en el Worker antes de
       acreditar la posesión (claim_blob). Conocer el SHA sigue sin bastar.
    B) PDF (la validación estructural necesita el archivo completo antes de escribir) o cuerpo sin Content-Length: se lee
-      el cuerpo (una lectura nativa si la longitud es conocida), se valida, se calcula el SHA-256 ANTES de reservar y se
-      escribe con la misma opción sha256 (doble verificación).
+      el cuerpo (una lectura nativa si la longitud es conocida) y se valida ANTES de reservar; se escribe con la opción
+      sha256 (1.5.5: R2 verifica; el Worker ya no repite el SHA-256 de una carga nueva).
    Diferencia con 1.5.3 en la ruta A: la reserva (y el cargo de una operación A) ocurre antes de que R2 verifique el SHA. Si
    R2 lo rechaza, la reserva queda pendiente como cualquier carga interrumpida (cuenta en el total; tope por usuario; la
    conciliación la libera al no hallar el objeto). */
@@ -262,7 +265,9 @@ async function putBlob(request, env, claims, token, sha) {
   return putBuffered(request, env, claims, token, sha, type, len, max, what, isPdf);
 }
 
-/* Ruta B: cuerpo en memoria (PDF, o sin Content-Length, o entorno sin FixedLengthStream). */
+/* Ruta B: cuerpo en memoria (PDF, o sin Content-Length, o entorno sin FixedLengthStream).
+   1.5.5: el SHA-256 de una carga NUEVA lo verifica R2 (opción sha256), como en la ruta A; el Worker lo calcula solo
+   cuando el original ya existía y hay que acreditar la posesión. La validación PDF sigue antes de reservar. */
 async function putBuffered(request, env, claims, token, sha, type, len, max, what, isPdf) {
   const bytes = await readBody(request, len, max, what);                                                                    // 3) tope de lectura
   if (!bytes.byteLength) throw new HttpError(400, 'Archivo vacío');
@@ -271,18 +276,46 @@ async function putBuffered(request, env, claims, token, sha, type, len, max, wha
     const v = await validatePdf(bytes);
     if (!v.ok) throw new HttpError(422, `El PDF está dañado, truncado o no es compatible: ${v.reason}`, 'PDF_INVALID');
   }
-  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');   // 5)
   const rsv = await reserve(env, token, sha, bytes.byteLength, type);                                                       // 6) cuota atómica (bytes + clase A)
-  if (rsv.status === 'exists') {                                                                                            // idempotente: ya estaba registrado
-    // 1.5.3: quien demuestra tener el contenido COMPLETO (SHA verificado arriba) queda registrado como poseedor.
+  if (rsv.status === 'exists') {
+    const ok = await confirmExisting(env, token, request, sha, type, bytes.byteLength, rsv);                               // 1.5.5: sin SHA si no hace falta
+    if (ok) return ok;
+    // 1.5.3: quien demuestra tener el contenido COMPLETO queda registrado como poseedor.
+    if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== sha) throw new HttpError(422, 'El contenido no coincide con su SHA-256 (carga incompleta o alterada)', 'SHA');   // 5)
     await claimBlob(env, token, claims, sha, bytes.byteLength, type);
     return json({sha256: sha, size: bytes.byteLength, existed: true, quota: rsv.quota}, 201, {'X-Visitas-Carga': 'memoria-existente'});
   }
   // Desde aquí la reserva NO se libera (1.4.1): si el PUT o el registro fallan, el original pudo quedar en R2 y debe contar.
   let obj;
-  try { obj = await env.PHOTOS.put(objectKey(sha), bytes, putOptions(env, claims, sha, type)); }                         // 7)
+  try { obj = await env.PHOTOS.put(objectKey(sha), bytes, putOptions(env, claims, sha, type)); }                         // 5) y 7): R2 verifica el SHA-256
   catch (e) { throw r2Error(e); }
   return registerStored(env, token, claims, sha, bytes.byteLength, type, obj, 'memoria');
+}
+
+/* 1.5.5 · Original YA REGISTRADO: confirmación sin verificar los bytes de esta petición (se descartan), solo cuando no hace falta
+   acreditar una posesión nueva. Responde 200 con «verified: false» (nunca 201: no hubo contenido verificado ahora).
+   - «poseido»: el usuario YA posee el archivo (posesión acreditada antes con bytes verificados). Es el reintento cuya
+     respuesta se perdió o el mismo archivo desde otro equipo de la cuenta. Equivale al HEAD 200 que la PWA ya usa.
+   - «registro-existente»: el usuario NO lo posee, pero el registro de foto que envía (X-Photo-Id) ya existe, lo ve (RLS)
+     y refiere ESTE mismo archivo: es una edición que conserva el archivo (pie, etiquetas, vínculos), que la r3 admite sin
+     posesión (file_link_check). No se acredita posesión. Requiere la propuesta 20261211000100 (record_has_file).
+   Tipo y tamaño deben coincidir con lo registrado. En cualquier otro caso (o si algo no puede comprobarse) devuelve null
+   y la carga sigue por la verificación completa de los bytes + claim_blob: conocer un SHA nunca basta. */
+const PHOTO_ID_RE = /^[a-z]+-[A-Za-z0-9-]{1,80}$/;
+async function confirmExisting(env, token, request, sha, type, size, rsv) {
+  let g;
+  try { g = await rpc(env, token, 'authorize_read', {p_sha: sha, p_charge: false}); }
+  catch (e) { if (e instanceof HttpError && e.status === 401) throw e; return null; }
+  if (!g?.allowed || typeof g.held !== 'boolean' || g.type !== type || Number(g.size) !== size) return null;
+  const out = {sha256: sha, size, existed: true, verified: false, quota: rsv.quota};
+  if (g.held) return json({...out, held: true, confirmation: 'posesion'}, 200, {'X-Visitas-Carga': 'poseido'});
+  const id = request.headers.get('X-Photo-Id') || '';
+  if (!type.startsWith('image/') || !PHOTO_ID_RE.test(id)) return null;
+  let same;
+  try { same = await rpc(env, token, 'record_has_file', {p_store: 'photos', p_id: id, p_sha: sha}); }
+  catch (e) { if (e instanceof HttpError && e.status === 401) throw e; return null; }   // sin la propuesta (PGRST202) u otro fallo: se verifica
+  if (same !== true) return null;
+  return json({...out, held: false, confirmation: 'registro'}, 200, {'X-Visitas-Carga': 'registro-existente'});
 }
 
 /* Ruta A: imagen con longitud declarada; los bytes no pasan por JavaScript en una carga nueva. */
@@ -296,6 +329,10 @@ async function putStreamed(request, env, claims, token, sha, type, len, what) {
   try { rsv = await reserve(env, token, sha, len, type); }                                                                   // 6) cuota ANTES de escribir
   catch (e) { await request.body.cancel().catch(() => {}); throw e; }
   if (rsv.status === 'exists') {
+    const ok = await confirmExisting(env, token, request, sha, type, len, rsv);                                            // 1.5.5: sin verificar el cuerpo
+    // El cuerpo se DESCARTA (sin copiarlo ni calcular su SHA) antes de responder: responder con la subida a medias
+    // corta la conexión en algunos clientes (ECONNRESET en HTTP/1.1), que la PWA trataría como falta de red.
+    if (ok) { await discard(len, head, request.body, done); return ok; }
     // Deduplicación: el contenido completo se verifica aquí (una lectura nativa + SHA-256) antes de acreditar la posesión.
     // Un flujo ya leído en parte no puede envolverse en Response: cabecera + resto se canalizan (nativo) por un
     // FixedLengthStream de la longitud declarada y se leen de una vez, sin concatenar.
@@ -315,6 +352,12 @@ async function putStreamed(request, env, claims, token, sha, type, len, what) {
   return registerStored(env, token, claims, sha, len, type, p.value, 'flujo');
 }
 
+/* 1.5.5 · Recibe y descarta el resto del cuerpo por la vía nativa (FixedLengthStream → arrayBuffer), sin SHA-256 ni
+   bucles en JavaScript (un WritableStream de JS costaba más que el propio SHA-256 en el perfil local). */
+async function discard(len, head, body, done) {
+  const t = new FixedLengthStream(len);
+  await Promise.allSettled([new Response(t.readable).arrayBuffer(), feed(t.writable, head, body, done)]);
+}
 /* Escribe la cabecera ya leída y canaliza el resto del cuerpo (sin pasar por JavaScript) hacia `writable`. */
 async function feed(writable, head, body, done) {
   const w = writable.getWriter(); await w.write(head); w.releaseLock();

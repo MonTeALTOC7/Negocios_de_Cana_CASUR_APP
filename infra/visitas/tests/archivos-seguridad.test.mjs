@@ -213,7 +213,9 @@ describe(`Seguridad de archivos r3 (PostgreSQL ${PG_VERSION})`, () => {
       const r = await put(d, 'tecnicoA', b); assert.equal(r.status, 201, mb + ' MB');
       const rec = photo(h, '993'); assert.equal((await push(d, 'tecnicoA', [rec]))[0].status, 'ok');
       const before0 = (await q(`select coalesce(sum(size), 0)::bigint as s from visitas.blobs`)).rows[0].s;
-      assert.equal((await put(d, 'tecnicoA', b)).status, 201, 'reenvío idempotente');
+      const again = await put(d, 'tecnicoA', b);
+      assert.equal(again.status, 200, 'reenvío idempotente (1.5.5: el poseedor se confirma sin releer los bytes)');
+      assert.deepEqual((({existed, verified, held}) => ({existed, verified, held}))(await again.json()), {existed: true, verified: false, held: true});
       assert.equal((await q(`select coalesce(sum(size), 0)::bigint as s from visitas.blobs`)).rows[0].s, before0, 'sin bytes duplicados');
       const g = await get(d, 'tecnicoA', h); assert.equal(sha(Buffer.from(await g.arrayBuffer())), h, 'otro dispositivo (token nuevo): mismo SHA-256');
       assert.equal((await head(d, 'tecnicoA', h)).status, 200, 'el autor no vuelve a subir');

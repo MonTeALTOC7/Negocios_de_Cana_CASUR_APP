@@ -176,7 +176,7 @@ describe(`Worker con documentos (PostgreSQL ${PG_VERSION} + propuesta aplicada)`
   test('SHA-256 conocido no basta: sin el contenido completo no hay posesión; con él, se registra como duplicado', async () => {
     const d = direct(), A = jwtFor('tecnicoA'), B = jwtFor('tecnicoB'), b = fixture('multipagina.pdf'), h = sha(b);
     const grants = async () => (await q(`select source from visitas.blob_grants where sha256 = $1 and user_id = $2`, [h, S.users.tecnicoB.id])).rows.map(r => r.source);
-    assert.equal((await put(d, A, b)).status, 201);
+    assert.ok([200, 201].includes((await put(d, A, b)).status), 'A lo carga (o ya lo poseía: 1.5.5 confirma sin releer)');
     assert.equal((await put(d, B, b.subarray(0, 4000), 'application/pdf', h)).status, 422, 'contenido parcial con el SHA ajeno');
     assert.equal((await put(d, B, Buffer.from('%PDF-1.4 falso'), 'application/pdf', h)).status, 422);
     assert.deepEqual(await grants(), [], 'nada registrado para B');
@@ -196,7 +196,7 @@ describe(`Worker con documentos (PostgreSQL ${PG_VERSION} + propuesta aplicada)`
 
   test('servicio privado: PDF como descarga (attachment) con CSP sandbox; fotos con CSP y sin descarga forzada', async () => {
     const d = direct(), t = jwtFor('tecnicoA'), b = fixture('incremental.pdf'), h = sha(b);
-    assert.equal((await put(d, t, b)).status, 201);
+    assert.ok([200, 201].includes((await put(d, t, b)).status));
     const g = await d.fetch('/v1/blobs/' + h, {token: t}); assert.equal(g.status, 200);
     assert.equal(g.headers.get('content-type'), 'application/pdf');
     assert.equal(g.headers.get('content-disposition'), `attachment; filename="documento-${h.slice(0, 12)}.pdf"`);

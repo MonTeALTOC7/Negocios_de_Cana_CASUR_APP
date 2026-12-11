@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* 1.5.4 · Medición REAL de CPU de PUT /v1/blobs/:sha en el Worker QA (guía: CPU_WORKER_WORK.md § 3.7).
-   Dos modos, sin dependencias:
+/* 1.5.4–1.5.5 · Medición REAL de CPU de PUT /v1/blobs/:sha en el Worker QA (guía: CPU_WORKER_WORK.md § 3.7 y § 3.8).
+   Cuatro modos, sin dependencias:
 
    1) cargar: sube fotos SINTÉTICAS (cabecera JPEG/PNG real + bytes aleatorios) al Worker QA y anota, por petición, el
       estado HTTP, la ruta usada (cabecera X-Visitas-Carga), el Ray ID y el tiempo transcurrido. NO mide CPU: la CPU la da
@@ -8,16 +8,35 @@
       consulta). Los tokens se leen SOLO de variables de entorno y nunca se escriben en la salida.
         VISITAS_TECNICO_TOKEN=... [VISITAS_TECNICO2_TOKEN=...] node tools/medir-carga-qa.mjs cargar \
           --url=https://casur-visitas-14-qa.<cuenta>.workers.dev --tamanos=1000000,3000000,5000000 --tipos=image/jpeg,image/png \
-          --reps=30 [--pausa=400] [--salida=cargas-qa.jsonl] [--probar-alterado] [--confirmar]
-      Fases por archivo: «nuevo» (técnico 1), «reintento» (el mismo técnico repite: ruta existente, idempotente) y, si hay
-      VISITAS_TECNICO2_TOKEN, «duplicado» (otro técnico sube los mismos bytes: deduplicación con verificación y claim).
+          --reps=30 [--pausa=400] [--salida=cargas-qa.jsonl] [--semilla=TEXTO] [--probar-alterado] [--confirmar]
+      Fases por archivo: «nuevo» (técnico 1), «reintento» (el mismo técnico repite: desde 1.5.5 se confirma sin verificar
+      los bytes, 200 «poseido») y, si hay VISITAS_TECNICO2_TOKEN, «duplicado» (otro técnico sube los mismos bytes:
+      deduplicación con verificación completa y claim). Cada fila guarda el SHA-256. Con --semilla los bytes son
+      REPRODUCIBLES (AES-256-CTR sobre semilla|tipo|tamaño|repetición): el modo «reutilizar» puede regenerarlos después
+      sin volver a subir nada nuevo. Guarde la semilla junto con la salida (no es un secreto).
       Sin --confirmar solo muestra el plan y el almacenamiento que ocupará en R2 QA (los archivos quedan guardados y
       cuentan en la cuota del técnico: no se borran). Solo acepta hosts cuyo nombre contenga «-qa».
       --probar-alterado: antes de medir, comprueba en el R2 REAL que la verificación SHA-256 del lado de R2 está activa:
       envía 1 MB con la suma de OTROS bytes del mismo tamaño (debe dar 422 SHA y HEAD 404) y luego los bytes correctos
       con esa misma suma (debe dar 201 «flujo»: la reserva se reutiliza, no queda pendiente). Si falla, detiene todo.
 
-   2) resumir: lee la salida de `npx wrangler tail <worker> --format json` (objetos JSON concatenados) y agrupa por
+   2) reutilizar: mide sobre originales YA REGISTRADOS, sin crear archivos nuevos en R2. Fuente de los archivos:
+      --semilla (+ los mismos --tamanos, --tipos y --reps de la carga original) o --lista=<JSONL de «cargar» con sha, o
+      TSV «sha tamaño tipo»>. Fases por archivo (todas con ?m=<caso>):
+        «head»       técnico 1, HEAD: es lo que hace la PWA antes de subir (reintento real: no vuelve a subir si da 200).
+        «reintento»  técnico 1, PUT: confirmación del poseedor (1.5.5: 200 «poseido», no verifica bytes; cuerpo de
+                     relleno con la firma del tipo y el tamaño exacto, salvo que haya semilla).
+        «duplicado»  VISITAS_TECNICO2_TOKEN, PUT con los bytes REALES (regenerados con la semilla, o descargados con el
+                     técnico 1: una lectura clase B): verificación completa + claim. Solo la primera vez por usuario y
+                     archivo: si el técnico 2 ya lo posee (HEAD 200) la fase se anota «duplicado-omitido».
+        VISITAS_TECNICO2_TOKEN=... VISITAS_TECNICO_TOKEN=... node tools/medir-carga-qa.mjs reutilizar --url=... \
+          --lista=cargas-qa.jsonl [--fases=head,reintento,duplicado] [--max=60] [--pausa=400] [--salida=reutilizar-qa.jsonl] [--confirmar]
+
+   3) generar: escribe archivos sintéticos reproducibles en una carpeta, con un manifiesto (sha, tamaño, tipo, archivo),
+      para pruebas con curl (por ejemplo, la conciliación con objeto presente de § 3.8). No sube nada.
+        node tools/medir-carga-qa.mjs generar --semilla=TEXTO --tamanos=2000000 --tipos=image/jpeg --reps=5 --dir=pendientes-qa
+
+   4) resumir: lee la salida de `npx wrangler tail <worker> --format json` (objetos JSON concatenados) y agrupa por
       método, ruta y caso: n, CPU P50 / P99 / máx, wall P50, resultados distintos de «ok» y «exceededCpu».
         node tools/medir-carga-qa.mjs resumir --tail=tail-carga.jsonl [--json]
       Veredicto por grupo PUT: CUMPLE si máx < 10 ms, P99 < 8 ms y 0 exceededCpu; con menos de 100 muestras el P99 es
@@ -26,12 +45,32 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
-export function synth(type, size) {
-  const body = crypto.randomBytes(size);
+export function synth(type, size, seed = null, rep = 0) {
+  const body = seed == null ? crypto.randomBytes(size) : (() => {   // reproducible: flujo AES-256-CTR de la semilla
+    const key = crypto.createHash('sha256').update(`${seed}|${type}|${size}|${rep}`).digest();
+    return crypto.createCipheriv('aes-256-ctr', key, Buffer.alloc(16)).update(Buffer.alloc(size));
+  })();
   if (type === 'image/jpeg') { body.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]); body.set([0xff, 0xd9], size - 2); }
   else if (type === 'image/png') body.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  else if (type === 'application/pdf') return pdfOf(body, size);
   else throw new Error(`Tipo no admitido para carga sintética: ${type}`);
   return body;
+}
+/* PDF estructuralmente válido (catálogo, páginas, un flujo de datos y tabla xref) de EXACTAMENTE `size` bytes, como
+   tools/perfilar-carga.mjs: pasa la validación 1.5.2. Solo para la comprobación controlada de documentos en QA. */
+function pdfOf(fill, size) {
+  const build = n => {
+    const head = Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'latin1');
+    const o1 = Buffer.from('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'), o2 = Buffer.from('2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n');
+    const o3 = Buffer.concat([Buffer.from(`3 0 obj\n<< /Length ${n} >>\nstream\n`), fill.subarray(0, n), Buffer.from('\nendstream\nendobj\n')]);
+    const offs = [head.length, head.length + o1.length, head.length + o1.length + o2.length], body = Buffer.concat([head, o1, o2, o3]);
+    const xref = `xref\n0 4\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`;
+    return Buffer.concat([body, Buffer.from(xref + `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`)]);
+  };
+  let n = Math.max(0, size - 400), out = build(n);
+  for (let i = 0; i < 4 && out.length !== size; i++) { n = Math.max(0, n + size - out.length); out = build(n); }
+  if (out.length !== size) throw new Error(`No se pudo generar un PDF de ${size} bytes`);
+  return out;
 }
 
 export function hostQa(url) {
@@ -42,7 +81,7 @@ export function hostQa(url) {
   return u.origin;
 }
 
-const tag = (type, size) => `${type === 'image/png' ? 'png' : 'jpg'}-${size >= 1e6 ? (size / 1e6) + 'M' : (size / 1e3) + 'K'}`;
+const tag = (type, size) => `${{'image/png': 'png', 'application/pdf': 'pdf'}[type] || 'jpg'}-${size >= 1e6 ? (size / 1e6) + 'M' : (size / 1e3) + 'K'}`;
 
 /* ---------- Lectura del tail: objetos JSON concatenados (con o sin saltos de línea, con o sin formato) ---------- */
 export function parseConcatenated(text) {
@@ -90,7 +129,7 @@ async function cargar() {
   const arg = (k, d) => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=') || d;
   const origin = hostQa(arg('url', process.env.VISITAS_WORKER_URL || ''));
   const sizes = arg('tamanos', '1000000,3000000,5000000').split(',').map(Number), types = arg('tipos', 'image/jpeg,image/png').split(',');
-  const reps = Number(arg('reps', 30)), pause = Number(arg('pausa', 400)), outFile = arg('salida', 'cargas-qa.jsonl');
+  const reps = Number(arg('reps', 30)), pause = Number(arg('pausa', 400)), outFile = arg('salida', 'cargas-qa.jsonl'), seed = arg('semilla', null);
   const t1 = process.env.VISITAS_TECNICO_TOKEN, t2 = process.env.VISITAS_TECNICO2_TOKEN;
   if (!t1) throw new Error('Falta VISITAS_TECNICO_TOKEN (token de un técnico de QA, en variable de entorno).');
   const total = sizes.reduce((s, n) => s + n, 0) * types.length * reps;
@@ -115,11 +154,11 @@ async function cargar() {
     if (!ok) { console.error('Detenido: R2 no rechazó contenido alterado como se esperaba. NO medir ni liberar; avise a Claude.'); out.end(); process.exitCode = 1; return; }
   }
   for (let rep = 1; rep <= reps; rep++) for (const type of types) for (const size of sizes) {
-    const bytes = synth(type, size), sha = crypto.createHash('sha256').update(bytes).digest('hex'), base = tag(type, size);
+    const bytes = synth(type, size, seed, rep), sha = crypto.createHash('sha256').update(bytes).digest('hex'), base = tag(type, size);
     const phases = [['nuevo', t1], ['reintento', t1], ...(t2 ? [['duplicado', t2]] : [])];
     for (const [fase, token] of phases) {
       const m = `${base}-${fase}-r${rep}`, r = await put(token, bytes, sha, type, m);
-      const row = {t: new Date().toISOString(), caso: m, tipo: type, bytes: size, rep, fase, ...r};
+      const row = {t: new Date().toISOString(), caso: m, sha, tipo: type, bytes: size, rep, fase, ...r};
       out.write(JSON.stringify(row) + '\n');
       console.log(`${r.status} ${String(r.carga || '-').padEnd(18)} ${String(r.ms).padStart(6)} ms  ${m}  ray=${r.ray || '-'}`);
       if (r.status >= 500 || r.status === 401) { console.error('Detenido: el Worker respondió', r.status, '(revise el tail).'); out.end(); process.exitCode = 1; return; }
@@ -127,6 +166,95 @@ async function cargar() {
     }
   }
   out.end(); console.log(`Listo: ${outFile}. Resuma con: node tools/medir-carga-qa.mjs resumir --tail=<archivo del tail>`);
+}
+
+const argOf = (k, d) => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=') || d;
+const shaOf = b => crypto.createHash('sha256').update(b).digest('hex');
+
+/* Archivos ya registrados: por semilla (se regeneran) o por lista (JSONL de «cargar» con sha, o TSV sha tamaño tipo). */
+export function loadFiles({lista, semilla, tamanos, tipos, reps}) {
+  if (lista) {
+    const seen = new Set(), out = [];
+    for (const line of fs.readFileSync(lista, 'utf8').split('\n').map(l => l.trim()).filter(Boolean)) {
+      let f;
+      if (line.startsWith('{')) { const j = JSON.parse(line); if (!j.sha || j.fase !== 'nuevo' || j.status !== 201) continue; f = {sha: j.sha, size: j.bytes, type: j.tipo, label: tag(j.tipo, j.bytes)}; }
+      else { const [sha, size, type] = line.split(/\s+/); f = {sha, size: Number(size), type, label: tag(type, Number(size))}; }
+      if (!/^[0-9a-f]{64}$/.test(f.sha) || !(f.size > 0) || !['image/jpeg', 'image/png', 'application/pdf'].includes(f.type) || seen.has(f.sha)) continue;
+      seen.add(f.sha); out.push(f);
+    }
+    return out;
+  }
+  if (!semilla) throw new Error('Indique --lista=<archivo> o --semilla=<texto> (con los mismos --tamanos, --tipos y --reps de la carga)');
+  const out = [];
+  for (let rep = 1; rep <= reps; rep++) for (const type of tipos) for (const size of tamanos) {
+    const bytes = synth(type, size, semilla, rep); out.push({sha: shaOf(bytes), size, type, label: tag(type, size), bytes});
+  }
+  return out;
+}
+/* Relleno del tamaño exacto con la firma del tipo: el poseedor se confirma sin verificar el cuerpo (1.5.5). */
+const filler = (type, size) => { if (type === 'application/pdf') return pdfOf(Buffer.alloc(size), size); const b = Buffer.alloc(size); if (type === 'image/jpeg') { b.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]); b.set([0xff, 0xd9], size - 2); } else b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); return b; };
+
+async function reutilizar() {
+  const origin = hostQa(argOf('url', process.env.VISITAS_WORKER_URL || ''));
+  const t1 = process.env.VISITAS_TECNICO_TOKEN, t2 = process.env.VISITAS_TECNICO2_TOKEN;
+  if (!t1) throw new Error('Falta VISITAS_TECNICO_TOKEN (técnico que POSEE los archivos: el que los cargó).');
+  const fases = argOf('fases', 'head,reintento,duplicado').split(','), pause = Number(argOf('pausa', 400)), outFile = argOf('salida', 'reutilizar-qa.jsonl');
+  if (fases.includes('duplicado') && !t2) throw new Error('La fase «duplicado» requiere VISITAS_TECNICO2_TOKEN (otro técnico de QA).');
+  const files = loadFiles({lista: argOf('lista', null), semilla: argOf('semilla', null), tamanos: argOf('tamanos', '1000000,3000000,5000000').split(',').map(Number),
+    tipos: argOf('tipos', 'image/jpeg,image/png').split(','), reps: Number(argOf('reps', 30))}).slice(0, Number(argOf('max', 1e9)));
+  console.log(`Plan: ${files.length} originales ya registrados × fases ${fases.join(', ')}. No se crea ningún archivo nuevo en R2` +
+    `${fases.includes('duplicado') ? '; «duplicado» acredita al técnico 2 (posesión «duplicado») y, sin semilla, descarga cada original una vez (lectura clase B)' : ''}.`);
+  if (!process.argv.includes('--confirmar')) { console.log('Sin --confirmar no se envía nada.'); return; }
+  const out = fs.createWriteStream(outFile, {flags: 'a'}), counts = {};
+  const req = async (token, method, f, m, body) => {
+    const t0 = performance.now();
+    const r = await fetch(`${origin}/v1/blobs/${f.sha}?m=${encodeURIComponent(m)}`, {method, headers: {Authorization: `Bearer ${token}`, ...(body ? {'Content-Type': f.type} : {})}, body});
+    await r.arrayBuffer();
+    return {status: r.status, carga: r.headers.get('x-visitas-carga'), ray: r.headers.get('cf-ray'), ms: Math.round(performance.now() - t0)};
+  };
+  const write = (f, fase, rep, r) => {
+    counts[f.label] = counts[f.label] || 0;
+    const row = {t: new Date().toISOString(), caso: `${f.label}-${fase}-r${rep}`, sha: f.sha, tipo: f.type, bytes: f.size, rep, fase, ...r};
+    out.write(JSON.stringify(row) + '\n');
+    console.log(`${r.status} ${String(r.carga || '-').padEnd(18)} ${String(r.ms).padStart(6)} ms  ${row.caso}  ray=${r.ray || '-'}`);
+  };
+  for (const f of files) {
+    const rep = counts[f.label] = (counts[f.label] || 0) + 1;
+    for (const fase of fases) {
+      let r;
+      if (fase === 'head') r = await req(t1, 'HEAD', f, `${f.label}-head-r${rep}`);
+      else if (fase === 'reintento') r = await req(t1, 'PUT', f, `${f.label}-reintento-r${rep}`, f.bytes || filler(f.type, f.size));
+      else if (fase === 'duplicado') {
+        const h2 = await fetch(`${origin}/v1/blobs/${f.sha}`, {method: 'HEAD', headers: {Authorization: `Bearer ${t2}`}});
+        if (h2.status === 200) { write(f, 'duplicado-omitido', rep, {status: 0, carga: 'ya-poseido', ray: null, ms: 0}); continue; }
+        let bytes = f.bytes;
+        if (!bytes) {
+          const g = await fetch(`${origin}/v1/blobs/${f.sha}`, {headers: {Authorization: `Bearer ${t1}`}});
+          bytes = Buffer.from(await g.arrayBuffer());
+          if (g.status !== 200 || shaOf(bytes) !== f.sha) { console.error(`No se pudo descargar ${f.sha} (${g.status}); se omite.`); continue; }
+        }
+        r = await req(t2, 'PUT', f, `${f.label}-duplicado-r${rep}`, bytes);
+      } else throw new Error(`Fase desconocida: ${fase}`);
+      write(f, fase, rep, r);
+      if (r.status >= 500 || r.status === 401) { console.error('Detenido: el Worker respondió', r.status, '(revise el tail).'); out.end(); process.exitCode = 1; return; }
+      if (pause) await new Promise(q => setTimeout(q, pause));
+    }
+  }
+  out.end(); console.log(`Listo: ${outFile}. Resuma con: node tools/medir-carga-qa.mjs resumir --tail=<archivo del tail>`);
+}
+
+function generar() {
+  const seed = argOf('semilla', null), dir = argOf('dir', null);
+  if (!seed || !dir) throw new Error('generar requiere --semilla y --dir');
+  const tamanos = argOf('tamanos', '2000000').split(',').map(Number), tipos = argOf('tipos', 'image/jpeg').split(','), reps = Number(argOf('reps', 5));
+  fs.mkdirSync(dir, {recursive: true});
+  const lines = [];
+  for (let rep = 1; rep <= reps; rep++) for (const type of tipos) for (const size of tamanos) {
+    const bytes = synth(type, size, seed, rep), sha = shaOf(bytes), name = `${tag(type, size)}-r${rep}.${{'image/png': 'png', 'application/pdf': 'pdf'}[type] || 'jpg'}`;
+    fs.writeFileSync(`${dir}/${name}`, bytes); lines.push(`${sha}\t${size}\t${type}\t${name}`);
+  }
+  fs.writeFileSync(`${dir}/manifiesto.tsv`, lines.join('\n') + '\n');
+  console.log(`${lines.length} archivos en ${dir} (manifiesto.tsv: sha, tamaño, tipo, archivo). No se subió nada.`);
 }
 
 function resumir() {
@@ -141,6 +269,7 @@ function resumir() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const mode = process.argv[2];
-  Promise.resolve(mode === 'cargar' ? cargar() : mode === 'resumir' ? resumir() : (() => { throw new Error('Modo: cargar | resumir'); })())
+  const modes = {cargar, reutilizar, generar, resumir};
+  Promise.resolve(modes[mode] ? modes[mode]() : (() => { throw new Error('Modo: cargar | reutilizar | generar | resumir'); })())
     .catch(e => { console.error(e.message); process.exit(1); });
 }

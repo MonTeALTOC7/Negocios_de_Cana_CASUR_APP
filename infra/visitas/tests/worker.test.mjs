@@ -104,9 +104,13 @@ for (const [alg, ports] of [['HS256', [54334, 54342, 4622]], ['ES256', [54335, 5
       let sent = 0; const stream = new ReadableStream({pull(c) { if (sent > 3_000_000) return c.close(); sent += 100_000; c.enqueue(new Uint8Array(100_000).fill(0xff)); }});
       const big = await d.fetch('/v1/blobs/' + 'a'.repeat(64), {token: t, method: 'PUT', body: stream, duplex: 'half', headers: {'Content-Type': 'image/jpeg'}});
       assert.equal(big.status, 413); assert.ok(sent < 3_000_000, 'dejó de leer al pasar el tope: ' + sent);
-      assert.equal((await put(d, t, body, 'b'.repeat(64))).status, 422, 'SHA-256 distinto');
       assert.equal((await put(d, t, new Uint8Array(0), sha(Buffer.alloc(0)))).status, 400, 'vacío');
       assert.deepEqual(d.r2.calls, []);
+      // 1.5.5: el SHA-256 de una carga NUEVA lo verifica R2 (opción sha256), también en la ruta en memoria: R2 rechaza y
+      // no queda objeto ni registro; la reserva queda pendiente para la conciliación (como en la ruta en flujo).
+      const wrong = await put(d, t, body, 'b'.repeat(64)); assert.equal(wrong.status, 422, 'SHA-256 distinto'); assert.equal((await wrong.json()).code, 'SHA');
+      assert.ok(!store.has(`originales/bb/${'b'.repeat(64)}`), 'R2 rechazó la escritura');
+      assert.equal((await S.db.db.query(`select count(*)::int as n from visitas.blobs where sha256 = $1`, ['b'.repeat(64)])).rows[0].n, 0);
       assert.ok(sniffsAs('image/webp', Buffer.from('RIFF\0\0\0\0WEBPVP8 ')) && sniffsAs('image/gif', Buffer.from('GIF89a')) && sniffsAs('image/heic', Buffer.from('\0\0\0\x18ftypheic')) && !sniffsAs('image/jpeg', Buffer.from('GIF89a')));
     });
     test('un PUT correcto hace exactamente una escritura en R2; HEAD no toca R2; GET y enlace cuestan clase B', async () => {

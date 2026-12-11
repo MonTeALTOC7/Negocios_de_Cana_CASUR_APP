@@ -47,8 +47,8 @@ describe(`Carga en flujo (workerd, PostgreSQL ${PG_VERSION})`, () => {
       assert.equal(sha(await r2obj(h)), h, 'bytes idénticos (SHA-256) en R2');
       assert.equal(await stored(), s0 + n, 'cuenta una vez'); assert.equal(await reservation(h), null, 'reserva consumida');
       assert.deepEqual(await grants(h, 'tecnicoA'), ['carga']);
-      const again = await put('tecnicoA', b, h, type); assert.equal(again.status, 201); assert.equal((await again.json()).existed, true, 'reenvío idempotente');
-      assert.equal(again.headers.get('X-Visitas-Carga'), 'flujo-existente');
+      const again = await put('tecnicoA', b, h, type); assert.equal(again.status, 200); assert.equal((await again.json()).existed, true, 'reenvío idempotente');
+      assert.equal(again.headers.get('X-Visitas-Carga'), 'poseido', '1.5.5: el poseedor se confirma sin releer');
       assert.equal(await stored(), s0 + n, 'el reenvío no suma bytes');
     }
   });
@@ -128,7 +128,8 @@ describe(`Carga en flujo (workerd, PostgreSQL ${PG_VERSION})`, () => {
   test('simultáneas: la misma foto desde dos dispositivos y desde dos usuarios → un objeto, contado una vez', async () => {
     const b = jpeg(1500000), h = sha(b), s0 = await stored();
     const rs = await Promise.all([put('tecnicoA', b), put('tecnicoA', b), put('supervisor', b)]);
-    for (const r of rs) assert.ok([201, 503].includes(r.status), 'creada, existente o pendiente: ' + r.status);
+    // 1.5.5: si una del mismo técnico llega cuando la otra ya registró, es una confirmación del poseedor (200 «poseido»).
+    for (const r of rs) assert.ok([200, 201, 503].includes(r.status), 'creada, confirmada, existente o pendiente: ' + r.status);
     for (let i = 0; i < 3 && rs.some(r => r.status === 503); i++) await put('tecnicoA', b);   // un reintento resuelve una carrera
     assert.equal(sha(await r2obj(h)), h); assert.equal(await stored(), s0 + 1500000, 'una sola vez');
     assert.equal((await S.r2Keys()).filter(k => k === key(h)).length, 1);

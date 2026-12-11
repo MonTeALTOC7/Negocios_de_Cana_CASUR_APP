@@ -2,6 +2,7 @@
 // de punta a punta contra el Worker local (workerd + simulador R2 + PostgreSQL con r3). Datos SINTÉTICOS.
 import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {execFile} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +10,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startStack} from '../dev/stack.mjs';
 import {PG_VERSION} from '../dev/pg.mjs';
-import {hostQa, parseConcatenated, summarize, pct} from '../tools/medir-carga-qa.mjs';
+import {hostQa, parseConcatenated, summarize, pct, synth, loadFiles} from '../tools/medir-carga-qa.mjs';
+import {validatePdf} from '../worker/src/pdf.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = path.join(here, '../tools/medir-carga-qa.mjs');
@@ -43,6 +45,13 @@ describe('medir-carga-qa: guardas y resumen', () => {
     assert.equal(by['HEAD /v1/blobs/:sha [x]'].veredicto, undefined, 'solo se dictamina sobre PUT');
     assert.equal(pct([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 50), 5); assert.equal(pct([], 50), null);
   });
+  test('PDF sintéticos de tamaño exacto que pasan la validación 1.5.2 (comprobación controlada de documentos)', async () => {
+    for (const size of [150000, 300000, 500000, 1000000, 2621440 - 100]) {
+      const a = synth('application/pdf', size, 'pdf-qa', 1), b = synth('application/pdf', size, 'pdf-qa', 1);
+      assert.equal(a.length, size); assert.ok(a.equals(b), 'reproducible con semilla');
+      const v = await validatePdf(new Uint8Array(a)); assert.equal(v.ok, true, `${size}: ${v.reason || ''}`);
+    }
+  });
 });
 
 describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION})`, () => {
@@ -51,7 +60,7 @@ describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION}
   before(async () => {
     S = await startStack({pgPort: 54520 + v, apiPort: 54530 + v, workerPort: 4710 + v, maxPhotoBytes: 12000000});
     await S.db.db.query(APPLY);
-    for (const who of ['tecnicoA', 'tecnicoB']) tok[who] = await login(who);
+    for (const who of ['tecnicoA', 'tecnicoB', 'supervisor']) tok[who] = await login(who);
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'medir-carga-'));
   });
   after(async () => { await S?.stop(); fs.rmSync(dir, {recursive: true, force: true}); });
@@ -72,11 +81,51 @@ describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION}
     assert.equal(rows.length, 24);
     assert.equal(Number((await S.db.db.query(`select count(*) from visitas.quota_reservations`)).rows[0].count), 0, 'la prueba de alterado no deja reservas pendientes');
     assert.ok(!raw.includes(tok.tecnicoA) && !raw.includes(tok.tecnicoB) && !r.stdout.includes(tok.tecnicoA), 'los tokens no se escriben');
-    for (const row of rows) assert.equal(row.status, 201, JSON.stringify(row));
+    for (const row of rows) assert.equal(row.status, row.fase === 'reintento' ? 200 : 201, JSON.stringify(row));
     assert.deepEqual([...new Set(rows.filter(x => x.fase === 'nuevo').map(x => x.carga))], ['flujo']);
-    assert.deepEqual([...new Set(rows.filter(x => x.fase !== 'nuevo').map(x => x.carga))], ['flujo-existente']);
+    assert.deepEqual([...new Set(rows.filter(x => x.fase === 'reintento').map(x => x.carga))], ['poseido'], '1.5.5: el poseedor se confirma sin releer');
+    assert.deepEqual([...new Set(rows.filter(x => x.fase === 'duplicado').map(x => x.carga))], ['flujo-existente']);
     assert.equal((await S.r2Keys()).length, 9, '8 + el corregido: un objeto por archivo: reintento y duplicado no escriben de nuevo');
     const g = (await S.db.db.query(`select source, count(*)::int as n from visitas.blob_grants group by source order by source`)).rows;
     assert.deepEqual(g, [{source: 'carga', n: 9}, {source: 'duplicado', n: 8}]);
+    assert.ok(rows.every(x => /^[0-9a-f]{64}$/.test(x.sha)), '1.5.5: cada fila guarda el SHA-256');
+  });
+
+  test('reutilizar: mide HEAD, confirmación del poseedor y deduplicación sobre originales ya registrados, sin crear objetos nuevos', async () => {
+    const lista = path.join(dir, 'c.jsonl'), salida = path.join(dir, 'r.jsonl'), keys0 = (await S.r2Keys()).length;
+    const args = ['reutilizar', `--url=${S.workerUrl}`, `--lista=${lista}`, '--pausa=0', `--salida=${salida}`];
+    // Técnico 2 = supervisor: puede leer los originales del técnico A pero aún no los posee → deduplicación verificada.
+    const env = {VISITAS_TECNICO_TOKEN: tok.tecnicoA, VISITAS_TECNICO2_TOKEN: tok.supervisor};
+    const plan = await run(args, env); assert.equal(plan.code, 0, plan.stderr); assert.match(plan.stdout, /8 originales ya registrados/);
+    assert.equal(fs.existsSync(salida), false, 'sin --confirmar no envía nada');
+    const r = await run([...args, '--confirmar'], env); assert.equal(r.code, 0, r.stderr + r.stdout);
+    const rows = fs.readFileSync(salida, 'utf8').trim().split('\n').map(l => JSON.parse(l)), by = f => rows.filter(x => x.fase === f);
+    assert.deepEqual([by('head').length, by('reintento').length, by('duplicado').length], [8, 8, 8]);
+    assert.ok(by('head').every(x => x.status === 200), 'reintento real de la PWA: HEAD 200, no sube');
+    assert.ok(by('reintento').every(x => x.status === 200 && x.carga === 'poseido'), 'confirmación del poseedor (cuerpo de relleno, no verificado)');
+    assert.ok(by('duplicado').every(x => x.status === 201 && x.carga === 'flujo-existente'), 'deduplicación verificada con los bytes reales descargados');
+    assert.equal((await S.r2Keys()).length, keys0, 'no se crea ningún objeto');
+    // Repetir: el supervisor ya posee los archivos → «duplicado-omitido».
+    const again = await run([...args, '--fases=duplicado', '--confirmar'], env); assert.equal(again.code, 0, again.stderr);
+    assert.equal(fs.readFileSync(salida, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.fase === 'duplicado-omitido').length, 8);
+    assert.ok(!fs.readFileSync(salida, 'utf8').includes(tok.supervisor), 'los tokens no se escriben');
+  });
+
+  test('semilla: bytes reproducibles para reutilizar sin lista; generar escribe archivos y manifiesto sin subir nada', async () => {
+    assert.ok(synth('image/png', 5000, 'qa-155', 3).equals(synth('image/png', 5000, 'qa-155', 3)));
+    assert.ok(!synth('image/png', 5000, 'qa-155', 3).equals(synth('image/png', 5000, 'qa-155', 4)));
+    const salida = path.join(dir, 's.jsonl'), env = {VISITAS_TECNICO_TOKEN: tok.tecnicoA};
+    const common = ['--tamanos=300000', '--tipos=image/jpeg', '--reps=2', '--semilla=qa-155', '--pausa=0', `--salida=${salida}`];
+    assert.equal((await run(['cargar', `--url=${S.workerUrl}`, ...common, '--confirmar'], env)).code, 0);
+    const shas = fs.readFileSync(salida, 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.fase === 'nuevo').map(x => x.sha);
+    assert.deepEqual(loadFiles({semilla: 'qa-155', tamanos: [300000], tipos: ['image/jpeg'], reps: 2}).map(f => f.sha), shas, 'la semilla regenera los mismos originales');
+    const keys0 = (await S.r2Keys()).length;
+    const r = await run(['reutilizar', `--url=${S.workerUrl}`, ...common.filter(a => !a.startsWith('--salida')), '--fases=head,reintento', `--salida=${path.join(dir, 's2.jsonl')}`, '--confirmar'], env);
+    assert.equal(r.code, 0, r.stderr); assert.equal((await S.r2Keys()).length, keys0);
+    const gen = path.join(dir, 'gen'), g = await run(['generar', '--semilla=qa-155', '--tamanos=300000', '--tipos=image/jpeg', '--reps=2', `--dir=${gen}`], {});
+    assert.equal(g.code, 0, g.stderr);
+    const man = fs.readFileSync(path.join(gen, 'manifiesto.tsv'), 'utf8').trim().split('\n').map(l => l.split('\t'));
+    assert.deepEqual(man.map(m => m[0]), shas, 'generar produce exactamente los mismos archivos');
+    for (const [h, , , name] of man) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(gen, name))).digest('hex'), h);
   });
 });

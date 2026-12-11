@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /* 1.5.4 · Perfil de CPU de PUT /v1/blobs/:sha en workerd (Miniflare), por tamaño, tipo y ruta (nueva / deduplicada).
    Uso: node tools/perfilar-carga.mjs [--worker=ruta/index.js] [--reps=7] [--tamanos=250000,1000000,5000000] [--tipos=image/jpeg,image/png]
-        [--pdf] [--solo-pdf] [--json] [--puerto=N] [--directo]
+        [--pdf] [--solo-pdf] [--tamanos-pdf=150000,300000,500000,1000000,2621340] [--json] [--puerto=N] [--directo]
+   Por caso mide tres rutas: «nueva» (técnico A), «reintento» (A reenvía el mismo archivo: en 1.5.5 se confirma sin releer,
+   200 «poseido»; en 1.5.4 se volvía a leer y calcular el SHA-256) y «duplicada» (técnico B, que no lo posee: verificación
+   completa de los bytes + claim_blob).
    --directo: las peticiones llegan por un socket DIRECTO al Worker (unsafeDirectSockets), sin pasar por el Worker de entrada
    de Miniflare, que en local reenvía el cuerpo en el mismo hilo. Es lo más parecido a Cloudflare (no existe ese reenvío).
 
@@ -53,7 +56,9 @@ function paddedPdf(bytes) {
 /* Casos PDF: los de tests/fixtures/pdf (únicos por repetición agregando espacios finales, admitidos tras %%EOF) y
    generados de 1 MB y 2,5 MiB. */
 const FIX = path.join(root, 'tests/fixtures/pdf');
-const PDF_CASES = [...fs.readdirSync(FIX).filter(f => f.endsWith('.pdf')).sort().map(f => [f, k => Buffer.concat([fs.readFileSync(path.join(FIX, f)), Buffer.from(' '.repeat(k + 1))])]),
+const PDF_SIZES = arg('tamanos-pdf', '');
+const PDF_CASES = PDF_SIZES ? PDF_SIZES.split(',').map(Number).map(n => [`generado ${n >= 1e6 ? (n / 1048576).toFixed(2) + ' MiB' : Math.round(n / 1000) + ' KB'}`, k => Buffer.concat([paddedPdf(n), Buffer.from(' '.repeat(k + 1))])])
+  : [...fs.readdirSync(FIX).filter(f => f.endsWith('.pdf')).sort().map(f => [f, k => Buffer.concat([fs.readFileSync(path.join(FIX, f)), Buffer.from(' '.repeat(k + 1))])]),
   ['generado 1 MB', () => paddedPdf(1000000)], ['generado 2,5 MiB', () => paddedPdf(2621440 - 100)]];
 
 /* ---------- R2 externo: verifica el SHA-256 declarado (como el binding real con la opción sha256) ---------- */
@@ -149,20 +154,21 @@ try {
   const cases = process.argv.includes('--solo-pdf') ? [] : TYPES.flatMap(type => SIZES.map(size => ({type, size, label: String(size), make: () => synth(type, size)})));
   if (process.argv.includes('--pdf') || process.argv.includes('--solo-pdf')) for (const [label, make] of PDF_CASES) cases.push({type: 'application/pdf', size: make(0).length, label, make});
   for (const {type, size, label, make} of cases) {
-    const nueva = [], dup = []; let top;
+    const nueva = [], reint = [], dup = []; let top;
     for (let k = 0; k < REPS; k++) {
       const b = make(k);
       const m1 = await prof.measure(async () => { const r = await put(tokA, b, type); const j = await r.json(); if (r.status !== 201 || j.existed) throw new Error(`nueva ${size}: ${r.status} ${JSON.stringify(j)}`); return j; });
+      const m3 = await prof.measure(async () => { const r = await put(tokA, b, type); const j = await r.json(); if (!r.ok || !j.existed) throw new Error(`reintento ${size}: ${r.status} ${JSON.stringify(j)}`); return j; });
       const m2 = await prof.measure(async () => { const r = await put(tokB, b, type); const j = await r.json(); if (r.status !== 201 || !j.existed) throw new Error(`duplicada ${size}: ${r.status} ${JSON.stringify(j)}`); return j; });
       if (r2.store.get(`originales/${sha(b).slice(0, 2)}/${sha(b)}`)?.sha !== sha(b)) throw new Error('el objeto guardado no coincide con el original');
-      nueva.push(m1.cpu); dup.push(m2.cpu); top = m1.top;
+      nueva.push(m1.cpu); reint.push(m3.cpu); dup.push(m2.cpu); top = m1.top;
     }
-    results.push({type, size, label, nueva: stats(nueva), duplicada: stats(dup), top});
+    results.push({type, size, label, nueva: stats(nueva), reintento: stats(reint), duplicada: stats(dup), top});
   }
 } finally { prof.close(); await mf.dispose(); await r2.stop(); await api.stop(); await db.stop(); }
 
 if (AS_JSON) console.log(JSON.stringify({worker: path.relative(root, WORKER), reps: REPS, directo: DIRECT, results}, null, 1));
 else {
   console.log(`Worker: ${path.relative(root, WORKER) || WORKER} · ${REPS} repeticiones · ${DIRECT ? 'socket directo' : 'vía Worker de entrada'} · CPU del aislamiento en ms (p50 / p90 / máx)`);
-  for (const r of results) console.log(`${r.type.padEnd(15)} ${r.label.padEnd(26)} ${String(r.size).padStart(9)} B  nueva ${r.nueva.p50.toFixed(2)} / ${r.nueva.p90.toFixed(2)} / ${r.nueva.max.toFixed(2)}   duplicada ${r.duplicada.p50.toFixed(2)} / ${r.duplicada.p90.toFixed(2)} / ${r.duplicada.max.toFixed(2)}   | ${r.top.join(' ; ')}`);
+  for (const r of results) console.log(`${r.type.padEnd(15)} ${r.label.padEnd(26)} ${String(r.size).padStart(9)} B  nueva ${r.nueva.p50.toFixed(2)} / ${r.nueva.p90.toFixed(2)} / ${r.nueva.max.toFixed(2)}   reintento ${r.reintento.p50.toFixed(2)} / ${r.reintento.p90.toFixed(2)} / ${r.reintento.max.toFixed(2)}   duplicada ${r.duplicada.p50.toFixed(2)} / ${r.duplicada.p90.toFixed(2)} / ${r.duplicada.max.toFixed(2)}   | ${r.top.join(' ; ')}`);
 }

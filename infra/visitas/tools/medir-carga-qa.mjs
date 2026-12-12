@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* 1.5.4–1.5.5 · Medición REAL de CPU de PUT /v1/blobs/:sha en el Worker QA (guía: CPU_WORKER_WORK.md § 3.7 y § 3.8).
-   Cuatro modos, sin dependencias:
+/* 1.5.4–1.5.6 · Medición REAL de CPU de PUT /v1/blobs/:sha en el Worker QA (guía: CPU_WORKER_WORK.md § 3.7 a § 3.9).
+   Cinco modos, sin dependencias. Desde 1.5.6 cada fila guarda también la cabecera X-Visitas-Aislamiento (aislamiento,
+   orden de la solicitud en él y primeros usos; § 3.9).
 
    1) cargar: sube fotos SINTÉTICAS (cabecera JPEG/PNG real + bytes aleatorios) al Worker QA y anota, por petición, el
       estado HTTP, la ruta usada (cabecera X-Visitas-Carga), el Ray ID y el tiempo transcurrido. NO mide CPU: la CPU la da
@@ -40,7 +41,18 @@
       método, ruta y caso: n, CPU P50 / P99 / máx, wall P50, resultados distintos de «ok» y «exceededCpu».
         node tools/medir-carga-qa.mjs resumir --tail=tail-carga.jsonl [--json]
       Veredicto por grupo PUT: CUMPLE si máx < 10 ms, P99 < 8 ms y 0 exceededCpu; con menos de 100 muestras el P99 es
-      prácticamente el máximo y se marca «P99 no estimable». */
+      prácticamente el máximo y se marca «P99 no estimable».
+
+   5) arranque (1.5.6, § 3.9): secuencia corta y ORDENADA para separar el arranque en frío del primer uso de cada pieza.
+      Pasos: «quota» (GET /v1/quota: sesión + 1 RPC), «head» (HEAD de un SHA inexistente: 404, sin R2), «foto» (foto
+      sintética NUEVA de --foto-bytes) y «pdf» (variante NUEVA del PDF de --pdf: el mismo archivo con una cola única de
+      espacios tras %%EOF, que la validación admite; contenido y legibilidad idénticos; sin --pdf, PDF sintético de
+      18 618 bytes). Cada fila anota la cabecera X-Visitas-Aislamiento y la clasificación del paso: «frio» (primera
+      solicitud /v1 del aislamiento), «primer-pdf» (primera validación de PDF del aislamiento ya activo), «posterior»,
+      u «otro-aislamiento» (la secuencia cambió de aislamiento: ese paso no es comparable). La CPU se une por Ray ID o
+      ?m= con `wrangler tail`. Crea objetos NUEVOS en R2 QA (pequeños; se informa el total) y cuentan en la cuota.
+        VISITAS_TECNICO_TOKEN=... node tools/medir-carga-qa.mjs arranque --url=... --secuencia=quota,foto,pdf,pdf,pdf \
+          [--pdf=digital.pdf] [--foto-bytes=1000000] [--etiqueta=v1] [--salida=arranque-qa.jsonl] [--confirmar] */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
@@ -141,7 +153,7 @@ async function cargar() {
     const t0 = performance.now();
     const r = await fetch(`${origin}/v1/blobs/${sha}?m=${encodeURIComponent(m)}`, {method: 'PUT', headers: {Authorization: `Bearer ${token}`, 'Content-Type': type}, body: bytes});
     await r.arrayBuffer();
-    return {status: r.status, carga: r.headers.get('x-visitas-carga'), ray: r.headers.get('cf-ray'), ms: Math.round(performance.now() - t0)};
+    return {status: r.status, carga: r.headers.get('x-visitas-carga'), ray: r.headers.get('cf-ray'), aislamiento: r.headers.get('x-visitas-aislamiento'), ms: Math.round(performance.now() - t0)};
   };
   if (process.argv.includes('--probar-alterado')) {
     const good = synth('image/jpeg', 1000000), bad = synth('image/jpeg', 1000000), h = crypto.createHash('sha256').update(good).digest('hex');
@@ -210,7 +222,7 @@ async function reutilizar() {
     const t0 = performance.now();
     const r = await fetch(`${origin}/v1/blobs/${f.sha}?m=${encodeURIComponent(m)}`, {method, headers: {Authorization: `Bearer ${token}`, ...(body ? {'Content-Type': f.type} : {})}, body});
     await r.arrayBuffer();
-    return {status: r.status, carga: r.headers.get('x-visitas-carga'), ray: r.headers.get('cf-ray'), ms: Math.round(performance.now() - t0)};
+    return {status: r.status, carga: r.headers.get('x-visitas-carga'), ray: r.headers.get('cf-ray'), aislamiento: r.headers.get('x-visitas-aislamiento'), ms: Math.round(performance.now() - t0)};
   };
   const write = (f, fase, rep, r) => {
     counts[f.label] = counts[f.label] || 0;
@@ -243,6 +255,61 @@ async function reutilizar() {
   out.end(); console.log(`Listo: ${outFile}. Resuma con: node tools/medir-carga-qa.mjs resumir --tail=<archivo del tail>`);
 }
 
+/* 1.5.6 · Variante única de un PDF real: cola de espacios y saltos tras %%EOF (admitida por la validación: «solo
+   espacios después»), que codifica (corrida, k) en binario. Los bytes del documento no cambian. */
+export function pdfVariant(base, k, run = 0) {
+  const n = BigInt(run) * 4096n + BigInt(k); let bits = '';
+  for (let i = 0n; i < 64n; i++) bits += (n >> i) & 1n ? '\n' : ' ';
+  return Buffer.concat([base, Buffer.from(bits + '\n')]);
+}
+export function parseAislamiento(h) {
+  const m = /^id=([0-9a-f]{8});n=(\d+);pdf=(\d+);jwks=(\d+);claves=(\d+);sesiones=(\d+)$/.exec(h || '');
+  return m ? {id: m[1], n: +m[2], pdf: +m[3], jwks: +m[4], claves: +m[5], sesiones: +m[6]} : null;
+}
+/* Clasifica cada paso por su cabecera: frío, primer PDF de un aislamiento activo, posterior u otro aislamiento. */
+export function clasificarArranque(rows) {
+  let id = null;
+  return rows.map(r => {
+    const a = parseAislamiento(r.aislamiento); if (!a) return {...r, clase: 'sin-cabecera'};
+    const cambio = id !== null && a.id !== id; id = a.id;
+    const clase = cambio ? 'otro-aislamiento' : a.n === 1 ? 'frio' : r.paso === 'pdf' && a.pdf === 1 ? 'primer-pdf' : 'posterior';
+    return {...r, clase};
+  });
+}
+
+async function arranque() {
+  const origin = hostQa(argOf('url', process.env.VISITAS_WORKER_URL || ''));
+  const t1 = process.env.VISITAS_TECNICO_TOKEN; if (!t1) throw new Error('Falta VISITAS_TECNICO_TOKEN (técnico de QA).');
+  const pasos = argOf('secuencia', 'quota,foto,pdf,pdf,pdf').split(','), fotoBytes = Number(argOf('foto-bytes', 1000000)), etiqueta = argOf('etiqueta', 'v1');
+  for (const p of pasos) if (!['quota', 'head', 'foto', 'pdf'].includes(p)) throw new Error(`Paso desconocido: ${p} (quota | head | foto | pdf)`);
+  const pdfFile = argOf('pdf', null), base = pdfFile ? fs.readFileSync(pdfFile) : synth('application/pdf', 18618, 'arranque-qa', 0), outFile = argOf('salida', 'arranque-qa.jsonl');
+  const run = crypto.randomInt(1, 2 ** 40), nuevos = pasos.filter(p => p === 'foto').length * fotoBytes + pasos.filter(p => p === 'pdf').length * (base.length + 65);
+  console.log(`Plan: ${pasos.join(' → ')} (etiqueta ${etiqueta}). Objetos nuevos en R2 QA: ${pasos.filter(p => p === 'foto' || p === 'pdf').length}, ` +
+    `${(nuevos / 1e6).toFixed(2)} MB (quedan guardados y cuentan en la cuota). Para medir el frío, ejecútelo justo después de desplegar.`);
+  if (!process.argv.includes('--confirmar')) { console.log('Sin --confirmar no se envía nada.'); return; }
+  const out = fs.createWriteStream(outFile, {flags: 'a'}), rows = [];
+  for (const [i, paso] of pasos.entries()) {
+    const m = `arranque-${etiqueta}-${i + 1}-${paso}`;
+    let method = 'PUT', sha = shaOf(crypto.randomBytes(32)), body, type;
+    if (paso === 'quota') method = 'GET';
+    else if (paso === 'head') method = 'HEAD';
+    else if (paso === 'foto') { body = synth('image/jpeg', fotoBytes); type = 'image/jpeg'; sha = shaOf(body); }
+    else { body = pdfVariant(base, i, run); type = 'application/pdf'; sha = shaOf(body); }
+    const t0 = performance.now(), path = paso === 'quota' ? '/v1/quota' : `/v1/blobs/${sha}`;
+    const r = await fetch(`${origin}${path}?m=${encodeURIComponent(m)}`, {method, headers: {Authorization: `Bearer ${t1}`, ...(type ? {'Content-Type': type} : {})}, body});
+    await r.arrayBuffer();
+    rows.push({t: new Date().toISOString(), caso: m, paso, orden: i + 1, ...(body ? {sha, bytes: body.length} : {}), status: r.status, carga: r.headers.get('x-visitas-carga'),
+      ray: r.headers.get('cf-ray'), aislamiento: r.headers.get('x-visitas-aislamiento'), ms: Math.round(performance.now() - t0)});
+    if (r.status >= 500 || r.status === 401) { console.error('Detenido: el Worker respondió', r.status); break; }
+  }
+  for (const row of clasificarArranque(rows)) {
+    out.write(JSON.stringify(row) + '\n');
+    console.log(`${row.orden}. ${row.paso.padEnd(5)} ${row.status} ${String(row.carga || '-').padEnd(10)} ${String(row.ms).padStart(5)} ms  ${row.clase.padEnd(16)} ${row.aislamiento || '-'}  ray=${row.ray || '-'}`);
+  }
+  out.end(); if (rows.some(r => r.status >= 500 || r.status === 401)) process.exitCode = 1;
+  console.log(`Listo: ${outFile}. CPU por paso: una con wrangler tail por Ray ID o por ?m=${'arranque-' + etiqueta}-*.`);
+}
+
 function generar() {
   const seed = argOf('semilla', null), dir = argOf('dir', null);
   if (!seed || !dir) throw new Error('generar requiere --semilla y --dir');
@@ -269,7 +336,7 @@ function resumir() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const mode = process.argv[2];
-  const modes = {cargar, reutilizar, generar, resumir};
-  Promise.resolve(modes[mode] ? modes[mode]() : (() => { throw new Error('Modo: cargar | reutilizar | generar | resumir'); })())
+  const modes = {cargar, reutilizar, generar, resumir, arranque};
+  Promise.resolve(modes[mode] ? modes[mode]() : (() => { throw new Error('Modo: cargar | reutilizar | generar | resumir | arranque'); })())
     .catch(e => { console.error(e.message); process.exit(1); });
 }

@@ -10,7 +10,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startStack} from '../dev/stack.mjs';
 import {PG_VERSION} from '../dev/pg.mjs';
-import {hostQa, parseConcatenated, summarize, pct, synth, loadFiles} from '../tools/medir-carga-qa.mjs';
+import {hostQa, parseConcatenated, summarize, pct, synth, loadFiles, pdfVariant, parseAislamiento, clasificarArranque} from '../tools/medir-carga-qa.mjs';
 import {validatePdf} from '../worker/src/pdf.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,7 +58,7 @@ describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION}
   let S, tok = {}, dir;
   const login = async who => (await (await fetch(S.workerUrl + '/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: S.users[who].email, password: S.users[who].password})})).json()).token;
   before(async () => {
-    S = await startStack({pgPort: 54520 + v, apiPort: 54530 + v, workerPort: 4710 + v, maxPhotoBytes: 12000000});
+    S = await startStack({pgPort: 54520 + v, apiPort: 54530 + v, workerPort: 4710 + v, maxPhotoBytes: 12000000, bindings: {ACCEPT_DOCUMENTS: '1'}});
     await S.db.db.query(APPLY);
     for (const who of ['tecnicoA', 'tecnicoB', 'supervisor']) tok[who] = await login(who);
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'medir-carga-'));
@@ -89,6 +89,7 @@ describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION}
     const g = (await S.db.db.query(`select source, count(*)::int as n from visitas.blob_grants group by source order by source`)).rows;
     assert.deepEqual(g, [{source: 'carga', n: 9}, {source: 'duplicado', n: 8}]);
     assert.ok(rows.every(x => /^[0-9a-f]{64}$/.test(x.sha)), '1.5.5: cada fila guarda el SHA-256');
+    assert.ok(rows.every(x => parseAislamiento(x.aislamiento)), '1.5.6: cada fila guarda X-Visitas-Aislamiento');
   });
 
   test('reutilizar: mide HEAD, confirmación del poseedor y deduplicación sobre originales ya registrados, sin crear objetos nuevos', async () => {
@@ -127,5 +128,28 @@ describe(`medir-carga-qa cargar contra el Worker local (PostgreSQL ${PG_VERSION}
     const man = fs.readFileSync(path.join(gen, 'manifiesto.tsv'), 'utf8').trim().split('\n').map(l => l.split('\t'));
     assert.deepEqual(man.map(m => m[0]), shas, 'generar produce exactamente los mismos archivos');
     for (const [h, , , name] of man) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(gen, name))).digest('hex'), h);
+  });
+
+  test('1.5.6 arranque: variantes de PDF válidas y únicas, cabecera por paso y clasificación frío / primer PDF / posterior', async () => {
+    const base = fs.readFileSync(path.join(here, 'fixtures/pdf/digital.pdf')), a = pdfVariant(base, 1, 7), b = pdfVariant(base, 2, 7), c = pdfVariant(base, 1, 8);
+    assert.equal(new Set([a, b, c].map(x => crypto.createHash('sha256').update(x).digest('hex'))).size, 3, 'cada variante es un original distinto');
+    for (const x of [a, b, c]) { assert.ok(x.subarray(0, base.length).equals(base), 'el documento no cambia'); assert.equal((await validatePdf(new Uint8Array(x))).ok, true); }
+    const h = n => `id=abcd1234;n=${n};pdf=0;jwks=0;claves=0;sesiones=${n}`;
+    assert.deepEqual(clasificarArranque([{paso: 'quota', aislamiento: h(1)}, {paso: 'pdf', aislamiento: h(2).replace('pdf=0', 'pdf=1')}, {paso: 'pdf', aislamiento: h(3).replace('pdf=0', 'pdf=2')},
+      {paso: 'pdf', aislamiento: 'id=ffff0000;n=1;pdf=1;jwks=0;claves=0;sesiones=1'}, {paso: 'foto', aislamiento: null}]).map(r => r.clase),
+      ['frio', 'primer-pdf', 'posterior', 'otro-aislamiento', 'sin-cabecera']);
+    const salida = path.join(dir, 'a.jsonl'), args = ['arranque', `--url=${S.workerUrl}`, '--secuencia=quota,head,foto,pdf,pdf', '--foto-bytes=200000',
+      `--pdf=${path.join(here, 'fixtures/pdf/digital.pdf')}`, '--etiqueta=prueba', `--salida=${salida}`];
+    const env = {VISITAS_TECNICO_TOKEN: tok.tecnicoA}, keys0 = (await S.r2Keys()).length;
+    const plan = await run(args, env); assert.equal(plan.code, 0, plan.stderr); assert.match(plan.stdout, /Objetos nuevos en R2 QA: 3/); assert.equal(fs.existsSync(salida), false);
+    assert.equal((await run(['arranque', `--url=${S.workerUrl}`, '--secuencia=quota,borrar'], env)).code, 1, 'pasos desconocidos se rechazan');
+    const r = await run([...args, '--confirmar'], env); assert.equal(r.code, 0, r.stderr + r.stdout);
+    const raw = fs.readFileSync(salida, 'utf8'), rows = raw.trim().split('\n').map(l => JSON.parse(l));
+    assert.deepEqual(rows.map(x => [x.paso, x.status]), [['quota', 200], ['head', 404], ['foto', 201], ['pdf', 201], ['pdf', 201]]);
+    const iso = rows.map(x => parseAislamiento(x.aislamiento));
+    assert.ok(iso.every(Boolean) && new Set(iso.map(x => x.id)).size === 1);
+    assert.deepEqual(iso.map(x => x.n - iso[0].n), [0, 1, 2, 3, 4]); assert.equal(iso[4].pdf - iso[2].pdf, 2, 'dos validaciones de PDF');
+    assert.ok(rows.every(x => x.clase === 'posterior' || x.clase === 'primer-pdf'), 'el aislamiento local ya estaba activo: nada es «frío»');
+    assert.equal((await S.r2Keys()).length, keys0 + 3); assert.ok(!raw.includes(tok.tecnicoA) && !r.stdout.includes(tok.tecnicoA), 'los tokens no se escriben');
   });
 });

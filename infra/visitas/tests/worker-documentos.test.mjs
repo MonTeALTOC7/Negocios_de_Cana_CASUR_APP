@@ -130,6 +130,22 @@ describe(`Worker con documentos (PostgreSQL ${PG_VERSION} + propuesta aplicada)`
     assert.equal(g.status, 200); assert.match(g.headers.get('content-disposition'), /^attachment; filename="documento-[0-9a-f]{12}\.pdf"$/);
   });
 
+  test('1.5.6: cabecera X-Visitas-Aislamiento (workerd real): orden en el aislamiento y primeros usos, sin datos personales', async () => {
+    const login = async u => (await (await fetch(S.workerUrl + '/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: S.users[u].email, password: S.users[u].password})})).json()).token;
+    const t = await login('tecnicoB'), RE = /^id=([0-9a-f]{8});n=(\d+);pdf=(\d+);jwks=(\d+);claves=(\d+);sesiones=(\d+)$/;
+    const iso = async (p, init = {}) => { const r = await fetch(S.workerUrl + p, {...init, headers: {Authorization: 'Bearer ' + t, ...(init.headers || {})}}); await r.arrayBuffer(); return [r.status, r.headers.get('x-visitas-aislamiento')]; };
+    const parse = h => { const m = RE.exec(h || ''); assert.ok(m, 'formato: ' + h); return {id: m[1], n: +m[2], pdf: +m[3], jwks: +m[4], claves: +m[5], sesiones: +m[6]}; };
+    const [s1, h1] = await iso('/v1/quota'), [s2, h2] = await iso('/v1/quota'); assert.deepEqual([s1, s2], [200, 200]);
+    const a = parse(h1), b = parse(h2);
+    assert.equal(b.id, a.id, 'mismo aislamiento en Miniflare'); assert.equal(b.n, a.n + 1, 'n cuenta las solicitudes /v1 del aislamiento');
+    assert.equal(b.sesiones, a.sesiones + 1, 'SESSION_CHECK_TTL=0: cada solicitud verifica la sesión'); assert.equal(b.pdf, a.pdf);
+    const body = uniquePdf(), [s3, h3] = await iso('/v1/blobs/' + sha(body), {method: 'PUT', headers: {'Content-Type': 'application/pdf'}, body});
+    assert.equal(s3, 201); const c = parse(h3); assert.deepEqual([c.n, c.pdf], [b.n + 1, b.pdf + 1], 'una validación de PDF');
+    const [s4, h4] = await iso('/v1/quota', {headers: {Authorization: 'Bearer x'}}); assert.equal(s4, 401); assert.equal(parse(h4).n, c.n + 1, 'también en errores');
+    for (const h of [h1, h2, h3, h4]) for (const u of Object.values(S.users)) assert.ok(!h.includes(u.id) && !h.includes(u.email), 'sin identificadores de usuario');
+    assert.equal((await fetch(S.workerUrl + '/health')).headers.get('x-visitas-aislamiento'), null, 'solo en /v1');
+  });
+
   test('ACCEPT_DOCUMENTS desactivado: PDF válido → 415 sin reservar ni escribir; las fotos siguen igual', async () => {
     const d = direct({ACCEPT_DOCUMENTS: ''}), t = jwtFor('tecnicoA'), before0 = await counts();
     const r = await put(d, t, fixture('digital.pdf')); assert.equal(r.status, 415);

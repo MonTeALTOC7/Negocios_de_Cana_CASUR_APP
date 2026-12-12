@@ -15,6 +15,8 @@
      1.5.5: si el original ya existía y el usuario YA lo posee, o el registro que edita ya refiere ese mismo archivo, se
      confirma sin leer el cuerpo (200, verified: false; sin acreditar nada nuevo). PDF o sin longitud nuevos: el SHA-256 lo
      verifica R2, como en las imágenes; el Worker lo calcula solo para acreditar una posesión.
+     1.5.6: cabecera de diagnóstico X-Visitas-Aislamiento en /v1 (aislamiento, orden y primeros usos; sin datos personales
+     ni secretos) para distinguir en QA el arranque en frío del primer uso de cada pieza. Sin cambios de comportamiento.
      Si cualquier verificación o la cuota no puede comprobarse, NO se escribe (falla cerrado: 503). Lecturas: perfil activo,
      RLS y cargo de una operación clase B antes de leer R2. HEAD se resuelve en la base, sin tocar R2.
      1.5.3 (con la propuesta r3 aplicada): POSESIÓN de archivos (visitas.blob_grants) para fotos y documentos. Solo se posee
@@ -67,10 +69,19 @@ function need(env, ...parts) {
 }
 const base = env => String(env.SUPABASE_URL || '').replace(/\/$/, '');
 
+/* 1.5.6 · Diagnóstico de primer uso (CPU_WORKER_WORK.md § 3.9). Por aislamiento: un identificador aleatorio, el orden de cada
+   petición /v1 y cuántas veces se usó cada pieza con costo de primer uso: validación PDF, descarga de claves JWKS, importación
+   de la clave HMAC y consulta de sesión a Auth. Con «n=1» la petición fue la primera del aislamiento; con «pdf=1», el primer
+   PDF validado en él. Con peticiones concurrentes en el mismo aislamiento los contadores son el estado al responder. No
+   expone datos personales ni secretos; no cambia ninguna decisión. */
+const iso = {id: '', n: 0, pdf: 0, jwks: 0, claves: 0, sesiones: 0};
+const isoHeader = () => `id=${iso.id};n=${iso.n};pdf=${iso.pdf};jwks=${iso.jwks};claves=${iso.claves};sesiones=${iso.sesiones}`;
+
 /* ---------- JWT ---------- */
 let jwksCache = null;
 async function jwks(env) {
   if (jwksCache && jwksCache.until > Date.now()) return jwksCache.keys;
+  iso.jwks++;
   const r = await fetch(`${base(env)}/auth/v1/.well-known/jwks.json`).catch(() => null);
   if (!r?.ok) throw new HttpError(503, 'No se pudieron obtener las claves públicas de autenticación', 'UNAVAILABLE');
   const {keys = []} = await r.json(); jwksCache = {keys, until: Date.now() + 600000}; return keys;
@@ -109,10 +120,10 @@ export async function verifyJwt(token, env) {
    Se consulta GET /auth/v1/user (GoTrue verifica que la sesión del claim session_id exista) y se recuerda SESSION_CHECK_TTL
    segundos por sesión (30 por defecto, máximo 120; 0 = siempre consultar). Si Auth no responde, se rechaza (503). */
 const sessionOk = new Map();
-async function checkSession(env, token, claims) {
+export async function checkSession(env, token, claims) {
   const ttl = Math.min(Math.max(Number(env.SESSION_CHECK_TTL ?? 30) || 0, 0), 120) * 1000, hit = sessionOk.get(claims.session_id);
   if (ttl && hit && hit > Date.now()) return;
-  let r;
+  let r; iso.sesiones++;
   try { r = await fetch(`${base(env)}/auth/v1/user`, {headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token}}); }
   catch { throw new HttpError(503, 'No se pudo verificar la sesión', 'UNAVAILABLE'); }
   if (r.status === 401 || r.status === 403 || r.status === 404) { sessionOk.delete(claims.session_id); throw new HttpError(401, 'La sesión ya no es válida', 'AUTH'); }
@@ -121,7 +132,7 @@ async function checkSession(env, token, claims) {
 }
 
 /* ---------- Supabase (con el token del usuario: aplica la RLS) ---------- */
-async function rpc(env, token, fn, args) {
+export async function rpc(env, token, fn, args) {
   let r;
   try {
     r = await fetch(`${base(env)}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token,
@@ -159,12 +170,12 @@ async function requireProfile(env, token) {
 }
 
 /* ---------- Originales (R2 privado) ---------- */
-const objectKey = sha => `originales/${sha.slice(0, 2)}/${sha}`;
+export const objectKey = sha => `originales/${sha.slice(0, 2)}/${sha}`;
 /* La clave HMAC se importa una vez por aislamiento y secreto (importKey es lo más costoso en CPU de cada firma). */
 const hmacKeys = new Map();
 function hmacKey(secret) {
   let k = hmacKeys.get(secret);
-  if (!k) { k = crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']); if (hmacKeys.size > 4) hmacKeys.clear(); hmacKeys.set(secret, k); }
+  if (!k) { iso.claves++; k = crypto.subtle.importKey('raw', enc.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']); if (hmacKeys.size > 4) hmacKeys.clear(); hmacKeys.set(secret, k); }
   return k;
 }
 async function hmacHex(secret, text) {
@@ -273,7 +284,7 @@ async function putBuffered(request, env, claims, token, sha, type, len, max, wha
   if (!bytes.byteLength) throw new HttpError(400, 'Archivo vacío');
   if (!sniffsAs(type, bytes)) throw new HttpError(415, isPdf ? 'El contenido no es un PDF' : 'El contenido no es una imagen del tipo declarado');   // 4) firma de contenido
   if (isPdf) {                                                                                                               // 4b) estructura PDF acotada (1.5.2)
-    const v = await validatePdf(bytes);
+    iso.pdf++; const v = await validatePdf(bytes);
     if (!v.ok) throw new HttpError(422, `El PDF está dañado, truncado o no es compatible: ${v.reason}`, 'PDF_INVALID');
   }
   const rsv = await reserve(env, token, sha, bytes.byteLength, type);                                                       // 6) cuota atómica (bytes + clase A)
@@ -363,7 +374,7 @@ async function feed(writable, head, body, done) {
   const w = writable.getWriter(); await w.write(head); w.releaseLock();
   if (done) await writable.close(); else await body.pipeTo(writable);
 }
-const putOptions = (env, claims, sha, type) => ({sha256: sha, httpMetadata: {contentType: type},
+export const putOptions = (env, claims, sha, type) => ({sha256: sha, httpMetadata: {contentType: type},
   customMetadata: {uploadedBy: claims.sub, environment: env.ENVIRONMENT || '', uploadedAt: new Date().toISOString()}});
 async function reserve(env, token, sha, size, type) {
   const rsv = await guardedRpc(env, token, 'reserve_upload', {p_sha: sha, p_size: size, p_type: type});
@@ -476,6 +487,7 @@ export default {
         if (!SHA_RE.test(sha) || !Number.isInteger(exp) || exp <= now || exp - now > 600 || !UUID_RE.test(uid) || !(await hmacValid(env.FILE_URL_SECRET, `${sha}:${exp}:${uid}`, sig))) throw new HttpError(403, 'Enlace vencido o inválido');
         res = await serveObject(env, sha);
       } else if (p.startsWith('/v1/')) {
+        iso.id ||= crypto.randomUUID().slice(0, 8); iso.n++; c['X-Visitas-Aislamiento'] = '';   // se completa al responder
         need(env, 'supabase');
         const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), claims = await verifyJwt(token, env);
         await checkSession(env, token, claims);
@@ -506,10 +518,12 @@ export default {
           res = json({url: `${url.origin}/v1/files/${blob[1]}?exp=${exp}&uid=${uid}&sig=${sig}`, expiresAt: new Date(exp * 1000).toISOString()});
         } else throw new HttpError(404, 'Ruta no encontrada');
       } else throw new HttpError(404, 'Ruta no encontrada');
+      if ('X-Visitas-Aislamiento' in c) c['X-Visitas-Aislamiento'] = isoHeader();
       for (const [k, v] of Object.entries(c)) res.headers.set(k, v);
       return res;
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
+      if ('X-Visitas-Aislamiento' in c) c['X-Visitas-Aislamiento'] = isoHeader();
       return json({error: e instanceof HttpError ? e.message : 'Error interno', code: e.code || null, ...(e.extra || {})}, status, {...c, ...(e.headers || {})});
     }
   },

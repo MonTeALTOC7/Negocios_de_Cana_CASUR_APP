@@ -1,6 +1,15 @@
 # Medición de CPU del Worker Visitas en QA (guía para Work)
 
-> Estado (1.5.5): **Worker 1.5.4 desplegado en QA y medido por Work.** La carga nueva cuesta 3 ms (P50) y 3–5 ms
+> Estado (1.5.6): **Worker 1.5.5 desplegado en QA (con la SQL 20261211000100) y aprobado por Work**, salvo C12 y la
+> parte de F13 que depende de ella. La 1.5.6 (candidata, sin desplegar) agrega:
+> - la cabecera de diagnóstico `X-Visitas-Aislamiento` y la medición `arranque` (§ 3.9: primer PDF);
+> - el arnés QA aparte para C12 determinista (§ 3.10);
+> - el diagnóstico de la deduplicación de 5 MB, con una alternativa documentada (§ 3.11);
+> - el cierre de sesiones sintéticas (§ 3.12).
+>
+> No cambia el comportamiento del Worker operativo ni la base.
+>
+> Estado anterior (1.5.5): **Worker 1.5.4 desplegado en QA y medido por Work.** La carga nueva cuesta 3 ms (P50) y 3–5 ms
 > (máximo) a 1, 3 y 5 MB. El «reintento» por `PUT` directo llegaba a 11–14 ms a 5 MB.
 >
 > La **1.5.5** (§ 3.8, candidata, sin desplegar) confirma sin calcular el SHA-256:
@@ -464,7 +473,9 @@ elimina por completo la ruta frecuente del caso D.
 4. Resume con `node infra/visitas/tools/medir-carga-qa.mjs resumir --tail=tail-155.jsonl`. Aparece un grupo por caso
    (`?m=…-head`, `…-reintento`, `…-duplicado`).
 
-**Recuperación de reserva pendiente con objeto presente (C) y conciliación con objetos.** Hasta ahora Work solo midió
+**Recuperación de reserva pendiente con objeto presente (C) y conciliación con objetos.** _Desde 1.5.6 se reemplaza por el
+procedimiento determinista de § 3.10, que no depende de interrumpir subidas; lo que sigue queda como referencia._
+Hasta ahora Work solo midió
 la conciliación sin objeto: 8 ms con lote de 5 y 5 ms con lote de 3. Para crear pendientes **con objeto** sin tocar el
 código:
 
@@ -539,6 +550,287 @@ es la activación del cliente ni la liberación.
 - En todos los casos: 0 `exceededCpu`, 0 pérdidas (SHA-256 de cada descarga igual al registrado), sin posesiones
   indebidas, y P99 < 8 ms cuando haya 100 o más muestras por grupo.
 
+### 3.9 Primer PDF: arranque en frío frente a primer uso (1.5.6)
+
+**Lo medido por Work (Worker 1.5.5, QA):**
+- Diez variantes del PDF digital de 18 618 bytes: 11, 4, 4, 4, 3, 3, 4, 3, 3 y 4 ms (mediana 4, máximo 11). Ray ID del
+  primero: `a689d8236ab56bba`. En la ventana anterior el primer PDF también costó 11 ms.
+- Resto de la ventana:
+  - escaneado: 3 ms;
+  - 150 KB: 4 ms;
+  - 300 KB: 4 ms;
+  - unos 2,5 MiB: 6 ms;
+  - confirmación de PDF: 5 ms;
+  - deduplicación de PDF: 6 ms.
+- 30 trazas, 0 `exceededCpu`.
+- Ambas ventanas empezaron justo **después de un despliegue** (activar `ACCEPT_DOCUMENTS`), así que ese PDF fue la
+  **primera solicitud de un aislamiento nuevo**.
+
+**Diagnóstico local (1.5.6). Es una hipótesis acotada, no una causa demostrada en Cloudflare.**
+
+1. **Validador en frío** (Node, proceso nuevo por medición):
+   - `validatePdf` sobre `digital.pdf` cuesta unos 1,1–1,3 ms la primera vez y 0,1–0,2 ms las siguientes;
+   - escaneado: unos 1,0 ms la primera vez.
+   - El primer uso del validador (compilación perezosa de sus funciones y expresiones regulares) explica como mucho
+     **~1 ms** de los 7 ms de exceso.
+2. **Aislamiento nuevo en workerd** (`tools/perfilar-arranque.mjs`, un Miniflare nuevo por ronda, 6 rondas, ES256;
+   mediana por paso, ms locales):
+
+   | Secuencia | Paso 1 | Paso 2 | Paso 3 | Paso 4 | Paso 5 |
+   |---|---|---|---|---|---|
+   | `pdf-primero` (5 PDF) | 21,1 | 14,9 | 12,1 | 12,3 | 11,9 |
+   | `auth-primero` (HEAD y 3 PDF) | HEAD 7,0 | PDF 17,8 | 12,1 | 11,7 | — |
+   | `foto-primero` (foto y 3 PDF) | foto 17,8 | PDF 14,9 | 12,0 | 12,2 | — |
+
+   - El exceso del primer paso aparece **sea cual sea la primera solicitud** (PDF, HEAD o foto).
+   - Cuando el PDF no va primero, su exceso baja de unos 9 ms a 3–6 ms.
+   - Por función, el exceso del primer paso de `pdf-primero` es:
+     - `fetch` 6,7 ms: primera subpetición (pila de red, TLS y JSON de Supabase);
+     - `putBuffered` 1,1, `base` 1,1, `hex` 1,0, `sign` 0,7 y `tableSection` 0,3 ms: compilación perezosa del primer
+       uso.
+3. **Criptografía:** se probó en workerd la primera importación HMAC, la primera verificación ES256 y la primera
+   SHA-256. No hay un costo de primer uso estable: los picos de ~1 ms cambian de operación entre rondas (recolector y
+   ruido).
+
+**Conclusión:** el pico del primer PDF es casi todo **costo de arranque del aislamiento**: primeras subpeticiones,
+JWT/JWKS y compilación del código que se usa por primera vez. No es costo del validador. **No se optimiza el
+validador:** su aporte (~1 ms) no lo justifica. Tampoco se agregan solicitudes de calentamiento.
+
+Para confirmarlo o descartarlo **en Cloudflare**, la 1.5.6 agrega una cabecera de diagnóstico. No contiene datos
+personales ni secretos:
+
+```
+X-Visitas-Aislamiento: id=<8 hex al azar por aislamiento>;n=<orden de la solicitud /v1 en ese aislamiento>;pdf=<validaciones de PDF>;jwks=<descargas JWKS>;claves=<importaciones HMAC>;sesiones=<consultas de sesión>
+```
+
+- `n=1` es la primera solicitud del aislamiento (frío).
+- `pdf=1` en un aislamiento con `n>1` es el primer PDF de un aislamiento ya activo.
+- Si el `id` cambia entre dos solicitudes, las atendieron aislamientos distintos y no se comparan.
+- La cabecera solo aparece en `/v1/*`. La PWA no la lee: no cambia la compatibilidad.
+
+**Medición progresiva para Work** (técnico sintético; con autorización, `ACCEPT_DOCUMENTS = "1"` solo durante la
+ventana):
+
+1. Despliega el Worker 1.5.6 en QA. El despliegue crea aislamientos nuevos. Abre el tail:
+   `npx wrangler tail casur-visitas-14-qa --format json > tail-156-arranque.jsonl`.
+2. Corre de inmediato tres secuencias, en este orden y con 1 minuto entre ellas:
+   ```bash
+   VISITAS_TECNICO_TOKEN=... node infra/visitas/tools/medir-carga-qa.mjs arranque --url="$WORKER_QA" --secuencia=pdf,pdf,pdf,pdf,pdf --pdf=infra/visitas/tests/fixtures/pdf/digital.pdf --etiqueta=s1 --confirmar
+   VISITAS_TECNICO_TOKEN=... node infra/visitas/tools/medir-carga-qa.mjs arranque --url="$WORKER_QA" --secuencia=quota,pdf,pdf,pdf --pdf=<el PDF digital de 18 618 bytes> --etiqueta=s2 --confirmar
+   VISITAS_TECNICO_TOKEN=... node infra/visitas/tools/medir-carga-qa.mjs arranque --url="$WORKER_QA" --secuencia=quota,foto,pdf,pdf --foto-bytes=1000000 --pdf=<el mismo> --etiqueta=s3 --confirmar
+   ```
+   - `s1` reproduce lo observado: PDF en frío.
+   - `s2` y `s3` separan el frío (paso `quota`, o `foto`) del primer PDF en un aislamiento activo.
+   - Cada PDF es una variante **nueva** del mismo archivo: igual byte a byte, más una cola única de espacios tras
+     `%%EOF` que la validación admite. Total: 12 PDF pequeños y 1 foto de 1 MB en R2 QA.
+3. Repite las tres secuencias tras un segundo despliegue (o al día siguiente) para tener dos ventanas.
+4. Une la CPU con el tail por Ray ID o por `?m=arranque-<etiqueta>-<paso>`. La salida (`arranque-qa.jsonl`) clasifica
+   cada paso como `frio`, `primer-pdf`, `posterior` u `otro-aislamiento`.
+
+**Cómo leer el resultado:**
+
+| Si se observa | Conclusión | Acción |
+|---|---|---|
+| El paso `frio` cuesta 9–12 ms sea cual sea su tipo, y `primer-pdf` cuesta como los siguientes (≤ 5 ms) | Arranque del aislamiento; el validador no influye | Ninguna en código. Riesgo residual: ocurre una vez por aislamiento, tras despliegues o inactividad |
+| `primer-pdf` (con `n>1`) supera en ≥ 3 ms a los posteriores en las dos ventanas | Primer uso del validador o de su ruta | Avisar a Claude con el JSONL sin tokens: se perfila esa ruta con evidencia |
+| `frio` ≥ 10 ms con frecuencia, o con `exceededCpu` | Arranque costoso en Cloudflare | Avisar: se evalúa reducir el trabajo de la primera solicitud (no con calentamientos artificiales) |
+
+### 3.10 C12 determinista: conciliación con originales presentes (1.5.6)
+
+**Problema.** Para probar la conciliación con el objeto presente hacen falta tres condiciones a la vez:
+- una reserva oficial vencida;
+- el original completo en R2, con su SHA-256 y sus metadatos;
+- ningún registro.
+
+La interrupción por tiempo de § 3.8 depende de una ventana de milisegundos. El conector R2 de administración no fija el
+SHA ni los metadatos.
+
+**Solución: arnés QA aparte** (`infra/visitas/qa/c12/`). Es otro Worker (`casur-visitas-c12-qa`), con otro nombre y
+otra configuración. **No forma parte del bundle operativo:** `worker/src` no lo importa ni lo refiere, y una prueba lo
+verifica. Hace, con el JWT de un técnico sintético, exactamente lo que el Worker operativo hace antes de registrar:
+
+1. Valida JWT y sesión con las mismas funciones del Worker operativo.
+2. Llama a `reserve_upload` **oficial**: misma cuota, mismo cobro de operación A y mismo vencimiento de 15 minutos.
+3. Escribe el original en R2 con la opción `sha256` (R2 verifica la suma) y los **mismos metadatos** que el operativo
+   (`putOptions`).
+4. **Se detiene**: no firma, no llama a `register_blob` ni a `claim_blob` y no borra nada. La reserva queda pendiente.
+
+Después, todo lo demás lo hace el Worker **operativo**:
+- la conciliación (`/v1/admin/reconcile`);
+- el reintento normal del técnico;
+- HEAD, descarga y cuota.
+
+Nada se inserta en la base ni se simula.
+
+**Controles del arnés:**
+- Exige el secreto `QA_C12_SECRET` (≥ 32 caracteres) en la cabecera `X-QA-C12`. La comparación es de tiempo constante.
+  Sin el secreto configurado responde 503.
+- `ENVIRONMENT` no puede empezar por `prod` y debe coincidir con el entorno que informa la base.
+- El usuario debe estar en `QA_C12_USERS` (UUID de técnicos **sintéticos**) y tener rol `tecnico`. Un administrador,
+  aunque esté listado, se rechaza.
+- Pide `confirmar: "C12"` en el cuerpo, entre 1 y 6 elementos, y tamaños de 1 KB a 5 MB.
+- Una ejecución repetida (mismo id) se detiene **antes de escribir**: el objeto ya existe → 409. Si es un escenario
+  `ausente` repetido, `retry` → 409. Así no se acumulan objetos ni reservas por accidente.
+- Ningún técnico puede activarlo desde la PWA ni desde el Worker operativo: es otro host, con su propio secreto, y el
+  Worker operativo no tiene ninguna ruta ni cabecera nueva para esto.
+
+**Contenido de prueba.** Es reproducible: AES-CTR sobre `ejecución|usuario|índice|tamaño`, con cabecera JPEG. La CLI
+regenera los mismos bytes para verificar y recuperar.
+
+| Escenario | En R2 | Resultado esperado de la conciliación |
+|---|---|---|
+| `presente` | Bytes exactos | `registered` y posesión `conciliacion` del técnico |
+| `ausente` | Nada | `released` (la reserva se libera) |
+| `suma-incorrecta` | Mismo tamaño, un byte distinto (R2 guarda la suma de lo que recibió) | `mismatch`: no se registra y la reserva sigue |
+| `tamano-incorrecto` | Un byte menos | `mismatch` |
+
+Lotes predefinidos (`--escenario`):
+
+| Lote | Contenido | Tamaños |
+|---|---|---|
+| `lote3` | 3 presentes | 300 KB, 1 MB y 2 MB |
+| `lote5` | 5 presentes | 0,2 a 3 MB |
+| `mixto` | 3 presentes y 2 ausentes | — |
+| `suma` | 1 presente y 1 con suma incorrecta | — |
+| `tamano` | 1 presente y 1 con tamaño incorrecto | — |
+
+Los `mismatch` se resuelven con el **reintento normal** del técnico (`recuperar`): `PUT` con el contenido correcto por
+el Worker operativo. Reutiliza la reserva, R2 verifica y sobrescribe el objeto incorrecto bajo esa clave, y se
+registra. **No se borra nada.**
+
+**Procedimiento (Work, con autorización, solo QA):**
+
+1. Despliega el arnés (una vez):
+   ```bash
+   cd infra/visitas/qa/c12 && cp wrangler.toml.example wrangler.toml   # completar con los valores de QA; no se versiona
+   npx wrangler deploy
+   openssl rand -hex 32 | npx wrangler secret put QA_C12_SECRET        # guárdalo solo en la variable QA_C12_SECRET de la sesión
+   ```
+   - `PHOTOS` = el **mismo** bucket de originales de QA del Worker operativo.
+   - `QA_C12_USERS` = UUID del técnico sintético.
+   - Si QA usa HS256, agrega también `SUPABASE_JWT_SECRET`.
+2. Con el tail del Worker **operativo** abierto (`wrangler tail casur-visitas-14-qa --format json > tail-c12.jsonl`),
+   ejecuta cada escenario:
+   ```bash
+   export VISITAS_TECNICO_TOKEN=... VISITAS_ADMIN_TOKEN=... QA_C12_SECRET=...   # técnico y administrador SINTÉTICOS
+   A=https://casur-visitas-c12-qa.<cuenta>.workers.dev; W=https://casur-visitas-14-qa.<cuenta>.workers.dev
+   node infra/visitas/tools/c12-qa.mjs preparar --arnes=$A --url=$W --escenario=lote3 --ejecucion=c12-1212-lote3 --confirmar
+   node infra/visitas/tools/c12-qa.mjs conciliar --url=$W --estado=c12-c12-1212-lote3.json --lote=3 --esperar
+   node infra/visitas/tools/c12-qa.mjs conciliar --url=$W --estado=c12-c12-1212-lote3.json --lote=3   # reintento: 0 revisados
+   node infra/visitas/tools/c12-qa.mjs verificar --url=$W --estado=c12-c12-1212-lote3.json
+   ```
+   - Para `lote5` y `mixto` usa `--lote=5`.
+   - Para `suma` y `tamano`: `conciliar` (`mismatch`), luego `recuperar`, otra vez `conciliar` (0 revisados) y
+     `verificar`.
+   - `--esperar` aguarda el vencimiento (15 min + 20 s); no hace falta ninguna ventana de milisegundos.
+   - Si `conciliar` informa pendientes **ajenos** a la prueba, no es un fallo: es otra reserva vencida de QA. Repite el
+     lote hasta que la prueba quede resuelta (`verificar` lo confirma).
+3. `verificar` comprueba, contra el Worker operativo:
+   - HEAD 200 y descarga con el mismo SHA-256 de cada original registrado; HEAD 404 de los liberados;
+   - bytes guardados del técnico = suma de lo registrado;
+   - sin reservas ni pendientes de la prueba;
+   - operaciones A = reservas + reintentos: **sin doble conteo**.
+
+   Termina con código 1 si algo no coincide. En la base de QA, consulta solo de lectura:
+   `select source, count(*) from visitas.blob_grants where sha256 = any('{...}') group by 1` (todas `conciliacion`, o
+   `carga` las recuperadas).
+4. CPU: agrupa el tail por `?m` o por ruta `POST /v1/admin/reconcile`. Criterio: lote 3 y lote 5 con objetos, máximo
+   < 10 ms y 0 `exceededCpu`. Si el lote de 5 supera 10 ms y el de 3 no, define `RECONCILE_DEFAULT_LIMIT = 3` (sin
+   código nuevo).
+5. Al terminar: `npx wrangler secret delete QA_C12_SECRET` (el arnés queda inutilizable) y, si se desea,
+   `npx wrangler delete` desde `qa/c12`. Los originales sintéticos quedan registrados en QA, contabilizados y sin
+   duplicados. Ocupan 3,3 MB (`lote3`), 6,7 MB (`lote5`), 2,7 MB (`mixto`) y 0,9 MB (`suma`, `tamano`): unos 14,5 MB.
+
+Costo: el arnés usa el plan gratuito (un Worker más), sin servicios de pago. Cada elemento cuesta una operación A en
+R2 (más una por recuperación) y la conciliación, una B por elemento.
+
+### 3.11 Deduplicación verificada de fotos grandes (1.5.6)
+
+**Lo medido.** Una PNG de 5 MB `flujo-existente` costó 10 ms en el ciclo anterior y 13 ms en el último (Ray ID
+`a689d9127b346bba`). El registro del segundo técnico fue correcto, el original quedó intacto y no se creó ningún objeto.
+Es solo un problema de rendimiento.
+
+**Qué paga esa ruta** (deduplicación real: otro técnico, que no posee el original, sube los mismos bytes):
+
+| Parte | Costo | Proporcional al tamaño |
+|---|---|---|
+| Recepción nativa del cuerpo (FixedLengthStream → `arrayBuffer`, una sola copia) | ~0,5 ms/MB | Sí |
+| SHA-256 nativo (`crypto.subtle.digest`) | ~0,75 ms/MB | Sí |
+| JWT, sesión, `reserve_upload`, `authorize_read`, HMAC y `claim_blob` (4 subpeticiones) | Fijo, ~5–6 ms | No |
+
+`record_has_file` **no** interviene en la deduplicación real: solo se consulta si el usuario puede leer el archivo
+(`allowed`), y un técnico que no ve el registro ajeno recibe `allowed: false`.
+
+Estimación en Cloudflare: unos 6 + 1,25 ms/MB, es decir 7–8 ms a 1 MB, 10 a 3 MB y 12–13 a 5 MB. Coincide con lo
+medido. **Con cambios pequeños en el Worker no baja de 10 ms a 5 MB**: verificar 5 MB en el Worker cuesta ~6 ms por sí
+solo, y el mínimo fijo de autorización y acreditación suma otros ~5.
+
+**Alternativas evaluadas:**
+
+| Alternativa | Resultado |
+|---|---|
+| `DigestStream` | Ya medido en 1.5.4: más lento (7,8 ms a 1 MB y 27,5 a 5 MB). Sin evidencia nueva, no se reimplementa |
+| `put` condicional (`onlyIf`) para que R2 verifique sin escribir | El orden entre la verificación de la suma y la precondición no está documentado. Un `null` no prueba que los bytes coincidan: inseguro |
+| ETag MD5 | Más débil que SHA-256 (colisiones prácticas) y no más barato: rechazado |
+| Copias de memoria | Ya hay una sola (el FixedLengthStream entrega el cuerpo completo sin concatenar) |
+| Juntar `reserve_upload` y `authorize_read` | Ahorraría ~1 subpetición (~1 ms) con SQL nueva. No alcanza para 10 ms y agrega SQL: no se hace |
+
+**Alternativa viable, documentada y no implementada: verificación delegada en R2 con un objeto temporal.**
+
+1. El Worker canaliza el cuerpo (sin pasar por JavaScript) a un bucket **separado** de verificación (binding `VERIFY`),
+   con la opción `sha256`. R2 rechaza si los bytes no coinciden.
+2. Si R2 lo acepta, el Worker acredita la posesión (`claim_blob`) y **borra el temporal de inmediato**.
+3. El original nunca se toca: el único borrado del código es sobre el binding `VERIFY`, que apunta a otro bucket. El
+   bucket de originales no aparece en ningún camino de borrado; una prueba debe verificarlo.
+
+Costo estimado: 4–6 ms fijos sea cual sea el tamaño.
+
+Implicaciones:
+- un bucket nuevo con regla de ciclo de vida de 1 día (gratuito);
+- una operación A (escritura) y una de borrado por deduplicación;
+- un camino de borrado nuevo en el Worker (solo sobre `VERIFY`);
+- **SQL aditiva** para contar los bytes temporales en vuelo dentro de la cuota, de modo que no haya almacenamiento
+  sin contabilizar;
+- recuperación de temporales huérfanos: el ciclo de vida los borra y la conciliación los informa.
+
+Riesgos: más piezas que auditar y un segundo bucket que proteger.
+
+**Decisión 1.5.6:** no implementarla sin datos de frecuencia. En la PWA, la deduplicación real exige que dos técnicos
+suban **el mismo archivo byte a byte** sin ver el registro del otro, algo poco común. La edición del supervisor ya va
+por `registro-existente` (6–8 ms medidos) y el reintento del poseedor por `poseido`.
+
+Criterio para decidir:
+- durante una semana de QA u operación piloto, cuenta en el tail los `flujo-existente` de 3 MB o más y los
+  `exceededCpu` en esa ruta;
+- si hay `exceededCpu`, o más de unos pocos por semana por encima de 10 ms, se implementa la alternativa (con su SQL
+  aditiva y sus pruebas) en una versión aparte.
+
+Riesgo mientras tanto: si Cloudflare llegara a cortar por CPU esa solicitud, el técnico 2 no completa la carga (la PWA
+reintenta) y su registro espera. El original y los datos del técnico 1 no corren riesgo.
+
+### 3.12 Cierre de sesiones de las cuentas sintéticas (1.5.6)
+
+Se aplica **solo** a las cuentas sintéticas de QA: técnicos, supervisor y administrador de prueba. **Nunca** se tocan
+la cuenta personal, sus sesiones ni sus credenciales.
+
+1. Para cada cuenta sintética, inicia sesión y cierra **todas** sus sesiones con su propio token:
+   ```bash
+   T=$(curl -s -X POST "$SUPABASE_QA/auth/v1/token?grant_type=password" -H "apikey: $PUBLISHABLE_QA" -H "Content-Type: application/json" \
+       -d '{"email":"<correo sintético>","password":"<su contraseña>"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).access_token')
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST "$SUPABASE_QA/auth/v1/logout?scope=global" -H "apikey: $PUBLISHABLE_QA" -H "Authorization: Bearer $T"   # 204
+   ```
+   `scope=global` revoca todas las sesiones de **esa** cuenta (sus tokens de renovación). No afecta a otras cuentas.
+2. Verifica en el editor SQL de QA (solo lectura) que esas cuentas quedan sin sesiones:
+   ```sql
+   select user_id, count(*) from auth.sessions where user_id in ('<uuid sintético 1>', '<uuid sintético 2>', ...) group by 1;   -- sin filas
+   ```
+3. Con `SESSION_CHECK_TTL` ≤ 30 s, el Worker rechaza (401) los JWT de esas sesiones en menos de 30 s, aunque el JWT no
+   haya vencido. Compruébalo con `GET /v1/quota` y un token anterior: 401.
+4. Opcional: cambia las contraseñas de las cuentas sintéticas desde el panel de QA, solo esas cuentas.
+5. Borra de la máquina las variables `VISITAS_*_TOKEN` y `QA_C12_SECRET`, y los archivos temporales que los tuvieran
+   (las herramientas nunca los escriben en sus salidas).
+6. Arnés C12: `npx wrangler secret delete QA_C12_SECRET` y, si se desea, `npx wrangler delete` (§ 3.10, paso 5).
+
 ## 4. Qué registrar
 
 | Ruta | Lote | n invocaciones | CPU P50 (ms) | CPU máx (ms) | Wall P50 (ms) | outcome ≠ ok |
@@ -563,6 +855,10 @@ es la activación del cliente ni la liberación.
 | PUT PDF (cada fixture) | — | | | | | |
 | PUT PDF truncado (422) | — | | | | | |
 | changes / quota | — | | | | | |
+| 1.5.6 `arranque` s1/s2/s3 por paso: `frio`, `primer-pdf`, `posterior` (§ 3.9), 2 ventanas | — | 1 c/u | | | | |
+| 1.5.6 C12 reconcile con objetos: `lote3` / `lote5` / `mixto` (§ 3.10) | 3 / 5 / 5 | 1 + reintento | | | | |
+| 1.5.6 C12 `suma` / `tamano`: reconcile (`mismatch`) + reintento normal `flujo` (§ 3.10) | 5 | 1 c/u | | | | |
+| 1.5.6 `flujo-existente` ≥ 3 MB en una semana (frecuencia y CPU, § 3.11) | — | lo observado | | | | |
 
 ## 5. Criterio de decisión
 
@@ -581,9 +877,21 @@ es la activación del cliente ni la liberación.
 - 1.5.5: aplica los criterios de aceptación de § 3.8. Si la deduplicación verificada de 5 MB supera 10 ms y lo demás
   cumple, **no** bloquea por sí sola: es una ruta rara en la PWA. Informa la cifra y su frecuencia observada (grupo
   `flujo-existente` en el tail de una semana de QA) para decidir con datos.
+- 1.5.6:
+  - Primer PDF: aplica la tabla de § 3.9. Un paso `frio` de hasta 11–12 ms sin `exceededCpu`, con `primer-pdf` y
+    `posterior` < 10 ms, **no** bloquea: es el arranque del aislamiento, una vez por aislamiento. Informa su frecuencia
+    (cuántos `n=1` hay en el tail de un día).
+  - C12 se aprueba si `verificar` termina sin fallas en los cinco escenarios, la conciliación repetida no revisa nada y
+    los lotes 3 y 5 con objetos quedan en máximo < 10 ms.
+  - Deduplicación ≥ 3 MB: decide con el criterio de § 3.11.
 - No se contrata el plan de pago. Objetivo: US$0 mensuales.
 
 ## 6. Reversión
+
+- 1.5.6: vuelve a desplegar el Worker 1.5.5 (`infra/visitas/worker/src/` del commit `89f8acd`). No hay SQL ni datos que
+  revertir: la 1.5.6 solo agrega una cabecera de respuesta. Arnés C12: `npx wrangler secret delete QA_C12_SECRET` y
+  `npx wrangler delete` desde `infra/visitas/qa/c12`. Los originales que dejó C12 quedan registrados y contabilizados,
+  como cualquier carga sintética: **no se borran**.
 
 - 1.5.5: vuelve a desplegar el Worker 1.5.4 (`infra/visitas/worker/src/` del commit `021b5a2`). Si se aplicó la
   propuesta 20261211000100, puedes dejarla (el Worker 1.5.4 no la usa) o revertirla con

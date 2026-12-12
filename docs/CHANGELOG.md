@@ -4,6 +4,27 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.5.6 (Worker sin cambios de comportamiento, sin SQL, sin cambios en la app servida): cierre focalizado
+  de CPU y conciliación.**
+  - Work aprobó la 1.5.5 en QA (r3 y 20261211000100 aplicadas; `registro-existente` 6–8 ms). Quedaban tres puntos.
+  - **Primer PDF (11 ms frente a 3–4 ms los siguientes):**
+    - En local, el exceso sigue a la primera solicitud de un aislamiento nuevo (primeras subpeticiones y compilación
+      perezosa), no al validador (~1 ms). Es una hipótesis, sin optimización del validador.
+    - Nueva cabecera de diagnóstico `X-Visitas-Aislamiento` (sin datos personales) y modo `arranque` de
+      `medir-carga-qa.mjs` para confirmarlo con CPU real.
+  - **Deduplicación de 5 MB (13 ms):**
+    - Es proporcional al tamaño (recepción + SHA-256, ~1,25 ms/MB) más ~5–6 ms fijos. No baja de 10 ms con cambios
+      pequeños.
+    - Se documenta una alternativa viable (verificación delegada en R2 con un objeto temporal en un bucket aparte) y
+      su criterio de activación por frecuencia. Sin cambios en la ruta.
+  - **C12 determinista:**
+    - Arnés QA **aparte** (`infra/visitas/qa/c12`, fuera del bundle operativo): reserva oficial + original completo en
+      R2 con su SHA y metadatos, y se detiene antes de `register_blob`.
+    - CLI `c12-qa.mjs` (`preparar`, `conciliar`, `recuperar`, `verificar`) contra el Worker operativo.
+    - Escenarios `lote3`, `lote5`, `mixto`, suma y tamaño incorrectos; reintento de conciliación sin doble conteo.
+  - Procedimiento para cerrar las sesiones de las cuentas sintéticas.
+  - 183 pruebas de infraestructura en PG16 y PG17. Detalle: `docs/VISITAS_V156_CPU_CONCILIACION.md`.
+
 - **Visitas 1.5.5 (Worker + SQL aditiva opcional, sin cambios en la app servida): reintentos y deduplicación.**
   - Work midió el Worker 1.5.4 en QA. La carga nueva cuesta 3 ms (P50) y hasta 5 ms; el «reintento» por `PUT`
     directo, hasta 14 ms a 5 MB.

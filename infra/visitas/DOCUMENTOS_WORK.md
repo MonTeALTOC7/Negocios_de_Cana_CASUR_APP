@@ -313,6 +313,40 @@ Reversión:
   toca datos. Revertirla siempre **antes** de cualquier reversión de la r3.
 - Con el Worker 1.5.5 y sin la función, el Worker vuelve a verificar los bytes sin errores (probado).
 
+### 4.4 Worker 1.5.6 en QA: diagnóstico del primer PDF y C12 determinista (sobre 1.5.5, r3 y 20261211000100)
+
+Estado aprobado por Work antes de esta versión:
+- respaldo y restauración, con huella 31/31;
+- r3 y 20261211000100 aplicadas, `record_has_file` verificada;
+- Worker 1.5.5 desplegado;
+- `registro-existente` del supervisor a 6–8 ms;
+- autoría y SHA, restricciones, revocación, vencimiento de enlaces, conflictos, D1–D13 y 14 documentos íntegros.
+
+Quedan **C12** y la parte de **F13** que depende de ella.
+
+Qué trae la 1.5.6 (detalle: `CPU_WORKER_WORK.md` § 3.9–3.12 y `docs/VISITAS_V156_CPU_CONCILIACION.md`):
+
+| Pieza | Cambio | Efecto en datos o seguridad |
+|---|---|---|
+| Worker operativo | Solo agrega la cabecera de respuesta `X-Visitas-Aislamiento` en `/v1/*` (id aleatorio del aislamiento, orden y contadores de primer uso) | Ninguno: sin datos personales ni secretos, sin rutas, variables ni secretos nuevos. La PWA no la lee |
+| `tools/medir-carga-qa.mjs` | Modo `arranque` (frío frente a primer PDF) y registro de la cabecera en cada fila | Crea pocos originales sintéticos nuevos (se informan antes de `--confirmar`) |
+| `qa/c12/` (Worker **aparte**, solo QA) | Arnés C12: reserva oficial y original completo en R2 con su SHA y metadatos; se detiene antes de `register_blob` | No registra, no acredita, no borra. Exige secreto, entorno no productivo, técnico sintético listado y confirmación explícita |
+| `tools/c12-qa.mjs` | `preparar`, `conciliar`, `recuperar` y `verificar` C12 contra el Worker operativo | Verifica cuota, posesión y descarga íntegra; nunca escribe en la base |
+
+Sin SQL nueva. `DOC_SYNC.enabled = false` y `documents` siguen fuera de `SYNC_STORES`. No se activa
+`ACCEPT_DOCUMENTS` de forma permanente: solo durante la ventana de medición autorizada de § 3.9.
+
+Despliegue y pruebas (Work, solo QA, en este orden):
+1. Comprueba los SHA-256 del § 9.
+2. Despliega el Worker 1.5.6 con la configuración QA vigente. No hay variables ni secretos nuevos.
+3. Mide el primer PDF con el protocolo progresivo de `CPU_WORKER_WORK.md` § 3.9 (dos ventanas).
+4. C12: despliega el arnés y ejecuta `lote3`, `lote5`, `mixto`, `suma` y `tamano` (§ 3.10). `verificar` debe terminar
+   sin fallas en todos.
+5. Completa F13 con el resultado de C12 y cierra las sesiones sintéticas (§ 3.12).
+
+Reversión: Worker 1.5.5 del commit `89f8acd`, y retirar el arnés (`wrangler secret delete QA_C12_SECRET`,
+`wrangler delete`).
+
 ## 5. Pruebas reales en QA (las ejecuta Work; hoy **no** hay ninguna aprobada)
 
 Solo archivos **sintéticos** (por ejemplo `infra/visitas/tests/fixtures/pdf/*.pdf` e imágenes generadas) y cuentas de
@@ -432,6 +466,14 @@ como «solo en el equipo de origen».
     10 ms; es una ruta rara.
   - Si el Worker 1.5.5 recibe un cuerpo que no se lee (confirmación), lo descarta por la vía nativa. Un cliente que
     corta la conexión no deja nada escrito.
+- **1.5.6:**
+  - El primer PDF de un aislamiento nuevo puede costar 9–12 ms por el arranque del aislamiento, no por el validador.
+    Ocurre una vez por aislamiento; se confirma con § 3.9 de `CPU_WORKER_WORK.md`.
+  - La deduplicación verificada de 5 MB sigue en 12–13 ms. La alternativa (verificación delegada en R2) está
+    documentada en § 3.11 y se decide con datos de frecuencia.
+  - El arnés C12 es un Worker más de QA con acceso de escritura al bucket de originales de QA. Mientras esté
+    desplegado, quien tenga `QA_C12_SECRET` **y** el token de un técnico sintético listado puede crear originales
+    sintéticos contabilizados en la cuota de ese técnico. Hay que retirarlo al terminar (§ 3.10, paso 5).
 - La validación PDF no detecta contenido malicioso (ver § 4.1).
 - Todo lo anterior se verificó solo en aislamiento; nada de esto sustituye las pruebas reales del § 5 ni el respaldo
   real de QA.
@@ -442,7 +484,7 @@ Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos
 
 | Archivo (`infra/visitas/…`) | SHA-256 |
 |---|---|
-| `worker/src/index.js` | `7a21a80f8157b35b7efcb0bda6de665168c1a678d0f9f06b3199d73ed0b1c720` |
+| `worker/src/index.js` (1.5.6) | `ecb4d140f85d62efd548234145d402d18549e24c87348127aa4bd3dddf36522c` |
 | `worker/src/pdf.js` | `532cd91bf12a96b24a546fddfa3293a0c6aee39aac2c857ce62329a206b2eeb3` |
 | `supabase/propuestas/20261210000100_visitas_documentos.sql` | `1ad85ecc931c947df05e421460e395b124975da433850f12b09ff032e8e0155e` |
 | `supabase/propuestas/20261210000100_visitas_documentos.rollback.sql` | `b28f18120edc28a5c5723c530306771dd0241ba3c3911d9d566d183464ad2dad` |
@@ -452,11 +494,19 @@ Calculados sobre el commit entregado (`sha256sum`); Work debe obtener los mismos
 | `tools/verificar-respaldo.mjs` | `8e67ed81c13a474a3598fc538c03d47c1d0aa170f63d7eedb52616e276c23aa0` |
 | `tools/normalizar-permisos-restauracion.sql` | `faa7b0904104d5fb191691ae7170b4560ca8ac7e969e6557f5d1853db3ec9e36` |
 | `contracts/documentos.mjs` | `15342fbe7b732af6a2a303f8720263aa6f42fbe6c9e662229b7fd2e46c9ae515` |
-| `tools/medir-carga-qa.mjs` (1.5.5) | `57811b65f1f71c7f7f03cce768c33f7be6ba5ee0e828f29efa1589b17f25e309` |
+| `tools/medir-carga-qa.mjs` (1.5.6) | `bdda7612dfa1145d9b5cc967889405f783add5c71bc1e1cafd3a172461f532ee` |
+| `qa/c12/index.js` (1.5.6, arnés QA aparte) | `059aaf605caf4c1e16d88e85d6f9c944e7743c7847c26d12a822175b69839b2d` |
+| `qa/c12/wrangler.toml.example` (1.5.6) | `75fbdc916703e8399c8992133f89e87b45a12bc10808b75f93eca91e62b3bee5` |
+| `tools/c12-qa.mjs` (1.5.6) | `cd2536116509cfcc62724f1d818d09d804daacbb557b0c339f473c0be8f3d859` |
 | `tools/conciliar-lotes.mjs` | `2e4ee8254054986e3d18970fdd3d985dd1441ee0ea2beced3eef5ed634b9373a` |
 
-Con la 1.5.5 cambian `worker/src/index.js` y `tools/medir-carga-qa.mjs`, y se agrega la propuesta 20261211000100.
+Con la 1.5.6 cambian `worker/src/index.js` (solo la cabecera de diagnóstico y exportaciones) y
+`tools/medir-carga-qa.mjs`, y se agregan el arnés `qa/c12/` y `tools/c12-qa.mjs`. **Ninguna SQL cambia**; `pdf.js`
+tampoco. Valores 1.5.5 (reversión: commit `89f8acd`): `index.js` = `7a21a80f…b1c720`, `medir-carga-qa.mjs` =
+`57811b65…25e309`.
+
+Con la 1.5.5 cambiaron `worker/src/index.js` y `tools/medir-carga-qa.mjs`, y se agregó la propuesta 20261211000100.
 Valores anteriores: `index.js` 1.5.4 = `d8cdb02e…6321908` (reversión: commit `021b5a2`) y 1.5.3 = `da9c26e7…fbe261`
 (commit `1ea9c58`). `pdf.js`, la r3, la huella y los contratos no cambian.
 
-Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/2026121*.sql tools/*.sql tools/verificar-respaldo.mjs tools/medir-carga-qa.mjs tools/conciliar-lotes.mjs contracts/documentos.mjs`.
+Comprobación: `cd infra/visitas && sha256sum worker/src/index.js worker/src/pdf.js supabase/propuestas/2026121*.sql tools/*.sql tools/verificar-respaldo.mjs tools/medir-carga-qa.mjs tools/conciliar-lotes.mjs tools/c12-qa.mjs qa/c12/index.js qa/c12/wrangler.toml.example contracts/documentos.mjs`.

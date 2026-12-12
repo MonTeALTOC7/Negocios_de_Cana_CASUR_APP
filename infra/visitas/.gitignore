@@ -1,0 +1,2 @@
+# 1.5.6 · configuración real del arnés C12 (solo QA): se copia de wrangler.toml.example y no se versiona
+qa/c12/wrangler.toml

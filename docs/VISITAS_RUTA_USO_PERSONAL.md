@@ -3,8 +3,11 @@
 Fecha: 13-Dic-2026 · Alcance definido por el propietario funcional: **un solo usuario operativo** (Carlos); la jefatura
 consulta resultados por reportería. No se desarrolla una plataforma multiusuario.
 
-Candidata: Visitas **1.6.1 F0-R1** (código `16241bf`, docs `cac94c7`, rama `claude/maestro-central-visitas`, PR #79).
-CI y Release Gate en verde. Se conserva todo; no hay reestructuración.
+Candidata: Visitas **1.6.2** (código `df8f4ac`, sobre 1.6.1 F0-R1 `16241bf`; rama `claude/maestro-central-visitas`, PR #79).
+Se conserva todo; no hay reestructuración.
+
+**Avance (13-Dic-2026):** acciones 1 y 2 hechas en 1.6.2 (preview actualizada y «Recuperar todos»). También se corrigió
+que la sesión guardada por 1.5.1 dejara de sincronizar tras actualizar. Siguen la acción 3 (jornada de campo) y la 5.
 
 ## 1. Estado por prioridad
 
@@ -66,3 +69,17 @@ Worker QA (Work) y `DOC_SYNC.enabled` en el cliente, con sus pruebas D1–D13.
 
 Pendientes de terceros que **sí** conviene cerrar, sin costo: cerrar sesiones de cuentas sintéticas (nunca la cuenta
 personal) y revisar `admin_unverified_files` sin borrar nada (Work, cuando pueda).
+
+## 6. Actualizar un equipo que ya tiene datos (1.5.1 → 1.6.2)
+
+La actualización **no se instala sola**: aparece «Nueva actualización CASUR disponible» con «Más tarde». Antes de
+aceptarla, en cada equipo con datos:
+
+1. **Datos → Sincronizar ahora** y esperar «Al día» (registros y fotos quedan en el servidor).
+2. **Datos → Exportar todo** y guardar el ZIP fuera del equipo (PC u OneDrive empresarial).
+3. **Comprobar un respaldo guardado** eligiendo ese ZIP: debe indicar fichas, copias y fotos verificadas.
+4. Recién entonces, aceptar la actualización.
+5. En 1.6.2: **Datos → Documentos en cuarentena → Recuperar todos**. Los que no puedan recuperarse siguen ahí, sin
+   borrarse, con su motivo (y siguen dentro del ZIP del paso 2).
+
+No hace falta volver a iniciar sesión. No usar «Cerrar sesión» en 1.5.1 antes de actualizar.

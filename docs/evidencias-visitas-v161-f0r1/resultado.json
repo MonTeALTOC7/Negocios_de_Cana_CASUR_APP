@@ -30,6 +30,10 @@
     ],
     [
       "PASS",
+      "pc · «Recuperar todos»: recupera los históricos con evidencia y conserva el que no la tiene"
+    ],
+    [
+      "PASS",
       "pc · Retirada autorizada: reautenticación + ZIP en el flujo + consentimiento → retira; después se restaura todo"
     ],
     [
@@ -55,6 +59,10 @@
     [
       "PASS",
       "movil · Otro usuario no puede entrar mientras queden datos"
+    ],
+    [
+      "PASS",
+      "movil · «Recuperar todos»: recupera los históricos con evidencia y conserva el que no la tiene"
     ],
     [
       "PASS",

@@ -4,6 +4,14 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.2 (app, sin Worker, sin SQL): uso personal, preview del PR #79.** Código `df8f4ac`.
+  - «Recuperar todos» en Datos para los documentos históricos con procedencia verificable; los demás se conservan en
+    cuarentena con su motivo.
+  - La sesión guardada por 1.5.x/1.6.0 se adopta al actualizar (mismo dueño): la sincronización sigue sin volver a
+    iniciar sesión.
+  - Probada la ruta real de la preview: 1.5.1 → 1.6.2 conserva registros, reservas, entregas, fotos y documentos.
+  - Pruebas: 265/265 raíz, QA visual 17/17, Release Gate OK.
+
 - **Visitas 1.6.1 · F0-R1 (app, sin Worker, sin SQL): cierre de protección documental.** Código `16241bf`.
   Corrige la validación de Codex que rechazó `4444fc3` (V-P1-01…V-P1-04, V-P2-01) y los 7 puntos de la revisión cruzada.
   - **Evidencia íntegra:** ficha canónica (SHA-256), SHA real de copia y miniatura, instantánea ZIP; id + revisión ya

@@ -4,17 +4,22 @@
    - Cada registro lleva `rev`; una escritura con una revisión vieja se rechaza (otra pestaña cambió el registro).
    - Los cambios se anuncian a otras pestañas por BroadcastChannel. */
 export const DB_NAME = 'casur-visitas';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 /* v3: hallazgos, fotos y seguimientos tienen identidad y contexto propios (productor, suerte, instantánea agronómica);
    `visitId` es opcional. Los índices nuevos se agregan a los almacenes existentes sin recrearlos.
-   v4: almacén «documents» (soportes documentales). Solo se agrega: los datos existentes no se tocan. */
+   v4: almacén «documents» (soportes documentales). Solo se agrega: los datos existentes no se tocan.
+   v5 (1.6 F0): documentos con procedencia (`ownerKey`, `ownerHint`, `review`), comprobaciones locales y el índice
+   `ownerKey`. Solo AGREGA campos: ningún documento, copia, foto ni registro se borra o se reescribe en su contenido.
+   Los documentos históricos NO se atribuyen al dueño actual: quedan «en revisión» con el dueño probable como pista.
+   La carpeta elegida antes de 1.6 (`docFolder`) no se reutiliza sola: queda como carpeta anterior por revincular. */
+import {ownerKey, evaluateRemoval} from './protection.js';
 const STORES = {
   visits: {keyPath: 'id', indexes: [['updatedAt', 'updatedAt'], ['producerCode', 'producer.code'], ['status', 'status']]},
   findings: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['producerCode', 'producerCode'], ['observedAt', 'observedAt'], ['lotKey', 'lotKey']]},
   followups: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['state', 'state'], ['kind', 'kind'], ['findingId', 'findingId'], ['producerCode', 'producerCode']]},
   photos: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['backupState', 'backupState'], ['findingId', 'findingId'], ['producerCode', 'producerCode']]},
   backups: {keyPath: 'id', indexes: [['createdAt', 'createdAt']]},
-  documents: {keyPath: 'id', indexes: [['recordId', 'recordId'], ['producerCode', 'producerCode']]},
+  documents: {keyPath: 'id', indexes: [['recordId', 'recordId'], ['producerCode', 'producerCode'], ['ownerKey', 'ownerKey']]},
   settings: {keyPath: 'key'},
   // Sincronización (offline-first): cola persistente de cambios y estado remoto confirmado de cada registro.
   outbox: {keyPath: 'key', indexes: [['status', 'status'], ['store', 'store']]},
@@ -59,6 +64,14 @@ export function migrateItemV3(kind, item, visit) {
   return out;
 }
 
+/** Migración v4 → v5 de un documento (pura): agrega procedencia y comprobaciones; no toca copia, miniatura ni metadatos.
+ *  `hint` es la identidad del dueño del equipo al migrar: solo una pista, nunca una atribución. */
+export function migrateDocV5(doc, hint = null) {
+  if (!doc || (doc.schema ?? 1) >= 2) return doc;
+  return {...doc, schema: 2, ownerKey: null, ownerHint: hint, review: true, provenance: 'historico-1.5', env: doc.env ?? null,
+    folderDevice: doc.folderDevice ?? null, folderVerified: null, copyVerifiedAt: null, migratedV5: true};
+}
+
 let dbPromise = null;
 export function openStore() {
   if (dbPromise) return dbPromise;
@@ -71,6 +84,22 @@ export function openStore() {
         for (const [index, path] of def.indexes || []) if (!store.indexNames.contains(index)) store.createIndex(index, path);
       }
       // Toda la migración ocurre dentro de la transacción de actualización: o se completa o no cambia nada.
+      // v5: documentos históricos con procedencia «en revisión» (nunca atribuidos al dueño actual) y carpeta anterior.
+      let pendingSteps = 1;
+      const stepDone = () => { if (--pendingSteps === 0 && globalThis.__VISITAS_ABORT_UPGRADE__ === true) tx.abort(); };   // prueba de actualización interrumpida
+      if (event.oldVersion >= 4 && event.oldVersion < 5) {
+        pendingSteps++;
+        const settings = tx.objectStore('settings');
+        settings.get('deviceOwner').onsuccess = e => {
+          const hint = ownerKey(e.target.result?.value) || null;
+          settings.get('docFolder').onsuccess = f => { if (f.target.result) settings.put({key: 'docFolderLegacy', value: {ownerHint: hint, migratedAt: new Date().toISOString()}}); };
+          tx.objectStore('documents').openCursor().onsuccess = c => {
+            const cursor = c.target.result; if (!cursor) { stepDone(); return; }
+            const next = migrateDocV5(cursor.value, hint); if (next !== cursor.value) cursor.update(next);
+            cursor.continue();
+          };
+        };
+      }
       if (event.oldVersion >= 1 && event.oldVersion < 3) {
         const visitsStore = tx.objectStore('visits'), byId = new Map();
         const step3 = () => { for (const kind of ['findings', 'photos', 'followups']) tx.objectStore(kind).openCursor().onsuccess = e => {
@@ -90,9 +119,23 @@ export function openStore() {
           byId.set(visit.id, visit); cursor.continue();
         };
       }
+      stepDone();
     };
     req.onsuccess = () => { const db = req.result; db.onversionchange = () => { db.close(); dbPromise = null; }; resolve(db); };
-    req.onerror = () => { dbPromise = null; reject(req.error); };
+    req.onerror = e => {
+      // Compatibilidad hacia adelante: una versión posterior de Visitas ya actualizó la base (p. ej. un retorno desde 1.7).
+      // Se abre en su versión vigente, sin actualizar ni borrar nada, si conserva todos los almacenes que esta versión usa.
+      if (req.error?.name === 'VersionError') {
+        e.preventDefault?.();
+        const again = indexedDB.open(DB_NAME);
+        again.onsuccess = () => { const db = again.result, missing = Object.keys(STORES).filter(n => !db.objectStoreNames.contains(n));
+          if (missing.length) { db.close(); dbPromise = null; reject(Error('La base local es de una versión posterior e incompatible de Visitas (faltan ' + missing.join(', ') + '). No se modificó nada.')); return; }
+          db.onversionchange = () => { db.close(); dbPromise = null; }; resolve(db); };
+        again.onerror = () => { dbPromise = null; reject(again.error); };
+        return;
+      }
+      dbPromise = null; reject(req.error);
+    };
     req.onblocked = () => reject(Error('Visitas está abierta en una versión anterior en otra ventana. Cerrala para continuar.'));
   });
   return dbPromise;
@@ -158,24 +201,46 @@ export function putChecked(store, value, baseRev) {
     return {...value, rev: (cur?.rev || 0) + 1};
   });
 }
-/** Datos del técnico en este dispositivo: registros, fotos, respaldos, cola y estado remoto, más la configuración personal.
- *  Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
+/** Datos del técnico en este dispositivo: registros, fotos, documentos, respaldos, cola y estado remoto, más la
+ *  configuración personal. Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
 export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'];
-export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats'];
+export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock'];
+/** Lee, en UNA transacción, todo lo que decide si los datos pueden retirarse. */
+async function snapshotIn(tx) {
+  const names = [...PERSONAL_STORES, 'settings'], values = await Promise.all(names.map(n => req(tx.objectStore(n).getAll())));
+  return Object.fromEntries(names.map((n, i) => [n, values[i]]));
+}
+const settingOf = (snap, key) => snap.settings.find(x => x.key === key)?.value ?? null;
+/** Evaluación de solo lectura (para mostrar qué impide retirar los datos). */
+export async function removalCheck({docSyncEnabled = false} = {}) {
+  const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings']), snap = await snapshotIn(tx);
+  return evaluateRemoval(snap, {drafts: listPending(), currentKey: ownerKey(settingOf(snap, 'deviceOwner')), deviceId: settingOf(snap, 'deviceId'), docSyncEnabled});
+}
 /**
- * Borrado al cerrar sesión (sync.logout): SOLO se llama cuando el servidor ya confirmó todo (cola vacía). Es una única
- * transacción: o se borra todo lo personal o no cambia nada. No es un recurso para resolver errores.
+ * Retirada de los datos personales del equipo (sync.removeLocalData). Barrera ESTRICTA dentro de la MISMA transacción de
+ * borrado: se releen todos los almacenes y se evalúa `evaluateRemoval`; si algo no puede recuperarse íntegramente, se
+ * aborta y no cambia nada (PENDING). No hay forma de forzarla. La carpeta local en disco nunca se toca: solo se olvida
+ * el acceso (handle) de este dueño.
  */
-export function wipePersonalData() {
+export function wipePersonalData({docSyncEnabled = false} = {}) {
   return serial(async () => {
     const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite');
-    if (await req(tx.objectStore('outbox').count())) { tx.abort(); throw Object.assign(Error('Hay cambios sin confirmar por el servidor'), {code: 'PENDING'}); }
+    const snap = await snapshotIn(tx), owner = settingOf(snap, 'deviceOwner'), key = ownerKey(owner);
+    const verdict = evaluateRemoval(snap, {drafts: listPending(), currentKey: key, deviceId: settingOf(snap, 'deviceId'), docSyncEnabled});
+    if (!verdict.ok) { tx.abort(); throw Object.assign(Error('Hay datos que todavía no pueden recuperarse fuera de este equipo'), {code: 'PENDING', verdict}); }
     for (const s of PERSONAL_STORES) tx.objectStore(s).clear();
-    for (const k of PERSONAL_SETTINGS) tx.objectStore('settings').delete(k);
-    await done(tx);
+    const st = tx.objectStore('settings');
+    for (const k of PERSONAL_SETTINGS) st.delete(k);
+    if (key) st.delete('docFolder:' + key);
+    const legacy = settingOf(snap, 'docFolderLegacy');
+    if (legacy && key && legacy.ownerHint === key) { st.delete('docFolderLegacy'); st.delete('docFolder'); }   // acceso (handle) del mismo dueño; los archivos quedan
+    await done(tx).catch(e => { throw Object.assign(e || Error('Transacción cancelada'), {code: e?.code || 'ABORTED'}); });
     try { channel?.postMessage({type: 'wiped'}); } catch { /* sin canal */ }
+    return verdict;
   });
 }
+/** Aviso a otras pestañas (p. ej. bloqueo de acceso local tras cerrar sesión). */
+export function broadcast(message) { try { channel?.postMessage(message); } catch { /* sin canal */ } localListeners.forEach(fn => { try { fn([]); } catch { /* aislado */ } }); }
 export async function getSetting(key, fallback = null) { return (await get('settings', key))?.value ?? fallback; }
 export async function setSetting(key, value) { return put('settings', {key, value, updatedAt: new Date().toISOString()}); }
 

@@ -10,13 +10,17 @@
    - Sin servidor autorizado configurado, el estado es «Guardado localmente»: no se simula sincronización.
    - Sesión individual (v1.4): token de acceso corto + token de renovación rotativo. Los permisos los decide el servidor
      (RLS); el cliente solo muestra el resultado.
-   - Un dispositivo pertenece a un técnico a la vez: cerrar sesión borra sus datos locales SOLO cuando el servidor ya
-     confirmó todo; otro usuario no puede entrar mientras queden datos del anterior.
+   - Un dispositivo pertenece a un técnico a la vez (identidad = usuario + entorno + servidor). Desde 1.6 F0 son tres
+     acciones distintas (protection.js): cerrar sesión (revoca tokens; siempre permitido; deja el acceso local bloqueado),
+     bloqueo de acceso local, y retirar datos del equipo (solo si todo es recuperable). Otro usuario no puede entrar
+     mientras queden datos —registros, fotos, documentos, respaldos, cola o formularios— de otra identidad.
    - Entorno: cada registro enviado lleva `env` (desarrollo / pruebas / produccion); el servidor rechaza los de otro entorno.
    Protocolo HTTP (infra/visitas/worker, docs/VISITAS_SINCRONIZACION.md): POST /auth/login · POST /auth/refresh ·
    POST /auth/logout · POST /v1/changes · GET /v1/changes?since= · HEAD/PUT/GET /v1/blobs/{sha256}. */
 import * as store from './store.js';
 import {sha256, thumbnail} from './photos.js';
+import {ownerKey} from './protection.js';
+import {DOC_SYNC} from './documents.js';
 
 export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizado: 'Sincronizado', conflicto: 'Conflicto', error: 'Error'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
@@ -38,16 +42,26 @@ export async function deviceId() {
 }
 export const lastEndpoint = () => store.getSetting('syncEndpoint', '');
 const cleanUser = u => ({id: u?.id || null, name: u?.name || u?.username || '', role: u?.role || null, assignments: Array.isArray(u?.assignments) ? u.assignments : []});
-/** ¿Hay datos del técnico en el teléfono? (registros, fotos, respaldos o cambios en cola) */
-export async function localDataCount() {
-  const n = await Promise.all([...STORES, 'backups', 'outbox'].map(s => store.all(s).then(x => x.length)));
-  return n.reduce((a, b) => a + b, 0);
+/** Detalle de los datos personales del equipo: registros, fotos, documentos (incluidos los retirados y en revisión),
+ *  respaldos, cola y formularios sin guardar. Cualquiera distinto de cero impide que entre otra identidad. */
+export async function localDataDetail() {
+  const names = [...STORES, 'documents', 'backups', 'outbox'], n = await Promise.all(names.map(s => store.all(s).then(x => x.length)));
+  const detail = Object.fromEntries(names.map((s, i) => [s, n[i]])); detail.drafts = store.listPending().length;
+  return detail;
+}
+export async function localDataCount() { return Object.values(await localDataDetail()).reduce((a, b) => a + b, 0); }
+/** Identidad dueña de los datos locales (o null). */
+export async function currentOwnerKey() { return ownerKey(await store.getSetting('deviceOwner', null)); }
+/** Documentos que pertenecen (o probablemente pertenecen) a OTRA identidad. */
+async function foreignDocuments(key) {
+  return (await store.all('documents')).filter(d => (d.ownerKey && d.ownerKey !== key) || (!d.ownerKey && d.ownerHint && d.ownerHint !== key)).length;
 }
 
 /**
- * Inicia sesión. Devuelve {user, adopted}: `adopted` es la cantidad de registros guardados localmente antes de la
- * primera sesión, que pasan a sincronizarse a nombre de este usuario. Si el teléfono conserva datos de OTRO usuario
- * (o de otro entorno), se rechaza: primero esa persona debe sincronizar y cerrar sesión.
+ * Inicia sesión. Devuelve {user, adopted, review}: `adopted` son los registros guardados antes de la primera sesión,
+ * que pasan a sincronizarse a nombre de este usuario; los DOCUMENTOS no se atribuyen solos: quedan en revisión
+ * (`review`) hasta que el técnico confirme cada uno. Se rechaza si el teléfono conserva datos de OTRA identidad
+ * (otro usuario, otro entorno u otro servidor): primero esa persona debe retirar sus datos.
  */
 export async function login(endpoint, username, password) {
   const base = String(endpoint || '').trim().replace(/\/+$/, '');
@@ -58,39 +72,73 @@ export async function login(endpoint, username, password) {
   if (!r.ok) throw fail(r.status === 401 ? 'Usuario o contraseña incorrectos' : r.status === 403 ? 'El usuario no tiene un perfil activo en Visitas' : `El servidor respondió ${r.status}`, r.status === 401 || r.status === 403 ? 'AUTH' : 'HTTP');
   const s = await r.json(), user = cleanUser(s.user), environment = s.environment || s.user?.environment || null;
   if (!s.token || !user.id) throw fail('Respuesta de inicio de sesión incompleta', 'HTTP');
-  const owner = await store.getSetting('deviceOwner', null), prev = await config();
-  if (owner && (owner.id !== user.id || owner.environment !== environment || owner.endpoint !== base) && await localDataCount()) {
+  const owner = await store.getSetting('deviceOwner', null), prev = await config(), key = ownerKey({id: user.id, environment, endpoint: base});
+  const refuse = (who, env) => {
     void fetch(base + '/auth/logout', {method: 'POST', headers: {Authorization: 'Bearer ' + s.token}}).catch(() => {});   // la sesión recién abierta no se usa
-    throw fail(`Este teléfono conserva datos de ${owner.name || 'otro usuario'}${owner.environment ? ` (${ENV_LABEL[owner.environment] || owner.environment})` : ''}. Esa persona debe sincronizar y cerrar sesión antes de que entre otro usuario.`, 'OTHER_OWNER');
-  }
+    return fail(`Este teléfono conserva datos de ${who}${env ? ` (${ENV_LABEL[env] || env})` : ''}. Esa persona debe volver a entrar y retirar sus datos del equipo (con todo confirmado o respaldado y comprobado) antes de que entre otro usuario.`, 'OTHER_OWNER');
+  };
+  if (owner && ownerKey(owner) !== key && await localDataCount()) throw refuse(owner.name || 'otro usuario', owner.environment);
+  if (await foreignDocuments(key)) throw refuse('otra identidad (documentos en revisión)', null);
   const same = prev && prev.user?.id === user.id && prev.endpoint === base && prev.environment === environment;
-  const adopted = owner ? 0 : await localDataCount();
+  const adopted = owner ? 0 : (await Promise.all(STORES.map(n => store.all(n).then(x => x.length)))).reduce((a, b) => a + b, 0);
+  const review = (await store.all('documents')).filter(d => !d.ownerKey).length;
   await store.setSetting('sync', {endpoint: base, token: s.token, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null, user, environment,
-    since: same ? prev.since || 0 : 0, sessionExpired: false, configuredAt: same ? prev.configuredAt : new Date().toISOString()});
-  await store.setSetting('deviceOwner', {id: user.id, name: user.name, environment, endpoint: base, since: owner?.id === user.id ? owner.since : new Date().toISOString()});
+    since: same ? prev.since || 0 : 0, sessionExpired: false, sessionEnded: false, configuredAt: same ? prev.configuredAt : new Date().toISOString()});
+  await store.setSetting('deviceOwner', {id: user.id, name: user.name, environment, endpoint: base, since: owner && ownerKey(owner) === key ? owner.since : new Date().toISOString()});
   await store.setSetting('syncEndpoint', base);
-  await enqueueAll();   // la primera vez se envía todo lo que ya estaba en el teléfono
+  await store.put('settings', {key: 'localLock', value: null, updatedAt: new Date().toISOString()});   // el mismo dueño desbloquea
+  store.broadcast({type: 'unlocked'});
+  await enqueueAll();   // la primera vez se envía todo lo que ya estaba en el teléfono (los documentos no: F0)
   emit({status: 'session'}); schedule(300);
-  return {user, adopted};
+  return {user, adopted, review};
 }
 
 /**
- * Cierra la sesión y borra del teléfono los datos del técnico. Solo procede si el servidor ya confirmó TODO (cola
- * vacía) y no hay formularios sin guardar; si no, lanza `PENDING` con los conteos y no cambia nada.
+ * Cerrar sesión: revoca los tokens (en el servidor si hay conexión) y los quita del equipo. SIEMPRE procede, aunque
+ * haya cambios pendientes, documentos sin respaldo o la sesión haya vencido: los datos NO se borran, quedan ligados a
+ * su dueño y el equipo pasa a «acceso local bloqueado» hasta que el mismo usuario vuelva a entrar.
  */
-export async function logout() {
-  await state.running?.catch?.(() => {});
-  const [outbox, drafts, cfg] = [await store.all('outbox'), store.listPending(), await config()];
-  if (outbox.length || drafts.length) {
-    const photos = outbox.filter(o => o.store === 'photos').length;
-    throw fail(`No se puede cerrar la sesión todavía: ${outbox.length - photos} registro${outbox.length - photos === 1 ? '' : 's'} y ${photos} foto${photos === 1 ? '' : 's'} sin confirmar por el servidor${drafts.length ? ` y ${drafts.length} formulario${drafts.length === 1 ? '' : 's'} sin guardar` : ''}. Sincronizá o exportá un respaldo ZIP.`,
-      'PENDING', {records: outbox.length - photos, photos, drafts: drafts.length});
-  }
+export async function endSession() {
+  await Promise.race([state.running?.catch?.(() => {}), new Promise(ok => setTimeout(ok, 5000))]);
+  const cfg = await config();
   if (cfg?.token) { try { await fetch(cfg.endpoint + '/auth/logout', {method: 'POST', headers: {Authorization: 'Bearer ' + cfg.token}}); } catch { /* sin conexión: el token vence solo */ } }
-  await store.wipePersonalData();
+  if (cfg) await store.setSetting('sync', {...cfg, token: null, refreshToken: null, expiresAt: null, sessionEnded: true, endedAt: new Date().toISOString()});
+  const owner = await store.getSetting('deviceOwner', null);
+  if (owner && await localDataCount()) await store.setSetting('localLock', {ownerKey: ownerKey(owner), name: owner.name || '', environment: owner.environment || null, at: new Date().toISOString()});
+  store.broadcast({type: 'locked'});
   clearTimeout(state.timer);
   emit({status: 'local'});
+  return {locked: !!(owner && await localDataCount())};
 }
+/** Acceso local bloqueado: hay datos de un dueño y no hay una sesión activa suya. */
+export async function lockState() {
+  const lock = await store.getSetting('localLock', null);
+  return lock ? {locked: true, ...lock} : {locked: false};
+}
+/** Evaluación de solo lectura: ¿qué impide retirar los datos? (para la interfaz) */
+export const removalCheck = () => store.removalCheck({docSyncEnabled: DOC_SYNC.enabled});
+/**
+ * Retirar los datos del equipo. Primero cierra la sesión (revocación) y después borra en una transacción que vuelve a
+ * evaluar TODO (store.wipePersonalData): si algo no puede recuperarse íntegramente, lanza `PENDING` y no borra nada
+ * (el equipo queda bloqueado para otros, con los datos intactos). No existe borrado forzado.
+ */
+export async function removeLocalData() {
+  const pre = await removalCheck();
+  if (!pre.ok) throw fail(removalText(pre), 'PENDING', {verdict: pre, ...legacyCounts(pre)});
+  await endSession();
+  try { await store.wipePersonalData({docSyncEnabled: DOC_SYNC.enabled}); }
+  catch (e) { if (e.code === 'PENDING') throw fail(removalText(e.verdict), 'PENDING', {verdict: e.verdict, ...legacyCounts(e.verdict)}); throw e; }
+  emit({status: 'local'});
+}
+const legacyCounts = v => ({records: v.blockers.filter(b => b.kind !== 'borrador' && b.store !== 'photos' && b.store !== 'documents').length,
+  photos: v.blockers.filter(b => b.store === 'photos').length, documents: v.blockers.filter(b => b.store === 'documents').length, drafts: v.counts.borrador || 0});
+export function removalText(v) {
+  const c = legacyCounts(v);
+  return `No se pueden retirar los datos todavía: ${[c.records && `${c.records} registro${c.records === 1 ? '' : 's'}`, c.photos && `${c.photos} foto${c.photos === 1 ? '' : 's'}`,
+    c.documents && `${c.documents} documento${c.documents === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'nada'} sin confirmación verificable${c.drafts ? ` y ${c.drafts} formulario${c.drafts === 1 ? '' : 's'} sin guardar` : ''}. Sincronizá; los documentos requieren un respaldo ZIP generado y COMPROBADO (releído desde donde lo guardaste).`;
+}
+/** Compatibilidad (≤ 1.5.x): «cerrar sesión» borraba los datos. Ahora es la retirada con barrera estricta. */
+export const logout = removeLocalData;
 
 /* Renovación de la sesión con el token rotativo. Una sola a la vez; si otra pestaña ya la renovó, se usa esa. */
 async function refreshSession(cfg) {
@@ -135,7 +183,8 @@ export async function statusOf(storeName, id) {
 export async function summary() {
   const [outbox, syncState, cfg, photos] = await Promise.all([store.all('outbox'), store.all('syncState'), config(), store.all('photos')]);
   const open = outbox.filter(o => o.status !== 'conflicto');
-  return {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired,
+  return {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired && !cfg?.sessionEnded,
+    sessionEnded: !!cfg?.sessionEnded, locked: !!(await store.getSetting('localLock', null)),
     pending: open.filter(o => o.status === 'pendiente').length, errors: open.filter(o => o.status === 'error').length, conflicts: outbox.filter(o => o.status === 'conflicto'),
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
     missingOriginals: photos.filter(p => !p.blob && p.sha256 && !p.unavailable).length, errorSamples: open.filter(o => o.status === 'error').slice(0, 3).map(o => ({key: o.key, error: o.error})),
@@ -166,6 +215,7 @@ export function schedule(ms = 4000) { clearTimeout(state.timer); state.timer = s
 async function cycle() {
   const cfg = await config();
   if (!cfg) { emit({status: 'local'}); return {status: 'local'}; }
+  if (cfg.sessionEnded) { emit({status: 'local'}); return {status: 'local'}; }   // sesión cerrada: no se envía nada
   if (cfg.sessionExpired) { emit({status: 'auth'}); return {status: 'auth', error: 'La sesión venció: volvé a iniciar sesión', code: 'AUTH'}; }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { emit({status: 'offline'}); return {status: 'offline'}; }
   emit({status: 'running'});
@@ -311,7 +361,7 @@ export function initSync() {
   addEventListener('online', () => schedule(500));
   addEventListener('offline', () => emit({status: 'offline'}));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(1500); });
-  store.onLocalChange(ops => { if (ops.some(([s]) => STORES.includes(s) || s === 'outbox')) { emit({status: 'changed'}); void config().then(c => c && !c.sessionExpired && schedule(4000)); } });
-  setInterval(() => { void config().then(c => c && !c.sessionExpired && schedule(0)); }, 60000);
+  store.onLocalChange(ops => { if (ops.some(([s]) => STORES.includes(s) || s === 'outbox')) { emit({status: 'changed'}); void config().then(c => c && !c.sessionExpired && !c.sessionEnded && schedule(4000)); } });
+  setInterval(() => { void config().then(c => c && !c.sessionExpired && !c.sessionEnded && schedule(0)); }, 60000);
   schedule(2500);
 }

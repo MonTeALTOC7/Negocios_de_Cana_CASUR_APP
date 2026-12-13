@@ -1,0 +1,49 @@
+{
+  "results": [
+    [
+      "PASS",
+      "pc · Documentos: solo indicadores verificados (copia, carpeta sin comprobar, procedencia por confirmar, sincronización deshabilitada)"
+    ],
+    [
+      "PASS",
+      "pc · Abrir la copia JPEG de un PNG: se verifica y se descarga como «…_copia.jpg»"
+    ],
+    [
+      "PASS",
+      "pc · Datos: cerrar sesión y retirar datos son acciones distintas; la retirada se bloquea con motivo"
+    ],
+    [
+      "PASS",
+      "pc · Respaldo generado ≠ comprobado"
+    ],
+    [
+      "PASS",
+      "pc · Cerrar sesión: siempre se puede, no borra y bloquea el acceso local"
+    ],
+    [
+      "PASS",
+      "pc · Otro usuario no puede entrar mientras queden datos"
+    ],
+    [
+      "PASS",
+      "movil · Documentos: solo indicadores verificados (copia, carpeta sin comprobar, procedencia por confirmar, sincronización deshabilitada)"
+    ],
+    [
+      "PASS",
+      "movil · Datos: cerrar sesión y retirar datos son acciones distintas; la retirada se bloquea con motivo"
+    ],
+    [
+      "PASS",
+      "movil · Respaldo generado ≠ comprobado"
+    ],
+    [
+      "PASS",
+      "movil · Cerrar sesión: siempre se puede, no borra y bloquea el acceso local"
+    ],
+    [
+      "PASS",
+      "movil · Otro usuario no puede entrar mientras queden datos"
+    ]
+  ],
+  "errors": []
+}

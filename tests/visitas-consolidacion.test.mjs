@@ -68,26 +68,34 @@ test('evidencias: un valor que deja de existir en la cascada se descarta (no dej
   const none = evidenceCascade(photos, {productor: '__none'}, {topicOf}); assert.deepEqual(none.photos.map(p => p.id), ['e']);
 });
 
-test('documentos: indicadores de almacenamiento y sincronización documental separada', () => {
+// 1.6 F0 (H5): estas aserciones reemplazan las de 1.5.1, que CONFIRMABAN el defecto (una ruta de carpeta contaba como
+// «en este equipo» y cualquier copia como «en respaldo ZIP»). Ahora solo cuenta lo verificado.
+test('documentos: indicadores solo verificados y sincronización documental separada', () => {
   assert.equal(DOC_SYNC.enabled, false);
-  const app = docStatus({copy: {size: 1}, folderPath: null});
-  assert.deepEqual([app.local, app.inBackup, app.inFolder, app.sync], [true, true, false, 'no-habilitada']);
-  assert.equal(app.syncLabel, 'Sincronización documental no habilitada');
-  const folder = docStatus({copy: null, folderPath: 'Visitas_CASUR_documentos/x.pdf'});
-  assert.deepEqual([folder.local, folder.inBackup, folder.backupMetaOnly, folder.inFolder], [true, false, true, true]);
+  const app = docStatus({copy: {size: 1}, copyVerifiedAt: '2026-12-13T00:00:00Z', ownerKey: 'u|e|s', folderPath: null});
+  assert.deepEqual([app.local, app.inBackup, app.inFolder, app.copy, app.sync], [true, false, false, 'verificada', 'no-habilitada'], 'copia verificada ≠ respaldo comprobado');
+  assert.equal(app.syncLabel, 'Sincronización documental deshabilitada');
+  assert.ok(app.tags.includes('elegible') && !app.tags.includes('comprobado'));
+  const folder = docStatus({copy: null, folderPath: 'Visitas_CASUR_documentos/x.pdf', ownerKey: 'u|e|s'}, {deviceId: 'dispositivo-1'});
+  assert.deepEqual([folder.local, folder.inBackup, folder.backupMetaOnly, folder.inFolder, folder.original], [false, false, true, false, 'sin-comprobar'], 'una ruta no prueba el original');
+  assert.ok(folder.tags.includes('solo-ficha'));
+  const checked = docStatus({folderPath: 'Visitas_CASUR_documentos/x.pdf', originalSha256: 'a', folderVerified: {device: 'dispositivo-1', sha256: 'a'}}, {deviceId: 'dispositivo-1'});
+  assert.equal(checked.original, 'comprobado'); assert.equal(checked.inFolder, true);
+  assert.equal(docStatus({folderPath: 'p/x.pdf', originalSha256: 'a', folderVerified: {device: 'otro', sha256: 'a'}}, {deviceId: 'dispositivo-1'}).original, 'sin-comprobar', 'comprobado en otro equipo no vale aquí');
   const later = docStatus({copy: {}, remote: {state: 'sincronizado'}}, {sync: {enabled: true}});
   assert.equal(later.sync, 'sincronizado'); assert.equal(docStatus({copy: {}}, {sync: {enabled: true}}).sync, 'pendiente');
-  const sum = docsSummary([{copy: {}}, {folderPath: 'x'}]);
-  assert.deepEqual([sum.count, sum.inBackup, sum.inFolder, sum.sync], [2, 1, 1, 'no-habilitada']);
+  const sum = docsSummary([{copy: {}, copyVerifiedAt: 'x'}, {folderPath: 'x'}]);
+  assert.deepEqual([sum.count, sum.local, sum.inBackup, sum.inFolder, sum.sync], [2, 1, 0, 0, 'no-habilitada']);
 });
 test('productos documentales: seis individuales y los cuatro consolidados se conservan', () => {
   assert.deepEqual(INDIVIDUAL_TYPES.map(t => t.id), ['evidencia', 'hallazgo', 'visita', 'atencion', 'solicitud', 'ficha']);
   for (const id of ['productor', 'periodo', 'pendientes', 'evidencias']) assert.ok(REPORT_TYPES.some(t => t.id === id), id);
 });
 
-test('documentos: sin documentos no se afirma «disponible en este equipo»', () => {
+test('documentos: sin documentos (o sin verificación) no se afirma «disponible en este equipo»', () => {
   const vacio = docsSummary([]);
   assert.equal(vacio.count, 0); assert.equal(vacio.local, 0); assert.equal(vacio.sync, 'no-habilitada');
-  const s = docsSummary([{copy: {}}, {folderPath: 'CASUR/x.pdf'}, {}]);
-  assert.equal(s.local, 2); assert.equal(s.inBackup, 1); assert.equal(s.inFolder, 1);
+  const s = docsSummary([{copy: {}}, {folderPath: 'CASUR/x.pdf'}, {}, {thumb: {}}]);
+  assert.equal(s.local, 0, 'copia sin verificar, ruta sin comprobar, ficha y miniatura no son «disponible»');
+  assert.equal(s.unverified, 2); assert.equal(s.fichaOnly, 3); assert.equal(s.inBackup, 0); assert.equal(s.inFolder, 0);
 });

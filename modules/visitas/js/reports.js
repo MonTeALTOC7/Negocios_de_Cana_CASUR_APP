@@ -189,7 +189,7 @@ export function attentionReportHtml({attention: a, derived = [], visit = null, f
 function docsTable(documents) {
   if (!documents.length) return '';
   return `<h2>Referencias documentales</h2><table><thead><tr><th>Documento</th><th>Tipo</th><th>Fecha</th><th>Vinculado a</th><th>Almacenamiento</th><th>SHA-256 (original)</th></tr></thead><tbody>${documents.map(d => { const s = docStatus(d);
-    return row(esc(d.title), esc(docType(d.docType).label), fdate(d.createdAt), esc(d.reservationLabel || 'Registro completo'), esc([DOC_MODES[d.mode] || d.mode, s.inBackup ? 'en respaldo ZIP' : 'ZIP: solo ficha', s.syncLabel].join(' · ')), `<code>${esc(String(d.originalSha256 || '').slice(0, 16))}…</code>`); }).join('')}</tbody></table>`;
+    return row(esc(d.title), esc(docType(d.docType).label), fdate(d.createdAt), esc(d.reservationLabel || 'Registro completo'), esc([DOC_MODES[d.mode] || d.mode, ...s.labels, s.syncLabel].join(' · ')), `<code>${esc(String(d.originalSha256 || '').slice(0, 16))}…</code>`); }).join('')}</tbody></table>`;
 }
 /** Reporte de solicitud de insumos, labores o servicios: conceptos (catálogo o manual), cantidades y unidades,
     reservas SIAGRI, entregas parciales, estado operativo y referencias documentales. Nada se deduce: cada dato es el registrado. */

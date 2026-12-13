@@ -7,6 +7,7 @@ import * as M from './model.js';
 import * as R from './rules.js';
 import * as D from './documents.js';
 import * as store from './store.js';
+import {coverageIndex, ownerKey} from './protection.js';
 
 const qty = (n, u) => `${Number(n).toLocaleString('es-NI', {maximumFractionDigits: 3})} ${u || ''}`.trim();
 const resTone = s => s === 'Entregada' ? 'vc-tag--ok' : s === 'Anulada' ? '' : 'vc-tag--warn';
@@ -24,28 +25,52 @@ function reservationsHtml(f) {
       </div>`; }).join('')}</div>` : '<p class="vc-empty">Sin reservas registradas.</p>'}</section>`;
 }
 
+/** Contexto de verificación de los indicadores: equipo y cobertura de respaldos de esta identidad. */
+async function docCtx() {
+  const [backups, deviceId, owner] = await Promise.all([store.all('backups'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
+  const key = ownerKey(owner);
+  return {deviceId, coverage: coverageIndex(backups, key), key};
+}
+const TAG_TONE = {'copia-verificada': 'vc-tag--ok', 'original-comprobado': 'vc-tag--ok', comprobado: 'vc-tag--ok', 'copia-danada': 'vc-tag--warn', 'original-no-encontrado': 'vc-tag--warn',
+  'original-distinto': 'vc-tag--warn', revision: 'vc-tag--warn', 'copia-sin-verificar': '', 'original-sin-comprobar': '', 'solo-ficha': 'vc-tag--warn', 'solo-miniatura': 'vc-tag--warn'};
+const chip = (k, ic, text, cls = 'ghost') => `<span class="vc-chip vc-chip--${cls}" data-doc-chip="${k}">${icon(ic)}${esc(text)}</span>`;
+const of = (n, total) => n < total ? ` (${n} de ${total})` : '';
+
 async function documentsHtml(f) {
-  const docs = await D.documentsOf('followups', f.id), folder = await D.folderHandle().catch(() => null);
-  const sum = D.docsSummary(docs), syncCls = sum.sync === 'sincronizado' ? 'ok' : sum.sync === 'error' ? 'err' : 'warn';
+  const docs = await D.documentsOf('followups', f.id), folder = await D.folderHandle().catch(() => null), legacy = folder ? null : await D.legacyFolder().catch(() => null), ctx = await docCtx();
+  const sum = D.docsSummary(docs, ctx), syncCls = sum.sync === 'sincronizado' ? 'ok' : sum.sync === 'error' ? 'err' : 'warn';
+  // Solo lo verificado: copia con su SHA, original comprobado en ESTE equipo, respaldo releído. Nada se presume.
+  const syncChip = `<span class="vc-chip vc-chip--${syncCls}" data-doc-chip="sync" data-doc-sync="${sum.sync}">${icon('sync')}${esc(sum.sync === 'mixto' ? 'Sincronización documental parcial' : D.DOC_SYNC_LABELS[sum.sync])}</span>`;
+  const chips = [sum.local ? chip('local', 'check', `Verificado en este equipo${of(sum.local, sum.count)}`, 'ok') : '',
+    sum.unverified ? chip('unverified', 'info', `Sin verificar${of(sum.unverified, sum.count)}`) : '',
+    sum.missing ? chip('missing', 'alert', `No encontrado o dañado (${sum.missing})`, 'warn') : '',
+    sum.fichaOnly ? chip('ficha', 'info', `Solo ficha o miniatura (${sum.fichaOnly})`, 'warn') : '',
+    sum.inBackup ? chip('zip', 'archive', `Respaldo comprobado${of(sum.inBackup, sum.count)}`, 'ok') : sum.backupGenerated ? chip('zip-generated', 'archive', `Respaldo generado, sin comprobar${of(sum.backupGenerated, sum.count)}`) : '',
+    sum.inFolder ? chip('folder', 'folder', `Original comprobado en carpeta${of(sum.inFolder, sum.count)}`, 'ok') : '',
+    sum.review ? chip('review', 'alert', `Procedencia por confirmar (${sum.review})`, 'warn') : '',
+    syncChip].join('');
   return `<section class="vc-card" data-docs-card><div class="vc-card__head"><h2>${icon('folder')}Soportes documentales</h2><span class="vc-muted vc-small">${docs.length} documento${docs.length === 1 ? '' : 's'}</span></div>
-    <div class="vc-chips vc-docstate" data-doc-state aria-label="Almacenamiento de los documentos">${sum.local ? `<span class="vc-chip vc-chip--ghost" data-doc-chip="local">${icon('check')}Disponible en este equipo${sum.local < sum.count ? ` (${sum.local} de ${sum.count})` : ''}</span>` : ''}<span class="vc-chip vc-chip--${syncCls}" data-doc-chip="sync" data-doc-sync="${sum.sync}">${icon('sync')}${esc(sum.sync === 'mixto' ? 'Sincronización documental parcial' : D.DOC_SYNC_LABELS[sum.sync])}</span>${sum.inBackup ? `<span class="vc-chip vc-chip--ghost" data-doc-chip="zip">${icon('archive')}En respaldo ZIP${sum.inBackup < sum.count ? ` (${sum.inBackup} de ${sum.count})` : ''}</span>` : ''}${sum.inFolder ? `<span class="vc-chip vc-chip--ghost" data-doc-chip="folder">${icon('folder')}Original en carpeta local${sum.inFolder < sum.count ? ` (${sum.inFolder})` : ''}</span>` : ''}</div>
-    ${docs.length ? `<div class="vc-list" data-doc-list>${docs.map(d => `<div class="vc-item vc-doc" data-doc="${esc(d.id)}"><span class="vc-item__ic">${d.thumb ? `<img alt="" src="${blobUrl(d.thumb)}">` : icon(d.copyType === 'application/pdf' || /pdf/.test(d.originalType) ? 'report' : 'image')}</span>
-      <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ' · copia ' + Math.round(d.copySize / 1024) + ' KB' : ''} · original ${Math.round(d.originalSize / 1024)} KB${d.folderPath ? ' · ' + esc(d.folderPath) : ''}${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span>${docTags(d)}</span>
-      <button class="vc-btn vc-btn--sm" type="button" data-doc-open="${esc(d.id)}">Abrir</button><button class="vc-icon-btn" type="button" data-doc-del="${esc(d.id)}" aria-label="Retirar documento">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="vc-empty">Sin documentos adjuntos.</p>'}
+    <div class="vc-chips vc-docstate" data-doc-state aria-label="Almacenamiento de los documentos">${docs.length ? chips : syncChip}</div>
+    ${docs.length ? `<div class="vc-list" data-doc-list>${docs.map(d => { const s = D.docStatus(d, ctx), canOpen = s.copy !== 'ninguna' && s.copy !== 'danada' || (!!d.folderPath && !!folder);
+      return `<div class="vc-item vc-doc" data-doc="${esc(d.id)}" data-doc-copy="${s.copy}" data-doc-original="${s.original}" data-doc-backup="${s.backup}"><span class="vc-item__ic">${d.thumb ? `<img alt="" src="${blobUrl(d.thumb)}">` : icon(d.copyType === 'application/pdf' || /pdf/.test(d.originalType) ? 'report' : 'image')}</span>
+      <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ` · copia ${Math.round(d.copySize / 1024)} KB${d.copyType && d.originalType && d.copyType !== d.originalType ? ` (${esc(d.copyType.split('/')[1].toUpperCase())})` : ''}` : ''} · original ${esc(d.originalName || '')} ${Math.round((d.originalSize || 0) / 1024)} KB${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span>${docTags(d, s)}</span>
+      ${s.review && ctx.key ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-own="${esc(d.id)}" title="Confirmar que este documento es tuyo (no se hace solo)">Es mío</button>` : ''}
+      ${canOpen ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-open="${esc(d.id)}">Abrir</button>` : ''}<button class="vc-icon-btn" type="button" data-doc-del="${esc(d.id)}" aria-label="Retirar documento">${icon('trash')}</button></div>`; }).join('')}</div>` : '<p class="vc-empty">Sin documentos adjuntos.</p>'}
     <div class="vc-form vc-docform">
       <div class="vc-grid2"><label class="vc-field"><span>Tipo de documento</span><select data-doc-type>${D.DOC_TYPES.map(t => `<option value="${t.id}" ${f.kind === 'solicitud' && t.id === 'reserva' ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
         <label class="vc-field"><span>Vincular a</span><select data-doc-res><option value="">El registro completo</option>${R.reservationsOf(f).map(r => `<option value="${esc(r.id)}">Reserva ${esc(r.number)}</option>`).join('')}</select></label></div>
       <label class="vc-field"><span>Título (opcional)</span><input data-doc-title placeholder="Ej.: Reserva 45120 firmada por bodega"></label>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Dónde guardar" data-doc-modes>${Object.entries(D.DOC_MODES).map(([k, l]) => `<button type="button" data-doc-mode="${k}" aria-pressed="${k === 'app'}" ${k !== 'app' && !D.folderSupported() ? 'disabled title="Este navegador no permite carpetas locales"' : ''}>${esc(l)}</button>`).join('')}</div>
-      <p class="vc-muted vc-small" data-folder-line>${D.folderSupported() ? (folder ? `Carpeta local: <strong>${esc(folder.name)}</strong> <button class="vc-link" type="button" data-folder-pick>cambiar</button>` : `Sin carpeta local. <button class="vc-link" type="button" data-folder-pick>Elegir carpeta</button>`) : 'Este navegador no permite elegir una carpeta local: se guarda una copia optimizada (150–500 KB por página) en la app.'}</p>
+      <p class="vc-muted vc-small" data-folder-line>${D.folderSupported() ? (folder ? `Carpeta local de este usuario: <strong>${esc(folder.name)}</strong> <button class="vc-link" type="button" data-folder-pick>cambiar</button>`
+        : `Sin carpeta local para este usuario. <button class="vc-link" type="button" data-folder-pick>Elegir carpeta</button>${legacy ? ` · <button class="vc-link" type="button" data-folder-legacy>Usar la carpeta elegida antes («${esc(legacy.name)}»)</button>` : ''}`)
+        : 'Este navegador no permite elegir una carpeta local: se guarda una copia optimizada (150–500 KB por página) en la app.'}</p>
       <label class="vc-btn vc-btn--primary vc-file-btn">${icon('plus')}Adjuntar documento<input type="file" accept="${D.ACCEPT}" data-doc-file hidden></label>
     </div></section>`;
 }
 
-/** Indicadores por documento: en este equipo, respaldo ZIP (solo con copia en la app), carpeta y sincronización documental. */
-function docTags(d) {
-  const s = D.docStatus(d);
-  return `<span class="vc-chips vc-doc__tags" data-doc-tags><span class="vc-tag" data-tag="local">En este equipo</span>${s.inBackup ? '<span class="vc-tag" data-tag="zip">ZIP</span>' : '<span class="vc-tag" data-tag="zip-meta" title="El respaldo ZIP guarda la ficha; el original queda en la carpeta">ZIP: solo ficha</span>'}${s.inFolder ? '<span class="vc-tag" data-tag="folder">Carpeta</span>' : ''}<span class="vc-tag vc-tag--reg" data-tag="sync" title="${esc(s.syncLabel)}">${s.sync === 'no-habilitada' ? 'Sin sincronización documental' : esc(s.syncLabel)}</span></span>`;
+/** Indicadores por documento: solo estados verificados (copia, original en carpeta, respaldo, procedencia, sincronización). */
+function docTags(d, s = D.docStatus(d)) {
+  return `<span class="vc-chips vc-doc__tags" data-doc-tags>${s.tags.map(t => `<span class="vc-tag ${TAG_TONE[t] ?? ''}" data-tag="${t}">${esc(D.DOC_LABELS[t])}</span>`).join('')}<span class="vc-tag vc-tag--reg" data-tag="sync" title="${esc(s.syncLabel)}">${esc(s.syncLabel)}</span></span>`;
 }
 
 /** HTML de las secciones (asíncrono por los documentos). */
@@ -103,14 +128,20 @@ export function bindSupports(el, f, after) {
     }
     const md = e.target.closest('[data-doc-mode]');
     if (md && !md.disabled) { mode = md.dataset.docMode; for (const b of $$('[data-doc-mode]', el)) b.setAttribute('aria-pressed', String(b === md)); }
-    if (e.target.closest('[data-folder-pick]')) { try { await D.chooseFolder(); toast('Carpeta local configurada'); await after(); } catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); } }
+    if (e.target.closest('[data-folder-pick]')) { try { await D.chooseFolder(); toast('Carpeta local configurada para este usuario'); await after(); } catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); } }
+    if (e.target.closest('[data-folder-legacy]')) { try { await D.adoptLegacyFolder(); toast('Carpeta anterior vinculada a este usuario. Los originales se comprueban por SHA-256 al abrirlos.'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }
+    const own = e.target.closest('[data-doc-own]');
+    if (own) { try { await D.confirmOwnership(own.dataset.docOwn); toast('Procedencia confirmada'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }
     const op = e.target.closest('[data-doc-open]');
     if (op) {
       try {
-        const d = await store.get('documents', op.dataset.docOpen), file = await D.documentFile(d), url = URL.createObjectURL(file);
-        if (/^image\//.test(file.type)) sheet(`<img src="${url}" alt="${esc(d.title)}" data-doc-preview style="width:100%;border-radius:10px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button></div>`, {title: d.title, wide: true, onClose: () => URL.revokeObjectURL(url)}).body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(file, d.originalName); });
-        else { download(file, d.originalName); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-      } catch (err) { toast(err.message, {kind: 'error'}); }
+        // Siempre verificado: SHA de la copia, o existencia y SHA del original en la carpeta de este equipo.
+        const d = await store.get('documents', op.dataset.docOpen), {file, name, source} = await D.openDocument(d), url = URL.createObjectURL(file);
+        const note = source === 'copia' && d.copyType !== d.originalType ? `<p class="vc-muted vc-small">Copia optimizada (${esc((d.copyType || '').split('/')[1] || '')}) de «${esc(d.originalName)}». Se descarga como «${esc(name)}».</p>` : '';
+        if (/^image\//.test(file.type)) sheet(`<img src="${url}" alt="${esc(d.title)}" data-doc-preview style="width:100%;border-radius:10px;border:1px solid var(--line)">${note}<div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button></div>`, {title: d.title, wide: true, onClose: () => URL.revokeObjectURL(url)}).body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(file, name); });
+        else { download(file, name); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+        await after();
+      } catch (err) { toast(err.message, {kind: 'error'}); await after(); }
     }
     const dd = e.target.closest('[data-doc-del]');
     if (dd) { const id = dd.dataset.docDel; await D.removeDocument(id, await store.getSetting('author', '')); toast('Documento retirado', {actions: [{label: 'Deshacer', run: async () => { await D.restoreDocument(id); await after(); }}]}); await after(); }

@@ -14,7 +14,7 @@ import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, view
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
-export const VISITAS_VERSION = '1.5.1';
+export const VISITAS_VERSION = '1.6.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -51,6 +51,7 @@ function more() {
 }
 /** Insignia de Gestión: SOLO compromisos explícitos y seguimientos activados por el usuario que vencieron. */
 async function updateBadge() {
+  if (document.body.hasAttribute('data-locked')) { const b = $('[data-badge]'); if (b) b.hidden = true; return; }
   const [fu, fi, vi] = await Promise.all([store.all('followups'), store.all('findings'), store.all('visits')]);
   const n = [...fu, ...fi, ...vi].filter(r => !r.removedFromVisit && !r.deletedAt && M.isOverdue(r)).length, b = $('[data-badge]');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.title = `${n} vencido${n === 1 ? '' : 's'}`; }
@@ -81,6 +82,10 @@ async function route() {
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
     const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.
+    const locked = !!(await store.getSetting('localLock', null).catch(() => null));
+    document.body.toggleAttribute('data-locked', locked);
+    if (locked && name !== 'datos') { go('#/datos'); return; }
     try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
     catch (e) {
       // Diagnóstico comprensible y verificable: nunca se borran datos para «arreglar» una pantalla.

@@ -12,7 +12,8 @@ import {supportsHtml, bindSupports} from './views-supports.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
 import {BACKUP_STATES} from './photos.js';
 import * as SY from './sync.js';
-import {buildBackup, markExported, confirmBackup, restoreBackup, partLimitBytes, fileDate} from './backup.js';
+import {buildBackup, markExported, verifyBackupFiles, restoreBackup, partLimitBytes, fileDate} from './backup.js';
+import {coverageIndex, ownerKey} from './protection.js';
 import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, evidencePhotoReportHtml, attentionReportHtml, requestReportHtml, excelExport, geojsonExport, renderReport} from './reports.js';
 import {normalizeOptions, evidenceCascade, EVIDENCE_LEVELS} from './report-engine.js';
 import {labeledPhoto, labelVariant} from './labels.js';
@@ -347,7 +348,11 @@ export async function viewData() {
   const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
   const counts = Object.fromEntries(Object.keys(BACKUP_STATES).map(k => [k, photos.filter(p => p.backupState === k).length]));
   const pendingBytes = photos.filter(p => p.blob && p.backupState !== 'confirmada').reduce((s, p) => s + p.size, 0);
-  const [sum, endpoint] = await Promise.all([SY.summary(), SY.lastEndpoint()]);
+  const [sum, endpoint, lock, removal, documents, deviceId, owner] = await Promise.all([SY.summary(), SY.lastEndpoint(), SY.lockState(), SY.removalCheck(), store.all('documents'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
+  const docCtx = {deviceId, coverage: coverageIndex(backups, ownerKey(owner))}, visibleDocs = lock.locked ? [] : documents.filter(d => !d.removedAt), dsum = D.docsSummary(visibleDocs, docCtx);
+  const reviewDocs = lock.locked ? [] : await D.reviewDocuments();
+  const readiness = removal.ok ? `<p class="vc-note" data-removal="ok">${icon('check')}<span>Todo lo de este equipo puede recuperarse fuera de él (servidor o respaldo comprobado): podés retirar los datos.</span></p>`
+    : `<p class="vc-note vc-note--warn" data-removal="blocked">${icon('alert')}<span>${esc(removalText(removal))}</span></p>`;
   const ROLE = {admin: 'Administración', supervisor: 'Supervisión', tecnico: 'Técnico'}, SCOPE = {productor: 'Productor', finca: 'Finca', zona: 'Zona'};
   const loginForm = (open, note) => `<details class="vc-details" ${open ? 'open' : ''}><summary>${icon('settings')}${sum.configured ? 'Volver a iniciar sesión' : 'Conectar con un servidor autorizado'}${icon('chevron')}</summary><div class="vc-details__body">
           ${note || ''}
@@ -356,14 +361,15 @@ export async function viewData() {
           <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
           <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo los tokens de la sesión, en este dispositivo. Los permisos (productor, finca o zona) los aplica el servidor.</p></div></details>`;
   const gb = n => (n / 1e9).toLocaleString('es', {maximumFractionDigits: 2}), qt = sum.quota, qb = qt?.bytes, qo = qt?.ops;
-  const quotaNote = !qt ? '' : qb.level === 'bloqueo' ? `<p class="vc-note vc-note--err">${icon('alert')}<span>Almacenamiento de originales <strong>lleno</strong> (${gb(qb.used)} de ${gb(qb.block)} GB): no se aceptan más fotos en el servidor. Las fotos pendientes siguen guardadas en el teléfono; avisá a la administración.</span></p>`
+  const quotaNote = !qb?.level ? '' : qb.level === 'bloqueo' ? `<p class="vc-note vc-note--err">${icon('alert')}<span>Almacenamiento de originales <strong>lleno</strong> (${gb(qb.used)} de ${gb(qb.block)} GB): no se aceptan más fotos en el servidor. Las fotos pendientes siguen guardadas en el teléfono; avisá a la administración.</span></p>`
     : qb.level === 'alerta' ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Almacenamiento de originales al <strong>${Math.round(qb.percentOfBlock)} %</strong> del límite (${gb(qb.used)} de ${gb(qb.block)} GB). Avisá a la administración antes de que se bloquee.</span></p>`
     : qb.level === 'aviso' ? `<p class="vc-note">${icon('info')}<span>Almacenamiento de originales en <strong>${gb(qb.used)} GB</strong> (aviso desde ${gb(qb.warn)} GB; límite ${gb(qb.block)} GB).</span></p>` : '';
-  const opsNote = !qo ? '' : ['A', 'B'].some(c => qo[c].level === 'bloqueo') ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Se alcanzó el tope mensual de operaciones del almacenamiento (${qo.A.level === 'bloqueo' ? 'subidas' : 'lecturas'}); se renueva el primer día del mes. Los datos siguen sincronizándose.</span></p>`
+  const opsNote = !qo?.A || !qo?.B ? '' : ['A', 'B'].some(c => qo[c].level === 'bloqueo') ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Se alcanzó el tope mensual de operaciones del almacenamiento (${qo.A.level === 'bloqueo' ? 'subidas' : 'lecturas'}); se renueva el primer día del mes. Los datos siguen sincronizándose.</span></p>`
     : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
   const nPend = sum.pendingRecords + sum.pendingPhotos, plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('r') ? 'es' : 's'}`;
-  const head = !sum.configured ? ['', 'No configurada'] : sum.sessionExpired ? ['vc-chip--warn', 'Sesión vencida'] : sum.conflicts.length ? ['vc-chip--warn', plural(sum.conflicts.length, 'conflicto')]
+  const head = lock.locked ? ['vc-chip--warn', 'Acceso local bloqueado'] : !sum.configured ? ['', 'No configurada'] : sum.sessionEnded ? ['', 'Sesión cerrada'] : sum.sessionExpired ? ['vc-chip--warn', 'Sesión vencida'] : sum.conflicts.length ? ['vc-chip--warn', plural(sum.conflicts.length, 'conflicto')]
     : sum.errors ? ['vc-chip--warn', plural(sum.errors, 'error')] : nPend ? ['vc-chip--warn', `${nPend} pendiente${nPend === 1 ? '' : 's'}`] : ['vc-chip--ok', 'Al día'];
+  if (lock.locked) return viewLocked({lock, head, removal, readiness, loginForm, backups});
   const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
       ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || '')}</strong>${sum.user?.role ? ` · ${esc(ROLE[sum.user.role] || sum.user.role)}` : ''} en ${esc(sum.endpoint)}${sum.environment ? ` · entorno <strong data-sync-env>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>` : ''}.</p>
         ${sum.environment && sum.environment !== 'produccion' ? `<p class="vc-note vc-note--warn">${icon('info')}<span>Entorno de <strong>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>: los registros enviados quedan marcados como de prueba y el servidor no los mezcla con los operativos.</span></p>` : ''}
@@ -377,8 +383,9 @@ export async function viewData() {
         ${sum.errorSamples.map(x => `<p class="vc-note vc-note--warn">${icon('alert')}<span>${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[x.key.split(':')[0]] || '')} ${esc(x.key.slice(-8))}: ${esc(x.error || '')}</span></p>`).join('')}
         ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
           <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}
-        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}<button class="vc-btn" type="button" data-sync-out>Cerrar sesión</button></div>
-        <p class="vc-muted vc-small">Al cerrar sesión se borran de este teléfono los registros y fotos de este usuario, y solo cuando el servidor ya confirmó todo. Quedan en el servidor y se recuperan al volver a entrar, en este u otro dispositivo.</p>`
+        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired || sum.sessionEnded ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}${sum.sessionEnded ? '' : `<button class="vc-btn" type="button" data-sync-end>Cerrar sesión</button>`}<button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'}>Retirar datos del equipo</button></div>
+        ${readiness}
+        <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> los borra solo si cada registro, foto y documento puede recuperarse (confirmado por el servidor o en un respaldo ZIP comprobado). Los archivos de la carpeta local nunca se borran.</p>`
       : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
         ${loginForm(false)}`}</section>
     <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2></div>
@@ -393,32 +400,42 @@ export async function viewData() {
       ${storage.persisted ? '' : `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-persist>Solicitar almacenamiento persistente</button></div>`}
       <dl class="vc-agro" style="margin-top:10px">${Object.entries(BACKUP_STATES).map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${counts[k]}</dd></div>`).join('')}</dl>
       <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
+    <section class="vc-card" data-docs-data><div class="vc-card__head"><h2>${icon('folder')}Documentos en este equipo</h2><span class="vc-muted vc-small">${visibleDocs.length}</span></div>
+      <dl class="vc-agro"><div><dt>Copia verificada</dt><dd data-docn="local">${dsum.local}</dd></div><div><dt>Sin verificar</dt><dd data-docn="unverified">${dsum.unverified}</dd></div><div><dt>No encontrados o dañados</dt><dd data-docn="missing">${dsum.missing}</dd></div>
+        <div><dt>Solo ficha o miniatura</dt><dd data-docn="ficha">${dsum.fichaOnly}</dd></div><div><dt>Respaldo comprobado</dt><dd data-docn="zip">${dsum.inBackup}</dd></div><div><dt>Procedencia por confirmar</dt><dd data-docn="review">${dsum.review}</dd></div></dl>
+      <p class="vc-muted vc-small">${esc(D.DOC_SYNC_LABELS['no-habilitada'])}: los documentos solo existen en este equipo, en la carpeta local y en los respaldos ZIP que comprobaste.</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-docs-verify>${icon('check')}Comprobar copias</button>${D.folderSupported() ? `<button class="vc-btn" type="button" data-docs-relink>${icon('folder')}Revincular desde la carpeta</button>` : ''}</div>
+      ${reviewDocs.length ? `<p class="vc-label" style="margin-top:10px">Procedencia por confirmar</p><p class="vc-muted vc-small">Documentos anteriores a 1.6, creados sin sesión o restaurados de respaldos sin dueño. No se envían ni se atribuyen solos: confirmá los que son tuyos.</p>
+        <div class="vc-list" data-review-list>${reviewDocs.map(d => `<div class="vc-item" data-review="${esc(d.id)}"><span class="vc-item__ic">${icon('folder')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)}${d.producerName ? ' · ' + esc(d.producerName) : ''}</span></span>${sum.configured && !sum.sessionEnded ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-own="${esc(d.id)}">Es mío</button>` : ''}</div>`).join('')}</div>` : ''}
+      <div data-docs-report role="status"></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldo</h2></div>
-      <p>Pendiente: ${fmb(pendingBytes)} · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono.</p>
+      <p>Pendiente: ${fmb(pendingBytes)} · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono. Incluye fotos, fichas y copias de documentos.</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-backup="pending">${icon('download')}Exportar pendientes</button><button class="vc-btn" type="button" data-backup="all">Exportar todo</button></div>
-      <p class="vc-muted vc-small" style="margin-top:6px">Guardá los archivos en la computadora o en OneDrive empresarial y después confirmá el respaldo.</p>
-      <div class="vc-list" style="margin-top:8px">${backups.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(b => `<div class="vc-item"><span class="vc-item__ic">${icon('archive')}</span><span class="vc-item__body"><span class="vc-item__title">${fdt(b.createdAt)}</span><span class="vc-item__sub">${b.parts.length} parte${b.parts.length > 1 ? 's' : ''} · ${b.parts.reduce((s, p) => s + p.photoIds.length, 0)} fotos · ${fmb(b.parts.reduce((s, p) => s + p.bytes, 0))}</span></span>
-        <span class="vc-item__side">${b.confirmedAt ? `<span class="vc-chip vc-chip--ok">Confirmado</span>` : `<button class="vc-btn vc-btn--sm" type="button" data-confirm="${esc(b.id)}">Confirmar</button>`}</span></div>`).join('')}</div></section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada foto se verifica con su SHA-256; no se duplica nada y se conserva lo más reciente.</p>
+      <p class="vc-muted vc-small" style="margin-top:6px">Guardá los archivos en la computadora o en OneDrive empresarial y después <strong>comprobalos</strong>: elegí de nuevo los archivos guardados para verificar cada ficha y copia (SHA-256). Un respaldo generado no protege nada hasta comprobarlo.</p>
+      ${backupList(backups)}
+      <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
       const b = e.target.closest('[data-sync-login]'); b.disabled = true;
       try {
-        const {user, adopted} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value);
-        toast(`Sesión iniciada: ${user.name}${adopted ? ` · ${adopted} registro${adopted === 1 ? '' : 's'} del teléfono se enviarán a su nombre` : ''}`); await SY.syncNow(); await viewData();
+        const {user, adopted, review} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value);
+        toast(`Sesión iniciada: ${user.name}${adopted ? ` · ${adopted} registro${adopted === 1 ? '' : 's'} del teléfono se enviarán a su nombre` : ''}${review ? ` · ${review} documento${review === 1 ? '' : 's'} con procedencia por confirmar` : ''}`); await SY.syncNow(); await viewData();
       } catch (err) { toast(err.message, {kind: 'error'}); b.disabled = false; }
       return;
     }
     if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'}); await viewData(); return; }
-    if (e.target.closest('[data-sync-out]')) {
-      if (!(await confirmBox('Cerrar sesión borra de este teléfono los registros y fotos de este usuario (ya confirmados por el servidor, donde quedan guardados). ¿Continuar?', {ok: 'Cerrar sesión', cancel: 'Cancelar'}))) return;
-      try { await SY.logout(); toast('Sesión cerrada: los datos de este usuario se retiraron del teléfono y quedan en el servidor'); await viewData(); }
-      catch (err) { toast(err.message, {kind: 'error', actions: err.code === 'PENDING' ? [{label: 'Exportar respaldo', run: () => $('[data-backup="pending"]', el)?.click()}] : []}); }
+    if (await sessionActions(e, el)) return;
+    const rs = e.target.closest('[data-resolve]'); if (rs) { await SY.resolveConflict(rs.dataset.resolve, rs.dataset.choice); await SY.syncNow(); await viewData(); return; }
+    if (e.target.closest('[data-docs-verify]')) { const r = await D.verifyDocuments(); toast(r.corrupt.length ? `${r.corrupt.length} copia${r.corrupt.length === 1 ? '' : 's'} dañada${r.corrupt.length === 1 ? '' : 's'}; ${r.ok} verificada${r.ok === 1 ? '' : 's'}` : `${r.ok} copia${r.ok === 1 ? '' : 's'} verificada${r.ok === 1 ? '' : 's'}`, {kind: r.corrupt.length ? 'error' : 'info'}); await viewData(); return; }
+    if (e.target.closest('[data-docs-relink]')) {
+      try { const r = await D.relinkFromFolder(); await viewData(); $('[data-docs-report]')?.insertAdjacentHTML('beforeend', `<p class="vc-note" style="margin-top:8px">${icon('folder')}<span>Carpeta revisada: ${r.scanned} archivo${r.scanned === 1 ? '' : 's'} · ${r.matched.length} original${r.matched.length === 1 ? '' : 'es'} comprobado${r.matched.length === 1 ? '' : 's'} por SHA-256${r.unmatched.length ? ` · ${r.unmatched.length} sin documento asociado (no se adoptan: ${esc(r.unmatched.slice(0, 5).map(u => u.name).join(', '))}${r.unmatched.length > 5 ? '…' : ''})` : ''}.</span></p>`); }
+      catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); }
       return;
     }
-    const rs = e.target.closest('[data-resolve]'); if (rs) { await SY.resolveConflict(rs.dataset.resolve, rs.dataset.choice); await SY.syncNow(); await viewData(); return; }
-    const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup],[data-confirm]'); if (!t) return;
+    const own = e.target.closest('[data-doc-own]'); if (own) { try { await D.confirmOwnership(own.dataset.docOwn); toast('Procedencia confirmada'); await viewData(); } catch (err) { toast(err.message, {kind: 'error'}); } return; }
+    const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
       await store.setSetting('author', $('[data-author]', el).value.trim()); const auto = $('[data-gpsauto]', el).checked; await store.setSetting('gpsAuto', auto);
       await store.setSetting('favorites', $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8)); auto ? startGps() : stopGps(); toast('Configuración guardada');
@@ -426,19 +443,76 @@ export async function viewData() {
     if (t.matches('[data-persist]')) { const ok = await store.requestPersistence(); toast(ok ? 'Almacenamiento persistente concedido' : 'El navegador no lo concedió; seguí exportando respaldos'); await viewData(); }
     if (t.matches('[data-backup]')) {
       t.disabled = true;
-      try { const b = await buildBackup({scope: t.dataset.backup}); for (const p of b.parts) download(p.blob, p.name); await markExported(b); toast(`Respaldo descargado en ${b.parts.length} archivo${b.parts.length > 1 ? 's' : ''}. Confirmalo cuando lo guardes.`); await viewData(); }
+      try { const b = await buildBackup({scope: t.dataset.backup}); for (const p of b.parts) download(p.blob, p.name); await markExported(b); toast(`Respaldo generado en ${b.parts.length} archivo${b.parts.length > 1 ? 's' : ''}. Guardalo fuera del teléfono y comprobalo eligiéndolo de nuevo.`); await viewData(); }
       catch (err) { toast('No se pudo preparar el respaldo: ' + err.message, {kind: 'error'}); t.disabled = false; }
     }
-    if (t.matches('[data-confirm]')) { await confirmBackup(t.dataset.confirm); toast('Respaldo confirmado. Las fotos siguen en el teléfono.'); await viewData(); }
   });
   el.addEventListener('change', async e => {
+    if (e.target.matches('[data-verify]') && e.target.files.length) { await runVerify([...e.target.files], el); e.target.value = ''; return; }
     if (!e.target.matches('[data-restore]') || !e.target.files.length) return;
-    const r = await restoreBackup([...e.target.files]); e.target.value = '';
-    $('[data-report]', el).innerHTML = `<div class="vc-note" style="margin-top:10px;display:block"><p><strong>Restauración terminada</strong> · ${r.parts} parte${r.parts === 1 ? '' : 's'}</p>
+    let r; try { r = await restoreBackup([...e.target.files]); } catch (err) { toast(err.message, {kind: 'error'}); e.target.value = ''; return; }
+    e.target.value = '';
+    const dr = r.documents;
+    $('[data-report]', el).innerHTML = `<div class="vc-note" style="margin-top:10px;display:block" data-restore-report><p><strong>Restauración terminada</strong> · ${r.parts} parte${r.parts === 1 ? '' : 's'} aceptada${r.parts === 1 ? '' : 's'}${r.rejected.length ? ` · <strong>${r.rejected.length} rechazada${r.rejected.length === 1 ? '' : 's'} (no se escribió nada de ella${r.rejected.length === 1 ? '' : 's'})</strong>` : ''}</p>
       <p>Visitas: ${r.visits.added} nuevas · ${r.visits.updated} actualizadas · ${r.visits.keptLocal} se conservaron las del teléfono.</p>
       <p>Hallazgos: ${r.findings.added} nuevos · ${r.findings.updated} actualizados. Seguimientos: ${r.followups.added} nuevos · ${r.followups.updated} actualizados.</p>
       <p>Fotos: ${r.photos.restored} restauradas · ${r.photos.alreadyPresent} ya estaban${r.photos.corrupt.length ? ` · <strong>${r.photos.corrupt.length} dañadas (no se guardaron)</strong>` : ''}${r.photos.conflicts.length ? ` · <strong>${r.photos.conflicts.length} con contenido distinto al del teléfono (se conservó la del teléfono)</strong>` : ''}${r.photos.missing.length ? ` · ${r.photos.missing.length} faltantes` : ''}${r.photos.stillUnavailable ? ` · ${r.photos.stillUnavailable} siguen sin original` : ''}.</p>
+      <p data-restore-docs>Documentos: ${dr.added} nuevos · ${dr.repaired} copias reparadas · ${dr.updated} fichas actualizadas${dr.review ? ` · ${dr.review} en revisión (procedencia por confirmar)` : ''}${dr.conflicts.length ? ` · <strong>${dr.conflicts.length} con copia distinta (se conservó la local)</strong>` : ''}${dr.damaged.length ? ` · <strong>${dr.damaged.length} archivos dañados o de tipo distinto (no se guardaron)</strong>` : ''}${dr.fichaOnly.length ? ` · <strong>${dr.fichaOnly.length} solo con ficha (falta su copia: elegí la parte que la contiene)</strong>` : ''}.</p>
+      ${r.rejected.map(x => `<p data-rejected><strong>${esc(x.file)}</strong>: rechazado — ${esc(x.reason)}.</p>`).join('')}
       ${r.incomplete.map(i => `<p><strong>Respaldo del ${fdt(i.createdAt)} incompleto:</strong> falta${i.missing.length > 1 ? 'n' : ''} la${i.missing.length > 1 ? 's' : ''} parte${i.missing.length > 1 ? 's' : ''} ${i.missing.join(', ')} de ${i.total}.</p>`).join('')}
-      ${r.errors.length ? `<p>${r.errors.map(esc).join('<br>')}</p>` : ''}</div>`;
+      ${r.incompleteItems.length ? `<details class="vc-details"><summary>${icon('info')}Elementos incompletos (${r.incompleteItems.length})${icon('chevron')}</summary><div class="vc-details__body vc-small">${r.incompleteItems.map(i => `${esc(i.kind)} ${esc(i.id.slice(-8))}: ${esc(i.reason)} (${esc(i.file)})`).join('<br>')}</div></details>` : ''}</div>`;
   });
+}
+
+const removalText = v => SY.removalText(v);
+/** Lista de respaldos: generado ≠ comprobado (solo el comprobado protege). */
+function backupList(backups) {
+  return `<div class="vc-list" style="margin-top:8px" data-backup-list>${backups.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(b => {
+    const docs = new Set(b.parts.flatMap(p => (p.docs || []).map(d => d.id))).size, v = b.verified;
+    const state = v ? (v.missingParts?.length ? `<span class="vc-chip vc-chip--warn" data-backup-state="parcial">Comprobado en parte (faltan ${v.missingParts.join(', ')})</span>` : `<span class="vc-chip vc-chip--ok" data-backup-state="comprobado">Comprobado ${fdt(v.at)}</span>`)
+      : `<span class="vc-chip" data-backup-state="generado">Generado, sin comprobar</span>`;
+    return `<div class="vc-item" data-backup-item="${esc(b.id)}"><span class="vc-item__ic">${icon('archive')}</span><span class="vc-item__body"><span class="vc-item__title">${fdt(b.createdAt)}${b.external ? ' · comprobado desde archivo' : ''}</span><span class="vc-item__sub">${b.parts.length || v?.parts?.length || 0} parte${(b.parts.length || 0) === 1 ? '' : 's'} · ${b.parts.reduce((s, p) => s + p.photoIds.length, 0)} fotos · ${docs} documentos${b.parts.length ? ' · ' + fmb(b.parts.reduce((s, p) => s + p.bytes, 0)) : ''}${v ? ` · comprobados: ${v.docs.length} documentos, ${v.photos.length} fotos` : ''}</span><span style="margin-top:4px">${state}</span></span></div>`; }).join('')}</div>`;
+}
+async function runVerify(files, el) {
+  let r; try { r = await verifyBackupFiles(files); } catch (err) { toast(err.message, {kind: 'error'}); return; }
+  await viewData();
+  const box = $('[data-verify-report]'); if (!box) return;
+  box.innerHTML = `<div class="vc-note" style="margin-top:8px;display:block" data-verify-result>${r.verified.map(v => `<p><strong>Respaldo del ${fdt(v.createdAt)}</strong>: ${v.documents} fichas · ${v.copies} copias y ${v.thumbs} miniaturas verificadas · ${v.photos} fotos verificadas${v.missingParts.length ? ` · <strong>faltan las partes ${v.missingParts.join(', ')}</strong>` : ''}.</p>`).join('')}
+    ${r.rejected.map(x => `<p><strong>${esc(x.file)}</strong>: rechazado — ${esc(x.reason)}.</p>`).join('')}${r.damaged.length ? `<p><strong>${r.damaged.length} archivo${r.damaged.length === 1 ? '' : 's'} dañado${r.damaged.length === 1 ? '' : 's'} o de tipo distinto</strong>: no cuentan como respaldados.</p>` : ''}</div>`;
+}
+/** Cerrar sesión (siempre) y retirar datos (barrera estricta). Devuelve true si atendió el clic. */
+async function sessionActions(e, el) {
+  if (e.target.closest('[data-sync-end]')) {
+    if (!(await confirmBox('Cerrar sesión revoca el acceso de este usuario. Los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. Nada se borra. ¿Continuar?', {ok: 'Cerrar sesión', cancel: 'Cancelar'}))) return true;
+    const r = await SY.endSession(); toast(r.locked ? 'Sesión cerrada. Los datos quedan en este equipo con acceso local bloqueado.' : 'Sesión cerrada'); await viewData(); return true;
+  }
+  if (e.target.closest('[data-sync-remove]')) {
+    const pre = await SY.removalCheck();
+    if (!pre.ok) { toast(removalText(pre), {kind: 'error', actions: [{label: 'Exportar respaldo', run: () => $('[data-backup="pending"]', el)?.click()}]}); return true; }
+    if (!(await confirmBox('Se borrarán de este equipo los registros, fotos y documentos de este usuario. Todo puede recuperarse: está confirmado por el servidor o en un respaldo comprobado. Los archivos de la carpeta local no se tocan. ¿Retirar los datos?', {ok: 'Retirar datos', cancel: 'Cancelar'}))) return true;
+    try { await SY.removeLocalData(); toast('Datos retirados de este equipo'); }
+    catch (err) { toast(err.message, {kind: 'error'}); }
+    await viewData(); return true;
+  }
+  return false;
+}
+/** Acceso local bloqueado: sin registros, fotos ni documentos a la vista; solo volver a entrar (mismo usuario),
+ *  comprobar un respaldo o retirar los datos si todo es recuperable. */
+function viewLocked({lock, head, removal, readiness, loginForm, backups}) {
+  const el = mount(`<section class="vc-card vc-form" data-sync-card data-locked><div class="vc-card__head"><h2>${icon('alert')}Acceso local bloqueado</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
+      <p>Este equipo conserva datos de <strong>${esc(lock.name || 'otro usuario')}</strong>${lock.environment ? ` (${esc(SY.ENV_LABEL[lock.environment] || lock.environment)})` : ''}. Para verlos, esa persona debe volver a iniciar sesión. Otro usuario no puede entrar hasta que se retiren.</p>
+      ${loginForm(true, '')}
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'}>Retirar datos del equipo</button></div>${readiness}</section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldos</h2></div>${backupList(backups)}
+      <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>`);
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-sync-login]')) {
+      const b = e.target.closest('[data-sync-login]'); b.disabled = true;
+      try { const {user} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value); toast(`Sesión iniciada: ${user.name}`); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); b.disabled = false; }
+      return;
+    }
+    await sessionActions(e, el);
+  });
+  el.addEventListener('change', async e => { if (e.target.matches('[data-verify]') && e.target.files.length) { await runVerify([...e.target.files], el); e.target.value = ''; } });
 }

@@ -1,0 +1,65 @@
+{
+  "results": [
+    [
+      "PASS",
+      "pc · Documentos: indicadores verificados; el histórico queda en cuarentena (no se muestra ni ofrece «Es mío»)"
+    ],
+    [
+      "PASS",
+      "pc · Abrir la copia JPEG de un PNG: se verifica y se descarga como «…_copia.jpg»"
+    ],
+    [
+      "PASS",
+      "pc · Datos: cerrar sesión ≠ retirar; cuarentena con «Recuperar» por evidencia; los documentos se comprueban en el flujo"
+    ],
+    [
+      "PASS",
+      "pc · Respaldo generado ≠ comprobado; comprobar no toca las fotos ni la cola"
+    ],
+    [
+      "PASS",
+      "pc · Retirar: exige reautenticación y ZIP en el flujo; se bloquea con motivo (original de carpeta sin comprobar)"
+    ],
+    [
+      "PASS",
+      "pc · Cerrar sesión: siempre se puede, no borra, bloquea el acceso local y no ofrece retirar"
+    ],
+    [
+      "PASS",
+      "pc · Otro usuario no puede entrar mientras queden datos"
+    ],
+    [
+      "PASS",
+      "pc · Retirada autorizada: reautenticación + ZIP en el flujo + consentimiento → retira; después se restaura todo"
+    ],
+    [
+      "PASS",
+      "movil · Documentos: indicadores verificados; el histórico queda en cuarentena (no se muestra ni ofrece «Es mío»)"
+    ],
+    [
+      "PASS",
+      "movil · Datos: cerrar sesión ≠ retirar; cuarentena con «Recuperar» por evidencia; los documentos se comprueban en el flujo"
+    ],
+    [
+      "PASS",
+      "movil · Respaldo generado ≠ comprobado; comprobar no toca las fotos ni la cola"
+    ],
+    [
+      "PASS",
+      "movil · Retirar: exige reautenticación y ZIP en el flujo; se bloquea con motivo (original de carpeta sin comprobar)"
+    ],
+    [
+      "PASS",
+      "movil · Cerrar sesión: siempre se puede, no borra, bloquea el acceso local y no ofrece retirar"
+    ],
+    [
+      "PASS",
+      "movil · Otro usuario no puede entrar mientras queden datos"
+    ],
+    [
+      "PASS",
+      "movil · Retirada autorizada: reautenticación + ZIP en el flujo + consentimiento → retira; después se restaura todo"
+    ]
+  ],
+  "errors": []
+}

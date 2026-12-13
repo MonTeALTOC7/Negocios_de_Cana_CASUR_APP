@@ -4,6 +4,22 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.1 · F0-R1 (app, sin Worker, sin SQL): cierre de protección documental.** Código `16241bf`.
+  Corrige la validación de Codex que rechazó `4444fc3` (V-P1-01…V-P1-04, V-P2-01) y los 7 puntos de la revisión cruzada.
+  - **Evidencia íntegra:** ficha canónica (SHA-256), SHA real de copia y miniatura, instantánea ZIP; id + revisión ya
+    no bastan. Registros con `remoteRev` explícita; fotos con original confirmado por el servidor (HEAD o reenvío).
+  - **Retirada:** sesión activa y conexión, reautenticación, ZIP elegidos en el flujo, autorización de un uso y 5
+    minutos ligada a identidad, equipo, sesión, generación de datos y huella; consentimiento explícito; consumo atómico
+    en la transacción de borrado. Comprobar un ZIP nunca retira ni toca fotos, cola o red.
+  - **Sesión:** época persistente, CAS de tokens, peticiones cancelables, revocación de tokens tardíos, renovación con
+    Web Lock entre pestañas, adquisición atómica del equipo, pestañas antiguas sin escritura (`STALE_TAB`).
+  - **Cuarentena** de procedencia incierta («Es mío» eliminado; «Recuperar» con evidencia y traza). ZIP antiguos se
+    restauran en cuarentena y no son evidencia. Carpeta comprobada al autorizar. Marcador `docReplay` para F2.
+  - IndexedDB v5 y ZIP esquema 4 sin cambios: retorno a 1.6.0 probado. Sin cambios en `SYNC_STORES`, `DOC_SYNC`,
+    infraestructura, SQL, Supabase ni Cloudflare.
+  - Pruebas: 262/262 raíz (15 de aceptación F0-R1 en Chromium), QA visual 15/15, Release Gate OK.
+    Detalle: `docs/VISITAS_V161_F0R1.md`.
+
 - **Visitas 1.6.0 · F0 (app, sin Worker, sin SQL): protección y recuperación documental.** Código `56b1411`.
   - **Barrera estricta** para retirar datos, evaluada dentro de la transacción que borra. No cuentan como evidencia
     la cola vacía, una miniatura, una ruta, la ficha, un ZIP solo generado ni una confirmación manual. Cada documento

@@ -407,6 +407,11 @@ Puntos donde su opinión es especialmente útil:
 
 ## 10. Matriz de hallazgos y correcciones
 
+> **1.6.1 F0-R1:** la validación independiente de Codex rechazó `4444fc3` (V-P1-01…V-P1-04, V-P2-01). La matriz
+> vigente de esa validación y de la revisión cruzada, con las correcciones, está en `docs/VISITAS_V161_F0R1.md` § 2.
+> Esta tabla queda como registro de F0 (1.6.0). En particular, «Es mío» y la comprobación de respaldo fuera del flujo
+> ya no cuentan como evidencia en 1.6.1.
+
 Estado: **Corregido** = implementado con prueba de regresión que afirma el comportamiento correcto · **Diseñado** =
 criterio aprobado para una fase posterior · **Pendiente de cruce** = falta el texto de Codex.
 
@@ -556,6 +561,8 @@ Sincronización documental deshabilitada.
 
 ## 13. Estrategia segura de retorno
 
+> Vigente para 1.6.1: ver `docs/VISITAS_V161_F0R1.md` § 6 (retorno compatible con v5, probado contra `4444fc3`).
+
 - **No volver al frontend 1.5.1.** Abre la base con `indexedDB.open(nombre, 4)`: con la base en v5 falla
   (`VersionError`) y la app no abre; además su «cerrar sesión» borraría documentos (H1).
 - **Retorno compatible:** cualquier corrección se publica como **Visitas 1.6.x** con `store.js` (v5),
@@ -567,6 +574,9 @@ Sincronización documental deshabilitada.
 - La migración es aditiva: ningún retorno requiere borrar ni reinicializar la base.
 
 ## 14. Riesgos pendientes
+
+> Actualizados para 1.6.1 en `docs/VISITAS_V161_F0R1.md` § 7. «Comprobar un respaldo marca fotos como confirmadas» ya no
+> ocurre (V-P2-01).
 
 | Riesgo | Estado |
 |---|---|

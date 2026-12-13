@@ -8,6 +8,9 @@ Actualizado: 13-Dic-2026 · Visitas **1.6.1 F0-R1** (frontend candidato, código
 
 ## 1. Estado actual
 
+> **Alcance vigente (13-Dic-2026):** uso personal de un solo usuario operativo; ruta a la preview y lo que queda fuera
+> de alcance en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
+
 | Aspecto | Estado |
 |---------|--------|
 | Rama de trabajo | `claude/maestro-central-visitas` (PR #79). Sin merge, sin producción |

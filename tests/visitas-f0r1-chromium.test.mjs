@@ -21,6 +21,8 @@ const SKIP = chromium ? false : 'Playwright/Chromium no disponible: suite omitid
 const MIME = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css'};
 // Versión anterior (1.6.0 F0, candidata auditada) servida desde git para probar el retorno compatible con v5.
 const V160 = '4444fc3998b83e971dda06bc09a7d1f8fedd35b5';
+// Visitas 1.5.1: la versión publicada en la preview antes de 1.6.x (ruta real de actualización del usuario).
+const V151 = '387e96458e05fc5515aecd0a7125638b37239cb2';
 let hasV160 = false;
 try { execFileSync('git', ['cat-file', '-e', V160 + ':modules/visitas/js/store.js'], {cwd: ROOT, stdio: 'ignore'}); hasV160 = true; } catch { /* sin historial git */ }
 let server, base, browser;
@@ -30,10 +32,11 @@ test.before(async () => {
   if (SKIP) return;
   server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (/^\/(__v160\/)?modules\/visitas\/__r1\.html$/.test(url.pathname)) { res.writeHead(200, {'Content-Type': 'text/html'}); res.end('<!doctype html><meta charset="utf-8"><title>R1</title><body>R1</body>'); return; }
-    if (url.pathname.startsWith('/__v160/')) {
-      const rel = decodeURIComponent(url.pathname.slice('/__v160/'.length));
-      try { const body = execFileSync('git', ['show', `${V160}:${rel}`], {cwd: ROOT}); res.writeHead(200, {'Content-Type': MIME[path.extname(rel)] || 'application/octet-stream'}); res.end(body); }
+    if (/^\/(__v160\/|__v151\/)?modules\/visitas\/__r1\.html$/.test(url.pathname)) { res.writeHead(200, {'Content-Type': 'text/html'}); res.end('<!doctype html><meta charset="utf-8"><title>R1</title><body>R1</body>'); return; }
+    const old = url.pathname.match(/^\/__(v160|v151)\//);
+    if (old) {
+      const rel = decodeURIComponent(url.pathname.slice(old[0].length)), sha = old[1] === 'v160' ? V160 : V151;
+      try { const body = execFileSync('git', ['show', `${sha}:${rel}`], {cwd: ROOT}); res.writeHead(200, {'Content-Type': MIME[path.extname(rel)] || 'application/octet-stream'}); res.end(body); }
       catch { res.writeHead(404); res.end(); }
       return;
     }
@@ -525,4 +528,80 @@ test('flujo completo: cerrar sesión sin pérdida, reingreso, exportar y comprob
   assert.equal(r.sync, 'done'); assert.equal(r.photo2, 'sincronizado');
   assert.deepEqual(t.errors, []);
   await close(t);
+});
+
+/* ---------- Uso personal: «Recuperar todos» ---------- */
+test('«Recuperar todos»: recupera los históricos con evidencia; conserva e informa los demás (nada se borra)', {skip: SKIP}, async () => {
+  const t = await fresh();
+  const r = await t.run(async () => {
+    const F = R1; await F.login('a'); await F.followup('s1'); await F.followup('s2'); await F.sync.syncNow();
+    const key = await F.sync.currentOwnerKey(), hist = (id, recordId) => ({id, schema: 2, ownerKey: null, ownerHint: key, review: true, provenance: 'historico-1.5', recordStore: 'followups', recordId, producerCode: '7',
+      docType: 'reserva', title: 'Histórico ' + id, mode: 'app', rev: 1, createdAt: '2026-12-01T00:00:00Z', copy: new Blob(['%PDF-1.4 ' + id], {type: 'application/pdf'}), copyType: 'application/pdf'});
+    for (const [id, rec] of [['h1', 's1'], ['h2', 's2'], ['h3', 'no-existe']]) await F.store.put('documents', hist(id, rec));
+    const res = await F.D.recoverAll(), docs = await F.store.all('documents');
+    return {res, docs: docs.map(d => [d.id, d.ownerKey === key, d.provenance, !!d.copy, d.recovery?.method ?? null]).sort(), shown: (await F.D.documentsOf('followups', 's1')).length, again: await F.D.recoverAll()};
+  });
+  assert.equal(r.res.recovered, 2);
+  assert.deepEqual(r.res.kept.map(k => k.id), ['h3']); assert.match(r.res.kept[0].reason, /no está en este equipo/);
+  assert.deepEqual(r.docs, [['h1', true, 'recuperado', true, 'registro-confirmado'], ['h2', true, 'recuperado', true, 'registro-confirmado'], ['h3', false, 'historico-1.5', true, null]]);
+  assert.equal(r.shown, 1); assert.deepEqual(r.again, {recovered: 0, kept: r.res.kept});
+  await close(t);
+});
+
+/* ---------- Actualización desde 1.5.x / 1.6.0: la sesión guardada sigue sincronizando ---------- */
+test('sesión guardada por una versión anterior (sin epoch): se adopta si es del dueño y la sincronización sigue; si no, se pide iniciar sesión', {skip: SKIP}, async () => {
+  const t = await fresh();
+  const r = await t.run(async () => {
+    const F = R1; await F.login('a'); await F.sync.syncNow();
+    const legacy = async () => { const c = await F.sync.config(); const {epoch, loginAt, ...old} = c; await F.store.setSetting('sync', {...old, token: 't-u-a-legado', refreshToken: 'r-u-a-legado'}); };
+    await legacy(); await F.followup('tras-actualizar');
+    const st = await F.sync.syncNow(), cfg = await F.sync.config();
+    const sent = (await F.store.get('syncState', 'followups:tras-actualizar'))?.status;
+    // Sesión de otra identidad (no coincide con el dueño del equipo): vencida, sin borrar nada.
+    const c2 = await F.sync.config(); const {epoch: _e, ...o2} = c2; await F.store.setSetting('sync', {...o2, user: {...o2.user, id: 'u-otro'}});
+    const st2 = await F.sync.syncNow(), cfg2 = await F.sync.config();
+    return {st: st.status, epoch: !!cfg.epoch, adopted: !!cfg.legacyAdoptedAt, sent, st2: st2.status, expired: cfg2.sessionExpired, token2: cfg2.token, followups: (await F.store.all('followups')).length};
+  });
+  assert.deepEqual(r, {st: 'done', epoch: true, adopted: true, sent: 'sincronizado', st2: 'auth', expired: true, token2: null, followups: 1});
+  await close(t);
+});
+
+/* ---------- Ruta real de actualización: preview 1.5.1 → 1.6.2 ---------- */
+test('actualización 1.5.1 → 1.6.2: conserva todo, la sesión sigue sincronizando y «Recuperar todos» devuelve los documentos', {skip: SKIP || (!hasV160 && 'sin historial git')}, async () => {
+  const t = await fresh();
+  const page = await t.ctx.newPage(); await page.goto(base.replace('/modules/', '/__v151/modules/'));
+  const before = await page.evaluate(async () => {
+    const imp = f => import(new URL('js/' + f, location.href).href), s = await imp('store.js'), S = await imp('sync.js'), D = await imp('documents.js');
+    await S.login('https://visitas.test', 'a', 'x');
+    await s.put('followups', {id: 's1', kind: 'solicitud', schema: 3, rev: 1, createdAt: '2026-12-01T08:00:00Z', updatedAt: '2026-12-01T08:00:00Z', producerCode: '7', reservations: [{id: 'r1', number: '45120', items: [{code: '62000014', quantity: 8}], deliveries: [{id: 'e1', items: [{code: '62000014', quantity: 5}]}]}]});
+    const blob = new Blob(['\xFF\xD8\xFF foto 1.5'], {type: 'image/jpeg'}), sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+    await s.put('photos', {id: 'f1', schema: 3, rev: 1, blob, size: blob.size, type: 'image/jpeg', sha256: sha, addedAt: '2026-12-01T09:00:00Z', followupId: 's1'});
+    await S.syncNow();
+    await D.addDocument(new File(['%PDF-1.4\n% comprobante 1.5\n%%EOF\n'], 'c.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: 's1', docTypeId: 'reserva', title: 'Reserva 45120', mode: 'app'});
+    const out = {v: (await s.openStore()).version, followups: (await s.all('followups')).length, photos: (await s.all('photos')).length, docs: (await s.all('documents')).length};
+    (await s.openStore()).close();   // la pestaña antigua se cierra (como al aceptar la actualización)
+    return out;
+  });
+  await page.close();
+  assert.deepEqual(before, {v: 4, followups: 1, photos: 1, docs: 1});
+  // Abre 1.6.2 (pestaña nueva, como al aceptar la actualización).
+  const p2 = await t.tab();
+  const after = await p2.evaluate(async () => {
+    const F = R1, db = await F.store.openStore(), counts = await F.count();
+    const s1 = await F.store.get('followups', 's1'), q = await F.D.quarantineDocuments();
+    await F.followup('nuevo-1.6.2'); const st = await F.sync.syncNow();
+    const rec = await F.D.recoverAll(), shown = await F.D.documentsOf('followups', 's1');
+    return {v: db.version, counts, delivered: s1.reservations[0].deliveries[0].items[0].quantity, quarantine: q.length, recoverable: q.filter(x => x.recoverable).length,
+      sync: st.status, sent: (await F.store.get('syncState', 'followups:nuevo-1.6.2'))?.status, rec: rec.recovered, kept: rec.kept.length, shown: shown.map(d => [d.title, !!d.copy])};
+  });
+  assert.equal(after.v, 5);
+  assert.equal(after.counts.followups, 1); assert.equal(after.counts.photos, 1); assert.equal(after.counts.documents, 1);
+  assert.equal(after.delivered, 5, 'reservas y entregas intactas');
+  assert.deepEqual([after.quarantine, after.recoverable], [1, 1]);
+  assert.equal(after.sync, 'done', 'la sesión de 1.5.1 sigue sincronizando sin volver a iniciar sesión');
+  assert.equal(after.sent, 'sincronizado');
+  assert.deepEqual([after.rec, after.kept], [1, 0]);
+  assert.deepEqual(after.shown, [['Reserva 45120', true]]);
+  assert.deepEqual(t.errors, []);
+  await p2.close(); await close(t);
 });

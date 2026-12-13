@@ -329,9 +329,22 @@ const validRev = r => Number.isInteger(r) && r >= 0;
 /* ---------- Ciclo de sincronización ---------- */
 export function syncNow() { state.running ??= cycle().finally(() => { state.running = null; }); return state.running; }
 export function schedule(ms = 4000) { clearTimeout(state.timer); if (state.paused) return; state.timer = setTimeout(() => void syncNow(), ms); }
+/** Sesión guardada por una versión anterior a 1.6.1 (sin generación `epoch`): se adopta UNA vez si es del mismo dueño
+ *  del equipo, para que la sincronización siga sin volver a iniciar sesión. Si no coincide con el dueño, la sesión queda
+ *  vencida (se pide iniciar sesión; no se borra nada). */
+async function adoptLegacySession() {
+  const owner = await store.getSetting('deviceOwner', null), epoch = store.newId('sesion');
+  await store.updateSession(cur => {
+    if (!cur || cur.epoch || cur.sessionEnded) return null;
+    const same = !!owner && !!cur.user?.id && ownerKey(owner) === ownerKey({id: cur.user.id, environment: cur.environment, endpoint: cur.endpoint});
+    return same && (cur.token || cur.refreshToken) ? {...cur, epoch, legacyAdoptedAt: new Date().toISOString()} : {...cur, epoch, token: null, refreshToken: null, sessionExpired: true};
+  }).catch(() => null);
+  return config();
+}
 async function cycle() {
-  const cfg = await config();
+  let cfg = await config();
   if (!cfg) { emit({status: 'local'}); return {status: 'local'}; }
+  if (!cfg.epoch && !cfg.sessionEnded) cfg = await adoptLegacySession();
   if (cfg.sessionEnded || !cfg.epoch) { emit({status: 'local'}); return {status: 'local'}; }   // sesión cerrada: no se envía nada
   if (state.paused) return {status: 'paused'};   // retirada en preparación: nada debe cambiar los datos evaluados
   if (cfg.sessionExpired) { emit({status: 'auth'}); return {status: 'auth', error: 'La sesión venció: volvé a iniciar sesión', code: 'AUTH'}; }

@@ -410,6 +410,7 @@ export async function viewData() {
       <p class="vc-muted vc-small">${esc(D.DOC_SYNC_LABELS['no-habilitada'])}: los documentos solo existen en este equipo, en la carpeta local y en los respaldos ZIP que comprobaste.</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-docs-verify>${icon('check')}Comprobar copias</button>${D.folderSupported() ? `<button class="vc-btn" type="button" data-docs-relink>${icon('folder')}Revincular desde la carpeta</button>` : ''}</div>
       ${quarantine.length || isolated ? `<p class="vc-label" style="margin-top:10px" data-quarantine>Documentos en cuarentena</p><p class="vc-muted vc-small">Documentos anteriores a 1.6, creados sin sesión o restaurados de respaldos sin dueño. No se muestran, no se envían y no se retiran. Se recuperan solo con evidencia: el registro al que pertenecen está confirmado por el servidor para tu usuario.</p>
+        ${quarantine.filter(q => q.recoverable).length > 1 && sum.configured && !sum.sessionEnded ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary vc-btn--sm" type="button" data-doc-recover-all>Recuperar todos (${quarantine.filter(q => q.recoverable).length})</button></div>` : ''}
         <div class="vc-list" data-review-list>${quarantine.map(q => `<div class="vc-item" data-review="${esc(q.id)}"><span class="vc-item__ic">${icon('folder')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(D.docType(q.docType).label)} · ${fdt(q.createdAt)}</span><span class="vc-item__sub">${q.recoverable ? 'Procedencia verificable' : esc(q.reason || '')}</span></span>${q.recoverable && sum.configured && !sum.sessionEnded ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-recover="${esc(q.id)}">Recuperar</button>` : ''}</div>`).join('')}</div>
         ${isolated ? `<p class="vc-muted vc-small" data-isolated>${isolated} documento${isolated === 1 ? '' : 's'} de otra identidad aislado${isolated === 1 ? '' : 's'} en este equipo (no se muestran).</p>` : ''}` : ''}
       <div data-docs-report role="status"></div></section>
@@ -439,6 +440,10 @@ export async function viewData() {
       catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); }
       return;
     }
+    if (e.target.closest('[data-doc-recover-all]')) { e.target.closest('[data-doc-recover-all]').disabled = true;
+      try { const r = await D.recoverAll(); toast(`${r.recovered} documento${r.recovered === 1 ? '' : 's'} recuperado${r.recovered === 1 ? '' : 's'}${r.kept.length ? ` · ${r.kept.length} se conserva${r.kept.length === 1 ? '' : 'n'} en cuarentena (sin evidencia; no se borra${r.kept.length === 1 ? '' : 'n'})` : ''}`); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); await viewData(); }
+      return; }
     const rec = e.target.closest('[data-doc-recover]'); if (rec) { try { await D.recoverDocument(rec.dataset.docRecover); toast('Documento recuperado (queda registrada la evidencia)'); await viewData(); } catch (err) { toast(err.message, {kind: 'error'}); } return; }
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {

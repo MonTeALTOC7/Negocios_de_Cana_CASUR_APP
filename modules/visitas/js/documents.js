@@ -239,6 +239,16 @@ export async function recoverDocument(id) {
   });
 }
 /** Ya no existe: confirmar «es mío» sin evidencia no prueba nada. */
+/** «Recuperar todos»: recupera, uno por uno y con la misma evidencia, los documentos en cuarentena recuperables. Los que
+ *  no pueden recuperarse se CONSERVAN aislados (nunca se borran) y se informan con su motivo. */
+export async function recoverAll() {
+  const out = {recovered: 0, kept: []};
+  for (const q of await quarantineDocuments()) {
+    if (!q.recoverable) { out.kept.push({id: q.id, docType: q.docType, createdAt: q.createdAt, reason: q.reason}); continue; }
+    try { await recoverDocument(q.id); out.recovered++; } catch (e) { out.kept.push({id: q.id, docType: q.docType, createdAt: q.createdAt, reason: e.message}); }
+  }
+  return out;
+}
 export async function confirmOwnership() { throw Error('Confirmar «es mío» ya no basta: usá «Recuperar», que exige evidencia de procedencia.'); }
 export async function removeDocument(id, by = '') {
   return store.update('documents', id, cur => cur && {...cur, removedAt: new Date().toISOString(), removedBy: by, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1});

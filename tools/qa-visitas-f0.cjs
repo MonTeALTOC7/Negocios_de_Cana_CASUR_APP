@@ -141,8 +141,24 @@ async function seed() {
       await s.setSetting('author', 'Técnico QA'); await SY.login('https://visitas.test', 'a@qa', 'x'); const c7 = await M.contextFor('7', '7|01');
       const f = await M.createFollowup({kind: 'solicitud', context: c7, lotKeys: ['7|01'], text: 'Solicitud QA retirada', extra: {items: []}});
       await D.addDocument(new File(['%PDF-1.4\n% acta retirada QA\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'], 'acta.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: f.id, docTypeId: 'acta', title: 'Acta QA', mode: 'app', producer: c7.producer, author: 'Técnico QA'});
+      const key = await SY.currentOwnerKey();
+      const hex = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+      for (const n of [1, 2]) { const copy = new Blob(['%PDF-1.4\n% hist ' + n + '\n%%EOF\n'], {type: 'application/pdf'}); await s.put('documents', {id: 'documento-hist-' + n, copySha256: await hex(copy), copySize: copy.size, schema: 2, ownerKey: null, ownerHint: key, review: true, provenance: 'historico-1.5', recordStore: 'followups', recordId: f.id, docType: 'entrega', title: 'Histórico ' + n, mode: 'app', producerCode: '7',
+        createdAt: '2026-12-01T10:00:00.000Z', rev: 1, copy, copyType: 'application/pdf'}); }
+      await s.put('documents', {id: 'documento-hist-sin', schema: 2, ownerKey: null, ownerHint: key, review: true, provenance: 'historico-1.5', recordStore: 'followups', recordId: 'registro-ausente', docType: 'acta', title: 'Histórico sin registro', mode: 'app', createdAt: '2026-11-20T10:00:00.000Z', rev: 1, copy: null});
       await SY.syncNow(); location.hash = '#/datos'; });
     await p2.waitForSelector('[data-sync-card]'); await p2.waitForTimeout(800);
+    await check(`${label} · «Recuperar todos»: recupera los históricos con evidencia y conserva el que no la tiene`, async () => {
+      await p2.waitForSelector('[data-doc-recover-all]'); assert.match(await p2.locator('[data-doc-recover-all]').innerText(), /Recuperar todos \(2\)/);
+      await p2.locator('[data-quarantine]').scrollIntoViewIfNeeded(); await p2.screenshot({path: path.join(out, `${label}-11-recuperar-todos-antes.png`)});
+      await p2.click('[data-doc-recover-all]'); await p2.waitForFunction(() => !document.querySelector('[data-doc-recover-all]'));
+      await p2.waitForTimeout(500);
+      assert.equal(await p2.locator('[data-docn="review"]').innerText(), '1', 'queda 1 en cuarentena');
+      assert.match(await p2.locator('[data-review-list]').innerText(), /no está en este equipo/);
+      await p2.locator('[data-quarantine]').scrollIntoViewIfNeeded(); await p2.screenshot({path: path.join(out, `${label}-12-recuperar-todos-despues.png`)});
+      // El histórico sin evidencia no se retira: se conserva aislado.
+      await p2.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); window.__docsBefore = (await s.all('documents')).length; });
+    });
     await check(`${label} · Retirada autorizada: reautenticación + ZIP en el flujo + consentimiento → retira; después se restaura todo`, async () => {
       const [dl] = await Promise.all([p2.waitForEvent('download'), p2.click('[data-backup="all"]')]);
       const z = path.join(out, `${label}-respaldo-retirada.zip`); await dl.saveAs(z); await p2.waitForTimeout(600);
@@ -156,7 +172,7 @@ async function seed() {
       await p2.check('[data-removal-consent]'); await p2.click('[data-removal-go]');
       await p2.waitForFunction(() => !document.querySelector('[data-removal-flow]')); await p2.waitForTimeout(800);
       const counts = await p2.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); return [(await s.all('followups')).length, (await s.all('documents')).length]; });
-      assert.deepEqual(counts, [0, 0]);
+      assert.deepEqual(counts, [0, 1], 'se retiran los propios; el histórico en cuarentena se conserva');
       await p2.screenshot({path: path.join(out, `${label}-09-datos-retirados.png`), fullPage: true});
       // Restaurar después de volver a entrar.
       await p2.evaluate(() => document.querySelectorAll('[data-sync-card] details').forEach(d => { d.open = true; }));
@@ -164,7 +180,7 @@ async function seed() {
       await p2.waitForSelector('[data-restore]', {state: 'attached'}); await p2.waitForTimeout(600);
       await p2.setInputFiles('[data-restore]', z); await p2.waitForTimeout(500);
       const ok = p2.locator('.vc-sheet [data-r="1"]'); if (await ok.count()) await ok.click();
-      await p2.waitForFunction(async () => { const s = await import(new URL('js/store.js', location.href).href); return (await s.all('documents')).length === 1; }, null, {timeout: 20000});
+      await p2.waitForFunction(async () => { const s = await import(new URL('js/store.js', location.href).href); return (await s.all('documents')).length === 4; }, null, {timeout: 20000});
       await p2.waitForTimeout(800); await p2.screenshot({path: path.join(out, `${label}-10-restaurado.png`), fullPage: true});
       fs.rmSync(z, {force: true});
     });

@@ -12,7 +12,7 @@ export const DB_VERSION = 5;
    `ownerKey`. Solo AGREGA campos: ningún documento, copia, foto ni registro se borra o se reescribe en su contenido.
    Los documentos históricos NO se atribuyen al dueño actual: quedan «en revisión» con el dueño probable como pista.
    La carpeta elegida antes de 1.6 (`docFolder`) no se reutiliza sola: queda como carpeta anterior por revincular. */
-import {ownerKey, evaluateRemoval} from './protection.js';
+import {ownerKey, evaluateRemoval, stamp, authProblem, isGuardedSetting} from './protection.js';
 const STORES = {
   visits: {keyPath: 'id', indexes: [['updatedAt', 'updatedAt'], ['producerCode', 'producer.code'], ['status', 'status']]},
   findings: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['producerCode', 'producerCode'], ['observedAt', 'observedAt'], ['lotKey', 'lotKey']]},
@@ -121,7 +121,7 @@ export function openStore() {
       }
       stepDone();
     };
-    req.onsuccess = () => { const db = req.result; db.onversionchange = () => { db.close(); dbPromise = null; }; resolve(db); };
+    req.onsuccess = () => { const db = req.result; db.onversionchange = () => { db.close(); dbPromise = null; }; bindFromDb(db).then(() => resolve(db), reject); };
     req.onerror = e => {
       // Compatibilidad hacia adelante: una versión posterior de Visitas ya actualizó la base (p. ej. un retorno desde 1.7).
       // Se abre en su versión vigente, sin actualizar ni borrar nada, si conserva todos los almacenes que esta versión usa.
@@ -130,7 +130,7 @@ export function openStore() {
         const again = indexedDB.open(DB_NAME);
         again.onsuccess = () => { const db = again.result, missing = Object.keys(STORES).filter(n => !db.objectStoreNames.contains(n));
           if (missing.length) { db.close(); dbPromise = null; reject(Error('La base local es de una versión posterior e incompatible de Visitas (faltan ' + missing.join(', ') + '). No se modificó nada.')); return; }
-          db.onversionchange = () => { db.close(); dbPromise = null; }; resolve(db); };
+          db.onversionchange = () => { db.close(); dbPromise = null; }; bindFromDb(db).then(() => resolve(db), reject); };
         again.onerror = () => { dbPromise = null; reject(again.error); };
         return;
       }
@@ -139,6 +139,18 @@ export function openStore() {
     req.onblocked = () => reject(Error('Visitas está abierta en una versión anterior en otra ventana. Cerrala para continuar.'));
   });
   return dbPromise;
+}
+/* ---------- Identidad ligada a esta pestaña (F0-R1) ----------
+   Al abrir la base, la pestaña queda ligada a la identidad dueña del equipo en ese momento (o a «sin dueño»). Toda
+   escritura de datos personales comprueba, DENTRO de su transacción, que el dueño del equipo sigue siendo esa identidad:
+   una pestaña antigua no puede escribir después de una retirada o de un cambio de identidad (STALE_TAB). Solo el inicio
+   de sesión (claimOwner) y la retirada (wipePersonalData) de ESTA pestaña cambian el vínculo; las demás deben recargarse. */
+let boundOwner;   // undefined: base sin abrir · null: equipo sin dueño · 'id|entorno|servidor'
+export const boundIdentity = () => boundOwner;
+async function bindFromDb(db) {
+  if (boundOwner !== undefined) return;
+  const v = await req(db.transaction('settings').objectStore('settings').get('deviceOwner'));
+  if (boundOwner === undefined) boundOwner = ownerKey(v?.value) || null;
 }
 const done = tx => new Promise((ok, ko) => { tx.oncomplete = () => ok(); tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error || Error('Transacción cancelada')); });
 const req = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
@@ -164,33 +176,77 @@ export async function get(store, key) { const db = await openStore(); return req
 export async function all(store) { const db = await openStore(); return req(db.transaction(store).objectStore(store).getAll()); }
 export async function byIndex(store, index, value) { const db = await openStore(); return req(db.transaction(store).objectStore(store).index(index).getAll(value)); }
 
-/** Escribe varios registros en una sola transacción (todo o nada). ops: [[store, value], …]. */
-export function putMany(ops, {fromSync = false} = {}) {
+const staleTab = () => Object.assign(Error('Esta ventana quedó desactualizada: la identidad del equipo cambió (se cerró la sesión, se retiraron los datos o entró otro usuario). Recargá la app; no se guardó nada.'), {code: 'STALE_TAB'});
+const staleSession = () => Object.assign(Error('La sesión cambió mientras llegaba la respuesta: se descartó sin modificar los datos.'), {code: 'STALE_SESSION'});
+/** ¿La escritura toca datos personales (o configuración que decide la retirada)? */
+const personal = (store, value) => GUARDED_STORES.has(store) || (store === 'settings' && isGuardedSetting(value?.key ?? value));
+/**
+ * Transacción de escritura con las guardias de F0-R1, todas en la MISMA transacción que la escritura:
+ *  - identidad: el dueño del equipo sigue siendo el de esta pestaña (si toca datos personales);
+ *  - sesión: si viene de una respuesta del servidor (`epoch`), la sesión que la pidió sigue vigente y abierta;
+ *  - generación de datos: si toca datos personales, `dataGen` aumenta (invalida cualquier autorización de retirada).
+ * `apply(tx)` hace las escrituras (puede leer con await sobre solicitudes de la misma transacción).
+ */
+async function guardedWrite(storeNames, {touches, epoch}, apply) {
+  if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
+  const names = [...new Set([...storeNames, ...(touches || epoch !== undefined ? ['settings'] : [])])];
+  const db = await openStore(), tx = db.transaction(names, 'readwrite'), st = names.includes('settings') ? tx.objectStore('settings') : null;
+  let failure = null, result;
+  const fail = e => { failure = e; try { tx.abort(); } catch { /* ya terminada */ } };
+  try {
+    if (st) {
+      const [owner, sync, gen] = await Promise.all(['deviceOwner', 'sync', 'dataGen'].map(k => req(st.get(k))));
+      if (touches && (ownerKey(owner?.value) || null) !== boundOwner) fail(staleTab());
+      else if (epoch !== undefined && (!epoch || sync?.value?.epoch !== epoch || sync?.value?.sessionEnded)) fail(staleSession());
+      else { result = await apply(tx); if (touches && result !== SKIP) st.put({key: 'dataGen', value: (gen?.value || 0) + 1}); }
+    } else result = await apply(tx);
+  } catch (e) { if (!failure) fail(e); }
+  try { await done(tx); } catch (e) { throw failure || e; }
+  if (failure) throw failure;
+  return result;
+}
+const SKIP = Symbol('sin cambios');
+
+/** Escribe varios registros en una sola transacción (todo o nada). ops: [[store, value], …].
+ *  `fromSync`: viene del servidor (no entra en la cola); `epoch`: generación de la sesión que pidió los datos. */
+export function putMany(ops, {fromSync = false, epoch} = {}) {
   if (!ops.length) return Promise.resolve();
   return serial(async () => {
-    if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
-    const queued = fromSync ? [] : ops.filter(([s]) => SYNC_STORES.has(s));
-    const db = await openStore(), names = [...new Set([...ops.map(([s]) => s), ...(queued.length ? ['outbox'] : [])])], tx = db.transaction(names, 'readwrite');
-    for (const [store, value] of ops) tx.objectStore(store).put(value);
-    for (const [store, value] of queued) tx.objectStore('outbox').put(outboxEntry(store, value));
-    await done(tx); announce(ops);
+    const queued = fromSync ? [] : ops.filter(([s]) => SYNC_STORES.has(s)), touches = ops.some(([s, v]) => personal(s, v)) || queued.length > 0;
+    const names = [...new Set([...ops.map(([s]) => s), ...(queued.length ? ['outbox'] : [])])];
+    await guardedWrite(names, {touches, epoch}, tx => {
+      for (const [store, value] of ops) tx.objectStore(store).put(value);
+      for (const [store, value] of queued) tx.objectStore('outbox').put(outboxEntry(store, value));
+    });
+    announce(ops);
   });
 }
 export const put = (store, value) => putMany([[store, value]]);
 
 /** Lectura-modificación-escritura atómica. `fn(actual)` devuelve el nuevo valor, null para no escribir, o lanza.
  *  `fromSync`: la escritura viene del servidor (no es un cambio del técnico) y no entra en la cola. */
-export function update(store, key, fn, {fromSync = false} = {}) {
+export function update(store, key, fn, {fromSync = false, epoch} = {}) {
   return serial(async () => {
-    if (failing()) throw Error('Escritura rechazada (simulación de fallo de almacenamiento)');
-    const sync = SYNC_STORES.has(store) && !fromSync, db = await openStore(), tx = db.transaction(sync ? [store, 'outbox'] : store, 'readwrite'), s = tx.objectStore(store);
-    let result, failure;
-    const r = s.get(key);
-    r.onsuccess = () => { try { result = fn(r.result ?? null); if (result) { s.put(result); if (sync) tx.objectStore('outbox').put(outboxEntry(store, result)); } } catch (e) { failure = e; tx.abort(); } };
-    try { await done(tx); } catch (e) { throw failure || e; }
-    if (result) announce([[store, result]]);
+    const sync = SYNC_STORES.has(store) && !fromSync, touches = personal(store, key);
+    const result = await guardedWrite(sync ? [store, 'outbox'] : [store], {touches, epoch}, async tx => {
+      const s = tx.objectStore(store), next = fn((await req(s.get(key))) ?? null);
+      if (!next) return SKIP;
+      s.put(next); if (sync) tx.objectStore('outbox').put(outboxEntry(store, next));
+      return next;
+    });
+    if (result === SKIP) return null;
+    announce([[store, result]]);
     return result;
   });
+}
+/** Quita la entrada de la cola solo si sigue correspondiendo a la revisión confirmada (atómico frente a escrituras
+ *  nuevas) y si la sesión que recibió la confirmación sigue vigente. */
+export function deleteOutboxIf(key, rev, {epoch} = {}) {
+  return serial(() => guardedWrite(['outbox'], {touches: true, epoch}, async tx => {
+    const os = tx.objectStore('outbox'), cur = await req(os.get(key));
+    if (!cur || (rev !== undefined && cur.rev !== rev)) return SKIP;
+    os.delete(key);
+  }));
 }
 /** Escritura con control de concurrencia: falla si el registro guardado ya no tiene la revisión `baseRev`. */
 export function putChecked(store, value, baseRev) {
@@ -204,38 +260,158 @@ export function putChecked(store, value, baseRev) {
 /** Datos del técnico en este dispositivo: registros, fotos, documentos, respaldos, cola y estado remoto, más la
  *  configuración personal. Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
 export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'];
-export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock'];
+const GUARDED_STORES = new Set(PERSONAL_STORES);
+export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock', 'removalAuth', 'docReplay'];
 /** Lee, en UNA transacción, todo lo que decide si los datos pueden retirarse. */
 async function snapshotIn(tx) {
   const names = [...PERSONAL_STORES, 'settings'], values = await Promise.all(names.map(n => req(tx.objectStore(n).getAll())));
   return Object.fromEntries(names.map((n, i) => [n, values[i]]));
 }
 const settingOf = (snap, key) => snap.settings.find(x => x.key === key)?.value ?? null;
-/** Evaluación de solo lectura (para mostrar qué impide retirar los datos). */
-export async function removalCheck({docSyncEnabled = false} = {}) {
+/** Instantánea coherente (una transacción de lectura) + su generación y huella. */
+export async function readSnapshot() {
   const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings']), snap = await snapshotIn(tx);
-  return evaluateRemoval(snap, {drafts: listPending(), currentKey: ownerKey(settingOf(snap, 'deviceOwner')), deviceId: settingOf(snap, 'deviceId'), docSyncEnabled});
+  return {snap, gen: settingOf(snap, 'dataGen') || 0, stamp: stamp(snap), owner: settingOf(snap, 'deviceOwner'), deviceId: settingOf(snap, 'deviceId'), sync: settingOf(snap, 'sync')};
 }
+export async function dataGeneration() { return (await get('settings', 'dataGen'))?.value || 0; }
+/** Evaluación de solo lectura (interfaz, antes del flujo de retirada). */
+export async function removalCheck() {
+  const {snap, owner} = await readSnapshot();
+  return evaluateRemoval(snap, {mode: 'preview', drafts: listPending(), currentKey: ownerKey(owner)});
+}
+const countAll = async tx => (await Promise.all(PERSONAL_STORES.map(n => req(tx.objectStore(n).count())))).reduce((a, b) => a + b, 0);
+const coded = (message, code, extra = {}) => Object.assign(Error(message), {code, ...extra});
+
 /**
- * Retirada de los datos personales del equipo (sync.removeLocalData). Barrera ESTRICTA dentro de la MISMA transacción de
- * borrado: se releen todos los almacenes y se evalúa `evaluateRemoval`; si algo no puede recuperarse íntegramente, se
- * aborta y no cambia nada (PENDING). No hay forma de forzarla. La carpeta local en disco nunca se toca: solo se olvida
- * el acceso (handle) de este dueño.
+ * Inicio de sesión: adquiere el equipo para la identidad de forma ATÓMICA entre pestañas (una transacción sobre los
+ * datos personales y la configuración). Se rechaza si:
+ *  - otro inicio o cierre de sesión ocurrió mientras viajaba la respuesta (`authSeq` cambió: CONCURRENT);
+ *  - quedan datos de OTRA identidad (OTHER_OWNER), incluidos documentos de dueño probable distinto.
+ * Graba sesión con una generación nueva (`epoch`), dueño, desbloqueo y descarta cualquier autorización de retirada.
+ * BroadcastChannel solo AVISA a las otras pestañas; la barrera es esta transacción.
  */
-export function wipePersonalData({docSyncEnabled = false} = {}) {
+export function claimOwner({base, user, environment, session, authSeq0, drafts = 0, newEpoch}) {
+  return serial(async () => {
+    const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite'), st = tx.objectStore('settings');
+    let failure = null, out = null;
+    const fail = e => { failure = e; try { tx.abort(); } catch { /* ya terminada */ } };
+    try {
+      const [seq, ownerRec, prevRec, genRec] = await Promise.all(['authSeq', 'deviceOwner', 'sync', 'dataGen'].map(k => req(st.get(k))));
+      const key = ownerKey({id: user.id, environment, endpoint: base}), owner = ownerRec?.value || null, prev = prevRec?.value || null;
+      const count = await countAll(tx) + drafts, docs = await req(tx.objectStore('documents').getAll());
+      if ((seq?.value || 0) !== authSeq0) fail(coded('Otro inicio o cierre de sesión ocurrió al mismo tiempo en este equipo. Volvé a intentar.', 'CONCURRENT'));
+      else if (owner && ownerKey(owner) !== key && count) fail(coded('', 'OTHER_OWNER', {who: owner.name || 'otro usuario', env: owner.environment || null}));
+      else if (docs.some(d => (d.ownerKey && d.ownerKey !== key) || (!d.ownerKey && d.ownerHint && d.ownerHint !== key))) fail(coded('', 'OTHER_OWNER', {who: 'otra identidad (documentos en cuarentena)', env: null}));
+      else {
+        const same = !!prev && prev.user?.id === user.id && prev.endpoint === base && prev.environment === environment;
+        const adopted = owner ? 0 : (await Promise.all(['visits', 'findings', 'followups', 'photos'].map(n => req(tx.objectStore(n).count())))).reduce((a, b) => a + b, 0);
+        const now = new Date().toISOString();
+        st.put({key: 'sync', value: {endpoint: base, ...session, user, environment, epoch: newEpoch, since: same ? prev.since || 0 : 0, sessionExpired: false, sessionEnded: false,
+          configuredAt: same ? prev.configuredAt : now, loginAt: now}, updatedAt: now});
+        st.put({key: 'deviceOwner', value: {id: user.id, name: user.name, environment, endpoint: base, since: owner && ownerKey(owner) === key ? owner.since : now}, updatedAt: now});
+        st.put({key: 'syncEndpoint', value: base, updatedAt: now});
+        st.delete('localLock'); st.delete('removalAuth');
+        st.put({key: 'authSeq', value: (seq?.value || 0) + 1, updatedAt: now});
+        st.put({key: 'dataGen', value: (genRec?.value || 0) + 1, updatedAt: now});
+        out = {key, adopted, review: docs.filter(d => !d.ownerKey && (!d.ownerHint || d.ownerHint === key)).length, same};
+      }
+    } catch (e) { if (!failure) fail(e); }
+    try { await done(tx); } catch (e) { throw failure || e; }
+    if (failure) throw failure;
+    boundOwner = out.key;
+    try { channel?.postMessage({type: 'identity', ownerKey: out.key}); } catch { /* sin canal */ }
+    return out;
+  });
+}
+/** Lee la secuencia de autenticación (se captura ANTES de enviar las credenciales). */
+export async function authSequence() { return (await get('settings', 'authSeq'))?.value || 0; }
+/**
+ * Cierre de sesión ATÓMICO y local (no necesita conexión): en una transacción quita los tokens, invalida la generación
+ * de sesión (las respuestas tardías se descartan), incrementa `authSeq` (un inicio de sesión en curso se rechaza),
+ * descarta la autorización de retirada y, si quedan datos, bloquea el acceso local. No borra datos.
+ * Devuelve {previous (para revocar en el servidor), locked}.
+ */
+export function endSessionTx() {
+  return serial(async () => {
+    const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite'), st = tx.objectStore('settings');
+    const [syncRec, ownerRec, seq] = await Promise.all(['sync', 'deviceOwner', 'authSeq'].map(k => req(st.get(k))));
+    const previous = syncRec?.value || null, owner = ownerRec?.value || null, now = new Date().toISOString(), count = await countAll(tx) + listPending().length;
+    if (previous) st.put({key: 'sync', value: {...previous, token: null, refreshToken: null, expiresAt: null, epoch: null, sessionEnded: true, endedAt: now}, updatedAt: now});
+    st.put({key: 'authSeq', value: (seq?.value || 0) + 1, updatedAt: now});
+    st.delete('removalAuth');
+    const locked = !!owner && count > 0;
+    if (locked) st.put({key: 'localLock', value: {ownerKey: ownerKey(owner), name: owner.name || '', environment: owner.environment || null, at: now}, updatedAt: now});
+    await done(tx);
+    try { channel?.postMessage({type: 'locked'}); } catch { /* sin canal */ }
+    return {previous, locked};
+  });
+}
+/** Actualización atómica de la sesión con comparación: `fn(actual)` devuelve el nuevo valor o null (no escribe). */
+export const updateSession = fn => update('settings', 'sync', cur => { const next = fn(cur?.value ?? null); return next ? {key: 'sync', value: next, updatedAt: new Date().toISOString()} : null; }).then(r => r?.value ?? null);
+
+/** Guarda la autorización de retirada si los datos no cambiaron desde la instantánea evaluada (`gen`). */
+export function saveRemovalAuth(auth) {
+  return serial(async () => {
+    const db = await openStore(), tx = db.transaction('settings', 'readwrite'), st = tx.objectStore('settings');
+    let failure = null;
+    const [gen, sync] = await Promise.all(['dataGen', 'sync'].map(k => req(st.get(k))));
+    if ((gen?.value || 0) !== auth.gen) { failure = coded('Los datos cambiaron mientras se preparaba la retirada. Volvé a prepararla.', 'CHANGED'); tx.abort(); }
+    else if (!sync?.value?.epoch || sync.value.epoch !== auth.epoch || sync.value.sessionEnded) { failure = coded('La sesión cambió mientras se preparaba la retirada.', 'STALE_SESSION'); tx.abort(); }
+    else st.put({key: 'removalAuth', value: auth, updatedAt: new Date().toISOString()});
+    try { await done(tx); } catch (e) { throw failure || e; }
+    return auth;
+  });
+}
+export function clearRemovalAuth() { return serial(async () => { const db = await openStore(), tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').delete('removalAuth'); await done(tx); }); }
+
+/**
+ * Retirada de los datos personales del equipo (sync.removeLocalData). Todo se decide DENTRO de la transacción de
+ * borrado, con lo leído en ella:
+ *  - la autorización (`authId`) existe, no venció, no se usó, y corresponde a esta identidad, equipo y sesión;
+ *  - los datos no cambiaron desde que se autorizó: misma generación (`dataGen`) y misma huella (`stamp`);
+ *  - `evaluateRemoval` en modo final, con la evidencia y las huellas reales registradas en la autorización.
+ * Si algo falla, se aborta sin cambiar nada y la autorización se descarta (un solo uso). Si todo se cumple, la
+ * autorización se consume en la MISMA transacción. Se borran solo los datos de esta identidad: los documentos en
+ * cuarentena o de otra identidad se conservan. La carpeta local en disco nunca se toca (solo se olvida el acceso).
+ */
+export function wipePersonalData({authId, now = Date.now()} = {}) {
   return serial(async () => {
     const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite');
-    const snap = await snapshotIn(tx), owner = settingOf(snap, 'deviceOwner'), key = ownerKey(owner);
-    const verdict = evaluateRemoval(snap, {drafts: listPending(), currentKey: key, deviceId: settingOf(snap, 'deviceId'), docSyncEnabled});
-    if (!verdict.ok) { tx.abort(); throw Object.assign(Error('Hay datos que todavía no pueden recuperarse fuera de este equipo'), {code: 'PENDING', verdict}); }
-    for (const s of PERSONAL_STORES) tx.objectStore(s).clear();
-    const st = tx.objectStore('settings');
-    for (const k of PERSONAL_SETTINGS) st.delete(k);
-    if (key) st.delete('docFolder:' + key);
-    const legacy = settingOf(snap, 'docFolderLegacy');
-    if (legacy && key && legacy.ownerHint === key) { st.delete('docFolderLegacy'); st.delete('docFolder'); }   // acceso (handle) del mismo dueño; los archivos quedan
-    await done(tx).catch(e => { throw Object.assign(e || Error('Transacción cancelada'), {code: e?.code || 'ABORTED'}); });
-    try { channel?.postMessage({type: 'wiped'}); } catch { /* sin canal */ }
+    let failure = null, verdict = null;
+    const fail = e => { failure = e; try { tx.abort(); } catch { /* ya terminada */ } };
+    try {
+      const snap = await snapshotIn(tx), owner = settingOf(snap, 'deviceOwner'), key = ownerKey(owner), cfg = settingOf(snap, 'sync'), auth = settingOf(snap, 'removalAuth');
+      const problem = authProblem(auth, {authId, now, ownerKey: key, deviceId: settingOf(snap, 'deviceId'), epoch: cfg?.epoch, sessionEnded: !!cfg?.sessionEnded,
+        gen: settingOf(snap, 'dataGen') || 0, stampNow: stamp(snap)});
+      if (problem) fail(coded('No se retiraron los datos: ' + problem + '.', 'AUTH_INVALID', {reason: problem}));
+      else if (key !== boundOwner) fail(staleTab());
+      else {
+        verdict = evaluateRemoval(snap, {mode: 'final', drafts: listPending(), currentKey: key, evidence: auth.evidence, local: auth.local});
+        if (!verdict.ok) fail(coded('Hay datos que todavía no pueden recuperarse fuera de este equipo', 'PENDING', {verdict}));
+        else {
+          for (const s of ['visits', 'findings', 'followups', 'photos', 'outbox', 'syncState']) tx.objectStore(s).clear();
+          const docs = tx.objectStore('documents'), backups = tx.objectStore('backups'), st = tx.objectStore('settings');
+          for (const d of snap.documents) if (d.ownerKey === key) docs.delete(d.id);   // cuarentena y ajenos se conservan
+          for (const b of snap.backups) if (b.ownerKey === key) backups.delete(b.id);
+          for (const k of PERSONAL_SETTINGS) st.delete(k);   // incluye removalAuth: la autorización se consume aquí
+          st.delete('docFolder:' + key);
+          const legacy = settingOf(snap, 'docFolderLegacy');
+          if (legacy && legacy.ownerHint === key) { st.delete('docFolderLegacy'); st.delete('docFolder'); }   // acceso (handle) del mismo dueño; los archivos quedan
+          const at = new Date().toISOString();
+          st.put({key: 'authSeq', value: (settingOf(snap, 'authSeq') || 0) + 1, updatedAt: at});
+          st.put({key: 'dataGen', value: (settingOf(snap, 'dataGen') || 0) + 1, updatedAt: at});
+          verdict = {...verdict, removedBy: key, previous: cfg};
+        }
+      }
+    } catch (e) { if (!failure) fail(e); }
+    try { await done(tx); } catch (e) { failure = failure || Object.assign(e || Error('Transacción cancelada'), {code: e?.code || 'ABORTED'}); }
+    if (failure) {
+      // Un solo uso: un intento fallido también descarta la autorización.
+      await (async () => { const t = (await openStore()).transaction('settings', 'readwrite'); t.objectStore('settings').delete('removalAuth'); await done(t); })().catch(() => {});
+      throw failure;
+    }
+    boundOwner = null;
+    try { channel?.postMessage({type: 'wiped'}); channel?.postMessage({type: 'identity', ownerKey: null}); } catch { /* sin canal */ }
     return verdict;
   });
 }

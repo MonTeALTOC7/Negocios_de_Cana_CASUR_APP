@@ -1,8 +1,10 @@
-// QA visual Visitas 1.6 · F0 — Protección y recuperación documental. Perfil aislado; datos SINTÉTICOS sobre fincas
+// QA visual Visitas 1.6.1 · F0-R1 — Protección y recuperación documental. Perfil aislado; datos SINTÉTICOS sobre fincas
 // reales del Maestro (solo lectura); servidor de sincronización SIMULADO (page.route, https://visitas.test): no se
 // contacta ningún servicio real. Verifica en la app completa: indicadores verificados en la tarjeta de documentos,
-// nombre de descarga de la copia JPEG de un PNG, pantalla Datos (cerrar sesión ≠ retirar datos, barrera con motivo),
-// respaldo generado ≠ comprobado, bloqueo de acceso local, rechazo de otro usuario y restauración con informe.
+// cuarentena (sin «Es mío», sin contenido a la vista, «Recuperar» con evidencia), nombre de descarga de la copia JPEG de
+// un PNG, pantalla Datos (cerrar sesión ≠ retirar datos), respaldo generado ≠ comprobado sin tocar las fotos, flujo de
+// retirada (reautenticación + ZIP en el flujo + motivo de bloqueo), bloqueo de acceso local sin retirada, rechazo de
+// otro usuario y una retirada AUTORIZADA completa (consentimiento explícito) seguida de restauración.
 // Uso: node tools/qa-visitas-f0.cjs BASE_URL OUT_DIR      (BASE_URL sirve la raíz del repositorio, p. ej. http://127.0.0.1:8080/)
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out] = process.argv.slice(2);
@@ -57,16 +59,17 @@ async function seed() {
     const go = async hash => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(1200); };
     const shot = name => page.screenshot({path: path.join(out, `${label}-${name}.png`), fullPage: true});
 
-    await check(`${label} · Documentos: solo indicadores verificados (copia, carpeta sin comprobar, procedencia por confirmar, sincronización deshabilitada)`, async () => {
+    await check(`${label} · Documentos: indicadores verificados; el histórico queda en cuarentena (no se muestra ni ofrece «Es mío»)`, async () => {
       await go('#/seguimiento/' + ids.req); await page.waitForSelector('[data-doc-state]');
       const chips = await page.locator('[data-doc-state] [data-doc-chip]').evaluateAll(n => n.map(x => x.dataset.docChip));
-      assert.ok(chips.includes('local') && chips.includes('unverified') && chips.includes('review') && chips.includes('sync'), chips.join(','));
+      assert.ok(chips.includes('local') && chips.includes('unverified') && chips.includes('sync'), chips.join(','));
       assert.match(await page.locator('[data-doc-chip="sync"]').innerText(), /Sincronización documental deshabilitada/);
       assert.equal(await page.locator('[data-doc-chip="zip"]').count(), 0, 'sin respaldo comprobado no se afirma «En respaldo ZIP»');
       const folderTags = await page.locator('[data-doc-original="sin-comprobar"] [data-tag]').allInnerTexts();
       assert.ok(folderTags.includes('Original en carpeta sin comprobar') && folderTags.includes('Solo ficha'), folderTags.join('|'));
-      assert.equal(await page.locator('[data-doc-original="sin-comprobar"] [data-doc-open]').count(), label === 'pc' ? 0 : 0, 'sin carpeta de este usuario no se ofrece «Abrir»');
-      assert.ok(await page.locator('[data-doc-own]').count() >= 1, 'el histórico ofrece «Es mío» (nunca se atribuye solo)');
+      assert.equal(await page.locator('[data-doc-original="sin-comprobar"] [data-doc-open]').count(), 0, 'sin carpeta de este usuario no se ofrece «Abrir»');
+      assert.equal(await page.locator('[data-doc-own]').count(), 0, '«Es mío» ya no existe');
+      assert.doesNotMatch(await page.locator('body').innerText(), /Comprobante de entrega \(1\.5/, 'el contenido en cuarentena no se muestra');
       await page.locator('[data-docs-card]').scrollIntoViewIfNeeded(); await shot('01-documentos-indicadores');
     });
     if (label === 'pc') await check('pc · Abrir la copia JPEG de un PNG: se verifica y se descarga como «…_copia.jpg»', async () => {
@@ -77,41 +80,95 @@ async function seed() {
       await shot('02-abrir-copia-png-jpeg');
       await page.click('.vc-sheet__head [data-close]');
     });
-    await check(`${label} · Datos: cerrar sesión y retirar datos son acciones distintas; la retirada se bloquea con motivo`, async () => {
+    await check(`${label} · Datos: cerrar sesión ≠ retirar; cuarentena con «Recuperar» por evidencia; los documentos se comprueban en el flujo`, async () => {
       await go('#/datos'); await page.waitForSelector('[data-sync-card]');
       assert.equal(await page.locator('[data-sync-end]').count(), 1); assert.equal(await page.locator('[data-sync-remove]').count(), 1);
-      assert.match(await page.locator('[data-removal="blocked"]').innerText(), /documento/);
+      assert.match(await page.locator('[data-removal="ok"]').innerText(), /se comprobarán contra los respaldos ZIP/);
       assert.match(await page.locator('[data-session-help]').innerText(), /siempre se puede/);
-      assert.doesNotMatch(await page.locator('[data-sync-card]').innerText(), /ya confirmados por el servidor/);
-      assert.equal(await page.locator('[data-sync-remove]').getAttribute('aria-disabled'), 'true', 'con documentos sin respaldo comprobado la retirada queda deshabilitada');
-      assert.ok(await page.locator('[data-docn="review"]').innerText() === '1');
-      await shot('03-datos-barrera');
+      assert.equal(await page.locator('[data-docn="review"]').innerText(), '1');
+      assert.equal(await page.locator('[data-review-list] [data-doc-recover]').count(), 1, 'el registro vinculado está confirmado: recuperable');
+      assert.doesNotMatch(await page.locator('[data-review-list]').innerText(), /1\.5, histórico/, 'la cuarentena no expone el título (solo tipo y fecha)');
+      await page.locator('[data-quarantine]').scrollIntoViewIfNeeded(); await shot('03-datos-cuarentena');
     });
-    await check(`${label} · Respaldo generado ≠ comprobado`, async () => {
+    let zipFile = null;
+    await check(`${label} · Respaldo generado ≠ comprobado; comprobar no toca las fotos ni la cola`, async () => {
+      const before = await page.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); return JSON.stringify({p: (await s.all('photos')).map(p => [p.id, p.rev]), o: (await s.all('outbox')).length}); });
       const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-backup="all"]')]);
-      const file = path.join(out, `${label}-respaldo.zip`); await dl.saveAs(file); await page.waitForTimeout(800);
+      zipFile = path.join(out, `${label}-respaldo.zip`); await dl.saveAs(zipFile); await page.waitForTimeout(800);
       assert.match(await page.locator('[data-backup-state]').first().innerText(), /Generado, sin comprobar/);
-      assert.match(await page.locator('[data-removal]').innerText(), /documento/, 'generado: sigue bloqueado');
-      await page.setInputFiles('[data-verify]', file); await page.waitForSelector('[data-verify-result]');
+      await page.setInputFiles('[data-verify]', zipFile); await page.waitForSelector('[data-verify-result]');
       assert.match(await page.locator('[data-backup-state]').first().innerText(), /Comprobado/);
-      await shot('04-respaldo-comprobado');
-      fs.rmSync(file);
+      assert.match(await page.locator('[data-verify-result]').innerText(), /Comprobar no retira nada/);
+      const after = await page.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); return JSON.stringify({p: (await s.all('photos')).map(p => [p.id, p.rev]), o: (await s.all('outbox')).length}); });
+      assert.equal(after, before, 'P2-01: comprobar no cambia fotos ni cola');
+      await page.locator('[data-backup-list]').scrollIntoViewIfNeeded(); await shot('04-respaldo-comprobado');
     });
-    await check(`${label} · Cerrar sesión: siempre se puede, no borra y bloquea el acceso local`, async () => {
+    await check(`${label} · Retirar: exige reautenticación y ZIP en el flujo; se bloquea con motivo (original de carpeta sin comprobar)`, async () => {
+      await page.click('[data-sync-remove]'); await page.waitForSelector('[data-removal-flow]');
+      await page.fill('[data-removal-user]', 'a@qa'); await page.fill('[data-removal-pass]', 'x');
+      await page.click('[data-removal-prepare]'); await page.waitForSelector('[data-removal-blocked]');
+      assert.match(await page.locator('[data-removal-blocked]').innerText(), /sin respaldo ZIP comprobado idéntico/, 'sin elegir ZIP en el flujo no cuenta la comprobación anterior');
+      await page.setInputFiles('[data-removal-files]', zipFile); await page.fill('[data-removal-pass]', 'x');
+      await page.click('[data-removal-prepare]'); await page.waitForTimeout(600); await page.waitForSelector('[data-removal-blocked]');
+      const txt = await page.locator('[data-removal-blocked]').innerText();
+      assert.match(txt, /original de carpeta/); assert.doesNotMatch(txt, /sin respaldo ZIP comprobado idéntico/, 'con el ZIP elegido los documentos quedan cubiertos');
+      assert.equal(await page.locator('[data-removal-go]').count(), 0, 'sin autorización no hay botón de borrado');
+      await page.locator('[data-removal-blocked]').scrollIntoViewIfNeeded(); await page.screenshot({path: path.join(out, `${label}-05-retirada-bloqueada.png`)});
+      await page.click('.vc-sheet__head [data-close]');
+    });
+    await check(`${label} · Cerrar sesión: siempre se puede, no borra, bloquea el acceso local y no ofrece retirar`, async () => {
       await page.click('[data-sync-end]'); await page.click('.vc-sheet [data-r="1"]');
       await page.waitForSelector('[data-sync-card][data-locked]'); await go('#/inicio'); await page.waitForSelector('[data-sync-card][data-locked]');
       assert.match(page.url(), /#\/datos/, 'con acceso bloqueado solo se ve Datos');
       assert.deepEqual(await page.locator('#nav a:visible').evaluateAll(n => n.map(a => a.dataset.r)), label === 'pc' ? ['datos'] : [], 'navegación reducida a Datos');
+      assert.equal(await page.locator('[data-sync-remove]').count(), 0); assert.equal(await page.locator('[data-locked-removal]').count(), 1);
       const docs = await page.evaluate(async () => (await (await import(new URL('js/store.js', location.href).href)).all('documents')).length); assert.equal(docs, 4, 'nada se borró');
-      await shot('05-acceso-bloqueado');
+      await shot('06-acceso-bloqueado');
     });
     await check(`${label} · Otro usuario no puede entrar mientras queden datos`, async () => {
       await page.fill('[data-sync-endpoint]', 'https://visitas.test'); await page.fill('[data-sync-user]', 'b@qa'); await page.fill('[data-sync-pass]', 'x');
       await page.click('[data-sync-login]'); await page.waitForSelector('.vc-toast, [role="status"]'); await page.waitForTimeout(400);
       assert.match(await page.locator('body').innerText(), /conserva datos de Técnico QA A/);
-      await shot('06-otro-usuario-rechazado');
+      await shot('07-otro-usuario-rechazado');
     });
+    if (zipFile) fs.rmSync(zipFile, {force: true});
     await ctx.close();
+    // Retirada AUTORIZADA completa (perfil nuevo): exportar → retirar con ZIP en el flujo y consentimiento → restaurar.
+    const ctx2 = await browser.newContext({viewport, deviceScaleFactor: 2, acceptDownloads: true}); await mockServer(ctx2);
+    const p2 = await ctx2.newPage(); p2.setDefaultTimeout(60000); p2.on('pageerror', e => errors.push(String(e?.message ?? e)));
+    await p2.goto(V); await ready(p2);
+    await p2.evaluate(async () => { const imp = f => import(new URL('js/' + f, location.href).href); const s = await imp('store.js'), M = await imp('model.js'), D = await imp('documents.js'), SY = await imp('sync.js');
+      await s.setSetting('author', 'Técnico QA'); await SY.login('https://visitas.test', 'a@qa', 'x'); const c7 = await M.contextFor('7', '7|01');
+      const f = await M.createFollowup({kind: 'solicitud', context: c7, lotKeys: ['7|01'], text: 'Solicitud QA retirada', extra: {items: []}});
+      await D.addDocument(new File(['%PDF-1.4\n% acta retirada QA\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'], 'acta.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: f.id, docTypeId: 'acta', title: 'Acta QA', mode: 'app', producer: c7.producer, author: 'Técnico QA'});
+      await SY.syncNow(); location.hash = '#/datos'; });
+    await p2.waitForSelector('[data-sync-card]'); await p2.waitForTimeout(800);
+    await check(`${label} · Retirada autorizada: reautenticación + ZIP en el flujo + consentimiento → retira; después se restaura todo`, async () => {
+      const [dl] = await Promise.all([p2.waitForEvent('download'), p2.click('[data-backup="all"]')]);
+      const z = path.join(out, `${label}-respaldo-retirada.zip`); await dl.saveAs(z); await p2.waitForTimeout(600);
+      await p2.click('[data-sync-remove]'); await p2.waitForSelector('[data-removal-flow]');
+      await p2.setInputFiles('[data-removal-files]', z); await p2.fill('[data-removal-user]', 'a@qa'); await p2.fill('[data-removal-pass]', 'x');
+      await p2.click('[data-removal-prepare]'); await p2.waitForSelector('[data-removal-ready]');
+      assert.match(await p2.locator('[data-removal-ready]').innerText(), /5 minutos, un solo uso/);
+      await p2.locator('[data-removal-ready]').scrollIntoViewIfNeeded(); await p2.screenshot({path: path.join(out, `${label}-08-retirada-autorizada.png`)});
+      await p2.click('[data-removal-go]'); await p2.waitForTimeout(400);
+      assert.equal(await p2.locator('[data-removal-ready]').count(), 1, 'sin consentimiento explícito no retira');
+      await p2.check('[data-removal-consent]'); await p2.click('[data-removal-go]');
+      await p2.waitForFunction(() => !document.querySelector('[data-removal-flow]')); await p2.waitForTimeout(800);
+      const counts = await p2.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); return [(await s.all('followups')).length, (await s.all('documents')).length]; });
+      assert.deepEqual(counts, [0, 0]);
+      await p2.screenshot({path: path.join(out, `${label}-09-datos-retirados.png`), fullPage: true});
+      // Restaurar después de volver a entrar.
+      await p2.evaluate(() => document.querySelectorAll('[data-sync-card] details').forEach(d => { d.open = true; }));
+      await p2.fill('[data-sync-endpoint]', 'https://visitas.test'); await p2.fill('[data-sync-user]', 'a@qa'); await p2.fill('[data-sync-pass]', 'x'); await p2.click('[data-sync-login]');
+      await p2.waitForSelector('[data-restore]', {state: 'attached'}); await p2.waitForTimeout(600);
+      await p2.setInputFiles('[data-restore]', z); await p2.waitForTimeout(500);
+      const ok = p2.locator('.vc-sheet [data-r="1"]'); if (await ok.count()) await ok.click();
+      await p2.waitForFunction(async () => { const s = await import(new URL('js/store.js', location.href).href); return (await s.all('documents')).length === 1; }, null, {timeout: 20000});
+      await p2.waitForTimeout(800); await p2.screenshot({path: path.join(out, `${label}-10-restaurado.png`), fullPage: true});
+      fs.rmSync(z, {force: true});
+    });
+    await ctx2.close();
   }
   await browser.close();
   fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({results, errors}, null, 2));

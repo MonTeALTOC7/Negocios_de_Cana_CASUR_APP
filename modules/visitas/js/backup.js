@@ -10,14 +10,20 @@
      (P2-03) o faltante se excluye y se informa.
    - Restauración atómica por parte validada (una transacción): no deja estados parciales engañosos. Repara copias que
      faltan desde un ZIP válido posterior; nunca sobrescribe un archivo local distinto (se informa como conflicto).
-   - Compatible con los respaldos anteriores (esquemas 1–3): se migran con la misma regla de la base local; sus
-     documentos se restauran «en revisión» (procedencia por confirmar).
-   - Un ZIP generado no es un respaldo comprobado: «Comprobar» relee los archivos desde donde se guardaron y verifica
-     cada ficha, revisión y copia. Solo eso cuenta como evidencia para retirar datos del equipo. */
+   - Instantánea (1.6.1 F0-R1, el esquema sigue siendo 4 para que 1.6.0 pueda leerlo): cada parte lleva el manifiesto
+     común del conjunto —dueño, entorno, servidor, total de partes, SHA de los datos, inventario de TODOS los archivos
+     y de cada ficha (SHA-256 de su forma canónica)— y su identidad `snapshotId` (SHA-256 de ese contenido). Se
+     rechaza una parte cuyo manifiesto no coincide con su instantánea o con la porción que el inventario le asigna.
+   - Compatible con los respaldos anteriores (esquemas 1–3 y v4 sin instantánea): se restauran con la misma regla de
+     la base local; sus documentos sin dueño verificable quedan en cuarentena. No sirven para autorizar una retirada.
+   - Un ZIP generado no es un respaldo comprobado. «Comprobar» relee los archivos y deja evidencia histórica por
+     instantánea (nunca mezcla instantáneas ni toca fotos, cola o sincronización). La retirada exige volver a elegir y
+     comprobar los ZIP dentro de su propio flujo (evidenceFromFiles). */
 import {createStoredZip, readStoredZip} from './zip.js';
 import * as store from './store.js';
 import {sha256, photoExtension} from './photos.js';
-import {ownerKey, docVisibility, coverageIndex, docBackupState, extOf, sniffMime, sameFamily, safeZipPath} from './protection.js';
+import {ownerKey, docVisibility, docContentVisible, coverageIndex, docBackupState, declaredFingerprint, photoBackupState, docMetaSha256, canonicalDoc, canonicalJson, sha256Text, isDeleted,
+  sanitizeFolderPath, LOCAL_PHOTO_FIELDS, extOf, sniffMime, sameFamily, safeZipPath} from './protection.js';
 
 export const BACKUP_SCHEMA = 'casur-visitas-respaldo';
 export const BACKUP_SCHEMA_VERSION = 4;   // v4: dueño, integridad de datos, inventario de documentos y partición conjunta
@@ -37,9 +43,9 @@ export function photoPath(photo, visit) {
   const folder = visit?.id || photo.visitId || (photo.findingId ? 'campo-' + photo.findingId : 'evidencias');
   return `fotos/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${p ? `${clean(p.code)}_${clean(p.name)}` : 'sin_identificar'}/${clean(folder)}/${clean(photo.id)}.${photoExtension(photo)}`;
 }
-const meta = photo => { const {blob, thumb, ...rest} = photo; return rest; };
+const meta = photo => { const {blob, thumb, ...rest} = photo; for (const k of LOCAL_PHOTO_FIELDS) delete rest[k]; return rest; };
 /** Ficha de un documento para el ZIP: sin binarios ni rutas que no sean relativas a la carpeta de documentos. */
-export const docMeta = d => { const {copy, thumb, ...rest} = d; if (rest.folderPath && !/^Visitas_CASUR_documentos\/[^/\\]+$/.test(rest.folderPath)) rest.folderPath = null; return rest; };
+export const docMeta = d => { const {copy, thumb, ...rest} = d; if (rest.folderPath) rest.folderPath = sanitizeFolderPath(rest.folderPath); return rest; };
 /** Ruta del archivo de un documento en el ZIP (la extensión sale del MIME real). Esquema ≤ 3: `documentos/<id>.jpg|pdf`. */
 export const docPath = (d, kind = 'copia') => kind === 'miniatura' ? `documentos/miniaturas/${clean(d.id)}.jpg` : `documentos/${clean(d.id)}.${extOf(d.copyType) || (d.copyType === 'application/pdf' ? 'pdf' : 'jpg')}`;
 const legacyDocPath = d => `documentos/${clean(d.id)}.${d.copyType === 'application/pdf' ? 'pdf' : 'jpg'}`;
@@ -64,57 +70,67 @@ export async function buildBackup({scope = 'pending', limit = partLimitBytes(), 
   const [visits, findings, followups, photos, allDocs, backups, owner, lock] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos'),
     store.all('documents').catch(() => []), store.all('backups'), store.getSetting('deviceOwner', null), store.getSetting('localLock', null)]);
   if (lock) throw Error('El acceso local está bloqueado: volvé a iniciar sesión para exportar un respaldo.');
-  const key = ownerKey(owner), documents = allDocs.filter(d => docVisibility(d, key) !== 'oculto');   // nunca datos de otra identidad
+  // Solo documentos cuyo contenido puede ver esta identidad: nunca de otra identidad ni en cuarentena.
+  const key = ownerKey(owner), documents = allDocs.filter(d => docContentVisible(d, key));
   const byVisit = new Map(visits.map(v => [v.id, v])), cov = coverageIndex(backups, key);
   const items = [];
-  for (const p of photos.filter(p => p.blob && (scope === 'all' || p.backupState !== 'confirmada')).sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))))
+  for (const p of photos.filter(p => p.blob && (scope === 'all' || photoBackupState(p, cov) !== 'confirmada')).sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))))
     items.push({kind: 'foto', id: p.id, path: photoPath(p, byVisit.get(p.visitId)), blob: p.blob, size: p.blob.size, type: p.type || p.blob.type || 'image/jpeg', sha256: p.sha256, date: new Date(p.takenAt || p.addedAt)});
+  const fichas = [];
   for (const d of documents.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
-    if (scope !== 'all' && docBackupState(d, cov) === 'comprobado') continue;
-    if (d.copy && !d.copyCorrupt) items.push({kind: 'copia', id: d.id, rev: d.rev ?? 0, path: docPath(d), blob: d.copy, size: d.copy.size, type: d.copyType || d.copy.type, sha256: d.copySha256, date: new Date(d.createdAt)});
-    else if (d.thumb) items.push({kind: 'miniatura', id: d.id, rev: d.rev ?? 0, path: docPath(d, 'miniatura'), blob: d.thumb, size: d.thumb.size, type: d.thumb.type || 'image/jpeg', sha256: await sha256(d.thumb), date: new Date(d.createdAt)});
+    const metaSha256 = await docMetaSha256(d);
+    fichas.push({id: d.id, rev: d.rev ?? null, metaSha256, deleted: isDeleted(d), recordStore: d.recordStore ?? null, recordId: d.recordId ?? null, mode: d.mode ?? null});
+    if (scope !== 'all' && docBackupState(d, cov, await declaredFingerprint(d)) === 'comprobado') continue;
+    if (d.copy && !d.copyCorrupt) items.push({kind: 'copia', id: d.id, rev: d.rev ?? 0, path: docPath(d), blob: d.copy, size: d.copy.size, type: d.copyType || d.copy.type, sha256: d.copySha256, date: new Date(d.createdAt), metaSha256});
+    else if (!d.copy && d.thumb) items.push({kind: 'miniatura', id: d.id, rev: d.rev ?? 0, path: docPath(d, 'miniatura'), blob: d.thumb, size: d.thumb.size, type: d.thumb.type || 'image/jpeg', sha256: await sha256(d.thumb), date: new Date(d.createdAt), metaSha256});
   }
   const data = {visits, findings, followups, photos: photos.map(meta), documents: documents.map(docMeta)}, dataBlobs = {}, dataInfo = {};
   for (const [k, name] of DATA_FILES) { const b = json(data[k]); dataBlobs[name] = b; dataInfo[name] = {sha256: await sha256(b), size: b.size}; }
-  const base = Object.entries(dataBlobs).reduce((n, [name, b]) => n + b.size + zipOverhead(name), 0) + 4096 + zipOverhead('manifest.json');
+  // La base repetida incluye datos, manifiesto e inventario completo de la instantánea (va en cada parte).
+  const inventoryBytes = items.length * 280 + fichas.length * 320;
+  const base = Object.entries(dataBlobs).reduce((n, [name, b]) => n + b.size + zipOverhead(name), 0) + 4096 + inventoryBytes + zipOverhead('manifest.json');
   const groups = partition(items, {limit, base});
   const id = store.newId('respaldo'), createdAt = new Date().toISOString(), stamp = fileDate(new Date(createdAt)), parts = [];
   const ownerInfo = owner ? {key, id: owner.id, name: owner.name || '', environment: owner.environment || null, endpoint: owner.endpoint || null} : null;
+  // Instantánea: identidad verificable del CONJUNTO (manifiesto común, dueño, entorno, inventario, huellas, total de partes).
+  const inventory = {photos: [], documents: [], fichas};
+  groups.forEach((g, i) => g.items.forEach(x => (x.kind === 'foto' ? inventory.photos.push({id: x.id, path: x.path, sha256: x.sha256, size: x.size, type: x.type, part: i + 1})
+    : inventory.documents.push({id: x.id, rev: x.rev, kind: x.kind, path: x.path, sha256: x.sha256, size: x.size, type: x.type, part: i + 1}))));
+  const core = {schema: BACKUP_SCHEMA, backupId: id, createdAt, owner: ownerInfo, parts: groups.length, data: dataInfo, inventory};
+  const snapshot = {...core, id: await sha256Text(canonicalJson(core))};
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i].items, ph = group.filter(x => x.kind === 'foto'), dc = group.filter(x => x.kind !== 'foto');
     const manifest = {schema: BACKUP_SCHEMA, schemaVersion: BACKUP_SCHEMA_VERSION, backupId: id, createdAt, part: i + 1, parts: groups.length,
-      app: 'Visitas de Campo Productores de Caña', owner: ownerInfo, data: dataInfo,
+      app: 'Visitas de Campo Productores de Caña', owner: ownerInfo, data: dataInfo, snapshot,
       counts: {visits: visits.length, findings: findings.length, followups: followups.length, photos: photos.length, documents: documents.length, photosInPart: ph.length, documentFilesInPart: dc.length},
       photos: ph.map(x => ({id: x.id, path: x.path, sha256: x.sha256, size: x.size, type: x.type})),
       documents: dc.map(x => ({id: x.id, rev: x.rev, kind: x.kind, path: x.path, sha256: x.sha256, size: x.size, type: x.type}))};
     onProgress({part: i + 1, parts: groups.length});
     const blob = await createStoredZip([{name: 'manifest.json', blob: json(manifest)}, ...Object.entries(dataBlobs).map(([name, b]) => ({name, blob: b})),
       ...group.map(x => ({name: x.path, blob: x.blob, date: x.date}))]);
-    parts.push({name: `Respaldo_Visitas_${stamp}${groups.length > 1 ? `_parte_${i + 1}_de_${groups.length}` : ''}.zip`, blob, photoIds: ph.map(x => x.id),
-      docs: dc.map(x => ({id: x.id, rev: x.rev, ...(x.kind === 'copia' ? {copySha256: x.sha256} : {thumbSha256: x.sha256})})), bytes: blob.size, limit, oversize: groups[i].oversize});
+    const docsInPart = dc.map(x => {
+      const f = fichas.find(y => y.id === x.id);
+      return {...f, snapshotId: snapshot.id, ...(x.kind === 'copia' ? {copySha256: x.sha256, copySize: x.size, copyType: x.type} : {thumbSha256: x.sha256})};
+    });
+    parts.push({name: `Respaldo_Visitas_${stamp}${groups.length > 1 ? `_parte_${i + 1}_de_${groups.length}` : ''}.zip`, blob, photoIds: ph.map(x => x.id), photos: ph.map(x => ({id: x.id, sha256: x.sha256})),
+      docs: docsInPart, bytes: blob.size, limit, oversize: groups[i].oversize});
   }
   // Fichas de documentos sin archivo (solo metadatos): las cubre cualquier parte (todas llevan los datos).
-  const withFile = new Set(items.filter(x => x.kind !== 'foto').map(x => x.id));
-  const fichas = documents.filter(d => !withFile.has(d.id) && !d.copy && !d.thumb).map(d => ({id: d.id, rev: d.rev ?? 0}));
-  if (parts.length) parts[0].docs.push(...fichas);
-  return {id, createdAt, scope, ownerKey: key, parts};
+  const withFile = new Set(items.filter(x => x.kind !== 'foto').map(x => x.id)), byId = new Map(documents.map(d => [d.id, d]));
+  if (parts.length) parts[0].docs.push(...fichas.filter(f => !withFile.has(f.id) && !byId.get(f.id)?.copy && !byId.get(f.id)?.thumb).map(f => ({...f, snapshotId: snapshot.id})));
+  return {id, createdAt, scope, ownerKey: key, snapshotId: snapshot.id, parts};
 }
-/** Registra el respaldo GENERADO (no prueba que se haya guardado: para eso, verifyBackupFiles). */
+/** Registra el respaldo GENERADO (no prueba que se haya guardado: para eso, verifyBackupFiles). Solo escribe el
+ *  registro del respaldo: no toca fotos, revisiones, cola ni sincronización (el estado de respaldo de cada foto se
+ *  DERIVA de estos registros). */
 export async function markExported(backup) {
-  const ids = new Set(backup.parts.flatMap(p => p.photoIds)), at = new Date().toISOString();
-  const photos = (await store.all('photos')).filter(p => ids.has(p.id));
-  await store.putMany([
-    ['backups', {id: backup.id, createdAt: backup.createdAt, scope: backup.scope, ownerKey: backup.ownerKey ?? null, confirmedAt: null, verified: null,
-      parts: backup.parts.map(p => ({name: p.name, bytes: p.bytes, photoIds: p.photoIds, docs: p.docs || [], oversize: !!p.oversize}))}],
-    ...photos.map(p => ['photos', {...p, backupState: p.backupState === 'confirmada' ? 'confirmada' : 'exportada', exports: [...(p.exports || []), {backupId: backup.id, at}]}]),
-  ]);
+  await store.putMany([['backups', {id: backup.id, createdAt: backup.createdAt, scope: backup.scope, ownerKey: backup.ownerKey ?? null, snapshotId: backup.snapshotId ?? null, confirmedAt: null, verified: null,
+    parts: backup.parts.map(p => ({name: p.name, bytes: p.bytes, photoIds: p.photoIds, photos: p.photos || [], docs: p.docs || [], oversize: !!p.oversize}))}]]);
 }
-/** Compatibilidad (≤ 1.5.x): confirmación manual. Ya NO cuenta como evidencia para retirar datos; usar verifyBackupFiles. */
+/** Compatibilidad (≤ 1.5.x): confirmación manual. NO es evidencia ni toca fotos; usar verifyBackupFiles. */
 export async function confirmBackup(backupId) {
   const backup = await store.get('backups', backupId); if (!backup) throw Error('Respaldo no encontrado');
-  const ids = new Set(backup.parts.flatMap(p => p.photoIds)), at = new Date().toISOString();
-  const photos = (await store.all('photos')).filter(p => ids.has(p.id));
-  await store.putMany([['backups', {...backup, confirmedAt: at}], ...photos.map(p => ['photos', {...p, backupState: 'confirmada', confirmedAt: at}])]);
+  await store.putMany([['backups', {...backup, confirmedAt: new Date().toISOString()}]]);
 }
 
 /* ---------- Validación previa (sin escribir nada) ---------- */
@@ -166,6 +182,22 @@ export async function inspectBackup(files, {currentKey = null} = {}) {
         photos: await readJson('datos/fotos.json'), documents: await readJson('datos/documentos.json', true)};
       for (const [k, list] of Object.entries(data)) if (!Array.isArray(list) || list.some(x => !x || typeof x.id !== 'string')) throw Error(`datos de ${k} con formato inválido`);
       part.manifest = manifest; part.data = data;
+      // Instantánea (1.6.1): el conjunto tiene identidad verificable y esta parte debe ser exactamente la porción que el
+      // inventario común le asigna. Sin instantánea (esquemas ≤ 3 y 1.6.0): se restaura, pero NO sirve como evidencia.
+      part.snapshotId = null; part.legacy = true;
+      if (v >= 4 && manifest.snapshot) {
+        const {id: snapId, ...core} = manifest.snapshot;
+        if (!snapId || await sha256Text(canonicalJson(core)) !== snapId) throw Error('instantánea alterada (identidad distinta de su contenido)');
+        if (core.backupId !== manifest.backupId || core.parts !== manifest.parts || canonicalJson(core.owner) !== canonicalJson(manifest.owner ?? null) || canonicalJson(core.data) !== canonicalJson(manifest.data))
+          throw Error('el manifiesto de la parte no coincide con su instantánea');
+        const inv = core.inventory || {}, mine = list => (list || []).filter(x => x.part === manifest.part).map(({part: _p, ...x}) => canonicalJson(x)).sort().join('\n');
+        if (mine(inv.photos) !== (manifest.photos || []).map(x => canonicalJson(x)).sort().join('\n') || mine(inv.documents) !== (manifest.documents || []).map(x => canonicalJson(x)).sort().join('\n'))
+          throw Error('los archivos de la parte no coinciden con el inventario de la instantánea');
+        const fichas = new Map((inv.fichas || []).map(f => [f.id, f]));
+        if (fichas.size !== data.documents.length) throw Error('las fichas de documentos no coinciden con el inventario');
+        for (const d of data.documents) { const f = fichas.get(d.id); if (!f || await sha256Text(canonicalDoc(d)) !== f.metaSha256 || (d.rev ?? null) !== f.rev) throw Error('ficha de documento alterada respecto de la instantánea'); }
+        part.snapshotId = snapId; part.legacy = false;
+      }
       const photoMeta = new Map(data.photos.map(p => [p.id, p]));
       for (const it of manifest.photos || []) {
         const m = photoMeta.get(it.id);
@@ -189,43 +221,72 @@ export async function inspectBackup(files, {currentKey = null} = {}) {
 }
 
 /**
+ * Evidencia de respaldo a partir de partes ya validadas (inspectBackup). Agrupa por INSTANTÁNEA (no por backupId):
+ * nunca combina evidencia de instantáneas distintas. Solo producen evidencia las instantáneas con dueño verificable
+ * igual a `key`; los respaldos antiguos (sin instantánea) o sin dueño se informan como restaurables, no como evidencia.
+ * Una parte repetida no cuenta dos veces. Devuelve {evidence, photos, groups, report}.
+ */
+export function evidenceFromParts(parts, key) {
+  const report = {snapshots: [], legacy: [], unowned: [], rejected: parts.filter(p => !p.ok).map(p => ({file: p.file, reason: p.error})), damaged: [], duplicates: []};
+  const groups = new Map();
+  for (const p of parts.filter(p => p.ok)) {
+    if (p.legacy) { report.legacy.push({file: p.file, backupId: p.manifest.backupId, reason: 'formato anterior: se puede restaurar, pero no sirve para autorizar una retirada'}); continue; }
+    const snap = p.manifest.snapshot;
+    if (!key || snap.owner?.key !== key) { report.unowned.push({file: p.file, backupId: p.manifest.backupId, reason: snap.owner?.key ? 'respaldo de otra identidad' : 'respaldo sin dueño verificable: sirve para restaurar, no para retirar'}); continue; }
+    const g = groups.get(snap.id) || {snapshot: snap, parts: new Map(), copies: new Map(), thumbs: new Map(), photos: new Map()};
+    groups.set(snap.id, g);
+    if (g.parts.has(p.manifest.part)) { report.duplicates.push({file: p.file, part: p.manifest.part}); continue; }
+    g.parts.set(p.manifest.part, p.file);
+    for (const d of p.docs) { if (d.status !== 'ok') { report.damaged.push({file: p.file, id: d.id, reason: d.reason}); continue; } (d.item.kind === 'miniatura' ? g.thumbs : g.copies).set(d.id, {sha256: d.sha256, size: d.item.size, type: d.item.type}); }
+    for (const ph of p.photos) { if (ph.status === 'ok') g.photos.set(ph.id, ph.sha256); else report.damaged.push({file: p.file, id: ph.id, reason: ph.reason}); }
+  }
+  const evidence = [], photos = [];
+  for (const [snapshotId, g] of groups) {
+    const s = g.snapshot, base = {snapshotId, backupId: s.backupId, ownerKey: s.owner.key, environment: s.owner.environment ?? null, endpoint: s.owner.endpoint ?? null};
+    for (const f of s.inventory.fichas || []) {
+      const c = g.copies.get(f.id), t = g.thumbs.get(f.id);
+      evidence.push({...base, id: f.id, rev: f.rev, metaSha256: f.metaSha256, deleted: f.deleted, recordStore: f.recordStore ?? null, recordId: f.recordId ?? null, mode: f.mode ?? null,
+        copySha256: c?.sha256 ?? null, copySize: c?.size ?? null, copyType: c?.type ?? null, thumbSha256: t?.sha256 ?? null});
+    }
+    for (const [id, sha] of g.photos) photos.push({...base, id, sha256: sha});
+    const read = [...g.parts.keys()].sort((a, b) => a - b);
+    report.snapshots.push({snapshotId, backupId: s.backupId, createdAt: s.createdAt, totalParts: s.parts, partsRead: read, missingParts: Array.from({length: s.parts}, (_, i) => i + 1).filter(n => !g.parts.has(n)),
+      documents: (s.inventory.fichas || []).length, copies: g.copies.size, thumbs: g.thumbs.size, photos: g.photos.size});
+  }
+  return {evidence, photos, groups, report};
+}
+/** Lee y comprueba ZIP elegidos (sin escribir nada) y devuelve su evidencia. La usa la retirada, dentro de su flujo. */
+export async function evidenceFromFiles(files, key) { return evidenceFromParts(await inspectBackup(files, {currentKey: key}), key); }
+
+/**
  * Comprobación de un respaldo guardado fuera del equipo: el técnico vuelve a elegir los archivos desde donde los guardó
- * y se verifica cada ficha (datos íntegros), su revisión y cada copia o miniatura por SHA-256. Solo esto se registra
- * como evidencia (`backups.verified`). No escribe ningún registro, foto ni documento.
+ * y se verifica la instantánea, cada ficha (contenido canónico exacto) y cada copia o miniatura por SHA-256. Se conserva
+ * como evidencia HISTÓRICA (`backups.verified`, referencia informativa de 30 días). Solo escribe registros de respaldo:
+ * no cambia fotos, revisiones, autoría, cola ni sincronización, y no avisa a otros equipos. Nunca inicia una retirada.
  */
 export async function verifyBackupFiles(files) {
   const owner = await store.getSetting('deviceOwner', null), key = ownerKey(owner), parts = await inspectBackup(files, {currentKey: key});
-  const byBackup = new Map(), at = new Date().toISOString(), report = {verified: [], rejected: parts.filter(p => !p.ok).map(p => ({file: p.file, reason: p.error})), damaged: []};
-  for (const p of parts.filter(p => p.ok)) {
-    const m = p.manifest, b = byBackup.get(m.backupId) || {manifest: m, partsGot: new Set(), fichas: new Map(), copies: new Map(), thumbs: new Map(), photos: new Map()};
-    byBackup.set(m.backupId, b); b.partsGot.add(m.part);
-    for (const d of p.data.documents) b.fichas.set(d.id, d);
-    for (const d of p.docs) { if (d.status !== 'ok') { report.damaged.push({file: p.file, id: d.id, reason: d.reason}); continue; } (d.item.kind === 'miniatura' ? b.thumbs : b.copies).set(d.id, d.sha256); }
-    for (const ph of p.photos) { if (ph.status === 'ok') b.photos.set(ph.id, ph.sha256); else report.damaged.push({file: p.file, id: ph.id, reason: ph.reason}); }
+  const {evidence, photos, groups, report: ev} = evidenceFromParts(parts, key), at = new Date().toISOString();
+  const report = {verified: [], rejected: [...ev.rejected, ...ev.unowned.map(x => ({file: x.file, reason: x.reason}))], legacy: ev.legacy, damaged: ev.damaged, duplicates: ev.duplicates};
+  const ops = [];
+  for (const [snapshotId, g] of groups) {
+    const s = g.snapshot, local = await store.get('backups', s.backupId);
+    // Mismo identificador con otro contenido: nunca se combina (se informa).
+    if (local?.snapshotId && local.snapshotId !== snapshotId) { report.rejected.push({file: [...g.parts.values()].join(', '), reason: 'mismo respaldo con contenido distinto del generado en este equipo: no se combina'}); continue; }
+    const id = local?.snapshotId === snapshotId ? local.id : `${s.backupId}@${snapshotId.slice(0, 12)}`, prev = local?.snapshotId === snapshotId ? local : await store.get('backups', id);
+    const sum = ev.snapshots.find(x => x.snapshotId === snapshotId), docs = evidence.filter(e => e.snapshotId === snapshotId), ph = photos.filter(x => x.snapshotId === snapshotId).map(({id: pid, sha256: sha}) => ({id: pid, sha256: sha}));
+    // Varias lecturas de la MISMA instantánea se acumulan (su inventario es único); nunca con otra.
+    const pv = prev?.verified?.snapshotId === snapshotId ? prev.verified : null, byId = new Map((pv?.docs || []).map(d => [d.id, d]));
+    for (const d of docs) { const o = byId.get(d.id); byId.set(d.id, o ? {...d, copySha256: d.copySha256 ?? o.copySha256, copySize: d.copySha256 ? d.copySize : o.copySize, copyType: d.copySha256 ? d.copyType : o.copyType, thumbSha256: d.thumbSha256 ?? o.thumbSha256} : d); }
+    const phMap = new Map((pv?.photos || []).map(x => [x.id, x])); for (const x of ph) phMap.set(x.id, x);
+    const partsRead = [...new Set([...(pv?.parts || []), ...sum.partsRead])].sort((a, b) => a - b);
+    const verified = {at, snapshotId, ownerKey: s.owner.key, totalParts: s.parts, parts: partsRead, missingParts: Array.from({length: s.parts}, (_, i) => i + 1).filter(n => !partsRead.includes(n)), docs: [...byId.values()], photos: [...phMap.values()]};
+    ops.push(['backups', {...(prev || {id, createdAt: s.createdAt, scope: 'externo', external: true, parts: [], backupId: s.backupId}), snapshotId, ownerKey: s.owner.key, confirmedAt: at, verified}]);
+    report.verified.push({backupId: s.backupId, snapshotId, createdAt: s.createdAt, documents: sum.documents, copies: sum.copies, thumbs: sum.thumbs, photos: sum.photos, missingParts: verified.missingParts});
   }
-  const ops = [], photoIds = new Set();
-  for (const [id, b] of byBackup) {
-    const docs = [...b.fichas.values()].map(d => ({id: d.id, rev: d.rev ?? 0, ...(b.copies.has(d.id) ? {copySha256: b.copies.get(d.id)} : {}), ...(b.thumbs.has(d.id) ? {thumbSha256: b.thumbs.get(d.id)} : {})}));
-    const photos = [...b.photos].map(([pid, sha]) => ({id: pid, sha256: sha}));
-    photos.forEach(x => photoIds.add(x.id));
-    const prev = await store.get('backups', id);
-    const missing = Array.from({length: b.manifest.parts}, (_, i) => i + 1).filter(n => !b.partsGot.has(n));
-    const verified = {at, ownerKey: b.manifest.owner?.key ?? null, parts: [...b.partsGot].sort((x, y) => x - y), missingParts: missing, docs, photos};
-    // Comprobaciones de varias sesiones de lectura del mismo respaldo se acumulan (p. ej. partes elegidas en días distintos).
-    if (prev?.verified) { const m = new Map(prev.verified.docs.map(d => [d.id, d])); for (const d of docs) m.set(d.id, {...m.get(d.id), ...d}); verified.docs = [...m.values()];
-      const pm = new Map((prev.verified.photos || []).map(x => [x.id, x])); for (const x of photos) pm.set(x.id, x); verified.photos = [...pm.values()];
-      verified.parts = [...new Set([...prev.verified.parts, ...verified.parts])].sort((x, y) => x - y); verified.missingParts = Array.from({length: b.manifest.parts}, (_, i) => i + 1).filter(n => !verified.parts.includes(n)); }
-    ops.push(['backups', {...(prev || {id, createdAt: b.manifest.createdAt, scope: 'externo', external: true, parts: []}), ownerKey: prev?.ownerKey ?? b.manifest.owner?.key ?? null, confirmedAt: at, verified}]);
-    report.verified.push({backupId: id, createdAt: b.manifest.createdAt, documents: docs.length, copies: b.copies.size, thumbs: b.thumbs.size, photos: photos.length, missingParts: verified.missingParts});
-  }
-  // Fotos cuyo original se comprobó en el respaldo: «Respaldo confirmado».
-  const localPhotos = (await store.all('photos')).filter(p => photoIds.has(p.id) && p.blob && byBackupSha(byBackup, p.id) === p.sha256);
-  ops.push(...localPhotos.map(p => ['photos', {...p, backupState: 'confirmada', confirmedAt: at}]));
-  if (ops.length) await store.putMany(ops);
+  if (ops.length) await store.putMany(ops);   // solo registros de respaldo
   return report;
 }
-const byBackupSha = (byBackup, id) => { for (const b of byBackup.values()) if (b.photos.has(id)) return b.photos.get(id); return null; };
-
 const newer = (a, b) => (a?.rev || 0) > (b?.rev || 0) || ((a?.rev || 0) === (b?.rev || 0) && String(a?.updatedAt || '') > String(b?.updatedAt || ''));
 async function makeThumb(blob) {
   try { if (typeof OffscreenCanvas === 'undefined' || !/^image\//.test(blob.type)) return null; const {optimizeImage} = await import('./documents.js'); return (await optimizeImage(blob, {max: 40 * 1024, maxSide: 360}))?.blob || null; } catch { return null; }
@@ -272,17 +333,17 @@ export async function restoreBackup(files, {onProgress = () => {}} = {}) {
       }
     }
     const localPhotos = new Map((await store.all('photos')).map(p => [p.id, p])), checked = new Map(part.photos.map(x => [x.id, x]));
-    for (const m of photoMeta) {
+    for (const m of photoMeta.map(meta)) {   // los campos de respaldo del ZIP no se importan: el estado se deriva aquí
       const current = localPhotos.get(m.id), c = checked.get(m.id);
       if (current?.blob) {
         if (c && c.status === 'ok' && current.sha256 !== c.sha256) report.photos.conflicts.push(m.id);   // mismo id, otro contenido: no se toca
         else if (c) report.photos.alreadyPresent++;
         continue;
       }
-      if (!c) { if (!current) { ops.push(['photos', {...m, blob: null, thumb: null, backupState: 'no-disponible'}]); report.photos.unavailable++; } continue; }
+      if (!c) { if (!current) { ops.push(['photos', {...m, blob: null, thumb: null}]); report.photos.unavailable++; } continue; }
       if (c.status === 'faltante') { report.photos.missing.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason, file: part.file}); continue; }
       if (c.status !== 'ok' || c.sha256 !== m.sha256) { report.photos.corrupt.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason || 'SHA-256 distinto', file: part.file}); continue; }
-      ops.push(['photos', {...m, blob: c.blob, thumb: null, backupState: 'restaurada', restoredAt: new Date().toISOString()}]);
+      ops.push(['photos', {...m, blob: c.blob, thumb: null, restoredAt: new Date().toISOString()}]);
       report.photos.restored++;
     }
     // Documentos: ficha + (si llegó íntegro) su archivo. Procedencia: solo se conserva el dueño si es esta identidad.

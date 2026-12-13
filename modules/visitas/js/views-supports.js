@@ -7,7 +7,7 @@ import * as M from './model.js';
 import * as R from './rules.js';
 import * as D from './documents.js';
 import * as store from './store.js';
-import {coverageIndex, ownerKey} from './protection.js';
+import {coverageIndex, ownerKey, declaredFingerprint} from './protection.js';
 
 const qty = (n, u) => `${Number(n).toLocaleString('es-NI', {maximumFractionDigits: 3})} ${u || ''}`.trim();
 const resTone = s => s === 'Entregada' ? 'vc-tag--ok' : s === 'Anulada' ? '' : 'vc-tag--warn';
@@ -26,18 +26,18 @@ function reservationsHtml(f) {
 }
 
 /** Contexto de verificación de los indicadores: equipo y cobertura de respaldos de esta identidad. */
-async function docCtx() {
+async function docCtx(docs = []) {
   const [backups, deviceId, owner] = await Promise.all([store.all('backups'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
-  const key = ownerKey(owner);
-  return {deviceId, coverage: coverageIndex(backups, key), key};
+  const key = ownerKey(owner), fingerprints = new Map(await Promise.all(docs.map(async d => [d.id, await declaredFingerprint(d)])));
+  return {deviceId, coverage: coverageIndex(backups, key), key, fingerprints};
 }
 const TAG_TONE = {'copia-verificada': 'vc-tag--ok', 'original-comprobado': 'vc-tag--ok', comprobado: 'vc-tag--ok', 'copia-danada': 'vc-tag--warn', 'original-no-encontrado': 'vc-tag--warn',
-  'original-distinto': 'vc-tag--warn', revision: 'vc-tag--warn', 'copia-sin-verificar': '', 'original-sin-comprobar': '', 'solo-ficha': 'vc-tag--warn', 'solo-miniatura': 'vc-tag--warn'};
+  'original-distinto': 'vc-tag--warn', revision: 'vc-tag--warn', 'sin-dueno': 'vc-tag--warn', 'copia-sin-verificar': '', 'original-sin-comprobar': '', 'solo-ficha': 'vc-tag--warn', 'solo-miniatura': 'vc-tag--warn'};
 const chip = (k, ic, text, cls = 'ghost') => `<span class="vc-chip vc-chip--${cls}" data-doc-chip="${k}">${icon(ic)}${esc(text)}</span>`;
 const of = (n, total) => n < total ? ` (${n} de ${total})` : '';
 
 async function documentsHtml(f) {
-  const docs = await D.documentsOf('followups', f.id), folder = await D.folderHandle().catch(() => null), legacy = folder ? null : await D.legacyFolder().catch(() => null), ctx = await docCtx();
+  const docs = await D.documentsOf('followups', f.id), folder = await D.folderHandle().catch(() => null), legacy = folder ? null : await D.legacyFolder().catch(() => null), ctx = await docCtx(docs);
   const sum = D.docsSummary(docs, ctx), syncCls = sum.sync === 'sincronizado' ? 'ok' : sum.sync === 'error' ? 'err' : 'warn';
   // Solo lo verificado: copia con su SHA, original comprobado en ESTE equipo, respaldo releído. Nada se presume.
   const syncChip = `<span class="vc-chip vc-chip--${syncCls}" data-doc-chip="sync" data-doc-sync="${sum.sync}">${icon('sync')}${esc(sum.sync === 'mixto' ? 'Sincronización documental parcial' : D.DOC_SYNC_LABELS[sum.sync])}</span>`;
@@ -47,14 +47,13 @@ async function documentsHtml(f) {
     sum.fichaOnly ? chip('ficha', 'info', `Solo ficha o miniatura (${sum.fichaOnly})`, 'warn') : '',
     sum.inBackup ? chip('zip', 'archive', `Respaldo comprobado${of(sum.inBackup, sum.count)}`, 'ok') : sum.backupGenerated ? chip('zip-generated', 'archive', `Respaldo generado, sin comprobar${of(sum.backupGenerated, sum.count)}`) : '',
     sum.inFolder ? chip('folder', 'folder', `Original comprobado en carpeta${of(sum.inFolder, sum.count)}`, 'ok') : '',
-    sum.review ? chip('review', 'alert', `Procedencia por confirmar (${sum.review})`, 'warn') : '',
+    sum.review ? chip('review', 'alert', `Sin dueño confirmado (${sum.review})`, 'warn') : '',
     syncChip].join('');
   return `<section class="vc-card" data-docs-card><div class="vc-card__head"><h2>${icon('folder')}Soportes documentales</h2><span class="vc-muted vc-small">${docs.length} documento${docs.length === 1 ? '' : 's'}</span></div>
     <div class="vc-chips vc-docstate" data-doc-state aria-label="Almacenamiento de los documentos">${docs.length ? chips : syncChip}</div>
     ${docs.length ? `<div class="vc-list" data-doc-list>${docs.map(d => { const s = D.docStatus(d, ctx), canOpen = s.copy !== 'ninguna' && s.copy !== 'danada' || (!!d.folderPath && !!folder);
       return `<div class="vc-item vc-doc" data-doc="${esc(d.id)}" data-doc-copy="${s.copy}" data-doc-original="${s.original}" data-doc-backup="${s.backup}"><span class="vc-item__ic">${d.thumb ? `<img alt="" src="${blobUrl(d.thumb)}">` : icon(d.copyType === 'application/pdf' || /pdf/.test(d.originalType) ? 'report' : 'image')}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ` · copia ${Math.round(d.copySize / 1024)} KB${d.copyType && d.originalType && d.copyType !== d.originalType ? ` (${esc(d.copyType.split('/')[1].toUpperCase())})` : ''}` : ''} · original ${esc(d.originalName || '')} ${Math.round((d.originalSize || 0) / 1024)} KB${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span>${docTags(d, s)}</span>
-      ${s.review && ctx.key ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-own="${esc(d.id)}" title="Confirmar que este documento es tuyo (no se hace solo)">Es mío</button>` : ''}
       ${canOpen ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-open="${esc(d.id)}">Abrir</button>` : ''}<button class="vc-icon-btn" type="button" data-doc-del="${esc(d.id)}" aria-label="Retirar documento">${icon('trash')}</button></div>`; }).join('')}</div>` : '<p class="vc-empty">Sin documentos adjuntos.</p>'}
     <div class="vc-form vc-docform">
       <div class="vc-grid2"><label class="vc-field"><span>Tipo de documento</span><select data-doc-type>${D.DOC_TYPES.map(t => `<option value="${t.id}" ${f.kind === 'solicitud' && t.id === 'reserva' ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
@@ -130,8 +129,6 @@ export function bindSupports(el, f, after) {
     if (md && !md.disabled) { mode = md.dataset.docMode; for (const b of $$('[data-doc-mode]', el)) b.setAttribute('aria-pressed', String(b === md)); }
     if (e.target.closest('[data-folder-pick]')) { try { await D.chooseFolder(); toast('Carpeta local configurada para este usuario'); await after(); } catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); } }
     if (e.target.closest('[data-folder-legacy]')) { try { await D.adoptLegacyFolder(); toast('Carpeta anterior vinculada a este usuario. Los originales se comprueban por SHA-256 al abrirlos.'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }
-    const own = e.target.closest('[data-doc-own]');
-    if (own) { try { await D.confirmOwnership(own.dataset.docOwn); toast('Procedencia confirmada'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }
     const op = e.target.closest('[data-doc-open]');
     if (op) {
       try {

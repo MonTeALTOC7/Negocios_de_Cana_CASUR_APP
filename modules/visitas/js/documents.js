@@ -13,7 +13,7 @@
      solo el técnico los confirma como propios. La carpeta local es POR identidad; nunca se reutiliza la de otro. */
 import * as store from './store.js';
 import {sha256} from './photos.js';
-import {ownerKey, docVisibility, docBackupState, downloadName, sniffMime, sameFamily} from './protection.js';
+import {ownerKey, docVisibility, docContentVisible, docBackupState, downloadName, sniffMime, sameFamily, recoveryEvidence, docMetaSha256, RECORD_STORES} from './protection.js';
 
 export const DOC_TYPES = [
   {id: 'solicitud', label: 'Solicitud firmada'},
@@ -41,19 +41,20 @@ export const DOC_LABELS = {
   'solo-ficha': 'Solo ficha', 'solo-miniatura': 'Solo miniatura', 'copia-verificada': 'Copia local verificada', 'copia-sin-verificar': 'Copia local sin verificar',
   'copia-danada': 'Copia local dañada', 'original-comprobado': 'Original comprobado en carpeta', 'original-no-encontrado': 'Original no encontrado',
   'original-sin-comprobar': 'Original en carpeta sin comprobar', 'original-distinto': 'Archivo de carpeta distinto del original',
-  elegible: 'Elegible para respaldo', generado: 'Respaldo generado', comprobado: 'Respaldo comprobado', revision: 'Procedencia por confirmar',
+  elegible: 'Elegible para respaldo', generado: 'Respaldo generado', comprobado: 'Respaldo comprobado', revision: 'Procedencia por confirmar', 'sin-dueno': 'Sin dueño confirmado (no se envía ni se retira)',
 };
-/** Estado puro de un documento. ctx: {sync, deviceId, coverage (protection.coverageIndex)}. */
-export function docStatus(doc, {sync = DOC_SYNC, deviceId = null, coverage = null} = {}) {
+/** Estado puro de un documento. ctx: {sync, deviceId, coverage (protection.coverageIndex), fingerprints (id → huella
+ *  informativa, protection.declaredFingerprint)}. Sin huella no se declara «Respaldo comprobado». */
+export function docStatus(doc, {sync = DOC_SYNC, deviceId = null, coverage = null, fingerprints = null} = {}) {
   const d = doc || {};
   const copy = !d.copy ? 'ninguna' : d.copyCorrupt ? 'danada' : d.copyVerifiedAt ? 'verificada' : 'sin-verificar';
   const fv = d.folderVerified, here = !!fv && !!deviceId && fv.device === deviceId;
   const original = !d.folderPath ? 'ninguno' : here && fv.missing ? 'no-encontrado' : here && fv.sha256 && fv.sha256 !== d.originalSha256 ? 'distinto'
     : here && fv.sha256 === d.originalSha256 ? 'comprobado' : 'sin-comprobar';
-  const backup = docBackupState(d, coverage);
+  const backup = docBackupState(d, coverage, fingerprints?.get?.(d.id) ?? fingerprints?.[d.id] ?? null);
   const state = !sync.enabled ? 'no-habilitada' : ['pendiente', 'sincronizado', 'error'].includes(d.remote?.state) ? d.remote.state : 'pendiente';
   const tags = [];
-  if (!d.ownerKey) tags.push('revision');
+  if (!d.ownerKey) tags.push('sin-dueno');
   if (copy === 'verificada') tags.push('copia-verificada'); else if (copy === 'sin-verificar') tags.push('copia-sin-verificar'); else if (copy === 'danada') tags.push('copia-danada');
   if (original === 'comprobado') tags.push('original-comprobado'); else if (original === 'no-encontrado') tags.push('original-no-encontrado');
   else if (original === 'distinto') tags.push('original-distinto'); else if (original === 'sin-comprobar') tags.push('original-sin-comprobar');
@@ -196,26 +197,49 @@ export async function addDocument(file, {recordStore, recordId, reservationId = 
   await store.put('documents', doc);
   return doc;
 }
-/** Documentos visibles de un registro para la identidad actual (los de otra identidad nunca se muestran). */
+/** Documentos visibles de un registro para la identidad actual: solo propios (o de modo local sin identidad). Los de
+ *  otra identidad o en cuarentena nunca muestran su contenido. */
 export async function documentsOf(recordStore, recordId) {
   const {key, locked} = await identity(); if (locked) return [];
-  return (await store.all('documents')).filter(d => d.recordStore === recordStore && d.recordId === recordId && !d.removedAt && docVisibility(d, key) !== 'oculto')
+  return (await store.all('documents')).filter(d => d.recordStore === recordStore && d.recordId === recordId && !d.removedAt && docContentVisible(d, key))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
-/** Documentos en revisión visibles para esta identidad (procedencia por confirmar). */
-export async function reviewDocuments() {
-  const {key, locked} = await identity(); if (locked) return [];
-  return (await store.all('documents')).filter(d => !d.ownerKey && docVisibility(d, key) === 'revision');
+/** Documentos en cuarentena para esta identidad, SIN su contenido (ni título, ni copia, ni miniatura): solo lo
+ *  necesario para decidir su recuperación, con la evaluación de evidencia de cada uno. */
+export async function quarantineDocuments() {
+  const {key, locked, owner} = await identity(); if (locked || !key) return [];
+  const docs = (await store.all('documents')).filter(d => docVisibility(d, key) === 'cuarentena'), out = [];
+  for (const d of docs) {
+    const record = RECORD_STORES.includes(d.recordStore) && d.recordId ? await store.get(d.recordStore, d.recordId) : null;
+    const recordSync = record ? await store.get('syncState', `${d.recordStore}:${d.recordId}`) : null;
+    const ev = recoveryEvidence(d, {currentKey: key, environment: owner?.environment ?? null, record, recordSync});
+    out.push({id: d.id, docType: d.docType, createdAt: d.createdAt, provenance: d.provenance || null, recordStore: d.recordStore || null, hasRecord: !!record, recoverable: ev.ok, reason: ev.reason});
+  }
+  return out.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
-/** El técnico confirma EXPRESAMENTE que un documento en revisión es suyo. Nunca se hace solo. */
-export async function confirmOwnership(id) {
-  const {key, owner} = await identity(); if (!key) throw Error('Iniciá sesión para confirmar la procedencia.');
+/** Compatibilidad: antes «en revisión». */
+export const reviewDocuments = quarantineDocuments;
+/**
+ * Recuperación EXPLÍCITA de un documento en cuarentena (reemplaza «Es mío»): solo con evidencia de procedencia
+ * (protection.recoveryEvidence: registro vinculado confirmado por el servidor para esta identidad, mismo productor y
+ * entorno). Queda la traza (`recovery`) y la revisión aumenta. Sin evidencia, el documento sigue aislado.
+ */
+export async function recoverDocument(id) {
+  const {key, owner, locked} = await identity();
+  if (locked || !key) throw Error('Iniciá sesión para recuperar documentos.');
+  const doc = await store.get('documents', id); if (!doc) throw Error('Documento no encontrado.');
+  const record = RECORD_STORES.includes(doc.recordStore) && doc.recordId ? await store.get(doc.recordStore, doc.recordId) : null;
+  const recordSync = record ? await store.get('syncState', `${doc.recordStore}:${doc.recordId}`) : null;
+  const ev = recoveryEvidence(doc, {currentKey: key, environment: owner?.environment ?? null, record, recordSync});
+  if (!ev.ok) throw Error(ev.reason);
   return store.update('documents', id, cur => {
-    if (!cur || cur.ownerKey || docVisibility(cur, key) !== 'revision') throw Error('Este documento no puede confirmarse con este usuario.');
+    if (!cur || cur.rev !== doc.rev || docVisibility(cur, key) !== 'cuarentena') throw Error('El documento cambió: volvé a intentar.');
     const now = new Date().toISOString();
-    return {...cur, ownerKey: key, review: false, provenance: 'confirmado', env: cur.env ?? owner?.environment ?? null, confirmedOwnerAt: now, updatedAt: now, rev: (cur.rev || 0) + 1};
+    return {...cur, ownerKey: key, review: false, provenance: 'recuperado', env: cur.env ?? owner?.environment ?? null, recovery: ev.trace, recoveries: [...(cur.recoveries || []), ev.trace], updatedAt: now, rev: (cur.rev || 0) + 1};
   });
 }
+/** Ya no existe: confirmar «es mío» sin evidencia no prueba nada. */
+export async function confirmOwnership() { throw Error('Confirmar «es mío» ya no basta: usá «Recuperar», que exige evidencia de procedencia.'); }
 export async function removeDocument(id, by = '') {
   return store.update('documents', id, cur => cur && {...cur, removedAt: new Date().toISOString(), removedBy: by, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1});
 }
@@ -243,7 +267,7 @@ export async function verifyOriginal(doc) {
 }
 /** Comprueba todas las copias locales (por ejemplo, antes de retirar datos o generar un respaldo). */
 export async function verifyDocuments({onProgress = () => {}} = {}) {
-  const docs = (await store.all('documents')).filter(d => d.copy), out = {ok: 0, corrupt: []};
+  const {key} = await identity(), docs = (await store.all('documents')).filter(d => d.copy && docContentVisible(d, key)), out = {ok: 0, corrupt: []};
   for (let i = 0; i < docs.length; i++) { onProgress({done: i, total: docs.length}); if (await verifyCopy(docs[i])) out.ok++; else out.corrupt.push(docs[i].id); }
   return out;
 }
@@ -263,6 +287,38 @@ export async function openDocument(doc) {
   if (doc.folderPath) { const file = await verifyOriginal(doc); return {file, name: downloadName(doc, doc.originalType || file.type), source: 'original'}; }
   throw Object.assign(Error(doc.thumb ? 'Solo hay una miniatura de este documento en este equipo.' : 'Solo hay la ficha de este documento en este equipo.'), {code: 'NO_FILE'});
 }
+/**
+ * Huellas REALES para autorizar una retirada (sync.prepareRemoval): ficha canónica, SHA-256 real de la copia (o de la
+ * miniatura si no hay copia) y, si hay original en carpeta, permiso, existencia, tamaño y SHA-256 en este momento (una
+ * comprobación anterior `folderVerified` no se reutiliza). No escribe nada (no cambia la generación de datos).
+ * IndexedDB y el sistema de archivos no comparten transacción: si el archivo cambia después, la retirada no lo detecta;
+ * por eso nunca se borran archivos de la carpeta (solo la ficha, que queda en el ZIP comprobado).
+ */
+export async function removalFingerprints(docs, {deviceId = null} = {}) {
+  const out = {};
+  let h = null, perm = null;
+  for (const d of docs) {
+    const fp = {id: d.id, rev: d.rev, metaSha256: await docMetaSha256(d), copySha256: null, thumbSha256: null, folder: null, deviceId};
+    if (d.copy) fp.copySha256 = await sha256(d.copy);
+    else if (d.thumb) fp.thumbSha256 = await sha256(d.thumb);
+    if (d.folderPath) {
+      if (h === null) { h = await folderHandle().catch(() => null) || false; perm = h ? await folderPermission(h, false).catch(() => 'denied') : 'denied'; }
+      if (!h) fp.folder = {ok: false, reason: 'no hay carpeta local de este usuario en este equipo'};
+      else if (perm !== 'granted') fp.folder = {ok: false, reason: 'sin permiso para leer la carpeta (concedelo y prepará de nuevo)'};
+      else {
+        try {
+          const file = await readFromFolder(d.folderPath), sha = await sha256(file);
+          fp.folder = d.originalSize != null && file.size !== d.originalSize ? {ok: false, reason: 'tamaño distinto del original registrado'}
+            : sha !== d.originalSha256 ? {ok: false, reason: 'SHA-256 distinto del original registrado'} : {ok: true, sha256: sha, size: file.size};
+        } catch (e) { fp.folder = {ok: false, reason: e.code === 'MISSING' ? 'el original no está en la carpeta' : e.message}; }
+      }
+    }
+    out[d.id] = fp;
+  }
+  return out;
+}
+/** Pide (con el gesto del usuario) el permiso de lectura de la carpeta local, antes de preparar la retirada. */
+export async function ensureFolderAccess() { const h = await folderHandle().catch(() => null); return h ? folderPermission(h, true).catch(() => 'denied') : 'sin-carpeta'; }
 /** Compatibilidad: solo el archivo (verificado). */
 export async function documentFile(doc) { return (await openDocument(doc)).file; }
 /**
@@ -275,7 +331,7 @@ export async function relinkFromFolder({onProgress = () => {}} = {}) {
   if (await folderPermission(h, true) !== 'granted') throw Error('Sin permiso para leer la carpeta local.');
   const {key, deviceId} = await identity(), sub = await h.getDirectoryHandle('Visitas_CASUR_documentos').catch(() => null);
   if (!sub) return {matched: [], unmatched: [], scanned: 0};
-  const docs = (await store.all('documents')).filter(d => docVisibility(d, key) !== 'oculto' && d.originalSha256), bySha = new Map();
+  const docs = (await store.all('documents')).filter(d => docContentVisible(d, key) && d.originalSha256), bySha = new Map();
   for (const d of docs) bySha.set(d.originalSha256, [...(bySha.get(d.originalSha256) || []), d]);
   const out = {matched: [], unmatched: [], scanned: 0}, at = new Date().toISOString();
   for await (const [name, fh] of sub.entries()) {

@@ -8,13 +8,14 @@ import {maestro, refreshMaestro} from './maestro.js';
 import {gps, onGps, startGps, stopGps, permissionState, GPS_LABEL} from './geo.js';
 import * as M from './model.js';
 import {initSync, onSync, summary as syncSummary, syncNow, ENV_LABEL} from './sync.js';
+import {refreshBackupIndex} from './photos.js';
 import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './views-main.js';
 import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
-export const VISITAS_VERSION = '1.6.0';
+export const VISITAS_VERSION = '1.6.1';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -86,6 +87,8 @@ async function route() {
     const locked = !!(await store.getSetting('localLock', null).catch(() => null));
     document.body.toggleAttribute('data-locked', locked);
     if (locked && name !== 'datos') { go('#/datos'); return; }
+    if (staleTab()) return;
+    await refreshBackupIndex();   // estado de respaldo de las fotos: derivado de la evidencia local
     try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
     catch (e) {
       // Diagnóstico comprensible y verificable: nunca se borran datos para «arreglar» una pantalla.
@@ -159,6 +162,21 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { void view.flush?.().catch(() => {}); });
 window.addEventListener('beforeunload', e => { if (store.listPending().length) { e.preventDefault(); e.returnValue = ''; } });
 
+/* Otra pestaña cambió la identidad del equipo (inicio de sesión de otro usuario o retirada de datos): esta pestaña
+   quedó ligada a la identidad anterior y sus escrituras se rechazan (STALE_TAB). Se avisa y se pide recargar; no se
+   recarga sola para no interrumpir sin aviso. */
+let staleIdentity = false;
+function staleTab() {
+  if (!staleIdentity) return false;
+  document.body.toggleAttribute('data-locked', true);
+  const el = $('#view'); el.className = 'vc-main';
+  el.innerHTML = `<section class="vc-card vc-card--error" role="alert" data-stale-tab><h2>${icon('alert')}Esta ventana quedó desactualizada</h2>
+    <p class="vc-muted" style="margin:6px 0 10px">En otra ventana se inició sesión con otra identidad o se retiraron los datos de este equipo. Esta ventana ya no puede guardar cambios.</p>
+    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" onclick="location.reload()">Recargar</button></div></section>`;
+  return true;
+}
+store.onExternalChange(msg => { if (msg?.type === 'identity' && (msg.ownerKey ?? null) !== store.boundIdentity()) { staleIdentity = true; staleTab(); } });
+window.addEventListener('unhandledrejection', e => { if (e.reason?.code === 'STALE_TAB') { staleIdentity = true; staleTab(); } });
 /* Otra pestaña cambió un registro: se actualiza la vista si no hay edición en curso aquí. */
 store.onExternalChange(() => { if (!document.activeElement?.closest?.('[data-autosave]') && !$('.vc-sheet') && !$('.vc-lightbox')) void route(); });
 

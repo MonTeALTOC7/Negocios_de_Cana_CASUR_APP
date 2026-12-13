@@ -5,7 +5,7 @@ import {esc, fdate, ftime, fnum, blobUrl} from './ui.js';
 import {category, filledDetails, KIND, requestType, stateOf, isFinal} from './catalog.js';
 import * as R from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
-import {locationLabel} from './photos.js';
+import {locationLabel, backupStateOf} from './photos.js';
 import {placeText} from './labels.js';
 import {workbook} from './xlsx.js';
 import * as E from './report-engine.js';
@@ -220,7 +220,7 @@ export function excelExport({visits, findings, followups, photos}) {
     {name: 'Seguimiento', rows: [['Tipo', 'Emitido', 'Origen', 'Código', 'Productor', 'Suerte', 'Detalle', 'Producto o servicio', 'Cantidad', 'Unidad', 'Área (ha)', 'Prioridad', 'Responsable', 'Fecha del compromiso', 'Fecha requerida por el productor', 'Seguimiento programado', 'Seguimiento realizado', 'Estado', 'Vencido', 'Medio', 'Hallazgo', 'Visita', 'ID'],
       ...followups.map(f => [KIND[f.kind].label, fdate(f.createdAt), f.visitId ? 'Visita formal' : 'Campo', f.producerCode, pname(f), lotNum(f.lotKey), f.text, [f.category ? requestType(f.category).label : '', f.product].filter(Boolean).join(' · '), f.quantity ?? '', f.unit, f.area ?? '', f.priority, f.responsible, f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : '', R.requiredDateOf(f) ? fdate(R.requiredDateOf(f)) : '', R.plannedFollowup(f) ? (R.plannedFollowup(f).dueDate ? fdate(R.plannedFollowup(f).dueDate) : 'Sí') : '', f.followup?.doneAt ? fdate(f.followup.doneAt) : '', stateOf(f.kind, f.state), isOverdue(f) ? 'Sí' : '', f.medium || '', f.findingId || '', f.visitId || '', f.id])]},
     {name: 'Fotos', rows: [['Fecha', 'Origen', 'Código', 'Productor', 'Suerte', 'Comentario', 'Ubicación', 'Latitud', 'Longitud', 'Visita', 'Hallazgo', 'Seguimiento', 'Respaldo', 'SHA-256', 'ID'],
-      ...photos.map(p => [fdate(p.takenAt || p.addedAt), p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida', p.producer?.code ?? '', pname(p), lotNum(p.lotKey), p.caption, locationLabel(p.location), p.location?.lat ?? '', p.location?.lon ?? '', p.visitId || '', p.findingId || '', p.followupId || '', p.backupState, p.sha256, p.id])]},
+      ...photos.map(p => [fdate(p.takenAt || p.addedAt), p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida', p.producer?.code ?? '', pname(p), lotNum(p.lotKey), p.caption, locationLabel(p.location), p.location?.lat ?? '', p.location?.lon ?? '', p.visitId || '', p.findingId || '', p.followupId || '', backupStateOf(p), p.sha256, p.id])]},
   ]);
 }
 export function geojsonExport({findings, photos}) {

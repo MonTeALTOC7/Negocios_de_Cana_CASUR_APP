@@ -62,6 +62,10 @@ async function fresh() {
       for (let i = 0; i < 400; i++) { x.fillStyle = `hsl(${i * 7 % 360},60%,50%)`; x.fillRect((i * 37) % w, (i * 53) % h, 30, 30); } return new File([await c.convertToBlob({type: 'image/png'})], 'Reserva ' + color + '.png', {type: 'image/png'}); };
     window.F0.count = async () => Object.fromEntries(await Promise.all(['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'].map(async s => [s, (await window.F0.store.all(s)).length])));
     window.F0.login = (u, endpoint = 'https://visitas.test') => window.F0.sync.login(endpoint, u, 'x').then(r => ({ok: true, review: r.review, adopted: r.adopted}), e => ({ok: false, code: e.code, message: e.message}));
+    // Retirada F0-R1: preparar (reautenticación + ZIP en el flujo) → consentimiento → retirar.
+    window.F0.prepare = (files = [], u = 'a') => window.F0.sync.prepareRemoval({files, username: u, password: 'x'});
+    window.F0.remove = async (files = [], u = 'a') => { const p = await window.F0.prepare(files, u).catch(e => ({error: e})); if (p.error) return {ok: false, code: p.error.code, message: p.error.message}; if (!p.ok) return {ok: false, code: 'PENDING', verdict: p.verdict, docs: p.verdict.blockers.filter(b => b.store === 'documents').length};
+      return window.F0.sync.removeLocalData({authId: p.authId, consent: true}).then(r => ({ok: true, ...r}), e => ({ok: false, code: e.code, message: e.message})); };
     window.F0.followup = async (id, extra = {}) => { await window.F0.store.put('followups', {id, kind: 'solicitud', schema: 3, rev: 1, createdAt: '2026-12-10T08:00:00Z', updatedAt: '2026-12-10T08:00:00Z', producerCode: '7', producerName: 'Productor QA', ...extra}); };
   });
   return {ctx, page, errors, run: (fn, arg) => page.evaluate(fn, arg)};
@@ -108,9 +112,9 @@ test('migración v4 → v5: conserva visitas, hallazgos, seguimientos, solicitud
   assert.deepEqual(after.docs.map(d => [d.id, d.hasCopy, d.hasThumb, d.folderPath, d.rev]), [['documento-app', true, false, undefined, 1], ['documento-carpeta', false, true, 'Visitas_CASUR_documentos/x.jpg', 1], ['documento-hibrido', true, false, 'Visitas_CASUR_documentos/y.pdf', 2]]);
   assert.equal(after.legacy.ownerHint, 'u-a|pruebas|https://visitas.test'); assert.deepEqual(after.docFolder, {name: 'carpeta-1.5'}, 'la carpeta anterior no se borra ni se reutiliza sola');
   assert.deepEqual(after.fav, ['riego']); assert.ok(after.outbox); assert.ok(after.idx.includes('ownerKey'));
-  // Documentos en revisión con dueño probable A: ocultos para otra identidad.
-  const vis = await t.run(() => F0.D.documentsOf('followups', 's1').then(l => l.length));
-  assert.equal(vis, 3, 'el dueño probable los ve (en revisión)');
+  // Documentos históricos: en CUARENTENA para su dueño probable (no se muestra su contenido ni se atribuyen solos).
+  const vis = await t.run(async () => ({shown: (await F0.D.documentsOf('followups', 's1')).length, quarantine: (await F0.D.quarantineDocuments()).length}));
+  assert.deepEqual(vis, {shown: 0, quarantine: 3}, 'el dueño probable no ve su contenido: cuarentena');
   // Compatibilidad hacia adelante: una base v6 (retorno desde una versión futura) se abre sin tocarla.
   await t.run(() => { F0.store.openStore().then(db => db.close()); });
   await close(t);
@@ -143,9 +147,14 @@ test('aislamiento: equipo con SOLO documentos, primera sesión, sesión vencida,
     const l = await F0.login('a'); const doc = await F0.store.get('documents', d.id);
     return {l, ownerKey: doc.ownerKey, review: doc.review, visible: (await F0.D.documentsOf('followups', 's1')).length, eligible: F0.P.docSyncEligible(doc, await F0.sync.currentOwnerKey())};
   });
-  assert.equal(first.l.ok, true); assert.equal(first.l.review, 1); assert.equal(first.ownerKey, null); assert.equal(first.review, true); assert.equal(first.visible, 1); assert.equal(first.eligible, false);
-  const confirmed = await t.run(async () => { const [d] = await F0.D.reviewDocuments(); await F0.D.confirmOwnership(d.id); return (await F0.store.get('documents', d.id)).ownerKey; });
-  assert.equal(confirmed, 'u-a|pruebas|https://visitas.test', 'solo por confirmación expresa');
+  assert.equal(first.l.ok, true); assert.equal(first.l.review, 1); assert.equal(first.ownerKey, null); assert.equal(first.review, true); assert.equal(first.visible, 0, 'cuarentena: sin contenido a la vista'); assert.equal(first.eligible, false);
+  // «Es mío» ya no existe; la recuperación exige evidencia: el registro vinculado confirmado por el servidor para esta identidad.
+  const confirmed = await t.run(async () => {
+    const [q] = await F0.D.quarantineDocuments(), before = await F0.D.recoverDocument(q.id).then(() => 'recuperado', e => e.message), oldApi = await F0.D.confirmOwnership(q.id).then(() => 'ok', e => 'rechazado');
+    await F0.sync.syncNow(); const after = await F0.D.recoverDocument(q.id); return {before, oldApi, ownerKey: after.ownerKey, trace: after.recovery?.method, provenance: after.provenance};
+  });
+  assert.match(confirmed.before, /todavía no está confirmado/); assert.equal(confirmed.oldApi, 'rechazado');
+  assert.equal(confirmed.ownerKey, 'u-a|pruebas|https://visitas.test', 'solo con evidencia de procedencia'); assert.equal(confirmed.trace, 'registro-confirmado'); assert.equal(confirmed.provenance, 'recuperado');
   // Reproducción de la mezcla de usuarios: equipo con SOLO documentos (sin registros, cola vacía) → B NO entra.
   const mix = await t.run(async () => {
     await F0.store.putMany([['followups', {id: 's1', deletedAt: null, rev: 1}]], {fromSync: true});
@@ -168,54 +177,60 @@ test('aislamiento: equipo con SOLO documentos, primera sesión, sesión vencida,
   assert.equal(same.r.ok, true); assert.equal(same.lock, false); assert.equal(same.visible, 1);
   globalThis.__F0_OFFLINE__ = true;
   const expired = await t.run(async () => { const c = await F0.sync.config(); await F0.store.setSetting('sync', {...c, token: null, refreshToken: null, sessionExpired: true});
-    const r = await F0.sync.endSession(); return {r, cfg: await F0.sync.config(), docs: (await F0.store.all('documents')).length}; });
+    const r = await F0.sync.endSession(); return {r, cfg: await F0.sync.config(), docs: (await F0.store.all('documents')).length}; }).catch(e => ({error: e.message}));
   globalThis.__F0_OFFLINE__ = false;
   assert.equal(expired.r.locked, true); assert.equal(expired.cfg.token, null); assert.equal(expired.cfg.refreshToken, null); assert.equal(expired.docs, 1);
   assert.deepEqual(t.errors, []);
   await close(t);
 });
 
-test('barrera de retirada: bloquea sin respaldo comprobado, no acepta un ZIP solo generado, y resiste otra pestaña que escribe', {skip: SKIP}, async () => {
+test('barrera de retirada: exige ZIP comprobado en el flujo, un ZIP solo generado no protege, y resiste otra pestaña que escribe', {skip: SKIP}, async () => {
   const t = await fresh();
   const r1 = await t.run(async () => {
     await F0.login('a'); await F0.followup('s1'); await F0.sync.syncNow();
     await F0.D.addDocument(F0.pdf('doc-1'), {recordStore: 'followups', recordId: 's1', docTypeId: 'reserva', mode: 'app'});
-    const blocked = await F0.sync.removeLocalData().then(() => 'borró', e => ({code: e.code, docs: e.documents}));
+    const blocked = await F0.remove([]);
     const b = await F0.B.buildBackup({scope: 'all'}); await F0.B.markExported(b);
-    const generatedOnly = await F0.sync.removeLocalData().then(() => 'borró', e => e.code);
+    const generatedOnly = await F0.remove([]);   // generado (y aunque se compruebe después) no basta: el ZIP se elige en el flujo
     window.__parts = b.parts.map(p => new File([p.blob], p.name, {type: 'application/zip'}));
-    const v = await F0.B.verifyBackupFiles(window.__parts);
-    return {blocked, generatedOnly, v: v.verified[0], check: (await F0.sync.removalCheck()).ok, counts: await F0.count()};
+    const v = await F0.B.verifyBackupFiles(window.__parts), historicalOnly = await F0.remove([]);
+    const p = await F0.prepare(window.__parts), noConsent = await F0.sync.removeLocalData({authId: p.authId}).then(() => 'borró', e => e.code);
+    window.__auth = p.authId;
+    return {blocked: {code: blocked.code, docs: blocked.docs}, generatedOnly: generatedOnly.code, historicalOnly: historicalOnly.code, v: v.verified[0], prepared: p.ok, noConsent, counts: await F0.count()};
   });
   assert.deepEqual(r1.blocked, {code: 'PENDING', docs: 1}); assert.equal(r1.generatedOnly, 'PENDING', 'un ZIP generado no protege');
-  assert.equal(r1.v.documents, 1); assert.equal(r1.v.copies, 1); assert.equal(r1.check, true);
-  // Otra pestaña agrega un documento ENTRE la comprobación y el borrado: la barrera dentro de la transacción lo detecta.
+  assert.equal(r1.historicalOnly, 'PENDING', 'una comprobación histórica no reemplaza la del flujo');
+  assert.equal(r1.v.documents, 1); assert.equal(r1.v.copies, 1); assert.equal(r1.prepared, true); assert.equal(r1.noConsent, 'CONSENT');
+  // Otra pestaña agrega un documento ENTRE la autorización y el borrado: la autorización queda anulada (generación).
   const tab2 = await t.ctx.newPage(); await tab2.goto(base);
-  await tab2.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href), D = await import(new URL('js/documents.js', location.href).href);
-    await D.addDocument(new File(['%PDF-1.4\n% pestaña 2\n%%EOF'], 'p2.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: 's1', docTypeId: 'otro', mode: 'app'}); return s.DB_VERSION; });
-  const raced = await t.run(async () => ({wipe: await F0.store.wipePersonalData().then(() => 'borró', e => e.code), docs: (await F0.store.all('documents')).length}));
-  assert.deepEqual(raced, {wipe: 'PENDING', docs: 2}, 'la escritura de la otra pestaña bloquea el borrado');
-  // Escrituras simultáneas reales: el documento de la otra pestaña nunca se pierde.
+  await tab2.evaluate(async () => { const D = await import(new URL('js/documents.js', location.href).href);
+    await D.addDocument(new File(['%PDF-1.4\n% pestaña 2\n%%EOF'], 'p2.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: 's1', docTypeId: 'otro', mode: 'app'}); });
+  const raced = await t.run(async () => ({wipe: await F0.sync.removeLocalData({authId: __auth, consent: true}).then(() => 'borró', e => e.code), docs: (await F0.store.all('documents')).length,
+    reuse: await F0.sync.removeLocalData({authId: __auth, consent: true}).then(() => 'borró', e => e.code)}));
+  assert.deepEqual(raced, {wipe: 'AUTH_INVALID', docs: 2, reuse: 'AUTH_INVALID'}, 'la escritura de la otra pestaña anula la autorización; no se reutiliza');
+  // Escrituras simultáneas reales: el documento de la otra pestaña nunca se pierde (o se rechaza explícitamente).
   const sim = await Promise.all([
-    t.run(async () => { const b = await F0.B.buildBackup({scope: 'all'}); await F0.B.markExported(b); await F0.B.verifyBackupFiles(b.parts.map(p => new File([p.blob], p.name))); return F0.sync.removeLocalData().then(() => 'borró', e => e.code); }),
+    t.run(async () => { const b = await F0.B.buildBackup({scope: 'all'}); await F0.B.markExported(b); const r = await F0.remove(b.parts.map(p => new File([p.blob], p.name))); return r.ok ? 'borró' : r.code; }),
     tab2.evaluate(async () => { const D = await import(new URL('js/documents.js', location.href).href); await new Promise(r => setTimeout(r, 30));
-      return (await D.addDocument(new File(['%PDF-1.4\n% simultaneo\n%%EOF'], 's.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: 's1', docTypeId: 'otro', mode: 'app'}).then(d => d.id, e => 'rechazado: ' + e.message)); }),
+      return (await D.addDocument(new File(['%PDF-1.4\n% simultaneo\n%%EOF'], 's.pdf', {type: 'application/pdf'}), {recordStore: 'followups', recordId: 's1', docTypeId: 'otro', mode: 'app'}).then(d => d.id, e => 'rechazado: ' + e.code)); }),
   ]);
   const exists = await t.run(id => F0.store.get('documents', id).then(Boolean), sim[1]);
   if (!String(sim[1]).startsWith('rechazado')) assert.equal(exists, true, `el documento escrito por la otra pestaña sigue (${sim[0]})`);
-  // Con todo respaldado y comprobado, la retirada procede; la carpeta (handle) de este usuario se olvida; el deviceId queda.
+  else assert.match(sim[1], /STALE_TAB/, 'la pestaña antigua no puede escribir después de la retirada');
+  // Con todo respaldado y comprobado en el flujo, la retirada procede; la carpeta (handle) de este usuario se olvida; el deviceId queda.
   const done = await t.run(async () => {
-    await F0.login('a'); await F0.sync.syncNow();
+    if (!(await F0.sync.config())?.epoch) await F0.login('a');
+    await F0.sync.syncNow();
     await F0.store.setSetting('docFolder:' + await F0.sync.currentOwnerKey(), {name: 'carpeta-a'});
-    const b = await F0.B.buildBackup({scope: 'all'}); await F0.B.markExported(b); await F0.B.verifyBackupFiles(b.parts.map(p => new File([p.blob], p.name)));
-    const r = await F0.sync.removeLocalData().then(() => 'borró', e => e.message);
+    const b = await F0.B.buildBackup({scope: 'all'}); await F0.B.markExported(b);
+    const r = await F0.remove(b.parts.map(p => new File([p.blob], p.name)));
     const keys = (await F0.store.all('settings')).map(s => s.key);
     return {r, counts: await F0.count(), keys};
   });
-  assert.equal(done.r, 'borró');
+  assert.equal(done.r.ok, true, JSON.stringify(done.r));
   assert.deepEqual(Object.values(done.counts), [0, 0, 0, 0, 0, 0, 0, 0]);
   assert.ok(!done.keys.some(k => k.startsWith('docFolder:')), 'el acceso a la carpeta de este usuario se olvida (los archivos no se tocan)');
-  assert.ok(done.keys.includes('deviceId'));
+  assert.ok(done.keys.includes('deviceId')); assert.ok(!done.keys.includes('removalAuth'), 'autorización consumida');
   await tab2.close(); await close(t);
 });
 
@@ -249,8 +264,8 @@ test('respaldo ZIP 4: partición con fotos y documentos, comprobación, restaura
   const restored = await t.run(async ({corruptB64, tamperedB64, iDoc}) => {
     const f = (b64, name) => new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name);
     await F0.B.verifyBackupFiles(__b.parts.map(p => new File([p.blob], p.name)));
-    await F0.sync.syncNow();   // comprobar marca las fotos como «Respaldo confirmado» (cambio que también se sincroniza)
-    const removed = await F0.sync.removeLocalData().then(() => 'borró', e => e.message);
+    await F0.sync.syncNow();
+    const rem = await F0.remove(__b.parts.map(p => new File([p.blob], p.name))), removed = rem.ok ? 'borró' : JSON.stringify(rem);
     await F0.login('a');
     const before = await F0.count();
     const rejected = await F0.B.restoreBackup([f(tamperedB64, 'alterado.zip')]);

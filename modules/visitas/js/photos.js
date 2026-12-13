@@ -8,11 +8,21 @@
      device-after   lectura tomada al volver de la cámara (cuántos segundos después);
      none           sin ubicación verificable.
    A las fotos de la galería nunca se les asigna la ubicación actual del teléfono: solo su propio EXIF. */
-import {newId} from './store.js';
+import {newId, all, getSetting} from './store.js';
+import {coverageIndex, photoBackupState, ownerKey} from './protection.js';
 import {latestFix, readOnce} from './geo.js';
 
 export const BACKUP_STATES = {local: 'Solo en el teléfono', exportada: 'En un respaldo descargado', confirmada: 'Respaldo confirmado',
   restaurada: 'Restaurada desde respaldo', 'no-disponible': 'No disponible en este dispositivo'};
+/* Estado de respaldo de una foto: se DERIVA de la evidencia local (registros de respaldos generados y comprobados) y
+   ya no se escribe en la foto (1.6.1 F0-R1): comprobar o exportar un respaldo no cambia la foto, su revisión ni la cola.
+   `refreshBackupIndex` se llama al cambiar de pantalla; `backupStateOf` es síncrono para la interfaz. */
+let backupCov = null;
+export async function refreshBackupIndex() {
+  try { const [backups, owner] = await Promise.all([all('backups'), getSetting('deviceOwner', null)]); backupCov = coverageIndex(backups, ownerKey(owner)); } catch { backupCov = null; }
+  return backupCov;
+}
+export const backupStateOf = p => photoBackupState(p, backupCov);
 /* Asociación de una lectura del teléfono a la foto (cuando la cámara no escribió GPS):
    - solo lecturas a ≤ 30 s de la captura (antes de abrir la cámara o al volver);
    - si entre las lecturas disponibles el teléfono se movió > 25 m, o la precisión es > 50 m, la posición queda como
@@ -106,7 +116,7 @@ export async function createPhotoRecord(file, {visitId = null, findingId = null,
     record: lotRecord || null, dataVersion, draft: !producer?.code,
     blob: original, thumb, originalName: file.name || 'foto.jpg', type: original.type, size: original.size, sha256: hash,
     source, addedAt: new Date().toISOString(), takenAt: exif?.takenAt ?? (captureT ? new Date(captureT).toISOString() : file.lastModified ? new Date(file.lastModified).toISOString() : null),
-    location, caption, backupState: 'local', exports: [],
+    location, caption,
   };
   // Lectura cercana al retorno de la cámara: puede mejorar la asociación (más cercana en tiempo o más precisa).
   const refine = !exif?.gps && source === 'camera' && capture ? Promise.all([capture.fresh, readOnce(8000)]).then(([a, b]) => pickDevice(captureT, [capture.before, a, b])) : null;

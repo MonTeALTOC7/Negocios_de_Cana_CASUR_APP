@@ -12,6 +12,7 @@ import * as R from './rules.js';
 import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
+import {backupStateOf} from './photos.js';
 import {numberedPoints} from './report-engine.js';
 import {mount, initials, lotNum, errorCard, bindEvidence} from './views-main.js';
 import {tenureOf} from './views-map.js';
@@ -28,7 +29,7 @@ async function dossierData(code) {
 const tabsHtml = (tabs, cur) => `<nav class="vc-tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === cur}">${l}${n ? `<span class="vc-tabs__n">${n}</span>` : ''}</button>`).join('')}</nav>`;
 /** Miniaturas que abren la evidencia (identificar, comentar, etiquetar y compartir). */
 const thumbs = list => `<div class="vc-gallery">${list.map(p => `<a class="vc-ph" href="#/evidencia/${esc(p.id)}" aria-label="Evidencia del ${fdate(when(p))}">${p.thumb || p.blob ? `<img alt="" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>'}
-  <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${p.backupState === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></a>`).join('')}</div>`;
+  <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></a>`).join('')}</div>`;
 const hydrate = (root, photos) => { const m = new Map(photos.map(p => [p.id, p])); for (const img of $$('[data-src-photo]', root)) { const p = m.get(img.dataset.srcPhoto), b = p?.thumb || p?.blob; if (b) img.src = blobUrl(b); } };
 const group = (list, title = '') => list.length ? `<div class="vc-galgroup">${title ? `<p class="vc-galgroup__t">${title}</p>` : ''}${thumbs(list)}</div>` : '';
 /** Pares antes/después: evidencia inicial del hallazgo frente a la evidencia del seguimiento de sus recomendaciones. */
@@ -288,7 +289,7 @@ export async function viewEvidence(params) {
       <label class="vc-field"><span>Respaldo</span><select data-backup><option value="">Todos</option><option value="pendiente">Sin respaldo confirmado</option><option value="confirmada">Respaldo confirmado</option></select></label></div></section>
     <div class="vc-stack" data-list></div>`);
   const render = () => {
-    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'confirmada' ? p.backupState === 'confirmada' : p.backupState !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)));
+    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)));
     const pairs = only || kind || backup ? [] : beforeAfter(data.findings.filter(f => !prod || codeOf(f) === prod), data.followups, data.photos);
     const groups = Object.entries(sel.reduce((a, p) => { const k = `${String(when(p)).slice(0, 10)}|${codeOf(p) || '—'}`; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => byDate(a[0], b[0]));
     $('[data-list]', el).innerHTML = (pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : '')

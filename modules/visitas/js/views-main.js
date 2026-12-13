@@ -13,7 +13,7 @@ import * as R from './rules.js';
 import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, planTag, bindLinks} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
 import {followupSheet, labeledPhoto, placeText, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
-import {BACKUP_STATES, beginCapture, photoExtension} from './photos.js';
+import {BACKUP_STATES, backupStateOf, beginCapture, photoExtension} from './photos.js';
 
 export const view = {el: null, cleanup: []};
 /** Monta una vista nueva (contenedor fresco: los manejadores de la vista anterior se descartan con ella). */
@@ -409,7 +409,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const kind = linked ? 'Evidencia · ' + photoKind(photo) : 'Evidencia rápida';
   const el = mount(`
     <section class="vc-card vc-evid"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(kind)}</p>
-        <h1>${p ? `${esc(p.name)} · ${photo.lotKey ? 'Suerte ' + esc(lotNum(photo.lotKey)) : 'Finca completa'}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[photo.backupState] || '')}</span></div>
+        <h1>${p ? `${esc(p.name)} · ${photo.lotKey ? 'Suerte ' + esc(lotNum(photo.lotKey)) : 'Finca completa'}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[backupStateOf(photo)] || '')}</span></div>
       <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original">` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
       <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((photo.size || 0) / 1024)} KB · SHA-256 ${esc(String(photo.sha256 || '').slice(0, 12))}…)</p>
       ${linked ? `<p class="vc-origin-line">${icon('info')}<span>Vinculada a ${finding ? `<a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : followup ? `<a class="vc-link" href="#/seguimiento/${esc(followup.id)}">${esc(KIND[followup.kind].label)}</a>` : `<a class="vc-link" href="#/visita/${esc(visit.id)}">la visita del ${fdate(visit.startedAt)}</a>`}</span></p>` : ''}

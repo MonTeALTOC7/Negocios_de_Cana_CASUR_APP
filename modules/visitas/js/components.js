@@ -4,7 +4,7 @@ import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName
 import {agroCard, ageLabel, STAGES} from './agro.js';
 import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
 import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel} from './rules.js';
-import {BACKUP_STATES, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
+import {BACKUP_STATES, backupStateOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
 import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
 import * as store from './store.js';
 import {author, everything, linkRecord} from './model.js';
@@ -35,7 +35,7 @@ export const stageOptions = (current) => STAGES.map(s => `<option ${s === curren
 export function galleryHtml(photos, {add = null} = {}) {
   const tiles = photos.map((p, i) => `<button class="vc-ph" type="button" data-photo="${esc(p.id)}" data-i="${i}" aria-label="Ver foto ${i + 1}">
     ${p.thumb || p.blob ? `<img alt="" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>'}
-    <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${p.backupState === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></button>`).join('');
+    <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></button>`).join('');
   const adders = add ? `<label class="vc-ph-add" data-capture>${icon('camera')}Tomar foto<input type="file" accept="image/*" capture="environment" data-camera></label>
     <label class="vc-ph-add">${icon('image')}Galería<input type="file" accept="image/*" multiple data-gallery></label>` : '';
   return `<div class="vc-gallery">${tiles}${adders}</div>`;
@@ -98,7 +98,7 @@ export function openViewer(photos, start, ctx) {
     onLabel: label,
     onDownload: async (p, mode) => { if (!p.blob) return; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
     onShare: async (p, mode) => { if (!p.blob) return; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
-    describe: p => [fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[p.backupState], p.caption].filter(Boolean).map(esc).join(' · '),
+    describe: p => [fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], p.caption].filter(Boolean).map(esc).join(' · '),
     variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
   });
 }

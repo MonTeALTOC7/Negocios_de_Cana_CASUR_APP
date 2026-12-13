@@ -4,6 +4,26 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.0 · F0 (app, sin Worker, sin SQL): protección y recuperación documental.** Código `56b1411`.
+  - **Barrera estricta** para retirar datos, evaluada dentro de la transacción que borra. No cuentan como evidencia
+    la cola vacía, una miniatura, una ruta, la ficha, un ZIP solo generado ni una confirmación manual. Cada documento
+    (también los retirados y los de procedencia por confirmar) necesita un respaldo ZIP **comprobado** (releído) que
+    cubra su revisión y su copia; un original en carpeta necesita además el SHA comprobado en este equipo.
+  - **Tres acciones distintas:** cerrar sesión (siempre posible, sin red, no borra), bloqueo de acceso local (solo se
+    ve Datos) y retirada de datos (con barrera). Sin botón de borrado forzado.
+  - **Propiedad** por identidad + entorno + servidor. Otro usuario no entra mientras queden datos. Los documentos
+    históricos quedan «Procedencia por confirmar» hasta un «Es mío» expreso. Carpeta documental por usuario; nunca se
+    borran archivos de la carpeta.
+  - **IndexedDB v5** aditiva (desde v1 y v4, con upgrade interrumpido y base posterior). Retorno seguro: no a 1.5.1.
+  - **ZIP esquema 4:** dueño, SHA de datos e inventario documental; parte rechazada no escribe nada; restauración
+    atómica por parte; reparación desde un ZIP posterior; conflictos preservados; partición con fotos + documentos
+    + sobrecarga; compatible con esquema 3. «Comprobar un respaldo guardado» registra la cobertura verificada.
+  - **Indicadores verificados** por documento (13 etiquetas) y descarga «…_copia.jpg» para la copia JPEG de un PNG.
+  - Corrección previa: Datos no abría si la cuota llegaba incompleta.
+  - Sin cambios en `SYNC_STORES`, `DOC_SYNC.enabled`, infraestructura, SQL, Supabase ni Cloudflare.
+  - Pruebas: 242/242 raíz (13 F0 Node + 6 F0 Chromium con IndexedDB real), QA visual 11/11, Release Gate OK.
+    Detalle: `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` §§ 10–15.
+
 - **Visitas 1.5.6 (Worker sin cambios de comportamiento, sin SQL, sin cambios en la app servida): cierre focalizado
   de CPU y conciliación.**
   - Work aprobó la 1.5.5 en QA (r3 y 20261211000100 aplicadas; `registro-existente` 6–8 ms). Quedaban tres puntos.

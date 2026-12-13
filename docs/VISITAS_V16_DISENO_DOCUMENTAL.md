@@ -1,12 +1,21 @@
-# Visitas 1.6 · Integración documental bidireccional — diseño (BORRADOR)
+# Visitas 1.6 · Integración documental bidireccional — diseño definitivo y F0 implementada
 
-Fecha: 13-Dic-2026 · Rama `claude/maestro-central-visitas` (PR #79) · Base: Visitas 1.5.6 (`a5e3d0f`).
+Fecha: 13-Dic-2026 · Rama `claude/maestro-central-visitas` (PR #79) · Base funcional: Visitas 1.5.6 (`a5e3d0f`) ·
+Borrador: `8ec4a32` · **F0 implementada en esta rama (frontend Visitas 1.6.0, candidato para preview QA; sin publicar).**
 
-> **Estado: borrador para revisión.** No se cierra hasta conciliarlo con la auditoría independiente de Codex.
-> **No modifica código oficial.** `DOC_SYNC.enabled = false`, `documents` fuera de `SYNC_STORES` y
-> `ACCEPT_DOCUMENTS` sin activar. Tampoco cambia infraestructura, SQL aplicada ni otros módulos.
+> **Estado:**
+> - **F0 — Protección y recuperación documental: implementada** (§ 10 a § 15). Prioridad: proteger la información
+>   existente antes de ampliar la funcionalidad documental.
+> - **F1–F4: criterios de diseño aprobados, sin implementar** (descarga bajo demanda, «disponible sin conexión» por
+>   expediente, estados separados de metadatos y archivo, backfill documental, interruptor remoto apagado por defecto,
+>   integración por productor, finca, suerte, solicitud, reserva y entrega).
+> - Sigue sin cambios: `DOC_SYNC.enabled = false`, `documents` fuera de `SYNC_STORES`, `ACCEPT_DOCUMENTS` sin activar,
+>   sin infraestructura, SQL aplicada, buckets ni otros módulos.
+> - **Auditoría de Codex:** el archivo `AUDITORIA_VISITAS.md` citado en la instrucción de F0 **no llegó adjunto** (solo
+>   la evidencia JSON de QA 1.5.6). La matriz (§ 10) incorpora los hallazgos que la instrucción nombra (P1-03, P2-02,
+>   P2-03, la mezcla reproducida entre usuarios y sus escenarios) y queda **pendiente de cruce** con el texto de Codex.
 >
-> Las referencias `archivo:línea` corresponden a `a5e3d0f`.
+> Las referencias `archivo:línea` de § 1 corresponden a `a5e3d0f`; las de § 10 en adelante, al commit de F0.
 
 ## 0. Punto de partida
 
@@ -76,6 +85,11 @@ optimización del Worker.
    (`isRelativeFolderPath`) y un identificador opaco del equipo.
 
 ### 2.2 Modelo de documento (schema 2, solo agrega campos)
+
+> **Corrección definitiva (F0):** la procedencia se guarda como `ownerKey` = usuario + entorno + servidor (no solo
+> `ownerId`), con `ownerHint` (dueño probable, solo orientativo) y `review` (procedencia por confirmar). La comprobación
+> del original es `folderVerified = {device, sha256, at, missing}` (sustituye a `folderDevice` + `folderCheckedAt` +
+> `folderMissing`). Los históricos **no** se atribuyen al dueño actual (ver § 11.3).
 
 | Campo nuevo | Origen | Se envía | Uso |
 |---|---|---|---|
@@ -163,6 +177,11 @@ Usa `syncPlan()`, que ya existe en el contrato:
 
 ### 2.7 Sesión, cuenta y migración local (H1, H2, H3, H6, H7)
 
+> **Sustituido por § 11 (definitivo, implementado en F0).** Cambios respecto de este borrador: el cierre de sesión ya
+> no borra nada; la retirada de datos es una acción aparte con barrera estricta; un ZIP «confirmado» por un clic no es
+> evidencia (hace falta **comprobarlo** releyendo los archivos); los documentos sin dueño **no** se adoptan solos; la
+> migración no infiere `folderDevice`; el retorno directo a 1.5.1 no es seguro (§ 13).
+
 - **`localDataCount()`** cuenta también `documents` (no retirados).
 - **Cambio de usuario:** se rechaza si quedan documentos de otro dueño, como con los registros.
 - **Adopción:** solo documentos con `ownerId = null` (creados antes de la primera sesión), con aviso explícito («N
@@ -237,10 +256,15 @@ Usa `syncPlan()`, que ya existe en el contrato:
 
 | Etapa | Qué se habilita | Interruptor | Reversión |
 |---|---|---|---|
-| **0. Protección** (puede publicarse con la sincronización apagada) | H1, H2, H3, H5, H6, H10, H11 y la migración v5. No envía ni recibe documentos | Ninguno: son correcciones | Volver al frontend 1.5.1. La migración v5 solo agrega campos, que 1.5.1 ignora |
+| **0. Protección** (puede publicarse con la sincronización apagada) | H1, H2, H3, H5, H6, H7, H10, H11, P1-03, P2-02, P2-03 y la migración v5. No envía ni recibe documentos | Ninguno: son correcciones | **No** volver a 1.5.1 (no abre una base v5 y su cierre de sesión borraría documentos): retorno a 1.6.x compatible con v5 (§ 13) |
 | **1. Solo bajada** | Metadatos y backfill; copias bajo demanda. No se envían documentos | `DOC_SYNC.mode = 'pull'` (cliente) **y** `features.documents ≥ 'pull'` del servidor | Servidor: `features.documents = 'off'`. El cliente conserva lo recibido y deja de pedir |
 | **2. Subida controlada** | Envío de documentos de usuarios piloto (lista en el Worker) | `features.documents = 'on'` + `ACCEPT_DOCUMENTS=1` (PDF) | `features.documents = 'pull'` o `'off'`: los documentos locales **siguen en la cola** (no se borran ni se pierden; el cierre de sesión los protege) |
 | **3. General** | Todos los técnicos | Igual, sin lista | Igual |
+
+**Interruptor remoto: señal al cliente ≠ autorización efectiva.** `features.documents` solo **indica** al cliente qué
+etapa usar; no autoriza nada. La autorización efectiva la sigue aplicando el servidor en cada operación (RLS,
+`document_guard`, posesión r3, `ACCEPT_DOCUMENTS` y, en la etapa 2, la lista piloto comprobada en el Worker al recibir
+cada carga). Un cliente modificado que ignore la señal no gana permisos.
 
 **Interruptor remoto (cambio pequeño en el Worker, etapa 1):** un campo `features: {documents: 'off'|'pull'|'on'}` en
 las respuestas de `/auth/login`, `/auth/refresh` y `/v1/quota`, leído de una variable del Worker (`DOC_SYNC_CLIENT`) y,
@@ -361,7 +385,10 @@ Regresión: suites raíz e infraestructura (PG16 y PG17) y Release Gate, sin cam
 8. **Adjuntar en el teléfono:** la cámara como primera opción para documentos (foto de página), con aviso de
    legibilidad si la copia supera 500 KB o la imagen es muy pequeña.
 
-## 9. Pendiente de la auditoría de Codex
+## 9. Auditoría de Codex (estado)
+
+> **F0 se implementó sin el texto de `AUDITORIA_VISITAS.md`** (no llegó adjunto). Lo que sigue era el pendiente del
+> borrador; la matriz de § 10 lo resuelve para F0 y marca qué falta cruzar.
 
 Antes de cerrar el diseño y modificar código se debe:
 - contrastar H1–H12 con la auditoría independiente;
@@ -373,3 +400,204 @@ Puntos donde su opinión es especialmente útil:
 - descarga bajo demanda frente a descarga en bloque;
 - interruptor `features` en el Worker frente a una alternativa sin cambios en el Worker;
 - tratamiento de H12 para registros no documentales.
+
+---
+
+# F0 — Protección y recuperación documental (implementada)
+
+## 10. Matriz de hallazgos y correcciones
+
+Estado: **Corregido** = implementado con prueba de regresión que afirma el comportamiento correcto · **Diseñado** =
+criterio aprobado para una fase posterior · **Pendiente de cruce** = falta el texto de Codex.
+
+Pruebas: `U` = `tests/visitas-f0-proteccion.test.mjs` (Node) · `C` = `tests/visitas-f0-chromium.test.mjs` (Chromium,
+IndexedDB real) · `Q` = `tools/qa-visitas-f0.cjs` (app completa, evidencia visual) · `K` = `tests/visitas-consolidacion.test.mjs`.
+
+| Hallazgo original | Evidencia de reproducción (antes de F0) | Archivo responsable | Corrección | Prueba de regresión | Fase | Estado |
+|---|---|---|---|---|---|---|
+| **H1** Cerrar sesión borraba documentos nunca enviados | `logout()` solo miraba la cola y los borradores; `wipePersonalData` vaciaba `documents` | `sync.js`, `store.js`, `views-more.js` | Tres acciones (`protection.js`): **cerrar sesión** (`endSession`, revoca y nunca borra), **bloqueo de acceso local** (`localLock`) y **retirar datos** (`removeLocalData`, barrera estricta). El diálogo ya no afirma «ya confirmados por el servidor» | C «barrera de retirada…»; U «barrera: no bastan…»; Q «Datos: cerrar sesión y retirar datos…» | F0 | Corregido |
+| **H2** `wipePersonalData` solo comprobaba `outbox.count` | Con la cola vacía borraba todo | `store.js:225` | Relee **todos** los almacenes en la **misma transacción** de borrado y aplica `evaluateRemoval`; si algo no es recuperable, aborta (`PENDING`). Sin borrado forzado | C «…resiste otra pestaña que escribe» (escritura entre la comprobación y el borrado → `PENDING`; escritura simultánea → el documento nunca se pierde) | F0 | Corregido |
+| **H3** `localDataCount` no contaba documentos (**mezcla de usuarios reproducida**) | Equipo con solo documentos de A: B entraba y los veía | `sync.js:47` | `localDataDetail` cuenta registros, fotos, **documentos (incluidos retirados y en revisión)**, respaldos, cola y formularios; `login` rechaza también por documentos de otra identidad (`ownerKey`/`ownerHint`) | C «aislamiento: equipo con SOLO documentos…» (B → `OTHER_OWNER`, nada borrado) | F0 | Corregido |
+| **H4** El cursor remoto salta documentos | `pull()` avanza `since` sin aplicarlos | `sync.js` (pull) | Backfill con cursor propio `docSince` (§ 2.6) | T-B1…B3 (diseño) | F2 | Diseñado |
+| **H5** Indicadores optimistas | «En este equipo» fijo; `local` con solo miniatura; `inFolder` = hay ruta | `documents.js:47`, `views-supports.js:72` | `docStatus` solo declara lo verificado: copia por SHA (`copyVerifiedAt`), original comprobado **en este equipo** (`folderVerified.device`), respaldo **comprobado**; 13 etiquetas (§ 12.4). Las aserciones de 1.5.1 que confirmaban el defecto se reemplazaron | K «indicadores solo verificados…», «sin verificación no se afirma…»; Q «Documentos: solo indicadores verificados» | F0 | Corregido |
+| **H6** `docFolder` compartido entre usuarios | El siguiente usuario escribía/leía en la carpeta del anterior | `documents.js:115` | Acceso por identidad (`docFolder:<ownerKey>`); la carpeta de 1.5 queda como «anterior», solo ofrecida a su dueño probable y solo usada con confirmación y permiso; la retirada olvida el acceso del dueño y **nunca** borra archivos | C «barrera…» (clave `docFolder:` olvidada; `deviceId` intacto); C «migración v4 → v5» (`docFolder` conservado, no reutilizado) | F0 | Corregido |
+| **H7** Documento sin dueño, entorno ni equipo de carpeta | Imposible decidir qué mostrar, enviar o adoptar | `documents.js`, `store.js:69` | Schema 2: `ownerKey`, `ownerHint`, `review`, `env`, `folderDevice`, `folderVerified`, `copyVerifiedAt`. Migración v5 **sin atribución** al dueño actual | U «migración v5 de un documento…»; C «migración v4 → v5…» | F0 | Corregido |
+| **H8** `markError` trata todo error como transitorio | Reintento infinito de rechazos permanentes | `sync.js` (markError) | Clasificación transitorio/permanente (§ 2.9) | T-U4, T-U5 | F3 | Diseñado (sin efecto mientras `documents` no sincroniza) |
+| **H9** Expediente sin documentos | `views-dossier.js` sin referencias | `views-dossier.js` | Sección Documentos con filtros | — | F1 | Diseñado |
+| **H10** Documentos solo en la parte 1; `markExported` sin `docIds` | Respaldo sin base para cubrir documentos | `backup.js:51`, `backup.js` (markExported) | Partición conjunta fotos + documentos; `parts[].docs` (id, rev, SHA de copia o miniatura); **comprobación** (`verifyBackupFiles`) como única evidencia | U «P2-02 · partición…»; C «respaldo ZIP 4…» | F0 | Corregido |
+| **H11** Restauración sin dueño/entorno, miniatura nula | Un ZIP de otro usuario se mezclaba | `backup.js:140`, `backup.js:238` | Validación previa con dueño; sin sesión no se restaura un respaldo con dueño; miniatura regenerada; documentos sin dueño confirmado → revisión | U «P1-03 · validación previa…»; C «…otra identidad» | F0 | Corregido |
+| **H12** Ampliación de asignaciones no re-baja registros | `seq > since` con RLS | SQL `visitas_api.pull` | Para documentos, backfill al cambiar asignaciones; para todos los almacenes sincronizados (expansión y **revocación**), estudio aparte | — | Posterior | Diseñado (estudio pendiente) |
+| **P1-03** (Codex) Restauración ZIP | Sin validación previa: un ZIP rechazado en la primera pasada **volvía a escribir documentos en una segunda ruta de importación**; escritura parcial; copia dañada → ficha sin aviso | `backup.js` (inspectBackup, restoreBackup) | Una sola ruta: `inspectBackup` (manifiesto, versión, rutas seguras, SHA de cada archivo de datos, dueño, SHA/tamaño/tipo de cada archivo) → solo partes aceptadas escriben, **una transacción por parte**; dañados excluidos e informados («solo ficha»); reparación desde un ZIP posterior; conflictos preservados | U «P1-03 · validación previa…», «P1-03/P2-03 · archivo… dañado»; C «respaldo ZIP 4…» (rechazado no escribe nada; dañado → solo ficha; parte buena posterior repara; fallo de escritura no deja la parte a medias) | F0 | Corregido · pendiente de cruce |
+| **P2-02** (Codex) Tamaño de partes | El límite contaba solo fotos: los datos repetidos, las cabeceras ZIP y los documentos (todos en la parte 1) quedaban fuera | `backup.js:51` | `partition()` cuenta base repetida (datos + manifiesto), cabecera local + directorio central por entrada y documentos; un archivo mayor que el límite va solo y se marca `oversize` | U «P2-02 · partición…»; C «respaldo ZIP 4…» (todas las partes ≤ límite; documentos en varias partes) | F0 | Corregido · pendiente de cruce |
+| **P2-03** (Codex) Extensión y MIME | La copia JPEG de un PNG se descargaba como `.png`; el ZIP no comprobaba que el contenido fuera del tipo declarado | `protection.js:120`, `protection.js:132`, `documents.js:255`, `backup.js` | `downloadName`: conserva el nombre original y usa la extensión real («Reserva_copia.jpg»); `docPath` por MIME; `sniffMime` + extensión estricta en ZIP 4; apertura rechaza una copia cuyo contenido no es del tipo declarado | U «P2-03 · tipo real…»; C «respaldo ZIP 4…» (nombre `_copia.jpg`); Q «Abrir la copia JPEG de un PNG» | F0 | Corregido · pendiente de cruce |
+| **Mezcla entre usuarios** (Codex, reproducida) | Ver H3, H6, H11; también restauración sin sesión de un respaldo ajeno | `sync.js`, `documents.js`, `backup.js` | Identidad = usuario + entorno + servidor en todo: conteo, documentos, carpeta, respaldos y restauración; sin atribución automática | C «aislamiento…» (A/B, solo documentos, primera sesión, sesión vencida, otro servidor, otro entorno) | F0 | Corregido · pendiente de cruce |
+| **Escenarios de Codex (13)** | No recibidos en texto | — | Cobertura propuesta en § 12.2 (A/B, solo documentos, primera sesión, sesión vencida, cambio de servidor, entornos, importados, dos pestañas, migración, interrupción, ZIP dañado/rechazado/ajeno, PNG→JPEG) | C, U, Q | F0 | **Pendiente de cruce** |
+| **Adicional** Copia de un documento retirado | Un documento retirado lógicamente podía tener la única copia y no contaba | `protection.js:78` | La barrera incluye los retirados | U «barrera: documentos retirados…» | F0 | Corregido |
+| **Adicional** Formularios sin guardar y sesión vencida | Cerrar sesión exigía red o tokens válidos | `sync.js:101` | `endSession` funciona sin red y con la sesión vencida; los formularios sin guardar bloquean solo la **retirada** | C «aislamiento…» (vencida, sin red); U «…formularios guardados» | F0 | Corregido |
+| **Adicional** Base de una versión posterior | Un retorno desde v6 dejaría la app sin abrir | `store.js:125` | Compatibilidad hacia adelante: abre la versión vigente si conserva los almacenes; nunca la rebaja ni la borra | C «migración v4 → v5…» (v6) | F0 | Corregido |
+
+## 11. Diseño definitivo de F0
+
+### 11.1 Tres acciones distintas
+
+| Acción | Cuándo se permite | Qué hace | Qué no hace |
+|---|---|---|---|
+| **Cerrar sesión** | **Siempre**: con pendientes, sin red, con la sesión vencida | Revoca el token en el servidor si hay conexión y **borra los tokens del equipo**. Si quedan datos, pone `localLock` | No borra registros, fotos, documentos, respaldos ni la carpeta. No obliga a conservar credenciales |
+| **Bloqueo de acceso local** | Automático tras cerrar sesión con datos | Solo la pantalla Datos (sin registros, fotos ni documentos a la vista); no se exporta ni se restaura; otro usuario no puede entrar (`OTHER_OWNER`) | No impide revocar una sesión comprometida |
+| **Retirar datos del equipo** | Solo si `evaluateRemoval` es `ok` (en la interfaz y **otra vez dentro de la transacción**) | Cierra la sesión y borra lo personal en una transacción; olvida el acceso a la carpeta de ese dueño | No borra archivos del sistema; no tiene variante forzada |
+
+### 11.2 Evidencia que exige la retirada (`protection.evaluateRemoval`)
+
+- **Registros y fotos:** `syncState = sincronizado`, `remoteRev ≥ rev` y, para fotos con original, el SHA confirmado
+  igual al local; nada en la cola; sin formularios sin guardar.
+- **Documentos** (incluidos retirados y en revisión), con la sincronización documental deshabilitada:
+  - un **respaldo comprobado** de la misma identidad que contenga la ficha en su **revisión actual** y la **copia**
+    con su SHA (o la **miniatura**, si es la única imagen local);
+  - si hay original en carpeta: **comprobado en este equipo** (SHA del original).
+- **No cuentan:** cola vacía, miniatura, ruta de carpeta, existencia de la ficha, ZIP generado, `markExported`,
+  confirmación manual, estado «sincronizado» sin `remoteRev`.
+
+### 11.3 Identidad y procedencia
+
+- `ownerKey = id | entorno | servidor`. Otro valor en cualquiera de los tres es otra identidad.
+- Documento nuevo con sesión: `ownerKey` propio. Sin sesión: `review` (se confirma al entrar, con «Es mío»).
+- Migración v5: todos los históricos quedan `review` con `ownerHint` = dueño del equipo al migrar (pista, no
+  atribución). Visibles solo para esa identidad; ocultos para cualquier otra; **nunca se envían**
+  (`docSyncEligible`).
+- Restauración: se conserva el dueño solo si el respaldo y la ficha son de la identidad actual; si no, `review` con la
+  pista del respaldo. Un respaldo con dueño no se restaura sin sesión (evita que los registros queden a nombre de quien
+  entre después).
+
+### 11.4 Carpeta local
+
+- Acceso por identidad (`docFolder:<ownerKey>` o `docFolder:local`). Nunca se usa el de otra identidad.
+- Abrir un original: permiso, existencia (`MISSING` → «Original no encontrado») y **SHA del original**; si no coincide,
+  no se abre (`MISMATCH`). Se registra `folderVerified` sin cambiar la revisión.
+- «Revincular desde la carpeta»: recorre `Visitas_CASUR_documentos/`, comprueba por SHA y registra la comprobación; los
+  archivos sin documento solo se informan (no se adoptan ni se crean).
+- La carpeta de 1.5 (`docFolder`) se conserva intacta y solo se ofrece, como «carpeta anterior», a su dueño probable.
+
+### 11.5 Respaldo ZIP 4
+
+- Manifiesto: `owner {key, id, name, environment, endpoint}`, `data {archivo: {sha256, size}}`, `photos[]` y
+  `documents[] {id, rev, kind: copia|miniatura, path, sha256, size, type}`. Sin handles, credenciales ni rutas
+  absolutas (`docMeta` anula `folderPath` no relativo).
+- Partición conjunta con control de tamaño y sobrecarga; documentos en cualquier parte.
+- `markExported` registra lo **generado**; `verifyBackupFiles` registra lo **comprobado** (`backups.verified`), acumulable
+  entre sesiones de lectura; también marca las fotos verificadas como «Respaldo confirmado».
+- Restauración: `inspectBackup` → partes aceptadas, una transacción por parte; informe con rechazados, dañados, solo
+  ficha, reparados, conflictos y elementos incompletos. Compatibilidad con esquemas 1–3 (documentos a revisión).
+
+### 11.6 Base local v5
+
+Aditiva (índice `ownerKey` y campos de procedencia); dentro de la transacción de actualización (todo o nada); no
+reinicializa nada; conserva visitas, hallazgos, seguimientos, solicitudes con reservas y entregas, fotos, documentos y
+copias, cola, revisiones y ajustes legítimos. Abre bases de una versión posterior sin rebajarlas.
+
+## 12. Resultados de pruebas
+
+### 12.1 Suites
+
+| Suite | Resultado |
+|---|---|
+| Raíz `node --test tests/*.test.mjs` (incluye F0 Node y Chromium) | **242/242** (223 previas + 13 F0 Node + 6 F0 Chromium) |
+| `tests/visitas-f0-proteccion.test.mjs` (Node, reglas puras y ZIP construido) | 13/13 |
+| `tests/visitas-f0-chromium.test.mjs` (Chromium, IndexedDB real, servidor simulado) | 6/6 localmente · **omitida en CI** (el Release Gate no instala Playwright; lo dice al omitir) |
+| `tools/qa-visitas-f0.cjs` (app completa, PC 1100 px y móvil 390 px) | **11/11**, 0 errores JS (§ 12.3) |
+| Release Gate local (`tools/release-gate-local.sh origin/main`) | **OK** (§ 12.5) |
+| Infra (Worker/SQL) | Sin cambios en `infra/` (183/183 PG16 y PG17 en 1.5.6) |
+
+### 12.2 Escenarios cubiertos (C = Chromium real)
+
+1. Migración v4 → v5 con documentos de los tres modos, solicitudes con reservas y entregas, fotos, cola y ajustes (C).
+2. Migración interrumpida: la base queda en v4 intacta; la siguiente apertura migra (C).
+3. Migración desde 1.0 (v1) a v5 en un paso (C). Base v6 (versión posterior) abierta sin rebajarla (C).
+4. Usuarios A/B; equipo con **solo documentos**; primera sesión; sesión vencida sin red; otro servidor; otro entorno;
+   bloqueo de acceso (C).
+5. Documentos creados sin sesión e importados de respaldos: en revisión, no enviables, confirmación expresa (C, U).
+6. Dos pestañas: escritura entre comprobación y borrado → `PENDING`; escritura simultánea → el documento no se pierde (C).
+7. Barrera: ZIP solo generado no protege; ZIP comprobado sí; revisión o copia cambiadas vuelven a bloquear (U, C).
+8. ZIP: partes ≤ límite con fotos y documentos; parte con datos alterados rechazada **sin escribir**; copia dañada →
+   «solo ficha»; parte válida posterior repara; fallo de almacenamiento no deja la parte a medias; respaldo de otra
+   identidad rechazado; respaldo 1.5 (esquema 3) aceptado (C, U).
+9. PNG → copia JPEG: apertura verificada y descarga «…_copia.jpg» (C, Q).
+10. Persistencia sin conexión: datos y bloqueo sobreviven a la recarga (C).
+11. Actualización PWA: sin cambios en el protocolo; las pruebas raíz de SW/actualización siguen en verde y la
+    migración corre en la primera apertura de la versión nueva (C 1–3).
+
+### 12.3 Evidencia visual
+
+`docs/evidencias-visitas-v16-f0/` (PC y móvil): indicadores verificados en la tarjeta de documentos, apertura de la
+copia JPEG de un PNG, pantalla Datos con la barrera y su motivo, respaldo generado vs comprobado, acceso local
+bloqueado y rechazo de otro usuario. Resultado de `tools/qa-visitas-f0.cjs` en `resultado.json`.
+
+La QA visual encontró y se corrigieron, antes del commit:
+- **Datos dejaba de abrir** («Cannot read properties of undefined (reading 'level')») si el servidor respondía la
+  cuota sin `bytes`/`ops`. Defecto previo a F0 en `views-more.js`; ahora la nota de cuota se omite si falta el dato.
+- Con el **acceso local bloqueado**, la barra inferior y el menú «Más» seguían visibles en móvil (la ruta ya redirigía
+  a Datos). Ahora se ocultan; en escritorio la barra lateral solo muestra Datos.
+- La fila de un respaldo se truncaba en móvil por la etiqueta de estado; la etiqueta pasa a su propia línea.
+
+Tras comprobar el ZIP en la QA siguen bloqueados 2 documentos, y es lo correcto: el original en carpeta no está
+comprobado en este equipo y el documento histórico sembrado con un SHA que no coincide se detecta como copia dañada
+(«1 archivo dañado o de tipo distinto: no cuentan como respaldados»).
+
+### 12.4 Etiquetas por documento
+
+Solo ficha · Solo miniatura · Copia local verificada · Copia local sin verificar · Copia local dañada · Original
+comprobado en carpeta · Original no encontrado · Original en carpeta sin comprobar · Archivo de carpeta distinto del
+original · Elegible para respaldo · Respaldo generado · Respaldo comprobado · Procedencia por confirmar ·
+Sincronización documental deshabilitada.
+
+### 12.5 Release Gate
+
+`bash tools/release-gate-local.sh origin/main` → **Release Gate local: OK** (versión PWA coordinada 1.7.0; Visitas
+1.6.0 con instantánea de publicación MINOR; manifiesto de ejecución regenerado, 231 recursos de código).
+
+## 13. Estrategia segura de retorno
+
+- **No volver al frontend 1.5.1.** Abre la base con `indexedDB.open(nombre, 4)`: con la base en v5 falla
+  (`VersionError`) y la app no abre; además su «cerrar sesión» borraría documentos (H1).
+- **Retorno compatible:** cualquier corrección se publica como **Visitas 1.6.x** con `store.js` (v5),
+  `protection.js`, `sync.js` y `backup.js` de F0. Si un cambio de interfaz de F0 molestara, se revierten solo
+  `views-supports.js`/`views-more.js` a una versión que use las funciones nuevas (nunca `logout` antiguo).
+- **Compatibilidad hacia adelante incorporada en 1.6.0:** si en el futuro una 1.7 sube la base a v6, volver a 1.6.x
+  abre la v6 sin rebajarla (prueba C).
+- **Respaldo previo a publicar:** exportar y **comprobar** un ZIP en los equipos de QA antes de actualizar.
+- La migración es aditiva: ningún retorno requiere borrar ni reinicializar la base.
+
+## 14. Riesgos pendientes
+
+| Riesgo | Estado |
+|---|---|
+| Equipos que aún tengan 1.5.x pueden perder documentos al cerrar sesión hasta que se publique F0 | **Vigente**: instrucción operativa — no cerrar sesión con documentos; exportar ZIP. F0 lista para preview QA |
+| Documentos ya perdidos por cierres anteriores | Solo recuperables desde ZIP o carpeta («Revincular» los comprueba; los sin ficha se informan; recuperación manual en F3) |
+| `AUDITORIA_VISITAS.md` no recibido | Cruce pendiente de § 10 |
+| Suite Chromium omitida en CI | Ejecutarla localmente (§ 15); propuesta: instalar Playwright en el Release Gate (decisión aparte) |
+| Comprobar un respaldo marca fotos como confirmadas: genera un cambio a sincronizar | La retirada espera a esa sincronización (comportamiento correcto, documentado) |
+| Bloqueo de acceso: un técnico que cierra sesión sin red no puede trabajar hasta volver a entrar con red | Explícito en el diálogo; la sesión vencida no bloquea por sí sola |
+| HEIC: el navegador puede no generar copia/miniatura | Sin cambios respecto de 1.5 (se rechaza la imagen ilegible) |
+| H8, H9, H12, F1–F4 | Diseñados, sin implementar |
+
+## 15. Instrucciones de auditoría para Codex (local)
+
+SHA del código F0: **`56b141133b3c9c9d8a92b099936d1300d57e415b`** (la documentación va en el commit siguiente de la misma rama).
+
+```bash
+git fetch origin claude/maestro-central-visitas && git checkout 56b141133b3c9c9d8a92b099936d1300d57e415b
+node --test tests/visitas-f0-proteccion.test.mjs
+node --test tests/visitas-f0-chromium.test.mjs      # requiere playwright + chromium locales
+node --test tests/*.test.mjs
+bash tools/release-gate-local.sh origin/main
+python3 -m http.server 8765 --bind 127.0.0.1 &      # desde la raíz del repositorio
+node tools/qa-visitas-f0.cjs http://127.0.0.1:8765/ /tmp/f0-qa
+```
+
+Puntos a auditar:
+1. `store.wipePersonalData`: la evaluación ocurre dentro de la transacción `readwrite` que borra (no antes).
+2. `protection.evaluateRemoval`: ninguna vía acepta cola vacía, miniatura, ruta, ficha, ZIP generado o confirmación
+   manual como evidencia.
+3. `sync.endSession` nunca borra datos y funciona sin red; `login` rechaza cualquier identidad distinta con datos.
+4. `backup.inspectBackup`/`restoreBackup`: una parte rechazada no escribe nada; escritura por parte en una transacción.
+5. Que ningún camino atribuya un documento histórico al dueño actual sin «Es mío».
+6. Reproducir sus 13 escenarios contra este SHA y señalar cualquier diferencia con § 10.

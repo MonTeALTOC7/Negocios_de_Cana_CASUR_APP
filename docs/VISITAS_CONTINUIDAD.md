@@ -4,7 +4,7 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-Actualizado: 12-Dic-2026 · Visitas 1.5.1 (frontend) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
+Actualizado: 13-Dic-2026 · Visitas **1.6.0 F0** (frontend candidato, código `56b1411`: protección y recuperación documental; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
 
 ## 1. Estado actual
 
@@ -17,6 +17,7 @@ Actualizado: 12-Dic-2026 · Visitas 1.5.1 (frontend) + backend 1.5.6 (Worker can
 | Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
 | Presupuesto | US$0 mensuales. No contratar planes de pago |
 | QA (según Work) | Respaldo real y restauración aislada hechos; **r3 aplicada** (no se modifica retroactivamente); propuesta **20261211000100 aplicada** (`record_has_file` verificada); Worker **1.5.5** desplegado (`casur-visitas-14-qa`) y aprobado salvo C12 y la parte de F13 que depende de ella (antes: 1.5.4, versión `c16ab826-df5a-42f8-bb13-190b086f189e`). Huella de respaldo y restauración 31/31. `RECONCILE_DEFAULT_LIMIT=5`. Conservados: 11 registros, 24 archivos, 4 perfiles; 0 asociaciones no verificables |
+| Protección documental (F0, 1.6.0) | Candidata **sin desplegar** (ni en preview) hasta revisión. Barrera estricta de retirada, cierre de sesión ≠ retirada, propiedad por identidad, ZIP esquema 4, IndexedDB v5. Retorno seguro: no volver a 1.5.1 (ver `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` § 13). Auditoría de Codex pendiente de cruce (§ 10, § 15) |
 | Soportes documentales sincronizados | **No activos.** `ACCEPT_DOCUMENTS` sin activar en QA; cliente con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ver `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
 | Seguridad de archivos (fotos) | Vulnerabilidad preexistente **cerrada en QA** con la r3 y el Worker 1.5.3. Ver `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md` |
 | CPU de carga (Workers Free) | Work midió 1.5.4 en QA: carga nueva 3 ms P50 / ≤ 5 ms máx (1–5 MB, JPEG y PNG); reintento por `PUT` directo hasta 14 ms a 5 MB; prueba de alterado OK. Worker 1.5.5 en QA: `registro-existente` 6–8 ms (1–5 MB); primer PDF de un aislamiento nuevo 11 ms (resto ≤ 6 ms); deduplicación PNG 5 MB 13 ms. Worker **1.5.6** candidato: cabecera `X-Visitas-Aislamiento` y medición `arranque` para separar frío y primer uso; deduplicación de 5 MB diagnosticada, con alternativa documentada. **Cumplimiento Free no certificado** (P99 no estimable). Ver `docs/VISITAS_V156_CPU_CONCILIACION.md` |
@@ -142,6 +143,7 @@ bash tools/release-gate-local.sh origin/main
 | 1.5.4 (Worker) | Carga de imágenes en flujo a R2 con verificación SHA-256 en R2; herramientas de perfil y medición real; sin SQL ni cambios en la app | `docs/VISITAS_V154_CARGA_CPU.md` |
 | 1.5.5 (Worker + SQL opcional) | Confirmación sin releer al poseedor y al editor de un registro existente; PDF nuevo verificado por R2; medición reutilizando originales | `docs/VISITAS_V155_REINTENTOS_DEDUP.md` |
 | 1.5.6 (Worker, sin SQL) | Diagnóstico del primer PDF (cabecera `X-Visitas-Aislamiento`, modo `arranque`), diagnóstico de la deduplicación de 5 MB con alternativa documentada, C12 determinista con arnés QA aparte, cierre de sesiones sintéticas | `docs/VISITAS_V156_CPU_CONCILIACION.md` |
+| 1.6.0 · F0 | Protección y recuperación documental: barrera estricta, cierre de sesión ≠ retirada, propiedad e aislamiento, carpeta por usuario, ZIP esquema 4, indicadores verificados, IndexedDB v5 | `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` |
 
 ## 8. Reglas de Git
 

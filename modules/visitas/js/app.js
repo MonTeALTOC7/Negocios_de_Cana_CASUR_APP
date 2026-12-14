@@ -15,7 +15,7 @@ import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, view
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
-export const VISITAS_VERSION = '1.6.3';
+export const VISITAS_VERSION = '1.6.4';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 

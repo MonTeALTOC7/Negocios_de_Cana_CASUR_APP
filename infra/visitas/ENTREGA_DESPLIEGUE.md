@@ -9,6 +9,13 @@ Quien despliega debe trabajar con el SHA exacto del commit de la PR #79 que se l
 Worker (paso 9) antes de publicarlo. Las pruebas del repositorio usan una pila local y **no certifican** el comportamiento
 en Supabase y Cloudflare reales: la aceptación real es la lista de la sección 4.
 
+## 0b. Corrección 1.6.4 (14-Dic-2026): reserva con tamaño de una carga incompleta
+
+Migración aditiva `supabase/migrations/20261215000100_visitas_reserva_tamano.sql`, aplicada después de las anteriores. Reemplaza
+solo `visitas.reserve_original` y `visitas.consume_reservation`. El Worker no cambia. Reversión:
+`supabase/rollback/20261215000100_visitas_reserva_tamano_down.sql`. Causa, aplicación y validación:
+`docs/VISITAS_V164_CIERRE.md`.
+
 ## 0. Corrección 1.4.1: originales pendientes de registro
 
 **Defecto.** En `putBlob`, si `PHOTOS.put` tenía éxito y `register_blob` fallaba (503 transitorio, corte de red, respuesta

@@ -371,6 +371,12 @@ function quotaNotes(sum) {
     : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
   return quotaNote + opsNote;
 }
+/** Aviso de retirada (1.6.4): se pinta al abrir Datos y se repinta en vivo con los indicadores. Solo lectura local. */
+function removalNoticeHtml(removal, avail) {
+  const blockedNote = `<p class="vc-note vc-note--warn" data-removal="blocked">${icon('alert')}<span>${esc(removalText(removal))}</span></p>`;
+  return !removal.ok ? blockedNote : !avail.ok ? `<p class="vc-note" data-removal="unavailable">${icon('info')}<span>${esc(avail.reason)}</span></p>`
+    : `<p class="vc-note" data-removal="ok">${icon('check')}<span>Registros y fotos confirmados por el servidor${removal.completable.length ? ` (${removal.completable.length} original${removal.completable.length === 1 ? '' : 'es'} se confirmará${removal.completable.length === 1 ? '' : 'n'} al preparar)` : ''}.${removal.toVerify.length ? ` ${removal.toVerify.length} documento${removal.toVerify.length === 1 ? '' : 's'} se comprobará${removal.toVerify.length === 1 ? '' : 'n'} contra los respaldos ZIP que elijas en el paso de retirada.` : ''}</span></p>`;
+}
 function syncLiveHtml(sum) {
   const cell = (k, label, n, tone = '') => `<div class="${n && tone ? 'is-' + tone : ''}"><dt>${label}</dt><dd data-sync-n="${k}">${n}</dd></div>`;
   return `<dl class="vc-agro vc-syncgrid">${cell('records', 'Registros pendientes', sum.pendingRecords, 'warn')}${cell('photos', 'Fotos pendientes', sum.pendingPhotos, 'warn')}${cell('errors', 'Con error', sum.errors, 'err')}${cell('conflicts', 'Conflictos', sum.conflicts.length, 'err')}
@@ -391,6 +397,17 @@ function liveSync(el) {
     const sum = await SY.summary().catch(() => null); if (!sum || !el.isConnected) return;
     box.innerHTML = syncLiveHtml(sum);
     if (chip) { const h = syncHead(sum); chip.className = `vc-chip ${h[0]}`; chip.textContent = h[1]; chip.dataset.state = h[2]; }
+    // 1.6.4: el aviso de retirada y el botón siguen el estado vigente (IndexedDB y configuración local, sin red). Solo se
+    // reemplaza ese aviso, y solo si cambió: los formularios de la pantalla no se repintan. La retirada vuelve a comprobarse
+    // completa al pulsar el botón y dentro de la transacción que borra.
+    const notice = $('[data-removal-live]', el), btn = $('[data-sync-remove]', el);
+    if (notice || btn) {
+      const [removal, avail] = await Promise.all([SY.removalCheck(), SY.removalAvailability()]).catch(() => [null, null]);
+      if (!removal || !avail || !el.isConnected) return;
+      const html = removalNoticeHtml(removal, avail);
+      if (notice && notice.dataset.html !== html) { notice.innerHTML = html; notice.dataset.html = html; }
+      if (btn) { btn.hidden = !avail.ok; if (removal.ok) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); }
+    }
   };
   const later = () => { clearTimeout(t); t = setTimeout(paint, 200); };
   offs = [SY.onSync(later), store.onLocalChange(later), store.onExternalChange(later)];
@@ -407,9 +424,6 @@ export async function viewData() {
   const fingerprints = new Map(await Promise.all(visibleDocs.map(async d => [d.id, await declaredFingerprint(d)])));
   const docCtx = {deviceId, coverage: coverageIndex(backups, key), fingerprints}, dsum = D.docsSummary(visibleDocs, docCtx);
   const quarantine = lock.locked ? [] : await D.quarantineDocuments(), isolated = lock.locked ? 0 : documents.filter(d => !docContentVisible(d, key) && !quarantine.some(q => q.id === d.id)).length;
-  const blockedNote = `<p class="vc-note vc-note--warn" data-removal="blocked">${icon('alert')}<span>${esc(removalText(removal))}</span></p>`;
-  const readiness = !removal.ok ? blockedNote : !avail.ok ? `<p class="vc-note" data-removal="unavailable">${icon('info')}<span>${esc(avail.reason)}</span></p>`
-    : `<p class="vc-note" data-removal="ok">${icon('check')}<span>Registros y fotos confirmados por el servidor${removal.completable.length ? ` (${removal.completable.length} original${removal.completable.length === 1 ? '' : 'es'} se confirmará${removal.completable.length === 1 ? '' : 'n'} al preparar)` : ''}.${removal.toVerify.length ? ` ${removal.toVerify.length} documento${removal.toVerify.length === 1 ? '' : 's'} se comprobará${removal.toVerify.length === 1 ? '' : 'n'} contra los respaldos ZIP que elijas en el paso de retirada.` : ''}</span></p>`;
   const ROLE = {admin: 'Administración', supervisor: 'Supervisión', tecnico: 'Técnico'}, SCOPE = {productor: 'Productor', finca: 'Finca', zona: 'Zona'};
   const loginForm = (open, note) => `<details class="vc-details" ${open ? 'open' : ''}><summary>${icon('settings')}${sum.configured ? 'Volver a iniciar sesión' : 'Conectar con un servidor autorizado'}${icon('chevron')}</summary><div class="vc-details__body">
           ${note || ''}
@@ -425,8 +439,8 @@ export async function viewData() {
         ${sum.user?.assignments?.length ? `<p class="vc-muted vc-small">Asignaciones: ${sum.user.assignments.map(a => `${esc(SCOPE[a.scope] || a.scope)} ${esc(a.value)}`).join(' · ')}</p>` : ''}
         ${sum.sessionExpired ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>La sesión venció. Los registros siguen guardados en el teléfono y se enviarán al volver a iniciar sesión con el mismo usuario.</span></p>${loginForm(true)}` : ''}
         <div data-sync-live aria-live="polite">${syncLiveHtml(sum)}</div>
-        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired || sum.sessionEnded ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}${sum.sessionEnded ? '' : `<button class="vc-btn" type="button" data-sync-end>Cerrar sesión</button>`}${avail.ok ? `<button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'}>Retirar datos del equipo</button>` : ''}</div>
-        ${readiness}
+        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired || sum.sessionEnded ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}${sum.sessionEnded ? '' : `<button class="vc-btn" type="button" data-sync-end>Cerrar sesión</button>`}<button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'} ${avail.ok ? '' : 'hidden'}>Retirar datos del equipo</button></div>
+        <div data-removal-live>${removalNoticeHtml(removal, avail)}</div>
         <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> exige sesión activa, conexión, volver a verificar tu identidad y elegir en ese paso los respaldos ZIP: borra solo si cada registro, foto y documento puede recuperarse tal como está ahora. Los documentos en cuarentena y los archivos de la carpeta local nunca se borran.</p>`
       : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
         ${loginForm(false)}`}</section>

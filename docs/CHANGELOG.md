@@ -4,6 +4,17 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.4 (app) + SQL `20261215000100_visitas_reserva_tamano` (Worker 1.5.6 sin cambios): cierre de dos defectos.**
+  - **Fotos tras una carga incompleta.** Una carga que declaró un tamaño menor dejaba una reserva con ese tamaño, y el
+    reintento con el original completo fallaba con 503 (22023 «Tamaño distinto del reservado»), incluso con la reserva
+    vencida. Solo la conciliación administrativa lo resolvía. Ahora la reserva toma el mayor tamaño (solo se cobra la
+    diferencia) y el registro firmado la consume con el tamaño real. Se mantienen la verificación SHA-256 de R2, la
+    integridad, el original local, la idempotencia y las desconexiones normales.
+  - **Aviso de retirada en Datos:** se actualiza en vivo junto con los indicadores, solo desde datos locales y sin
+    repintar formularios.
+  - Pruebas: raíz 280/280; infraestructura 186/186; qa-visitas-remoto 17/17 (15/17 sin la migración); QA 1.6.3/1.6.4 12/12;
+    F0 17/17; sync 10/10. Release Gate OK. Detalle e instrucciones para Work: `docs/VISITAS_V164_CIERRE.md`.
+
 - **Visitas 1.6.3 (app, sin Worker, sin SQL): correcciones operativas y UX, preview del PR #79.**
   - **Pansaco y fincas grandes:** la visita guardaba la copia completa del Maestro de toda la finca (49 suertes,
     ~66 KB, por encima del límite de 64 KB del servidor). La instantánea formato 2 distingue suerte, varias suertes y

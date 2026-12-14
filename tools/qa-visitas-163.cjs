@@ -6,6 +6,7 @@
 //  3. Labor «Aplicación aérea de madurante»: 3.5 ha solicitadas/reservadas, 1.5 ha entregadas, 2 ha pendientes.
 //  4. Datos: los contadores se actualizan solos y los errores dicen tipo, productor, finca, suerte, fecha y motivo.
 //  5. Mapa de una sola hacienda: «S. NN» en los polígonos y el nombre en el encabezado.
+//  6. (1.6.4) Datos: el aviso de retirada se actualiza con los indicadores, sin red y sin repintar lo que se edita.
 // Uso: node tools/qa-visitas-163.cjs BASE_URL OUT_DIR      (BASE_URL sirve la raíz del repositorio)
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out] = process.argv.slice(2);
@@ -93,6 +94,28 @@ async function seed() {
       await other.evaluate(async () => { const M = await import(new URL('js/model.js', location.href).href); await M.createFollowup({kind: 'recomendacion', context: await M.contextFor('993', '993|22'), lotKeys: ['993|22'], text: 'Recomendación desde otra pestaña'}); });
       await page.waitForFunction(() => document.querySelector('[data-sync-n="records"]')?.textContent !== '0', null, {timeout: 15000});
       mock.hold = false; mock.release?.(); await other.close();
+    });
+    await check(`${label} · 1.6.4 · Datos: el aviso de retirada sigue el estado vigente sin salir de la pantalla ni repintar lo que se edita`, async () => {
+      const SYNC = () => page.evaluate(() => import(new URL('js/sync.js', location.href).href).then(m => m.syncNow()));
+      const notice = () => page.locator('[data-removal-live] [data-removal]').getAttribute('data-removal');
+      await SYNC(); await page.waitForFunction(() => document.querySelector('[data-removal-live] [data-removal]')?.dataset.removal === 'ok', null, {timeout: 15000});
+      assert.equal(await page.locator('[data-sync-remove]').isVisible(), true); assert.equal(await page.locator('[data-sync-remove]').getAttribute('aria-disabled'), null);
+      await page.fill('[data-author]', 'Carlos (editando)');                                  // un campo que el usuario está editando
+      const reqs = []; const onReq = r => { if (r.url().startsWith('https://visitas.test/')) reqs.push(r.url()); }; page.on('request', onReq);
+      await ctx.setOffline(true); await page.evaluate(() => dispatchEvent(new Event('offline')));
+      await page.evaluate(async () => { const M = await import(new URL('js/model.js', location.href).href); await M.createFollowup({kind: 'recomendacion', context: await M.contextFor('993', '993|22'), lotKeys: ['993|22'], text: 'Pendiente sin conexión (QA 1.6.4)'}); });
+      await page.waitForFunction(() => document.querySelector('[data-removal-live] [data-removal]')?.dataset.removal === 'blocked', null, {timeout: 15000});
+      assert.match(await page.locator('[data-removal-live]').innerText(), /sin confirmación|pendiente|no se pueden retirar/i);
+      assert.equal(await page.locator('[data-sync-remove]').getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.inputValue('[data-author]'), 'Carlos (editando)', 'el campo en edición no se repintó');
+      assert.deepEqual(reqs, [], 'repintar el aviso no hace peticiones al servidor');
+      await page.locator('[data-sync-card]').screenshot({path: path.join(out, `${label}-07-retirada-aviso-bloqueado.png`)});
+      page.off('request', onReq);
+      await ctx.setOffline(false); await page.evaluate(() => dispatchEvent(new Event('online')));
+      await SYNC(); await page.waitForFunction(() => document.querySelector('[data-removal-live] [data-removal]')?.dataset.removal === 'ok', null, {timeout: 15000});
+      assert.equal(await notice(), 'ok'); assert.equal(await page.locator('[data-sync-remove]').getAttribute('aria-disabled'), null);
+      assert.equal(await page.inputValue('[data-author]'), 'Carlos (editando)');
+      await page.locator('[data-sync-card]').screenshot({path: path.join(out, `${label}-08-retirada-aviso-vigente.png`)});
     });
     await check(`${label} · solicitud de labor: unidades y saldos en todos los estados (3.5 / 3.5 / 1.5 / 2 ha)`, async () => {
       await go('#/seguimiento/' + ids.req);

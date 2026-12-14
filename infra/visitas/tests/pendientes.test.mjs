@@ -125,7 +125,28 @@ describe('originales pendientes de registro', () => {
     const r = (await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3) as r', [h, 5 * MB, 'image/jpeg'])).rows[0].r;
     assert.equal(r.status, 'reserved'); assert.equal(r.retry, true); assert.equal(r.quota.bytes.reserved, 5 * MB);
     const {rows: [x]} = await q(`select attempts, expires_at > now() vigente from visitas.quota_reservations where sha256 = $1`, [h]); assert.deepEqual([x.attempts, x.vigente], [2, true]);
-    await assert.rejects(as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3)', [h, 5 * MB + 1, 'image/jpeg']), /Tamaño distinto/);
+    // 1.6.4: otro tamaño para el mismo SHA (intento incompleto) ya no bloquea: la reserva queda con el MAYOR y solo se cobra la diferencia.
+    const r2 = (await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3) as r', [h, 5 * MB + 1, 'image/jpeg'])).rows[0].r;
+    assert.equal(r2.status, 'reserved'); assert.equal(r2.quota.bytes.reserved, 5 * MB + 1, 'cuenta el mayor, una sola vez');
+    const r3 = (await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3) as r', [h, 3 * MB, 'image/jpeg'])).rows[0].r;
+    assert.equal(r3.status, 'reserved'); assert.equal(r3.quota.bytes.reserved, 5 * MB + 1, 'un tamaño menor no descuenta');
+    const {rows: [y]} = await q(`select size::bigint, attempts from visitas.quota_reservations where sha256 = $1`, [h]); assert.deepEqual([Number(y.size), y.attempts], [5 * MB + 1, 4]);
+  });
+  test('1.6.4 · tamaño distinto al registrar (firma del Worker = tamaño confirmado por R2): consume la reserva y guarda el tamaño real', async () => {
+    await reset(); const h = rnd();
+    await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3)', [h, 2 * MB, 'image/jpeg']);
+    const {issued, sig} = signFor('tecnicoA', h, 3 * MB, 'image/jpeg');
+    await as('tecnicoA', 'select visitas_api.register_blob($1, $2, $3, $4, $5)', [h, 3 * MB, 'image/jpeg', issued, sig]);
+    const s = await quota(); assert.deepEqual([s.bytes.stored, s.bytes.reserved, s.pending.count], [3 * MB, 0, 0]);
+    const {rows} = await q(`select count(*)::int n from visitas.audit where action = 'quota_reservation_size_corrected' and detail ->> 'sha256' = $1`, [h]); assert.equal(rows[0].n, 1);
+  });
+  test('1.6.4 · el tamaño mayor cuenta contra el bloqueo de 8 GB: solo la diferencia, y se bloquea si no entra', async () => {
+    await reset(); const h = rnd();
+    await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3)', [h, 1 * MB, 'image/jpeg']);
+    await set('r2_baseline_bytes', 8e9 - 1 * MB - 2 * MB + 1);
+    const r = (await as('tecnicoA', 'select visitas_api.reserve_upload($1, $2, $3) as r', [h, 3 * MB, 'image/jpeg'])).rows[0].r;
+    assert.deepEqual([r.status, r.reason], ['blocked', 'bytes']);
+    await set('r2_baseline_bytes', 0);
   });
 
   /* ---------- Concurrencia ---------- */

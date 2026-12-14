@@ -93,8 +93,7 @@ test('reservas (1.4.1): el vencimiento ya no descuenta bytes, nadie las libera a
   assert.equal((await status('admin')).bytes.reserved, 4 * MB);
   await S.db.query(`update visitas.quota_reservations set expires_at = now() - interval '1 second'`);
   const q = await status('admin'); assert.equal(q.bytes.reserved, 4 * MB, 'una reserva vencida SIGUE contando'); assert.deepEqual([q.pending.count, q.pending.stale, q.pending.staleBytes], [1, 1, 4 * MB]);
-  await assert.rejects(register('tecnicoA', h, 4 * MB + 1), /Tamaño distinto/, 'tamaño distinto del reservado');
-  await register('tecnicoA', h, 4 * MB);
+  await register('tecnicoA', h, 4 * MB);   // 1.6.4: un registro firmado con otro tamaño también consume la reserva (ver pendientes)
   const q2 = await status('admin'); assert.deepEqual([q2.bytes.stored, q2.bytes.reserved, q2.pending.count], [4 * MB, 0, 0], 'registrar tras el vencimiento: pasa a «stored» sin contarse dos veces');
   const {rows} = await S.db.query('select count(*)::int n from visitas.quota_reservations'); assert.equal(rows[0].n, 0, 'registrar consume la reserva');
 });

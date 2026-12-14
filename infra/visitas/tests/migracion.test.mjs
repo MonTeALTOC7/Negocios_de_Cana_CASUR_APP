@@ -102,6 +102,8 @@ test('reversión: borra solo Visitas y deja el proyecto compartido exactamente c
   await assert.rejects(P.db.query(read('supabase/rollback/20261209000100_visitas_cuota_pendientes_down.sql') + read('supabase/rollback/20261208000100_visitas_cuotas_down.sql') + read('supabase/rollback/20261202000100_visitas_schema_down.sql')), /confirmar_borrado/);
   const {rows: [still]} = await P.db.query(`select count(*)::int n from pg_namespace where nspname in ('visitas', 'visitas_api')`); assert.equal(still.n, 2, 'sin confirmación no se borró nada');
   await P.db.query(`set visitas.confirmar_borrado = 'si'`);
+  await P.db.query(read('supabase/rollback/20261215000100_visitas_reserva_tamano_down.sql'));   // 1.6.4: restaura las funciones de 1.4.1
+  assert.match((await P.db.query(`select pg_get_functiondef('visitas.reserve_original(text,bigint,text)'::regprocedure) d`)).rows[0].d, /Tamaño distinto del reservado/, 'vuelve la definición 1.4.1');
   await P.db.query(read('supabase/rollback/20261209000100_visitas_cuota_pendientes_down.sql'));
   assert.equal((await P.db.query(`select to_regprocedure('visitas_api.admin_pending_uploads(integer,boolean)') r`)).rows[0].r, null, 'la reversión de pendientes quita la conciliación');
   await P.db.query(read('supabase/rollback/20261208000100_visitas_cuotas_down.sql'));

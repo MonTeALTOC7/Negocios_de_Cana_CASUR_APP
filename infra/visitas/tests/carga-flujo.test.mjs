@@ -82,17 +82,28 @@ describe(`Carga en flujo (workerd, PostgreSQL ${PG_VERSION})`, () => {
     assert.equal(await reservation(h), null); assert.equal(await stored(), s0 + 1000000, 'cuenta una sola vez');
   });
 
-  test('tamaño falso (riesgo residual documentado): la reserva de tamaño erróneo bloquea el original hasta la conciliación, que la libera', async () => {
-    const b = jpeg(800000), h = sha(b);
+  test('1.6.4 · tamaño falso (carga incompleta con Content-Length menor): el reintento completo se recupera solo, sin conciliación', async () => {
+    const b = jpeg(800000), h = sha(b), s0 = await stored();
     const r = await put('tecnicoB', b.subarray(0, 300000), h); assert.equal(r.status, 422, 'R2 rechaza el SHA');
-    assert.equal((await reservation(h)).size, '300000');
-    const blocked = await put('tecnicoA', b, h); assert.equal(blocked.status, 503, 'tamaño distinto del reservado: no verificable, se reintenta');
-    assert.equal(await r2obj(h), null);
+    assert.equal((await reservation(h)).size, '300000'); assert.equal(await r2obj(h), null, 'no queda objeto');
+    const ok = await put('tecnicoA', b, h); assert.equal(ok.status, 201, 'antes de 1.6.4: 503 hasta conciliar');
+    assert.equal(sha(await r2obj(h)), h, 'original íntegro'); assert.equal(await reservation(h), null, 'reserva consumida');
+    assert.equal(await stored(), s0 + 800000, 'cuenta el tamaño REAL, una sola vez');
+    const {rows} = await q(`select action, detail from visitas.audit where action in ('quota_reservation_resized', 'quota_reservation_size_corrected') and detail ->> 'sha256' = $1 order by id`, [h]);
+    assert.deepEqual(rows.map(x => x.action), ['quota_reservation_resized'], 'queda constancia (el mayor ya era el real: nada que corregir al registrar)');
+  });
+
+  test('1.6.4 · también con la reserva vencida y con un tamaño falso MAYOR: se recupera y cuenta el tamaño real', async () => {
+    const b = jpeg(600000), h = sha(b), s0 = await stored();
+    const big = Buffer.concat([b, Buffer.alloc(50000, 7)]);
+    assert.equal((await put('tecnicoA', big, h)).status, 422);
+    assert.equal((await reservation(h)).size, '650000');
     await q(`update visitas.quota_reservations set expires_at = now() - interval '1 second' where sha256 = $1`, [h]);   // estancada
+    const ok = await put('tecnicoA', b, h); assert.equal(ok.status, 201);
+    assert.equal(sha(await r2obj(h)), h); assert.equal(await reservation(h), null); assert.equal(await stored(), s0 + 600000);
+    const {rows} = await q(`select count(*)::int n from visitas.audit where action = 'quota_reservation_size_corrected' and detail ->> 'sha256' = $1`, [h]); assert.equal(rows[0].n, 1, 'registrado con el tamaño real, con constancia');
     const rc = await (await fetch(S.workerUrl + '/v1/admin/reconcile?limit=20', {method: 'POST', headers: {Authorization: 'Bearer ' + tok.admin}})).json();
-    assert.ok(rc.items.some(i => i.sha256 === h && i.result === 'released'), JSON.stringify(rc));
-    const ok = await put('tecnicoA', b, h); assert.equal(ok.status, 201, 'tras conciliar, el original se carga');
-    assert.equal(sha(await r2obj(h)), h);
+    assert.ok(!rc.items.some(i => i.sha256 === h), 'nada que conciliar');
   });
 
   test('sin Content-Length (cuerpo «chunked»): ruta en memoria con tope; 201 dentro del tope, 413 por encima', async () => {

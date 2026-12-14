@@ -963,3 +963,32 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-catchip[aria-pressed="true"] .vc-catchip__ill { background: #fff; }
 @media (max-width: 380px) { .vc-families { --tile: 88px; } .vc-catchip { font-size: .78rem; } }
 @media (min-width: 720px) { .vc-families { --tile: 112px; } .vc-catchip { min-height: 118px; } .vc-catchip__ill { width: 60px; height: 60px; } }
+
+/* Mapa UX03: leyenda en dos filas (color + marcas), evidencias georreferenciadas y ficha compacta en móvil. */
+.vc-map-legend { flex-direction: column; align-items: flex-end; gap: 3px; }
+.vc-map-legend__row { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: flex-end; }
+.vc-map-legend i.vc-lg-edge { width: 16px; height: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px #0B1F26; vertical-align: 2px; }
+.vc-map-legend i.vc-lg-sel { background: #FFD84D; box-shadow: 0 0 0 1.5px #0B1F26; }
+.vc-map-legend i.vc-lg-gps { border-radius: 50%; background: #0F5C6E; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #0F5C6E; }
+.vc-map-legend i.vc-lg-aprox { border-radius: 50%; background: #fff; border: 2px dashed #B7791F; }
+.vc-map-legend i.vc-lg-me { border-radius: 50%; background: #1A73E8; box-shadow: 0 0 0 2px #fff; }
+.vc-evpin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; background: #0F5C6E; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.vc-evpin svg { width: 15px; height: 15px; }
+.vc-evpin--hallazgo { background: #B7791F; } .vc-evpin--hallazgo.is-done { background: #2E7D5B; }
+.vc-evpin.is-aprox { background: #fff; color: #7A4E0B; border: 2px dashed #B7791F; }
+.vc-evclu { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #0F5C6E; color: #fff; font-weight: 800; font-size: .86rem; border: 3px solid rgba(255,255,255,.92); box-shadow: 0 0 0 4px rgba(15,92,110,.35), 0 1px 6px rgba(0,0,0,.4); cursor: pointer; }
+.vc-evclu.is-aprox { background: #fff; color: #7A4E0B; border: 3px dashed #B7791F; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.vc-mapcard__ev { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0 0; font-size: .8rem; color: var(--ink-2); }
+.vc-mapcard__ev svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--p7); }
+.vc-mapcard__agro { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.vc-mapcard__agro > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--p7); padding: 4px 0 8px; }
+.vc-mapcard__agro > summary::-webkit-details-marker { display: none; }
+.vc-mapcard__agro > summary svg { width: 16px; height: 16px; transform: rotate(90deg); transition: transform .15s; }
+.vc-mapcard__agro[open] > summary svg { transform: rotate(-90deg); }
+@media (max-width: 1023px) {
+  .vc-map-card { max-height: 50%; padding: 12px 12px 10px; }
+  .vc-map-card .vc-card__head h2 { font-size: 1.05rem; }
+  .vc-map-card .vc-map-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+  .vc-map-card .vc-map-actions .vc-btn { min-height: 38px; font-size: .8rem; padding: 0 6px; }
+}
+.vc-farmedge { position: absolute; pointer-events: none; }

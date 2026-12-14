@@ -1,6 +1,6 @@
 {
   "appVersion": "1.7.2",
-  "releaseId": "1.7.2-dadc947c0f720be1",
+  "releaseId": "1.7.2-4c6cc2cebb105101",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -148,7 +148,7 @@
     "modules/tch/js/visit-evidence.js": "bec2488bfe6c9bc714219ed37911d409cdc4356a9adf2308ff6206cfd0998db6",
     "modules/tch/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/tch/vite.config.js": "62888309642341485f816909e93bed3bb536d235eacb66c62498e83c1c65c260",
-    "modules/visitas/css/visitas.css": "06e941de1b51b98e366bd89e43455fcd4b9e41c303a83f9c8f3f7f505eda8bcb",
+    "modules/visitas/css/visitas.css": "3b2cbc58864f64701b8d1a5163956a6b9f258168379b7d430a2f95e3216a6200",
     "modules/visitas/icons/visitas-192.png": "29e220a1b3ac116d27353700628297ebedfd3275f679560819874427e8053b45",
     "modules/visitas/icons/visitas-512.png": "5da9a7ec7fcc69a878b90ca59e03115f83ae41bd9d6e6ec998b8a08aa056d536",
     "modules/visitas/icons/visitas-maskable-192.png": "7dd2425b465652a962970eb1f72d54c7d4ff41d0443a238536fe64b85ccd4bb0",
@@ -183,7 +183,7 @@
     "modules/visitas/js/ui.js": "fc96ad994d63c766c15ea3bbad5822d449ad731cfeb2837e7f95fe820dc81038",
     "modules/visitas/js/views-dossier.js": "a08d38f4dae296d70b24765e9cb1d33cb8a0ebf512661185917c6c24f79e3bf2",
     "modules/visitas/js/views-main.js": "9eb14a969b8452df2d7dc3fe79e083c5405094102a6f2764bb48a9462b99711e",
-    "modules/visitas/js/views-map.js": "bdc3a06f9a7e126441d852926c677c65918f2deeb44500024068178c7a9a647a",
+    "modules/visitas/js/views-map.js": "1b4fb024be4aa6f04855a129328a4f788c515786e055c2f454e709ec296edacb",
     "modules/visitas/js/views-more.js": "9d5dd190e73b706384ff917a11551350b2f08a506e0c2c928d3aded4ee4359f2",
     "modules/visitas/js/views-requests.js": "1d5bdddf56d86b4fa317df8f610c58299927a309c5bdcfa439cb176cad882ab4",
     "modules/visitas/js/views-supports.js": "d8f51f842e9d630392acd5734c87a33981b812e9409226e2e2b8d664345aab32",

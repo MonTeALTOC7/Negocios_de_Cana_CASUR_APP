@@ -143,15 +143,15 @@ export async function viewHome() {
     <section class="vc-greet"><div><p class="vc-greet__hi">${greet}${authorName ? ', ' + esc(authorName.split(' ')[0]) : ''} · ${fdate(new Date().toISOString())}</p><h1>Mi gestión de campo</h1></div></section>
     <section class="vc-loc vc-loc--rich" data-here><span class="vc-muted vc-small">Buscando el contexto de trabajo…</span></section>
     <section class="vc-quick4" aria-label="Registrar">
-      ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary')}
-      <a class="vc-quick__a" href="#/registrar?accion=hallazgo">${icon('malezas')}<span>Hallazgo de campo</span></a>
-      <a class="vc-quick__a" href="#/nueva">${icon('calendar')}<span>Visita formal</span></a>
-      <a class="vc-quick__a" href="#/gestion?k=todos&f=abiertos">${icon('seguimiento')}<span>Dar seguimiento</span></a></section>
+      ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia')}
+      <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo">${icon('malezas')}<span>Hallazgo de campo</span></a>
+      <a class="vc-quick__a vc-act--visita" href="#/nueva">${icon('calendar')}<span>Visita formal</span></a>
+      <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos">${icon('seguimiento')}<span>Dar seguimiento</span></a></section>
     <form class="vc-homesearch" data-search role="search"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" name="q" placeholder="Buscar hacienda, productor o suerte (p. ej. 99321)" data-casur-query></label><a class="vc-btn" href="#/mapa">${icon('map')}Mapa</a></form>
-    <div data-pending></div>
     <section class="vc-card vc-kpis2" data-kpis aria-busy="true"><p class="vc-muted">Leyendo los registros de este teléfono…</p></section>
+    <div data-pending></div>
     <div class="vc-stack" data-rest></div>
-    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas formales</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`);
+    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas formales</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`, 'vc-main--home');
   bindHere(el); bindEvidence(el);
   void renderHere($('[data-here]', el));
   view.cleanup.push(onGps(() => { const box = $('[data-here]', el); if (box && !$('.vc-sheet')) void renderHere(box); }));
@@ -165,12 +165,13 @@ export async function viewHome() {
     const attended = M.attendedProducers({visits, findings: data.findings.filter(f => inP(f.observedAt)), photos});
     const K = R.indicators(data, {from});
     const empty = !data.visits.length && !data.findings.length && !data.photos.length && !data.followups.length;
-    const stat = (v, l, href, kind = '') => `<a class="vc-stat ${kind}" href="${href}"><b>${v}</b><span>${l}</span></a>`;
+    // UX01: número protagonista con icono y denominación; el color identifica la familia (visita, hallazgo, evidencia…).
+    const stat = (v, l, href, kind = '', ic = 'gestion', fam = '') => `<a class="vc-stat ${kind}" href="${href}"${fam ? ` data-fam="${fam}"` : ''}><span class="vc-stat__ic">${icon(ic)}</span><b>${v}</b><span>${l}</span></a>`;
     const box = $('[data-kpis]', el); box.removeAttribute('aria-busy');
     box.innerHTML = `<div class="vc-card__head"><h2>${icon('gestion')}Gestión</h2><div class="vc-seg vc-seg--sm" role="group" aria-label="Período">${Object.entries(PERIODS).map(([k, [l]]) => `<button type="button" data-period="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div></div>
       ${empty ? '<p class="vc-muted vc-small" style="margin-bottom:8px">Todavía no hay registros en este teléfono.</p>' : ''}
-      <div class="vc-stats">${stat(visits.length, 'Visitas formales', '#/visitas')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos')}${stat(photos.length, 'Evidencias', '#/evidencias')}
-        ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos')}${stat(K.attentionsOther + K.attentionsField, 'Atenciones al productor', '#/gestion?k=atencion&f=todos')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err') : ''}</div>`;
+      <div class="vc-stats">${stat(visits.length, 'Visitas formales', '#/visitas', '', 'calendar', 'visita')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos', '', 'malezas', 'hallazgo')}${stat(photos.length, 'Evidencias', '#/evidencias', '', 'camera', 'evidencia')}
+        ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos', '', 'users', 'productor')}${stat(K.attentionsOther + K.attentionsField, 'Atenciones al productor', '#/gestion?k=atencion&f=todos', '', 'atencion', 'productor')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion', '', 'report', 'hallazgo')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud', '', 'clipboard', 'visita')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda', K.realPending ? 'is-pend' : '', 'seguimiento', 'seguimiento')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err', 'alert') : ''}</div>`;
   };
   render(period);
   $('[data-kpis]', el).addEventListener('click', async e => { const b = e.target.closest('[data-period]'); if (b) { await store.setSetting('homePeriod', b.dataset.period); render(b.dataset.period); } });
@@ -181,7 +182,8 @@ export async function viewHome() {
     unidentified.length ? `<a class="vc-item" href="#/evidencias?f=sin-identificar"><span class="vc-item__ic">${icon('camera')}</span><span class="vc-item__body"><span class="vc-item__title">${plural(unidentified.length, 'evidencia sin identificar', 'evidencias sin identificar')}</span><span class="vc-item__sub">Indicá la hacienda y la suerte para etiquetarlas</span></span>${icon('chevron')}</a>` : '',
     ...drafts.map(f => `<a class="vc-item" href="#/hallazgo/${esc(f.id)}"><span class="vc-item__ic">${icon(category(f.category).icon)}</span><span class="vc-item__body"><span class="vc-item__title">${esc(category(f.category).label)} por identificar</span><span class="vc-item__sub">${fdt(f.observedAt)}</span></span>${icon('chevron')}</a>`),
   ].filter(Boolean);
-  if (pend.length) $('[data-pending]', el).innerHTML = `<section class="vc-card vc-card--pending"><div class="vc-card__head"><h2>${icon('clock')}Por completar</h2><span class="vc-muted vc-small">${pend.length}</span></div><div class="vc-list">${pend.join('')}</div></section>`;
+  // UX01: lista compacta (dos columnas en pantallas anchas), sin ocultar ni recortar ningún registro.
+  if (pend.length) $('[data-pending]', el).innerHTML = `<section class="vc-card vc-card--pending"><div class="vc-card__head"><h2>${icon('clock')}Por completar</h2><span class="vc-chip vc-chip--warn" data-pending-n>${pend.length}</span></div><div class="vc-list vc-list--compact">${pend.join('')}</div></section>`;
   // Agenda: SOLO compromisos explícitos y seguimientos que el usuario activó (vencidos y próximos 7 días).
   const agenda = R.agenda(data, {horizonDays: 7}).slice(0, 6);
   const open = data.visits.filter(v => v.status === 'abierta').sort((a, b) => b.startedAt.localeCompare(a.startedAt));

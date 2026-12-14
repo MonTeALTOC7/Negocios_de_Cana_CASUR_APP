@@ -4,7 +4,7 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-Actualizado: 14-Dic-2026 · Visitas **1.6.6** (frontend en la preview del PR #79; 1.6.6: borrador protegido del formulario Configuración de Datos y sesión mostrada registrada en cada pintado; 1.6.5 rechazada por Work (pérdida intermitente); 1.6.4: migración SQL `20261215000100` aplicada por Work en QA, P1 cerrado; 1.6.3: correcciones operativas sobre 1.6.2 `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
+Actualizado: 14-Dic-2026 · Visitas **1.7.0** candidata (UX01: rediseño visual empresarial de Inicio, Gestión y navegación, solo presentación; rama `claude/visitas-ux01-dashboard`, ver `docs/VISITAS_UX01_REDISENO.md`; en `main`: 1.6.6) · Visitas 1.6.6 (integrada en `main` `cfe8f4e`; 1.6.6: borrador protegido del formulario Configuración de Datos y sesión mostrada registrada en cada pintado; 1.6.5 rechazada por Work (pérdida intermitente); 1.6.4: migración SQL `20261215000100` aplicada por Work en QA, P1 cerrado; 1.6.3: correcciones operativas sobre 1.6.2 `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
 
 ## 1. Estado actual
 

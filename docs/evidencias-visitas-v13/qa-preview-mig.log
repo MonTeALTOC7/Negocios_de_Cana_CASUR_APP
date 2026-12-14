@@ -1,0 +1,9 @@
+PASS · VC01 (v1): todas las pantallas abren sin errores
+PASS · VC01 (v1): migración v3 no destructiva (ids, relaciones, originales y contexto propio)
+PASS · VC01: el borrador sin productor se informa en Inicio y se completa sin perder su identidad
+PASS · VC01 (v1): sin errores de página
+PASS · Visitas 1.1/1.2 (v2): todas las pantallas abren sin errores
+PASS · Visitas 1.1/1.2 (v2): migración v3 no destructiva (ids, relaciones, originales y contexto propio)
+PASS · 1.2: después de migrar, un hallazgo de campo nuevo convive con los anteriores y no crea visitas
+PASS · Visitas 1.1/1.2 (v2): sin errores de página
+8/8 PASS

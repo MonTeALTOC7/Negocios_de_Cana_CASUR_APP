@@ -1,0 +1,15 @@
+[
+ [
+  "FAIL",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 1/3",
+  "reconexión 1: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} | REBUILD | sync:done | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 2/3"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 3/3"
+ ]
+]

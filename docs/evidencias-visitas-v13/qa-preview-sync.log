@@ -1,0 +1,11 @@
+PASS · Sin servidor configurado: estado «Guardado localmente», nada se envía
+PASS · Credenciales incorrectas rechazadas; inicio de sesión individual del técnico
+PASS · Hallazgo de campo con foto: se sincroniza; la foto solo queda «Sincronizado» con el original confirmado
+PASS · Idempotencia: reenviar los mismos cambios no duplica registros
+PASS · Sin conexión: el registro queda «Pendiente» y se envía solo al recuperar la conexión
+PASS · Error de red del servidor y carga de foto interrumpida: reintento sin perder ni duplicar
+PASS · Segundo dispositivo del mismo técnico: recupera hallazgos y fotos (original verificado por SHA-256)
+PASS · Conflicto: dos dispositivos editan el mismo hallazgo; se informa y el técnico decide
+PASS · Acceso: otro técnico no ve ni puede modificar registros ajenos; token inválido rechazado
+PASS · Sin errores de página
+10/10 PASS

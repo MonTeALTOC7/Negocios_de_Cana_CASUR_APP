@@ -2,6 +2,282 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
+
+- **Visitas 1.6.6 (app; sin SQL, Supabase, Worker ni backend de Cloudflare): protección de ediciones no guardadas.**
+  - **Causa confirmada de la pérdida intermitente en 1.6.5.** Reproducida con la pila local real. La sesión mostrada
+    en Datos solo se registraba en `route()`. Tras una llamada directa a `viewData()`, como al iniciar sesión, quedaba
+    vieja. La siguiente reescritura ordinaria de la configuración `sync` (cursor o token renovado) desde otra pestaña
+    se tomaba como cambio de sesión y reconstruía Datos. Pasaba en la 1.ª repetición, con foto con conexión o al
+    reconectar. Ahora `viewData()` registra la sesión en cada pintado.
+  - **Borrador explícito de Configuración.** Nombre del técnico, favoritas y ubicación automática, con foco y cursor,
+    viven en memoria de la pestaña, independientes del DOM, y se reponen en cualquier pintado.
+    - Se muestra «Cambios sin guardar» y solo «Guardar» los guarda.
+    - Su ámbito es la identidad y la época de la sesión. Se descarta con bloqueo, cierre de sesión, retirada o cambio
+      de identidad.
+    - Nunca incluye credenciales.
+  - Pruebas: QA 1.6.6 43/43 con 10 repeticiones por secuencia; 1.6.5 da 32/43 con la misma herramienta. Raíz 280/280;
+    QA 1.6.5 10/10; QA 1.6.3/1.6.4 12/12; F0 17/17; sync 10/10. Release Gate OK.
+  - Detalle: `docs/VISITAS_V166_EDICIONES_NO_GUARDADAS.md`.
+
+- **Visitas 1.6.5 (app; sin Supabase, SQL ni Worker): edición entre pestañas en Datos.**
+  - En Datos, un cambio hecho en otra pestaña (recomendación, foto, sincronización) reconstruía toda la pantalla y
+    borraba lo escrito sin guardar en «Nombre del técnico». Ahora esos cambios ordinarios los absorbe la actualización en
+    vivo (`liveSync`): indicadores, avisos, botones, conteo de visitas/fotos y estado de respaldo se repintan en su
+    lugar; el texto, el foco y el cursor se conservan. Un cambio real de sesión (servidor, usuario, entorno, época,
+    sesión vencida o cerrada), identidad, bloqueo, retirada, documentos o respaldos sigue reconstruyendo como antes.
+    Las demás pantallas no cambian.
+  - Pruebas: QA 1.6.5 10/10 (PC y móvil; contra 1.6.4: 4/10, reproduce la pérdida); raíz 280/280; QA 1.6.3/1.6.4
+    12/12; F0 17/17; sync 10/10. Release Gate OK. Detalle: `docs/VISITAS_V165_EDICION_PESTANAS.md`.
+
+- **Visitas 1.6.4 (app) + SQL `20261215000100_visitas_reserva_tamano` (Worker 1.5.6 sin cambios): cierre de dos defectos.**
+  - **Fotos tras una carga incompleta.** Una carga que declaró un tamaño menor dejaba una reserva con ese tamaño, y el
+    reintento con el original completo fallaba con 503 (22023 «Tamaño distinto del reservado»), incluso con la reserva
+    vencida. Solo la conciliación administrativa lo resolvía. Ahora la reserva toma el mayor tamaño (solo se cobra la
+    diferencia) y el registro firmado la consume con el tamaño real. Se mantienen la verificación SHA-256 de R2, la
+    integridad, el original local, la idempotencia y las desconexiones normales.
+  - **Aviso de retirada en Datos:** se actualiza en vivo junto con los indicadores, solo desde datos locales y sin
+    repintar formularios.
+  - Pruebas: raíz 280/280; infraestructura 186/186; qa-visitas-remoto 17/17 (15/17 sin la migración); QA 1.6.3/1.6.4 12/12;
+    F0 17/17; sync 10/10. Release Gate OK. Detalle e instrucciones para Work: `docs/VISITAS_V164_CIERRE.md`.
+
+- **Visitas 1.6.3 (app, sin Worker, sin SQL): correcciones operativas y UX, preview del PR #79.**
+  - **Pansaco y fincas grandes:** la visita guardaba la copia completa del Maestro de toda la finca (49 suertes,
+    ~66 KB, por encima del límite de 64 KB del servidor). La instantánea formato 2 distingue suerte, varias suertes y
+    finca completa. Guarda la copia completa de las suertes visitadas y, para el resto de la finca, solo una tabla
+    esencial (Pansaco: 2 KB con 1 suerte, 12 KB con la finca completa; peor finca, 22 KB). Las visitas pendientes
+    demasiado grandes se compactan solas antes de enviar: mismo id, revisión + 1, original conservado en el equipo y
+    sin duplicados. La ficha agronómica queda idéntica.
+  - **Fechas civiles de Managua** con un helper central (`js/dates.js`). Los sellos técnicos siguen en UTC.
+  - **Cantidades con unidad** en todos los estados. Saldos por reservar, por entregar de reservas y de la solicitud.
+    Nunca se suman unidades distintas. El resumen queda visible al registrar una entrega.
+  - **Datos se actualiza solo:** contadores, errores legibles (tipo, productor, finca, suerte, fecha y motivo) y cinco
+    estados de sincronización. Sin peticiones adicionales al servidor.
+  - **Mapa:** con una sola finca, etiquetas «S. NN» y cabecera con la finca. **Solicitud** compacta en móvil.
+  - Pruebas: 280/280 raíz; QA 1.6.3 10/10; regresión visual completa en verde (qa-visitas 28/28, F0 17/17, documentos
+    10/10, consolidación 13/13, sync 10/10, migración 8/8). En remoto, 15/17: los 2 fallos también ocurren en 1.6.2 y vienen
+    del Worker local. Las pruebas antiguas de respaldo se actualizaron al flujo «comprobar» de F0. Release Gate OK.
+    Detalle: `docs/VISITAS_V163_CORRECCIONES.md`.
+
+- **Visitas 1.6.2 (app, sin Worker, sin SQL): uso personal, preview del PR #79.** Código `df8f4ac`.
+  - «Recuperar todos» en Datos para los documentos históricos con procedencia verificable; los demás se conservan en
+    cuarentena con su motivo.
+  - La sesión guardada por 1.5.x/1.6.0 se adopta al actualizar (mismo dueño): la sincronización sigue sin volver a
+    iniciar sesión.
+  - Probada la ruta real de la preview: 1.5.1 → 1.6.2 conserva registros, reservas, entregas, fotos y documentos.
+  - Pruebas: 265/265 raíz, QA visual 17/17, Release Gate OK.
+
+- **Visitas 1.6.1 · F0-R1 (app, sin Worker, sin SQL): cierre de protección documental.** Código `16241bf`.
+  Corrige la validación de Codex que rechazó `4444fc3` (V-P1-01…V-P1-04, V-P2-01) y los 7 puntos de la revisión cruzada.
+  - **Evidencia íntegra:** ficha canónica (SHA-256), SHA real de copia y miniatura, instantánea ZIP; id + revisión ya
+    no bastan. Registros con `remoteRev` explícita; fotos con original confirmado por el servidor (HEAD o reenvío).
+  - **Retirada:** sesión activa y conexión, reautenticación, ZIP elegidos en el flujo, autorización de un uso y 5
+    minutos ligada a identidad, equipo, sesión, generación de datos y huella; consentimiento explícito; consumo atómico
+    en la transacción de borrado. Comprobar un ZIP nunca retira ni toca fotos, cola o red.
+  - **Sesión:** época persistente, CAS de tokens, peticiones cancelables, revocación de tokens tardíos, renovación con
+    Web Lock entre pestañas, adquisición atómica del equipo, pestañas antiguas sin escritura (`STALE_TAB`).
+  - **Cuarentena** de procedencia incierta («Es mío» eliminado; «Recuperar» con evidencia y traza). ZIP antiguos se
+    restauran en cuarentena y no son evidencia. Carpeta comprobada al autorizar. Marcador `docReplay` para F2.
+  - IndexedDB v5 y ZIP esquema 4 sin cambios: retorno a 1.6.0 probado. Sin cambios en `SYNC_STORES`, `DOC_SYNC`,
+    infraestructura, SQL, Supabase ni Cloudflare.
+  - Pruebas: 262/262 raíz (15 de aceptación F0-R1 en Chromium), QA visual 15/15, Release Gate OK.
+    Detalle: `docs/VISITAS_V161_F0R1.md`.
+
+- **Visitas 1.6.0 · F0 (app, sin Worker, sin SQL): protección y recuperación documental.** Código `56b1411`.
+  - **Barrera estricta** para retirar datos, evaluada dentro de la transacción que borra. No cuentan como evidencia
+    la cola vacía, una miniatura, una ruta, la ficha, un ZIP solo generado ni una confirmación manual. Cada documento
+    (también los retirados y los de procedencia por confirmar) necesita un respaldo ZIP **comprobado** (releído) que
+    cubra su revisión y su copia; un original en carpeta necesita además el SHA comprobado en este equipo.
+  - **Tres acciones distintas:** cerrar sesión (siempre posible, sin red, no borra), bloqueo de acceso local (solo se
+    ve Datos) y retirada de datos (con barrera). Sin botón de borrado forzado.
+  - **Propiedad** por identidad + entorno + servidor. Otro usuario no entra mientras queden datos. Los documentos
+    históricos quedan «Procedencia por confirmar» hasta un «Es mío» expreso. Carpeta documental por usuario; nunca se
+    borran archivos de la carpeta.
+  - **IndexedDB v5** aditiva (desde v1 y v4, con upgrade interrumpido y base posterior). Retorno seguro: no a 1.5.1.
+  - **ZIP esquema 4:** dueño, SHA de datos e inventario documental; parte rechazada no escribe nada; restauración
+    atómica por parte; reparación desde un ZIP posterior; conflictos preservados; partición con fotos + documentos
+    + sobrecarga; compatible con esquema 3. «Comprobar un respaldo guardado» registra la cobertura verificada.
+  - **Indicadores verificados** por documento (13 etiquetas) y descarga «…_copia.jpg» para la copia JPEG de un PNG.
+  - Corrección previa: Datos no abría si la cuota llegaba incompleta.
+  - Sin cambios en `SYNC_STORES`, `DOC_SYNC.enabled`, infraestructura, SQL, Supabase ni Cloudflare.
+  - Pruebas: 242/242 raíz (13 F0 Node + 6 F0 Chromium con IndexedDB real), QA visual 11/11, Release Gate OK.
+    Detalle: `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` §§ 10–15.
+
+- **Visitas 1.5.6 (Worker sin cambios de comportamiento, sin SQL, sin cambios en la app servida): cierre focalizado
+  de CPU y conciliación.**
+  - Work aprobó la 1.5.5 en QA (r3 y 20261211000100 aplicadas; `registro-existente` 6–8 ms). Quedaban tres puntos.
+  - **Primer PDF (11 ms frente a 3–4 ms los siguientes):**
+    - En local, el exceso sigue a la primera solicitud de un aislamiento nuevo (primeras subpeticiones y compilación
+      perezosa), no al validador (~1 ms). Es una hipótesis, sin optimización del validador.
+    - Nueva cabecera de diagnóstico `X-Visitas-Aislamiento` (sin datos personales) y modo `arranque` de
+      `medir-carga-qa.mjs` para confirmarlo con CPU real.
+  - **Deduplicación de 5 MB (13 ms):**
+    - Es proporcional al tamaño (recepción + SHA-256, ~1,25 ms/MB) más ~5–6 ms fijos. No baja de 10 ms con cambios
+      pequeños.
+    - Se documenta una alternativa viable (verificación delegada en R2 con un objeto temporal en un bucket aparte) y
+      su criterio de activación por frecuencia. Sin cambios en la ruta.
+  - **C12 determinista:**
+    - Arnés QA **aparte** (`infra/visitas/qa/c12`, fuera del bundle operativo): reserva oficial + original completo en
+      R2 con su SHA y metadatos, y se detiene antes de `register_blob`.
+    - CLI `c12-qa.mjs` (`preparar`, `conciliar`, `recuperar`, `verificar`) contra el Worker operativo.
+    - Escenarios `lote3`, `lote5`, `mixto`, suma y tamaño incorrectos; reintento de conciliación sin doble conteo.
+  - Procedimiento para cerrar las sesiones de las cuentas sintéticas.
+  - 183 pruebas de infraestructura en PG16 y PG17. Detalle: `docs/VISITAS_V156_CPU_CONCILIACION.md`.
+
+- **Visitas 1.5.5 (Worker + SQL aditiva opcional, sin cambios en la app servida): reintentos y deduplicación.**
+  - Work midió el Worker 1.5.4 en QA. La carga nueva cuesta 3 ms (P50) y hasta 5 ms; el «reintento» por `PUT`
+    directo, hasta 14 ms a 5 MB.
+  - Diagnóstico:
+    - Los reintentos reales de la PWA no vuelven a subir (HEAD 200 del poseedor).
+    - La ruta costosa frecuente era otra: un supervisor que edita una foto ajena recibe HEAD 404 y vuelve a subir el
+      original completo, que el Worker verificaba.
+  - El Worker confirma sin calcular el SHA-256, con 200 y `verified: false`:
+    - a quien ya **posee** el archivo (`poseido`);
+    - con la propuesta SQL 20261211000100 (`visitas_api.record_has_file`, aditiva y reversible), a quien edita un
+      registro que ya refiere ese archivo (`registro-existente`, **sin acreditar posesión**).
+  - La deduplicación entre usuarios sigue verificando todos los bytes. Conocer un SHA nunca concede posesión.
+  - Los PDF nuevos ya no repiten el SHA en el Worker: lo verifica R2.
+  - La herramienta `medir-carga-qa.mjs` gana `reutilizar` (mide sobre originales ya registrados, sin crear objetos),
+    `--semilla` (bytes reproducibles) y `generar` (archivos y PDF válidos para curl). Hay pruebas nuevas de los casos
+    A–J.
+  - Sin desplegar ni aplicar. No certifica el plan Free. Detalle: `docs/VISITAS_V155_REINTENTOS_DEDUP.md`.
+
+- **Visitas 1.5.4 (solo Worker, sin SQL ni cambios en la app servida): carga de archivos para Workers Free.**
+  - Work midió el Worker 1.5.3 en QA: `PUT` de 1, 3 y 5 MB usaba 11, 19 y 35 ms de CPU. Causa: el archivo pasaba
+    tres veces por JavaScript (lectura en bucle, SHA-256 en el Worker y copia a R2).
+  - Las imágenes nuevas con `Content-Length` van ahora en flujo a R2. R2 verifica el SHA-256 de lo recibido y rechaza si
+    no coincide. El Worker exige el tamaño y la suma del objeto antes de registrar y emitir la posesión. Los PDF, los
+    cuerpos sin longitud y la deduplicación siguen verificando en el Worker.
+  - En local (perfil de workerd): entre 31 y 58 % menos CPU de 1 a 10 MB; duplicados entre 15 y 45 % menos; PDF entre
+    6 y 17 % menos. **No certifica el plan Free**: falta la medición real (protocolo en `CPU_WORKER_WORK.md` § 3.7).
+  - Nueva cabecera de diagnóstico `X-Visitas-Carga`. Nuevas herramientas `tools/perfilar-carga.mjs` y
+    `tools/medir-carga-qa.mjs`. Nuevas pruebas de carga en flujo y de fallos de R2. Los dobles de R2 verifican ahora el
+    SHA-256.
+  - r3 intacta. Reversión: volver a desplegar el Worker 1.5.3.
+  - Detalle: `docs/VISITAS_V154_CARGA_CPU.md`.
+
+- **Visitas 1.5.3 (solo backend, sin cambios en la app servida): cierre de seguridad de archivos.**
+  - Propuesta SQL **r3** consolidada (reemplaza a la r2, nunca aplicada): asociar una foto exige poseer el archivo,
+    igual que los documentos (`blob_grants`). Conocer un SHA-256 ya no permite asociar ni leer una foto ajena. Una
+    foto solo puede referir una imagen.
+  - Lectura: administrador, poseedor, o quien ve un registro que refiere el archivo y cuyo autor lo posee. La búsqueda
+    ahora usa índice: con 2 000 fotos, una lectura ajena baja de ~110 ms a menos de 1 ms (medido en aislamiento).
+  - Worker: la deduplicación acredita la posesión también para fotos, sin depender de `ACCEPT_DOCUMENTS`. HEAD
+    responde 200 solo al poseedor. Sigue siendo compatible con una base sin r3.
+  - Históricos: posesión desde `uploaded_by`. Las asociaciones no verificables se listan (`admin_unverified_files`) y
+    se confirman una a una con motivo (`admin_confirm_file`). Nada se borra ni cambia de dueño.
+  - Reversión exacta. Se niega si hay posesiones no reconstruibles y advierte que revertir reabre la vulnerabilidad.
+    La huella de respaldo incluye las posesiones.
+  - Probado solo en aislamiento (PostgreSQL 16.15 y 17.11; Worker en Node y workerd). Sin aplicar ni desplegar. La
+    app servida es idéntica a 1.5.1.
+  - Detalle: `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md`.
+
+- **Visitas 1.5.2 (solo backend, sin cambios en la app servida): hotfix de integridad documental.**
+  - Propuesta SQL r2: modalidad documental obligatoria; copia verificada y **poseída** en `app` e `hibrido` (conocer
+    un SHA-256 no da acceso); registro asociado visible y del mismo productor; rutas de carpeta solo relativas.
+  - Worker: validación estructural acotada de PDF antes de reservar cuota o escribir en R2; tope `MAX_DOCUMENT_BYTES`;
+    originales servidos como descarga aislada.
+  - Respaldo y restauración verificables (huella sin secretos). Hallazgo: restaurar un `pg_dump` en Supabase amplía
+    permisos si no se normalizan.
+  - Probado solo en aislamiento (PostgreSQL 16.15 y 17.11). Sin aplicar en Supabase ni desplegar. Sincronización
+    documental del cliente sigue desactivada.
+  - Detalle: `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md`.
+
+- **Visitas 1.5.1: ajustes de consolidación funcional** (sin cambios de backend, datos oficiales ni otros módulos).
+  - Soportes documentales con indicadores compactos: en este equipo, sincronización documental no habilitada, respaldo
+    ZIP y original en carpeta local. La sincronización de los datos del registro se rotula aparte.
+  - Expediente del productor desde Informes, con búsqueda por productor, finca o suerte.
+  - Evidencias con filtros en cascada opcionales: período, zona, productor, finca, suerte y tema.
+  - Agenda con cuatro modos. Los vencidos anteriores al período no se ocultan y no se crean pendientes artificiales.
+  - Informes individuales de evidencia, atención y solicitud, con reservas, entregas y documentos. La ficha de
+    seguimiento también se genera desde el seguimiento vinculado.
+- Detalle: `docs/VISITAS_V151_CONSOLIDACION.md`.
+
+### Visitas de Campo 1.5.0 (misma candidata)
+
+
+- **Visitas 1.5.0: seguimiento opcional, gestión del productor, soportes documentales y rediseño de etiquetas e informes.**
+  - Seguimiento, ejecución y verificación son opcionales: emitir una recomendación no crea pendientes ni cambia el
+    estado del hallazgo. Estados independientes por eje, vínculos flexibles y correcciones trazables de visitas cerradas.
+  - Solicitudes con varios conceptos del catálogo SIAGRI (las entradas manuales quedan marcadas), opciones de asociación,
+    atención al productor por medio e indicadores sin doble conteo.
+  - Foto etiquetada compacta: «Finca · Suerte NN / Cód. finca» y minimapa vectorial offline al 15–22 % del ancho;
+    variantes Compacta, Técnica y Sin mapa. Integridad GPS: nunca se dibuja un centroide ni una posición aproximada.
+  - Motor común con 6 tipos de informe, mapa de finca (contorno como unión de suertes, norte, escala, leyenda y puntos
+    numerados), cronología flexible e impresión en color y en escala de grises.
+  - Reservas y entregas parciales SIAGRI registradas a mano; documentos adjuntos optimizados (150–500 KB por página)
+    en modo app, carpeta local o híbrido. IndexedDB v4, solo aditivo.
+  - Backend solo en aislamiento: propuesta SQL y su reversión, PDF en el Worker detrás de `ACCEPT_DOCUMENTS`, conciliación
+    en lotes de 5. **Nada aplicado en Supabase ni Cloudflare.** La CPU real del Worker está pendiente de medir por Work.
+- Detalle: `docs/VISITAS_V15_EVOLUCION.md` y `docs/VISITAS_CONTINUIDAD.md`.
+
+### Visitas de Campo 1.4.0 y 1.4.1 (misma candidata)
+
+- Persistencia remota (Supabase, Worker y R2) en QA. Detalle: `docs/VISITAS_V14_PERSISTENCIA_REMOTA.md`.
+
+### Visitas de Campo 1.3.0 (misma candidata)
+
+- **Visitas 1.3.0: recuperación funcional, datos reales, registro independiente y sincronización.**
+  - Corrige el error «Cannot read properties of null (reading 'code')». Su causa: los borradores de VC01 sin productor,
+    conservados por la migración. Ahora se conservan y se pueden completar.
+  - Estados de carga, vacío y error diferenciados, y diagnóstico con stack trace.
+  - Modelo v3 con migración no destructiva desde v1 y v2. Hallazgos, evidencias y seguimientos ya no requieren una
+    visita formal; el registro rápido no crea visitas.
+  - Mapa con todas las geometrías: el visor compartido mostraba un solo fragmento por suerte.
+  - Alcance Productores según la tenencia Compra Venta de cada suerte, no según la zona.
+  - Búsqueda por código de suerte, etiquetas HACIENDA / S. NN, y conciliación Maestro–GIS reproducible.
+  - Catálogo completo de 100 haciendas, con paginación.
+  - Nuevos informes: hallazgo individual, seguimientos pendientes, evidencias y gestión por técnico.
+  - Cliente de sincronización offline-first, probado con un servidor de desarrollo. No hay backend autorizado todavía.
+- Detalle: `docs/VISITAS_V13_RECUPERACION.md` y `docs/VISITAS_SINCRONIZACION.md`.
+
+### Visitas de Campo 1.2.0 (misma candidata)
+
+- **Visitas 1.2.0 (identidad funcional propia, centrada en el productor).**
+  - Inicio «Mi gestión de campo» con indicadores de gestión, ubicación compacta y seis acciones inmediatas.
+  - Navegación Inicio · Productores · Registrar · Gestión · Más; escritorio agrupado en Trabajo, Consultas y Sistema.
+  - Expediente técnico con resumen por familia, suertes, cronología, seguimiento por etapa y evidencias (antes/después).
+  - Ficha de suerte, Gestión (reemplaza a Bitácora y Seguimiento; rutas anteriores redirigidas) y Evidencias.
+  - Familias de hallazgo con color propio, avance Observado → Recomendado → En ejecución → Verificado e iconos propios.
+  - Foto etiquetada con pie documental bajo la imagen y ficha de seguimiento técnico sin recortes.
+  - Informes con evidencias de la visita y del seguimiento, avance y recomendaciones por hallazgo, y fotos completas.
+  - Ubicación de foto: ventana de 30 s; posición aproximada rotulada si hubo movimiento o baja precisión.
+  - Visitas retrospectivas: sin atributos actuales y con la fecha de la visita; corrige el registro desde una visita
+    retrospectiva, que creaba el hallazgo en una visita de hoy.
+- **Release Gate.** Se retiró `docs/evidencias-visitas-v11/muestra-visitas.xlsx`, que bloqueaba el control de artefactos;
+  el control no cambió. Se agregó `tools/release-gate-local.sh`.
+- Detalle: `docs/VISITAS_V12_IDENTIDAD.md`.
+
+### Visitas de Campo 1.1.0 (misma candidata)
+
+
+- **Visitas 1.1.0 (rediseño integral).**
+  - Mapa operativo y detección automática de finca y suerte por GPS, como asistencia y nunca como restricción.
+  - Registro rápido de un toque con detalles técnicos opcionales, bitácora y catálogo de 20 categorías.
+  - Etapa fenológica probable por edad.
+  - Fotos con GPS asociado y procedencia, galería y visor, etiquetado institucional y tarjeta de hallazgo.
+  - Expediente del productor, seguimiento con evidencias, informes, Excel y GeoJSON.
+  - Autoguardado robusto, concurrencia entre pestañas y restauración multi-ZIP verificable.
+- **Shell.**
+  - El Maestro Central lee la generación local SIAGRI: se resuelve `local-incompatible`.
+  - El control de actualización también funciona en Visitas instalada; esto corrige un bloqueo de la actualización con
+    Visitas abierta.
+- Detalle: `docs/VISITAS_V11_REDISENO.md`.
+
+### Primera etapa de la candidata (MC01 + VC01 1.0.0)
+
+- **Maestro Central:**
+  - Contrato de lectura en el núcleo (`core/shared-data/maestro-central.js`), con la política vigente de fuentes.
+  - Diagnóstico de solo lectura en el Centro Maestro.
+  - La actualización SIAGRI del Centro Maestro se aplica en una sola transacción, con la generación anterior archivada.
+- **Visitas de Campo Productores de Caña 1.0.0** (local-first):
+  - Registro de visitas con Maestro, GPS, polígonos, fotos originales, seguimiento inicial, respaldo ZIP y restauración
+    verificable.
+  - Acceso directo e instalación con manifiesto propio sobre el SW raíz.
+- **SW:** una navegación directa a Visitas prepara su bundle verificado en lugar de devolver 503.
+- Sin cambios en Producción V1.8.3, el Estimador TCH 2.8.1, la generación 1102 ni SIAGRI.
+- Detalle: `docs/MC01_VC01_IMPLEMENTACION.md`.
+
 ## [1.6.2] / Producción [V1.8.3] — 28-nov-2026 · publicada (`main` `fbdb2b7`, PR #73) · Maestro de Suertes y exportadores
 - Publicación única de la cadena #73 → #76 → #77, con #74 integrado en la candidata. Datos: generación `2026.11.22-aforo.1102`, con aforo oficial 12-Oct-2026 y consolidado 22-Nov-2026. Sin cambios en SIAGRI, en fórmulas agronómicas ni en otros módulos; solo cambian las cadenas de versión del shell.
 - UX14 (PR #76): Análisis por Zona, con Cronológico e Histórico por tipo de riego original y exportadores de Zona.

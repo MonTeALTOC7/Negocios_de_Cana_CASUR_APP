@@ -1,0 +1,247 @@
+{
+  "results": [
+    [
+      "PASS",
+      "Se generan las 12 etiquetas de prueba (Maestro y GIS del repositorio)"
+    ],
+    [
+      "PASS",
+      "Variantes con mapa: minimapa entre 15 % y 22 % del ancho; «Sin mapa» no reserva espacio"
+    ],
+    [
+      "PASS",
+      "Pie compacto: sin bloques blancos (ninguna celda de 32 px blanca) y sin franjas vacías grandes"
+    ],
+    [
+      "PASS",
+      "Integridad GPS: dentro/fuera verificables; aproximada y sin ubicación nunca se dibujan como punto"
+    ],
+    [
+      "PASS",
+      "Mapa automático desde la caché GIS (sin geometrías provistas) y originales sin modificar"
+    ],
+    [
+      "PASS",
+      "Identidad «Finca · Suerte NN» y «Cód. finca»; nunca «Código de suerte»"
+    ],
+    [
+      "PASS",
+      "Evidencia: selector de variante, vista previa y visor con variantes (regenera desde el original)"
+    ],
+    [
+      "PASS",
+      "Sin errores de página"
+    ]
+  ],
+  "report": [
+    {
+      "id": "c01-vertical-compacta",
+      "W": 1536,
+      "H": 2048,
+      "footH": 358.53333333333336,
+      "textH": 276,
+      "mapW": 276,
+      "mapH": 276,
+      "variant": "compacta",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.175,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 40,
+      "kb": 444
+    },
+    {
+      "id": "c02-vertical-tecnica",
+      "W": 1536,
+      "H": 2048,
+      "footH": 440.53333333333336,
+      "textH": 358,
+      "mapW": 276,
+      "mapH": 304,
+      "variant": "tecnica",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.215,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 43,
+      "kb": 480
+    },
+    {
+      "id": "c03-vertical-sinmapa",
+      "W": 1536,
+      "H": 2048,
+      "footH": 358.53333333333336,
+      "textH": 276,
+      "mapW": 0,
+      "mapH": 0,
+      "variant": "sinmapa",
+      "gps": "sin-geometria",
+      "withMap": false,
+      "footRatio": 0.175,
+      "mapRatio": 0,
+      "whiteFrac": 0,
+      "maxEmptyRun": 40,
+      "kb": 429
+    },
+    {
+      "id": "c04-horizontal-compacta",
+      "W": 2048,
+      "H": 1536,
+      "footH": 376.96,
+      "textH": 290,
+      "mapW": 369,
+      "mapH": 290,
+      "variant": "compacta",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.245,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 42,
+      "kb": 407
+    },
+    {
+      "id": "c05-horizontal-tecnica",
+      "W": 2048,
+      "H": 1536,
+      "footH": 419.96,
+      "textH": 333,
+      "mapW": 369,
+      "mapH": 333,
+      "variant": "tecnica",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.273,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 46,
+      "kb": 425
+    },
+    {
+      "id": "c06-horizontal-sinmapa",
+      "W": 2048,
+      "H": 1536,
+      "footH": 323.96,
+      "textH": 237,
+      "mapW": 0,
+      "mapH": 0,
+      "variant": "sinmapa",
+      "gps": "sin-geometria",
+      "withMap": false,
+      "footRatio": 0.211,
+      "mapRatio": 0,
+      "whiteFrac": 0,
+      "maxEmptyRun": 47,
+      "kb": 385
+    },
+    {
+      "id": "c07-gps-fuera",
+      "W": 1536,
+      "H": 2048,
+      "footH": 396.53333333333336,
+      "textH": 314,
+      "mapW": 276,
+      "mapH": 304,
+      "variant": "compacta",
+      "gps": "fuera",
+      "withMap": true,
+      "footRatio": 0.194,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 46,
+      "kb": 456
+    },
+    {
+      "id": "c08-gps-aproximada",
+      "W": 1536,
+      "H": 2048,
+      "footH": 347.53333333333336,
+      "textH": 265,
+      "mapW": 276,
+      "mapH": 265,
+      "variant": "compacta",
+      "gps": "aproximada",
+      "withMap": true,
+      "footRatio": 0.17,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 41,
+      "kb": 448
+    },
+    {
+      "id": "c09-sin-ubicacion",
+      "W": 2048,
+      "H": 1536,
+      "footH": 344.96,
+      "textH": 237,
+      "mapW": 369,
+      "mapH": 258,
+      "variant": "compacta",
+      "gps": "ninguna",
+      "withMap": true,
+      "footRatio": 0.225,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 68,
+      "kb": 391
+    },
+    {
+      "id": "c10-sin-identificar",
+      "W": 1536,
+      "H": 2048,
+      "footH": 260.53333333333336,
+      "textH": 178,
+      "mapW": 0,
+      "mapH": 0,
+      "variant": "compacta",
+      "gps": "ninguna",
+      "withMap": false,
+      "footRatio": 0.127,
+      "mapRatio": 0,
+      "whiteFrac": 0,
+      "maxEmptyRun": 45,
+      "kb": 422
+    },
+    {
+      "id": "c11-gis-automatico",
+      "W": 1536,
+      "H": 2048,
+      "footH": 308.53333333333336,
+      "textH": 226,
+      "mapW": 276,
+      "mapH": 226,
+      "variant": "compacta",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.151,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 45,
+      "kb": 429
+    },
+    {
+      "id": "c12-cuadrada-texto-largo",
+      "W": 2048,
+      "H": 2048,
+      "footH": 642.3777777777777,
+      "textH": 533,
+      "mapW": 369,
+      "mapH": 406,
+      "variant": "compacta",
+      "gps": "exacta",
+      "withMap": true,
+      "footRatio": 0.314,
+      "mapRatio": 0.18,
+      "whiteFrac": 0,
+      "maxEmptyRun": 52,
+      "kb": 618
+    }
+  ],
+  "identity": {
+    "farm": "Pansaco",
+    "lot": "01",
+    "farmCode": "993"
+  }
+}

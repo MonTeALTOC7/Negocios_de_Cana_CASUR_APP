@@ -1,0 +1,45 @@
+{
+  "results": [
+    [
+      "PASS",
+      "pc · Datos: error legible de la visita de Pansaco (tipo, productor, finca, suerte, fecha, motivo)"
+    ],
+    [
+      "PASS",
+      "pc · Datos: se actualiza sola al sincronizar (sin salir y volver a entrar); Pansaco se recupera"
+    ],
+    [
+      "PASS",
+      "pc · solicitud de labor: unidades y saldos en todos los estados (3.5 / 3.5 / 1.5 / 2 ha)"
+    ],
+    [
+      "PASS",
+      "pc · entrega: el resumen de cantidades queda visible y la fecha propuesta es la de Managua (14-Dic a las 18:30)"
+    ],
+    [
+      "PASS",
+      "pc · mapa de una sola hacienda: «S. NN» en los polígonos y PANSACO en el encabezado"
+    ],
+    [
+      "PASS",
+      "movil · Datos: error legible de la visita de Pansaco (tipo, productor, finca, suerte, fecha, motivo)"
+    ],
+    [
+      "PASS",
+      "movil · Datos: se actualiza sola al sincronizar (sin salir y volver a entrar); Pansaco se recupera"
+    ],
+    [
+      "PASS",
+      "movil · solicitud de labor: unidades y saldos en todos los estados (3.5 / 3.5 / 1.5 / 2 ha)"
+    ],
+    [
+      "PASS",
+      "movil · entrega: el resumen de cantidades queda visible y la fecha propuesta es la de Managua (14-Dic a las 18:30)"
+    ],
+    [
+      "PASS",
+      "movil · mapa de una sola hacienda: «S. NN» en los polígonos y PANSACO en el encabezado"
+    ]
+  ],
+  "errors": []
+}

@@ -1,0 +1,24 @@
+# SOLO QA · Arnés C12 (Visitas 1.5.6). Worker APARTE del operativo: otro nombre, sin rutas públicas propias, sin
+# BLOB_SIGNING_SECRET. Copiar como wrangler.toml (no se versiona), completar con los valores de QA y desplegar desde esta
+# carpeta solo durante la prueba C12:  cd infra/visitas/qa/c12 && npx wrangler deploy
+# Al terminar: npx wrangler secret delete QA_C12_SECRET (deja de funcionar) y, si se desea, npx wrangler delete.
+name = "casur-visitas-c12-qa"
+main = "index.js"
+compatibility_date = "2026-08-01"
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "qa"                              # debe coincidir con el entorno que informa la base de QA; «produccion» se rechaza
+SUPABASE_URL = "https://<proyecto-qa>.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "<clave publicable de QA>"
+QA_C12_USERS = "<uuid técnico sintético 1>,<uuid técnico sintético 2>"   # SOLO técnicos sintéticos; nunca cuentas personales
+SESSION_CHECK_TTL = "0"
+
+# El MISMO bucket privado de originales de QA que usa el Worker operativo de QA.
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "<bucket de originales de QA>"
+
+# Secretos (wrangler secret put, nunca en este archivo):
+#   QA_C12_SECRET         ≥ 32 caracteres aleatorios; Work lo envía en la cabecera X-QA-C12
+#   SUPABASE_JWT_SECRET   solo si QA firma los JWT con HS256 (si usa claves JWKS, no hace falta)

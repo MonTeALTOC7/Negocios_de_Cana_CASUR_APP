@@ -1,0 +1,131 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.71566299999999,
+     11.326871
+    ]
+   },
+   "properties": {
+    "tipo": "hallazgo",
+    "origen": "Hallazgo de campo",
+    "id": "hallazgo-0c435732-d4c0-4092-ad53-6efc346f9353",
+    "fecha": "2026-11-28T21:30:59.079Z",
+    "categoria": "Riego",
+    "productor": "Pansaco",
+    "suerte": "21",
+    "estado": "Abierto",
+    "precision_m": 5
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.71566299999999,
+     11.326871
+    ]
+   },
+   "properties": {
+    "tipo": "hallazgo",
+    "origen": "Hallazgo de campo",
+    "id": "hallazgo-1eb78c1e-d99b-40e5-a5de-be312803976e",
+    "fecha": "2026-11-28T21:30:35.246Z",
+    "categoria": "Plagas",
+    "productor": "Amayo",
+    "suerte": "02",
+    "estado": "Abierto",
+    "precision_m": 5
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.712565,
+     11.330544
+    ]
+   },
+   "properties": {
+    "tipo": "hallazgo",
+    "origen": "Hallazgo de campo",
+    "id": "hallazgo-9d30ed7c-d4eb-4c42-89f0-a4d63168592e",
+    "fecha": "2026-11-28T21:30:00.000Z",
+    "categoria": "Malezas",
+    "productor": "Amayo",
+    "suerte": "01",
+    "estado": "Abierto",
+    "precision_m": 5
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.71566299999999,
+     11.326871
+    ]
+   },
+   "properties": {
+    "tipo": "foto",
+    "id": "foto-188cebf6-980d-4b56-b45b-7156b531e69f",
+    "fecha": "2026-11-28T21:30:59.079Z",
+    "productor": "Pansaco",
+    "suerte": "21",
+    "origen_ubicacion": "device-before",
+    "aproximada": false,
+    "precision_m": 5,
+    "sha256": "4aa9ff3d3f20623af0aa84234b4e508be84b4f8d5ab0aacbb366a308d092d623"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.71567900000001,
+     11.326858999999999
+    ]
+   },
+   "properties": {
+    "tipo": "foto",
+    "id": "foto-1b8d7737-8966-45fb-ad8d-f8a4e0447bd8",
+    "fecha": "2026-11-28T09:15:00",
+    "productor": "Amayo",
+    "suerte": "01",
+    "origen_ubicacion": "exif",
+    "aproximada": false,
+    "precision_m": 3,
+    "sha256": "aef5afb6d82793f6ee57b2fb865ca06b7edcf473c8fdd61ca1871e8681863827"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -85.712565,
+     11.330544
+    ]
+   },
+   "properties": {
+    "tipo": "foto",
+    "id": "foto-85ba3b0b-142b-43d8-8fd6-b5db6d8b9a72",
+    "fecha": "2026-11-28T21:30:22.373Z",
+    "productor": "Amayo",
+    "suerte": "01",
+    "origen_ubicacion": "device-before",
+    "aproximada": false,
+    "precision_m": 5,
+    "sha256": "effd93e7aea9c56965d53887a951b236fef9001fe6776ac8f0bed6923481d8ec"
+   }
+  }
+ ]
+}

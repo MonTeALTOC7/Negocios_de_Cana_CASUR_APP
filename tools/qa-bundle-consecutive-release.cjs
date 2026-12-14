@@ -1,6 +1,9 @@
 // Isolated same-origin, same-APP_VERSION reviews. Never touches a user profile.
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
 const root=path.resolve(__dirname,'..'),out=process.argv[2];fs.mkdirSync(out,{recursive:true});
+// Playwright's waitForFunction does NOT await a Promise returned by the predicate (a Promise is truthy, so it resolves at once).
+// Async conditions are polled explicitly; navigations, transient in-page errors and a hung attempt count as "not yet".
+const waitAsync=async(page,fn,arg,{timeout=30000,polling=500,attempt=5000}={})=>{const t0=Date.now();let last='';for(;;){let ok=false;try{ok=await Promise.race([page.evaluate(fn,arg),new Promise(r=>setTimeout(()=>r(false),attempt))]);}catch(e){last=e.message.split('\n')[0];}if(ok)return;if(Date.now()-t0>timeout)throw Error(`Timed out after ${timeout} ms waiting for ${String(fn).slice(0,100)}${last?' (last error: '+last+')':''}`);await new Promise(r=>setTimeout(r,polling));}};
 let generation=0;
 const id=()=>generation?`1.5.6-review-${generation}`:JSON.parse(fs.readFileSync(path.join(root,'core/versions/runtime-assets.json'))).releaseId;
 function read(file){
@@ -41,7 +44,7 @@ const ready=p=>p.waitForFunction(()=>document.querySelector('#mFrame')?.contentW
   const previousOrigin=await p.evaluate(()=>performance.timeOrigin),secondOrigin=await second.evaluate(()=>performance.timeOrigin);
   await p.getByRole('button',{name:'Instalar actualización',exact:true}).click();
   await p.waitForFunction(t=>performance.timeOrigin!==t,previousOrigin,{timeout:120000});await second.waitForFunction(t=>performance.timeOrigin!==t,secondOrigin,{timeout:120000});
-  await p.waitForFunction(()=>new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data.releaseId==='1.5.6-review-2');navigator.serviceWorker.controller.postMessage({type:'CASUR_UPDATE_INFO'},[c.port2])}),null,{timeout:120000});await ready(p);console.log('updated page ready');
+  await waitAsync(p,()=>new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data.releaseId==='1.5.6-review-2');navigator.serviceWorker.controller.postMessage({type:'CASUR_UPDATE_INFO'},[c.port2])}),null,{timeout:120000});await ready(p);console.log('updated page ready');
   await second.waitForFunction(()=>document.querySelector('#mFrame')?.contentWindow?.CASUR_MODULE_BRIDGE?.moduleId==='tch',null,{timeout:120000});
   const draft=()=>second.evaluate(()=>new Promise((ok,no)=>{const q=indexedDB.open('casur-estimador-tch');q.onerror=no;q.onsuccess=()=>{const d=q.result,r=d.transaction('settings').objectStore('settings').get('draft:biometry:v1');r.onsuccess=()=>{ok(r.result);d.close()};r.onerror=no;};}));
   assert.match(JSON.stringify(await draft()),/Consecutive release pending draft/);
@@ -51,7 +54,7 @@ const ready=p=>p.waitForFunction(()=>document.querySelector('#mFrame')?.contentW
   const lastOrigin=await p.evaluate(()=>performance.timeOrigin),lastSecond=await second.evaluate(()=>performance.timeOrigin);
   await p.getByRole('button',{name:'Instalar actualización',exact:true}).click();
   await p.waitForFunction(t=>performance.timeOrigin!==t,lastOrigin,{timeout:120000});await second.waitForFunction(t=>performance.timeOrigin!==t,lastSecond,{timeout:120000});
-  await p.waitForFunction(()=>new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data.releaseId==='1.5.6-review-3');navigator.serviceWorker.controller.postMessage({type:'CASUR_UPDATE_INFO'},[c.port2])}),null,{timeout:120000});await ready(p);console.log('updated page ready');
+  await waitAsync(p,()=>new Promise(ok=>{const c=new MessageChannel();c.port1.onmessage=e=>ok(e.data.releaseId==='1.5.6-review-3');navigator.serviceWorker.controller.postMessage({type:'CASUR_UPDATE_INFO'},[c.port2])}),null,{timeout:120000});await ready(p);console.log('updated page ready');
   await second.waitForFunction(()=>document.querySelector('#mFrame')?.contentWindow?.CASUR_MODULE_BRIDGE?.moduleId==='tch',null,{timeout:120000});assert.match(JSON.stringify(await draft()),/Consecutive release pending draft/);
   console.log('second update draft preserved');await c.setOffline(true);await p.reload();await ready(p);await second.reload();await second.waitForFunction(()=>document.querySelector('#mFrame')?.contentWindow?.CASUR_MODULE_BRIDGE?.moduleId==='tch',null,{timeout:120000});assert.match(JSON.stringify(await draft()),/Consecutive release pending draft/);
   results.push({step:'consecutive review-2 to review-3, persisted postponement, two clients offline',status:'PASS',release:(await active(p)).releaseId,draftPreserved:true});

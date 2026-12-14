@@ -1,0 +1,678 @@
+/* Vistas: Visitas (lista, detalle, nueva), formulario y ficha de seguimiento, Informes, Datos y configuración. */
+import {icon} from './icons.js';
+import {$, $$, esc, fdate, fdt, fmb, toast, sheet, confirmBox, download, share, safeName, localInput, fromLocalInput} from './ui.js';
+import {civilDate, civilToday, civilAddDays} from './dates.js';
+import * as store from './store.js';
+import * as M from './model.js';
+import {maestro, searchFarms} from './maestro.js';
+import {gps, featuresFor, startGps, stopGps} from './geo.js';
+import {CATEGORIES, DEFAULT_FAVORITES, category, STATES, OPEN, KIND, REQUEST_TYPES, requestType, UNITS, PRIORITY, stateOf, stateOptions, isFinal} from './catalog.js';
+import * as R from './rules.js';
+import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
+import {viewRequestNew, viewAttentionNew, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
+import {supportsHtml, bindSupports} from './views-supports.js';
+import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
+import {BACKUP_STATES, backupStateOf, refreshBackupIndex} from './photos.js';
+import * as SY from './sync.js';
+import {buildBackup, markExported, verifyBackupFiles, restoreBackup, partLimitBytes, fileDate} from './backup.js';
+import {coverageIndex, ownerKey, docContentVisible, declaredFingerprint, BACKUP_EVIDENCE_REFERENCE_DAYS} from './protection.js';
+import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, evidencePhotoReportHtml, attentionReportHtml, requestReportHtml, excelExport, geojsonExport, renderReport} from './reports.js';
+import {normalizeOptions, evidenceCascade, EVIDENCE_LEVELS} from './report-engine.js';
+import {labeledPhoto, labelVariant} from './labels.js';
+import * as D from './documents.js';
+import {mount, view, chooseTarget, lotNum, retroNote, refresh, paintSync, showFollowupSheet} from './views-main.js';
+
+/* ---------- Visitas ---------- */
+export async function viewVisits() {
+  const {visits, incompleteVisits, findings, photos} = await M.everything();
+  const el = mount(`<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales</h2><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/nueva">${icon('plus')}Nueva</a></div>
+    <p class="vc-muted vc-small" style="margin-bottom:8px">Los hallazgos y evidencias de campo registrados sin visita están en Gestión y Evidencias.</p>
+    <label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, código o fecha" data-q data-casur-query></label><div class="vc-list" data-list style="margin-top:6px"></div></section>
+    ${incompleteVisits.length ? `<section class="vc-card vc-card--pending"><div class="vc-card__head"><h2>${icon('clock')}Visitas sin productor (versión anterior)</h2></div><p class="vc-muted vc-small">Las creó «Nueva visita» de la versión 1.0 antes de elegir productor. Se conservan: podés completarlas.</p>
+      <div class="vc-list">${incompleteVisits.map(v => `<a class="vc-item" href="#/visita/${esc(v.id)}"><span class="vc-item__ic">${icon('calendar')}</span><span class="vc-item__body"><span class="vc-item__title">Sin productor</span><span class="vc-item__sub">Creada ${fdt(v.createdAt)}</span></span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}`);
+  const render = q => { const t = (q || '').toLowerCase();
+    const list = visits.filter(v => !t || `${v.producer.name} ${v.producer.code} ${fdate(v.startedAt)}`.toLowerCase().includes(t)).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    $('[data-list]', el).innerHTML = list.map(v => visitRow(v, {findings: findings.filter(f => f.visitId === v.id).length, photos: photos.filter(p => p.visitId === v.id).length})).join('') || '<p class="vc-empty">Sin visitas formales en este teléfono.</p>'; };
+  $('[data-q]', el).addEventListener('input', e => render(e.target.value)); render('');
+}
+export async function viewNewVisit(params) {
+  const {reader} = await maestro(), t = await M.resolveTarget();
+  let farmCode = params.get('finca') || t.farmCode;
+  const pre = params.get('suerte') || (farmCode === t.farmCode ? t.lotKey : null);
+  let lots = new Set(pre ? [pre] : []), scope = lots.size ? 'suertes' : 'finca';
+  const followupOf = params.get('seguimiento');
+  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('calendar')}${followupOf ? 'Visita formal de seguimiento' : 'Nueva visita formal'}</h2></div><div data-body></div></section>`);
+  const render = () => {
+    const farm = farmCode ? reader.farm(farmCode) : null, recs = farm ? reader.lotsOf(farmCode).filter(r => r.state.presence !== 'absent') : [];
+    $('[data-body]', el).innerHTML = farm ? `<div class="vc-target"><span class="vc-item__ic">${icon('folder')}</span><div class="vc-target__body"><strong>${esc(farm.name)}</strong><span class="vc-muted">Código ${esc(farm.code)} · ${esc(farm.zone || '')}</span></div><button class="vc-btn vc-btn--sm" type="button" data-change>Cambiar</button></div>
+      <div class="vc-seg" role="group" aria-label="Alcance"><button type="button" data-scope="suertes" aria-pressed="${scope === 'suertes'}">Suertes</button><button type="button" data-scope="finca" aria-pressed="${scope === 'finca'}">Finca completa</button></div>
+      ${scope === 'suertes' ? `<div class="vc-opts">${recs.map(r => `<label class="vc-opt"><input type="checkbox" value="${esc(r.key)}" data-lot ${lots.has(r.key) ? 'checked' : ''}><span>${esc(r.identity.lot)}</span></label>`).join('')}</div>` : ''}
+      <label class="vc-field"><span>Fecha y hora (podés registrar una visita anterior)</span><input type="datetime-local" data-when value="${localInput()}" max="${localInput()}"></label>
+      <div class="vc-row-actions"><a class="vc-btn" href="#/inicio">Cancelar</a><button class="vc-btn vc-btn--primary" type="button" data-create>${icon('check')}Crear visita</button></div>`
+      : `<button class="vc-btn vc-btn--primary vc-btn--block" type="button" data-change>${icon('search')}Elegir productor o finca</button><p class="vc-muted">No hace falta estar en la finca ni tener GPS.</p>`;
+  };
+  render();
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-change]')) { const c = await chooseTarget({title: 'Productor y finca'}); if (c) { farmCode = c.farmCode; lots = new Set(c.lotKey ? [c.lotKey] : []); scope = lots.size ? 'suertes' : 'finca'; render(); } }
+    const sc = e.target.closest('[data-scope]'); if (sc) { scope = sc.dataset.scope; render(); }
+    if (e.target.closest('[data-create]')) {
+      if (scope === 'suertes' && !lots.size) { toast('Elegí al menos una suerte o «Finca completa»'); return; }
+      const when = $('[data-when]', el).value, v = await M.createVisit({farmCode, lotKeys: scope === 'suertes' ? [...lots] : [], scope, startedAt: fromLocalInput(when) || M.nowIso(), followupOf});
+      await M.setManualTarget(farmCode, lots.size === 1 ? [...lots][0] : null);
+      location.hash = '#/visita/' + v.id;
+    }
+  });
+  el.addEventListener('change', e => { if (e.target.matches('[data-lot]')) e.target.checked ? lots.add(e.target.value) : lots.delete(e.target.value); });
+}
+export async function viewVisit(id) {
+  const v = await store.get('visits', id); if (!v) throw Error('La visita no existe en este teléfono.');
+  if (M.isIncompleteVisit(v)) return viewIncompleteVisit(v);
+  const [findings, followups, photos] = await Promise.all([store.byIndex('findings', 'visitId', id), store.byIndex('followups', 'visitId', id), store.byIndex('photos', 'visitId', id)]);
+  const live = findings.filter(f => !f.deletedAt), fus = followups.filter(f => !f.removedFromVisit);
+  const recs = snapshotRecords(v.masterSnapshot), lots = v.scope === 'finca' ? [] : recs.filter(r => v.lotKeys.includes(r.key));
+  const el = mount(`
+    <section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${fdt(v.startedAt)}${v.followupOf ? ' · Visita de seguimiento' : ''}</p><h2>${esc(v.producer.name)}</h2></div><span class="vc-chip ${v.status === 'abierta' ? 'vc-chip--warn' : 'vc-chip--ok'}">${v.status === 'abierta' ? 'En curso' : 'Cerrada'}</span></div>
+      <div class="vc-chips">${v.scope === 'finca' ? '<span class="vc-chip">Finca completa</span>' : lots.map(r => `<span class="vc-chip">${esc(r.identity.lot)}${v.lotSources?.[r.key] === 'gps' ? ' · GPS' : ''}</span>`).join('')}<button class="vc-chip vc-chip--ghost" type="button" data-addlot style="cursor:pointer">${icon('plus')}Suerte</button></div>
+      ${retroNote(v, lots[0] || recs[0], v.startedAt)}
+      ${lots.length === 1 ? `<div style="margin-top:10px">${agroHtml(lots[0], v.startedAt, {compact: true})}</div>` : ''}
+      <details class="vc-details" style="margin-top:12px" ${v.general?.notes ? 'open' : ''}><summary>${icon('edit')}Observación general y datos de la visita${icon('chevron')}</summary><div class="vc-details__body vc-form" data-autosave>
+        <label class="vc-field"><span>Observación general (opcional)</span><textarea data-g="notes" rows="3">${esc(v.general?.notes || '')}</textarea></label>
+        <label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(v.startedAt)}"></label>
+        <label class="vc-field"><span>Técnico</span><input data-author value="${esc(v.author?.name || '')}"></label>
+        ${v.status === 'cerrada' ? `<label class="vc-field"><span>Motivo de la corrección <span class="vc-muted vc-small">(visita cerrada: el cambio queda trazado)</span></span><input data-reason placeholder="Opcional"></label>` : ''}
+        <div class="vc-row-actions"><button class="vc-btn vc-btn--soft" type="button" data-save-general>Guardar</button></div></div></details>
+      <p class="vc-muted vc-small" style="margin-top:10px">Datos del Maestro registrados: generación ${esc(v.masterSnapshot?.dataVersion || '—')} · ${fdate(v.masterSnapshot?.takenAt)}${v.revisions?.length ? ` · ${v.revisions.length} revisión${v.revisions.length > 1 ? 'es' : ''}` : ''}</p>
+      ${v.revisions?.length ? `<details class="vc-details"><summary>${icon('clock')}Historial de cambios${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-history">${v.revisions.map(r => `<li><span>${fdt(r.at)}</span><strong>${esc((r.changed || []).join(', '))}</strong>${r.reason || r.by ? `<em>${esc([r.afterClose ? 'después del cierre' : '', r.reason, r.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol></div></details>` : ''}</section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('list')}Hallazgos</h2><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar?visita=${esc(v.id)}" data-reg>${icon('plus')}Registrar</a></div>
+      ${live.length ? `<div class="vc-stack">${live.map(f => findingRow(f, {visit: v, photos, followups: fus})).join('')}</div>` : '<p class="vc-muted">Sin hallazgos. Una visita puede tener solo una observación general o recomendaciones.</p>'}</section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('check')}Seguimiento</h2></div>${fus.length ? `<div class="vc-list">${fus.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin recomendaciones, solicitudes ni compromisos.</p>'}
+      <div class="vc-row-actions vc-row-actions--start">${Object.keys(KIND).map(k => `<a class="vc-btn vc-btn--sm ${k === 'recomendacion' ? 'vc-btn--soft' : ''}" href="#/seguimiento/nuevo?tipo=${k}&visita=${esc(v.id)}">${icon(KIND[k].icon)}${KIND[k].label}</a>`).join('')}</div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias de la visita</h2><span class="vc-muted vc-small" data-count>${photos.length}</span></div><p class="vc-muted vc-small" style="margin-bottom:8px">Las fotos tomadas aquí quedan vinculadas a la visita aunque no correspondan a un hallazgo.</p><div data-gal></div></section>
+    <div class="vc-row-actions vc-no-print"><a class="vc-btn" href="#/informe/visita/${esc(v.id)}">${icon('report')}Informe</a>${v.status === 'abierta' ? `<button class="vc-btn vc-btn--primary" type="button" data-close>${icon('check')}Finalizar visita</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}</div>`);
+  hydrateGallery(el, photos);
+  await mountGallery($('[data-gal]', el), () => store.byIndex('photos', 'visitId', id), {visit: v, visitId: v.id, lotKey: lots.length === 1 ? lots[0].key : null,
+    findingFor: p => live.find(f => f.id === p.findingId), recordFor: p => M.recordOf(v, p.lotKey), afterGallery: list => { $('[data-count]', el).textContent = list.length; }});
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-reg]')) { e.preventDefault(); await M.setManualTarget(v.producer.code, lots.length === 1 ? lots[0].key : null); location.hash = '#/registrar?visita=' + v.id; }
+    if (e.target.closest('[data-close]')) { await M.closeVisit(v.id); toast('Visita finalizada'); await refresh(); }
+    if (e.target.closest('[data-reopen]')) { await M.reopenVisit(v.id); await refresh(); }
+    if (e.target.closest('[data-addlot]')) {
+      const s = sheet(`<div class="vc-opts">${recs.filter(r => !v.lotKeys.includes(r.key) && r.state.presence !== 'absent').map(r => `<button class="vc-btn vc-btn--sm" type="button" data-k="${esc(r.key)}">${esc(r.identity.lot)}</button>`).join('')}</div>`, {title: 'Agregar suerte a la visita'});
+      s.body.addEventListener('click', async ev => { const b = ev.target.closest('[data-k]'); if (!b) return; s.close(); await M.addLotToVisit(v.id, b.dataset.k, 'manual'); await refresh(); });
+    }
+    if (e.target.closest('[data-save-general]')) {
+      const cur = await store.get('visits', v.id), when = $('[data-when]', el).value;
+      try { await M.saveVisit({...cur, general: {...cur.general, notes: $('[data-g="notes"]', el).value}, startedAt: fromLocalInput(when, cur.startedAt) || cur.startedAt, author: {name: $('[data-author]', el).value}}, cur.rev, {reason: $('[data-reason]', el)?.value || ''}); toast(cur.status === 'cerrada' ? 'Corrección guardada y trazada' : 'Visita guardada'); await refresh(); }
+      catch (err) { toast(err.message, {kind: 'error'}); }
+    }
+  });
+}
+
+/** Visita sin productor (borrador de VC01): se muestra lo que tiene y se ofrece completarla. Nunca se borra. */
+async function viewIncompleteVisit(v) {
+  const [photos, followups] = await Promise.all([store.byIndex('photos', 'visitId', v.id), store.byIndex('followups', 'visitId', v.id)]);
+  const el = mount(`<section class="vc-card vc-card--pending"><div class="vc-card__head"><div><p class="vc-eyebrow">Visita sin productor · versión anterior</p><h1>Completar la visita</h1></div></div>
+    <p>Esta visita se creó el ${fdt(v.createdAt)} con «Nueva visita» de la versión 1.0, que la guardaba antes de elegir el productor. No se borró nada.</p>
+    <dl class="vc-agro" style="margin-top:10px"><div><dt>Fotografías</dt><dd>${photos.length}</dd></div><div><dt>Seguimientos</dt><dd>${followups.length}</dd></div><div><dt>Observación</dt><dd>${esc(v.general?.notes || v.observations || '—')}</dd></div></dl>
+    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-complete>${icon('search')}Elegir productor y suerte</button><a class="vc-btn" href="#/inicio">Dejarla como está</a></div></section>`);
+  el.addEventListener('click', async e => {
+    if (!e.target.closest('[data-complete]')) return;
+    const c = await chooseTarget({title: 'Productor de la visita'}); if (!c?.farmCode) return;
+    await M.completeVisitProducer(v.id, c.farmCode, c.lotKey ? [c.lotKey] : []); toast('Visita completada'); await viewVisit(v.id);
+  });
+}
+
+/* ---------- Seguimiento (formulario y ficha; las listas viven en Gestión) ---------- */
+/** Formulario de recomendación / solicitud / compromiso: solo el texto es necesario; lo demás es opcional. */
+export async function viewFollowupNew(params) {
+  const kind = params.get('tipo') || 'recomendacion', findingId = params.get('hallazgo');
+  // Solicitudes y atenciones tienen formulario propio (varios conceptos, medio, asociación).
+  if (kind === 'solicitud' || kind === 'atencion') { const q = new URLSearchParams(params); q.delete('tipo'); history.replaceState(null, '', `#/${kind}/nueva${q.toString() ? '?' + q : ''}`); return kind === 'solicitud' ? viewRequestNew(q) : viewAttentionNew(q); }
+  const finding = findingId ? await store.get('findings', findingId) : null;
+  // Contexto: el del hallazgo, el de la visita indicada o el destino actual. Nunca se crea una visita para registrar seguimiento.
+  const visit = finding?.visitId ? await store.get('visits', finding.visitId) : !finding && params.get('visita') ? await store.get('visits', params.get('visita')) : null;
+  const attention = params.get('atencion') ? await store.get('followups', params.get('atencion')) : null;
+  let producer = finding?.producer || visit?.producer || attention?.producer || null, lotPre = finding?.lotKey || (visit?.lotKeys?.length === 1 ? visit.lotKeys[0] : null);
+  if (!producer) {
+    const t = await M.resolveTarget().catch(() => ({}));
+    let c = t.farmCode ? {farmCode: t.farmCode, lotKey: t.lotKey} : await chooseTarget({title: `${KIND[kind].label}: productor y suerte`});
+    if (!c?.farmCode) { history.back(); return; }
+    const ctx = await M.contextFor(c.farmCode, c.lotKey); producer = ctx.producer; lotPre = ctx.lotKey;
+  }
+  const {reader} = await maestro();
+  const recs = visit?.masterSnapshot ? (visit.scope === 'finca' ? snapshotRecords(visit.masterSnapshot) : snapshotRecords(visit.masterSnapshot).filter(r => visit.lotKeys.includes(r.key))) : reader.lotsOf(producer.code).filter(r => r.state.presence !== 'absent');
+  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon(KIND[kind].icon)}Nueva ${KIND[kind].label.toLowerCase()}</h2></div>
+    <p class="vc-muted">${esc(producer.name)}${finding ? ` · ${esc(category(finding.category).label)}` : ''}${visit ? ` · visita del ${fdate(visit.startedAt)}` : ' · sin visita formal'}</p>
+    ${kind === 'solicitud' ? `<label class="vc-field"><span>Tipo de solicitud</span><select data-cat>${REQUEST_TYPES.map(r => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>` : ''}
+    <label class="vc-field"><span>${kind === 'recomendacion' ? 'Recomendación' : kind === 'solicitud' ? 'Detalle de la solicitud' : 'Compromiso'}</span><textarea data-text rows="3" placeholder="Lo único necesario"></textarea></label>
+    <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body">
+      ${kind === 'solicitud' ? `<div class="vc-grid2"><label class="vc-field"><span>Producto o servicio</span><input data-x="product"></label><label class="vc-field"><span>Cantidad</span><span class="vc-unit"><input type="number" inputmode="decimal" step="any" data-x="quantity"><select class="vc-input" data-x="unit" style="width:auto">${UNITS.map(u => `<option>${u}</option>`).join('')}</select></span></label>
+        <label class="vc-field"><span>Área involucrada (ha)</span><input type="number" inputmode="decimal" step="any" data-x="area"></label><label class="vc-field"><span>Justificación</span><input data-x="justification"></label></div>` : ''}
+      <div class="vc-grid2"><label class="vc-field"><span>Suerte</span><select data-lot><option value="">Finca completa</option>${recs.map(r => `<option value="${esc(r.key)}" ${r.key === lotPre ? 'selected' : ''}>Suerte ${esc(r.identity.lot)}${r.attributes?.irrigationType ? ' · ' + esc(r.attributes.irrigationType) : ''}</option>`).join('')}</select></label>
+        ${kind !== 'compromiso' ? `<label class="vc-field"><span>Prioridad</span><select data-x="priority"><option value="">Sin definir</option>${PRIORITY.map(p => `<option>${p}</option>`).join('')}</select></label>` : ''}
+        <label class="vc-field"><span>Responsable</span><input data-x="responsible"></label>${kind === 'solicitud' ? `<label class="vc-field"><span>Fecha requerida por el productor</span><input type="date" data-x="requiredDate"></label>` : kind === 'compromiso' ? `<label class="vc-field"><span>Fecha del compromiso</span><input type="date" data-x="dueDate"></label>` : ''}</div>
+      <label class="vc-field"><span>Observaciones</span><input data-x="notes"></label></div></details>
+    ${kind === 'compromiso' ? `<p class="vc-note">${icon('info')}<span>Un compromiso es un acuerdo explícito: aparece en la agenda hasta cumplirse, incumplirse o cancelarse.</span></p>`
+      : `<label class="vc-check"><input type="checkbox" data-plan-on> <span>Programar seguimiento <span class="vc-muted vc-small">(opcional: solo así aparece en la agenda)</span></span></label>
+      <div class="vc-grid2" data-plan-fields hidden><label class="vc-field"><span>Fecha de seguimiento</span><input type="date" data-plan-due></label><label class="vc-field"><span>Motivo</span><input data-plan-reason placeholder="Opcional"></label></div>`}
+    <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar</button></div></section>`);
+  el.addEventListener('change', e => { if (e.target.matches('[data-plan-on]')) $('[data-plan-fields]', el).hidden = !e.target.checked; });
+  el.addEventListener('click', async e => {
+    if (!e.target.closest('[data-save]')) return;
+    const text = $('[data-text]', el).value.trim(); if (!text) { toast('Escribí el detalle'); $('[data-text]', el).focus(); return; }
+    const extra = {}; for (const i of $$('[data-x]', el)) if (i.value !== '') extra[i.dataset.x] = i.type === 'number' ? Number(i.value) : i.value;
+    if (!extra.quantity) delete extra.unit;
+    if (kind === 'solicitud') extra.category = $('[data-cat]', el).value;
+    // Emitir una recomendación NO cambia el estado del hallazgo ni crea pendientes (seguimiento opcional, 1.5).
+    const planOn = $('[data-plan-on]', el)?.checked, followup = planOn ? {dueDate: $('[data-plan-due]', el).value, reason: $('[data-plan-reason]', el).value} : null;
+    if (attention) extra.attentionId = attention.id;
+    const f = await M.createFollowup({kind, visit, finding, context: {producer, lotKey: lotPre}, lotKey: $('[data-lot]', el).value || null, text, extra, followup});
+    toast(`${KIND[kind].label} guardada`); location.hash = finding ? '#/hallazgo/' + finding.id : attention ? '#/seguimiento/' + attention.id : '#/seguimiento/' + f.id;
+  });
+}
+export async function viewFollowup(id) {
+  const f = await store.get('followups', id); if (!f) throw Error('Registro no encontrado.');
+  const visit = f.visitId ? await store.get('visits', f.visitId) : null;
+  const allPhotos = await store.all('photos'), evidence = allPhotos.filter(p => p.followupId === f.id);
+  const finding = f.findingId ? await store.get('findings', f.findingId) : null, before = finding ? allPhotos.filter(p => p.findingId === finding.id) : [];
+  const attention = f.attentionId ? await store.get('followups', f.attentionId) : null, fromAttention = f.kind === 'atencion' ? (await store.all('followups')).filter(x => x.attentionId === f.id && !x.removedFromVisit) : [];
+  const ctx = {producer: f.producer || (f.producerCode ? {code: f.producerCode, name: f.producerName} : null), lotKey: f.lotKey, record: finding?.record || M.recordOf(visit, f.lotKey), dataVersion: finding?.dataVersion || null};
+  const attended = f.kind === 'solicitud' && ['Atendida', 'Atendida parcialmente'].includes(stateOf('solicitud', f.state));
+  const el = mount(`<section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${KIND[f.kind].label}${f.category ? ' · ' + esc(requestType(f.category).label) : ''} · ${fdate(f.createdAt)}${visit ? ' · visita formal' : ''}</p><h2>${esc(f.text)}</h2></div>${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}</div>
+      <p>${esc(f.producerName || f.producer?.name || 'General (sin finca)')}${f.lotKey || f.lotKeys ? ' · ' + esc(R.scopeLabel(f, lotNum)) : ''}${finding ? ` · <a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : ''}</p>
+      <p class="vc-muted">${[f.product, f.quantity ? `${f.quantity} ${f.unit || ''}` : '', f.area ? `${f.area} ha` : '', f.priority ? 'Prioridad ' + f.priority : '', f.responsible ? 'Responsable: ' + f.responsible : '', f.kind === 'compromiso' && f.dueDate ? 'Fecha del compromiso: ' + fdate(f.dueDate) : '', R.requiredDateOf(f) ? 'Requerida por el productor: ' + fdate(R.requiredDateOf(f)) : '', f.notes].filter(Boolean).map(esc).join(' · ')}</p>
+      ${attended ? `<p class="vc-note">${icon('info')}<span>Solicitud atendida: el insumo o servicio se entregó (total o parcialmente). La ejecución agronómica y su verificación son opcionales y se registran en la recomendación o en el hallazgo.</span></p>` : ''}
+      ${f.kind === 'solicitud' ? requestDetailHtml(f) : f.kind === 'atencion' ? attentionDetailHtml(f) : ''}
+      ${linksHtml({visit, finding, attention, allowVisit: true, allowFinding: f.kind !== 'atencion', allowAttention: f.kind === 'solicitud'})}
+      ${f.kind === 'atencion' ? `${fromAttention.length ? `<p class="vc-label" style="margin-top:10px">Registros de esta atención</p><div class="vc-list">${fromAttention.map(followupRow).join('')}</div>` : ''}
+        ${f.producer?.code ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm" href="#/solicitud/nueva?atencion=${esc(f.id)}">${icon('clipboard')}Registrar solicitud</a><a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=compromiso&atencion=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : ''}` : ''}
+      ${f.kind === 'compromiso' ? '' : planHtml(f)}
+      ${f.kind === 'atencion' || f.kind === 'solicitud' || finding ? `<div class="vc-row-actions vc-row-actions--start" data-doc-actions>${f.kind === 'atencion' || f.kind === 'solicitud' ? `<a class="vc-btn" href="#/informe/${f.kind}/${esc(f.id)}" data-report-link="${f.kind}">${icon('report')}Informe de ${f.kind === 'atencion' ? 'atención' : 'solicitud'}</a>` : ''}${finding ? `<button class="vc-btn" type="button" data-fsheet>${icon('report')}Ficha de seguimiento</button>` : ''}</div>` : ''}
+      <p class="vc-syncline" data-sync="followups:${esc(f.id)}" data-sync-scope="registro"></p></section>
+    ${await supportsHtml(f)}
+    ${before.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('image')}Evidencia inicial (antes)</h2><span class="vc-muted vc-small">Comparala con la evidencia del seguimiento</span></div><div data-before>${galleryHtml(before)}</div></section>` : ''}
+    <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('flag')}Registrar seguimiento</h2></div>
+      <div class="vc-grid2"><label class="vc-field" ${f.kind === 'atencion' ? 'hidden' : ''}><span>Estado</span><select data-state>${stateOptions(f.kind, f.state).map(s => `<option ${s === stateOf(f.kind, f.state) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota (gestión, respuesta, verificación)</span><input data-note></label></div>
+      <div class="vc-grid2"><label class="vc-field"><span>Las fotos nuevas son evidencia de</span><select data-role><option value="seguimiento">Seguimiento o ejecución</option><option value="verificacion">Verificación (después)</option></select></label></div>
+      <p class="vc-label">Evidencia de este seguimiento</p><div data-gal></div>
+      <div class="vc-row-actions"><a class="vc-btn" href="#/nueva?finca=${esc(f.producerCode)}&seguimiento=${esc(f.id)}">${icon('calendar')}Visita formal de seguimiento</a><button class="vc-btn vc-btn--primary" type="button" data-apply>${icon('check')}Registrar</button></div>
+      ${(() => { // 1.6.3: el historial muestra lo más reciente; lo anterior queda plegado (nada se oculta: se abre con un toque).
+        const li = h => `<li><span>${fdt(h.at)}</span><strong>${esc(stateOf(f.kind, h.state))}</strong>${h.note || h.by ? `<em>${esc([h.note, h.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`, hs = [...f.history].reverse();
+        return `<p class="vc-label" style="margin-top:10px">Historial (${hs.length})</p><ol class="vc-history" data-history>${hs.slice(0, 3).map(li).join('')}</ol>${hs.length > 3 ? `<details class="vc-details" data-history-more><summary>${icon('clock')}Ver ${hs.length - 3} anteriores${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-history">${hs.slice(3).map(li).join('')}</ol></div></details>` : ''}`; })()}</section>`);
+  void paintSync(el);   // estado de sincronización de los DATOS del registro (los documentos tienen su propio indicador)
+  hydrateGallery(el, [...before, ...evidence]);
+  { const n = $('[data-before]', el); if (n) bindGallery(n, () => before, {visit, findingFor: () => finding}); }
+  const gctx = {visit, visitId: f.visitId || null, followupId: f.id, lotKey: f.lotKey, context: ctx, role: 'seguimiento', findingFor: () => finding};
+  await mountGallery($('[data-gal]', el), async () => (await store.all('photos')).filter(p => p.followupId === f.id), gctx);
+  el.addEventListener('change', e => { if (e.target.matches('[data-role]')) gctx.role = e.target.value; });
+  bindPlan(el, {schedule: plan => M.scheduleFollowup('followups', f.id, plan), complete: d => M.completeScheduledFollowup('followups', f.id, d), cancel: d => M.cancelScheduledFollowup('followups', f.id, d), after: refresh});
+  bindLinks(el, 'followups', f, refresh);
+  bindSupports(el, f, refresh);
+  el.addEventListener('click', async e => {
+    const fs = e.target.closest('[data-fsheet]'); if (fs) { fs.disabled = true; try { await showFollowupSheet(finding.id); } finally { fs.disabled = false; } return; }
+    if (!e.target.closest('[data-apply]')) return;
+    const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim();
+    if (st === stateOf(f.kind, f.state) && !note) { toast('Sin cambios'); return; }
+    await M.setFollowupState(f.id, st, note); toast('Estado registrado'); await refresh();
+  });
+}
+
+/* ---------- Informes ---------- */
+/** Productores con registros en este teléfono, del más reciente al más antiguo (acceso rápido al expediente). */
+function expRecent(data) {
+  const m = new Map();
+  for (const r of [...data.visits.map(v => ({p: v.producer, at: v.startedAt})), ...data.findings.map(f => ({p: f.producer, at: f.observedAt})), ...data.followups.map(f => ({p: f.producer || (f.producerCode ? {code: f.producerCode, name: f.producerName} : null), at: f.createdAt}))]) {
+    if (!r.p?.code) continue; const cur = m.get(r.p.code); if (!cur || cur.at < r.at) m.set(r.p.code, {code: r.p.code, name: r.p.name, zone: r.p.zone, at: r.at});
+  }
+  return [...m.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 6);
+}
+const expRow = f => `<a class="vc-item" href="#/informe/productor/${esc(f.code)}" data-exp="${esc(f.code)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda ' + f.code)}</span><span class="vc-item__sub">Hacienda ${esc(f.code)}${f.zone ? ' · ' + esc(f.zone) : ''}</span></span>${icon('chevron')}</a>`;
+
+export async function viewReports() {
+  const data = await M.everything(), today = civilToday(), weekAgo = civilAddDays(today, -6);
+  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('report')}Informes y exportaciones</h2></div>
+    <div class="vc-grid2"><label class="vc-field"><span>Desde</span><input type="date" data-from value="${weekAgo}"></label><label class="vc-field"><span>Hasta</span><input type="date" data-to value="${today}"></label></div>
+    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-rep="periodo">${icon('report')}Gestión del período</button><button class="vc-btn" type="button" data-rep="tecnico">${icon('users')}Por técnico</button><button class="vc-btn" type="button" data-rep="evidencias">${icon('evidence')}Evidencias</button><a class="vc-btn" href="#/informe/pendientes/todo" data-rep="pendientes">${icon('flag')}Agenda de seguimiento</a></div>
+    <p class="vc-label" style="margin-top:8px">Exportar todos los registros</p>
+    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-xlsx>${icon('download')}Excel</button><button class="vc-btn" type="button" data-geo>${icon('pin')}GeoJSON</button><a class="vc-btn" href="#/datos">${icon('archive')}Respaldo ZIP</a></div>
+    <p class="vc-muted vc-small">Los informes individuales (visita, hallazgo, evidencia, atención, solicitud y ficha de seguimiento) se generan desde la ficha de cada registro. Los informes distinguen visitas formales de hallazgos de campo.</p></section>
+    <section class="vc-card" data-exp-card><div class="vc-card__head"><h2>${icon('users')}Expediente técnico del productor</h2></div>
+      <label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, finca o código de suerte" data-exp-q></label>
+      <div class="vc-list" data-exp-list style="margin-top:8px">${expRecent(data).map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'}</div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales recientes</h2></div><div class="vc-list">${data.visits.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 6).map(v => `<a class="vc-item" href="#/informe/visita/${esc(v.id)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(v.producer.name)}</span><span class="vc-item__sub">${fdate(v.startedAt)}</span></span>${icon('chevron')}</a>`).join('') || '<p class="vc-empty">Sin visitas formales.</p>'}</div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('malezas')}Hallazgos de campo recientes</h2></div><div class="vc-list">${data.findings.filter(f => !f.visitId).sort((a, b) => b.observedAt.localeCompare(a.observedAt)).slice(0, 6).map(f => `<a class="vc-item" href="#/informe/hallazgo/${esc(f.id)}"><span class="vc-item__ic">${icon(category(f.category).icon)}</span><span class="vc-item__body"><span class="vc-item__title">${esc(category(f.category).label)} · ${esc(f.producer?.name || 'Por identificar')}</span><span class="vc-item__sub">${fdate(f.observedAt)}</span></span>${icon('chevron')}</a>`).join('') || '<p class="vc-empty">Sin hallazgos de campo.</p>'}</div></section>`);
+  const expList = $('[data-exp-list]', el), recent = expRecent(data);
+  $('[data-exp-q]', el).addEventListener('input', async e => {
+    const q = e.target.value.trim();
+    if (!q) { expList.innerHTML = recent.map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'; return; }
+    const {reader} = await maestro(), found = searchFarms(reader, q, 12).map(f => ({code: f.code, name: f.name, zone: f.zone}));
+    if (e.target.value.trim() !== q) return;   // llegó otra búsqueda
+    expList.innerHTML = found.map(expRow).join('') || '<p class="vc-empty">Sin coincidencias en el Maestro.</p>';
+  });
+  el.addEventListener('click', async e => {
+    const r = e.target.closest('[data-rep]'); if (r) { e.preventDefault(); location.hash = `#/informe/${r.dataset.rep}/${$('[data-from]', el).value}_${$('[data-to]', el).value}`; }
+    if (e.target.closest('[data-xlsx]')) download(await excelExport(data), `Visitas_CASUR_${fileDate()}.xlsx`);
+    if (e.target.closest('[data-geo]')) download(geojsonExport(data), `Visitas_CASUR_ubicaciones_${fileDate()}.geojson`);
+  });
+}
+const REPORT_OPTS_KEY = 'casur-visitas-report-options';
+const reportOptions = () => { try { return normalizeOptions(JSON.parse(localStorage.getItem(REPORT_OPTS_KEY) || '{}')); } catch { return normalizeOptions(); } };
+export async function viewReport(kind, arg, params = new URLSearchParams()) {
+  const data = await M.everything(); let build = null, input = null, title = '', extraBar = null, recompute = null;
+  const todayIso = civilToday(), weekAgo = civilAddDays(todayIso, -6), isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  const range = () => { const [from, to] = String(arg || '').split('_'); return {from, to, inRange: d => civilDate(d || '') >= from && civilDate(d || '') <= to}; };
+  if (kind === 'visita') {
+    const visit = data.visits.find(v => v.id === arg); if (!visit) throw Error('Visita no encontrada');
+    const features = await featuresFor(snapshotLotCodes(visit.masterSnapshot)).catch(() => []);
+    build = visitReportHtml; input = {visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features};
+    title = `Visita_${safeName(visit.producer.name)}_${fdate(visit.startedAt)}`;
+  } else if (kind === 'hallazgo') {
+    const finding = data.findings.find(f => f.id === arg); if (!finding) throw Error('Hallazgo no encontrado');
+    const visit = finding.visitId ? data.visits.find(v => v.id === finding.visitId) : null, fus = data.followups.filter(f => f.findingId === arg), ids = new Set(fus.map(f => f.id));
+    const rec = finding.record || M.recordOf(visit, finding.lotKey);
+    const lots = visit?.masterSnapshot ? snapshotLotCodes(visit.masterSnapshot) : rec ? [rec.identity.lotCode] : [];
+    const features = lots.length ? await featuresFor(lots).catch(() => []) : [];
+    build = findingReportHtml; input = {finding, visit, followups: fus, photos: data.photos.filter(p => p.findingId === arg), followPhotos: data.photos.filter(p => ids.has(p.followupId) && (p.thumb || p.blob)), features};
+    title = `Hallazgo_${safeName(category(finding.category).label)}_${safeName(finding.producer?.name || 'sin_identificar')}_${fdate(finding.observedAt)}`;
+  } else if (kind === 'productor') {
+    const {reader} = await maestro(), farm = reader.farm(arg); if (!farm) throw Error('Productor no encontrado en el Maestro');
+    const own = x => (x.producer?.code ?? x.producerCode) === farm.code, records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent');
+    const features = await featuresFor(records.map(r => r.identity.lotCode)).catch(() => []);
+    build = producerReportHtml; input = {farm, records, visits: data.visits.filter(v => v.producer.code === farm.code), findings: data.findings.filter(own), followups: data.followups.filter(own), photos: data.photos.filter(own), features};
+    title = `Expediente_${safeName(farm.name)}_${fileDate()}`;
+  } else if (kind === 'pendientes') {
+    // Modo y período en la ruta: pendientes/MODO_DESDE_HASTA (la ruta anterior «pendientes/todo» sigue funcionando).
+    const parts = String(arg || '').split('_'), ag = {mode: R.AGENDA_MODES[parts[0]] ? parts.shift() : 'todos'};
+    ag.from = isDate(parts[0]) ? parts[0] : weekAgo; ag.to = isDate(parts[1]) ? parts[1] : todayIso;
+    recompute = () => { input = {...data, ...ag}; history.replaceState(null, '', `#/informe/pendientes/${ag.mode}_${ag.from}_${ag.to}`); };
+    extraBar = () => `<div class="vc-report-filters vc-no-print" data-agenda-bar><div class="vc-seg vc-seg--wrap" role="group" aria-label="Pendientes">${Object.entries(R.AGENDA_MODES).map(([k, l]) => `<button type="button" data-ag-mode="${k}" aria-pressed="${ag.mode === k}">${esc(l)}</button>`).join('')}</div>
+      ${ag.mode === 'periodo' ? `<label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-ag="from" value="${ag.from}"></label><label class="vc-field vc-field--inline"><span>Hasta</span><input type="date" class="vc-input vc-input--pill" data-ag="to" value="${ag.to}"></label>` : ''}</div>`;
+    extraBar.change = e => { const k = e.target.dataset.ag; if (!k || !isDate(e.target.value)) return false; ag[k] = e.target.value; return true; };
+    extraBar.click = e => { const b = e.target.closest('[data-ag-mode]'); if (!b) return false; ag.mode = b.dataset.agMode; return true; };
+    recompute(); build = pendingReportHtml; title = `Agenda_seguimiento_${fileDate()}`;
+  } else if (kind === 'evidencias') {
+    // Filtros en cascada opcionales: período → zona → productor → finca → suerte → tema (en la ruta, para recargar igual).
+    const r0 = range(), ef = {from: isDate(r0.from) ? r0.from : weekAgo, to: isDate(r0.to) ? r0.to : todayIso};
+    for (const l of EVIDENCE_LEVELS) ef[l] = params.get(l) || '';
+    const F = new Map(data.findings.map(f => [f.id, f])), U = new Map(data.followups.map(f => [f.id, f]));
+    const topicOf = p => { const fu = p.followupId ? U.get(p.followupId) : null, fi = F.get(p.findingId || fu?.findingId), c = p.category || fi?.category;
+      return c ? {id: 'cat:' + c, label: category(c).label} : fu ? {id: 'kind:' + fu.kind, label: KIND[fu.kind].label} : {id: '__none', label: 'Sin tema'}; };
+    let cas = null;
+    recompute = () => {
+      const base = data.photos.filter(p => { const d = civilDate(p.takenAt || p.addedAt || ''); return d >= ef.from && d <= ef.to && (p.thumb || p.blob); });
+      cas = evidenceCascade(base, ef, {topicOf}); for (const l of EVIDENCE_LEVELS) ef[l] = cas.filters[l] || '';
+      input = {from: ef.from, to: ef.to, photos: cas.photos, applied: cas.applied};
+      const q = new URLSearchParams(EVIDENCE_LEVELS.filter(l => ef[l]).map(l => [l, ef[l]])).toString();
+      history.replaceState(null, '', `#/informe/evidencias/${ef.from}_${ef.to}${q ? '?' + q : ''}`);
+    };
+    const ALL = {zona: 'Todas las zonas', productor: 'Todos los productores', finca: 'Todas las fincas', suerte: 'Todas las suertes', tema: 'Todos los temas'};
+    extraBar = () => `<div class="vc-report-filters vc-no-print" data-evfilters><label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-ef="from" value="${ef.from}"></label><label class="vc-field vc-field--inline"><span>Hasta</span><input type="date" class="vc-input vc-input--pill" data-ef="to" value="${ef.to}"></label>
+      ${EVIDENCE_LEVELS.map(l => `<select class="vc-input vc-input--pill" data-ef="${l}" aria-label="${ALL[l]}"><option value="">${ALL[l]}</option>${cas.options[l].map(([v, t]) => `<option value="${esc(v)}" ${ef[l] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`).join('')}
+      ${EVIDENCE_LEVELS.some(l => ef[l]) ? '<button class="vc-btn vc-btn--sm" type="button" data-ef-clear>Quitar filtros</button>' : ''}<span class="vc-muted vc-small" data-ef-count>${cas.photos.length} fotografías</span></div>`;
+    extraBar.change = e => { const k = e.target.dataset.ef; if (!k) return false; if ((k === 'from' || k === 'to') && !isDate(e.target.value)) return false; ef[k] = e.target.value; return true; };
+    extraBar.click = e => { if (!e.target.closest('[data-ef-clear]')) return false; for (const l of EVIDENCE_LEVELS) ef[l] = ''; return true; };
+    recompute(); build = evidenceReportHtml; title = `Evidencias_${fdate(ef.from)}_${fdate(ef.to)}`;
+  } else if (kind === 'evidencia') {
+    const photo = data.photos.find(p => p.id === arg); if (!photo) throw Error('Evidencia no encontrada');
+    const followup = photo.followupId ? data.followups.find(x => x.id === photo.followupId) || null : null;
+    const finding = data.findings.find(f => f.id === (photo.findingId || followup?.findingId)) || null, visit = data.visits.find(v => v.id === (photo.visitId || finding?.visitId || followup?.visitId)) || null;
+    let labeled = null; if (photo.blob) { try { labeled = await labeledPhoto({photo, visit, finding, record: finding?.record || photo.record || null, variant: labelVariant()}); } catch { /* sin etiqueta: se usa el original */ } }
+    build = evidencePhotoReportHtml; input = {photo, labeled, finding, visit, followup}; title = `Evidencia_${safeName(photo.producer?.name || 'sin_identificar')}_${fdate(photo.takenAt || photo.addedAt)}`;
+  } else if (kind === 'atencion' || kind === 'solicitud') {
+    const f = data.followups.find(x => x.id === arg && x.kind === kind); if (!f) throw Error('Registro no encontrado');
+    const visit = f.visitId ? data.visits.find(v => v.id === f.visitId) || null : null, finding = f.findingId ? data.findings.find(x => x.id === f.findingId) || null : null;
+    const photos = data.photos.filter(p => p.followupId === f.id && (p.thumb || p.blob)), resById = new Map(R.reservationsOf(f).map(r => [r.id, r]));
+    const documents = (await D.documentsOf('followups', f.id)).map(d => ({...d, reservationLabel: d.reservationId && resById.get(d.reservationId) ? 'Reserva ' + resById.get(d.reservationId).number : ''}));
+    if (kind === 'atencion') { build = attentionReportHtml; input = {attention: f, derived: data.followups.filter(x => x.attentionId === f.id && !x.removedFromVisit), visit, finding, photos, documents}; title = `Atencion_${safeName(f.producerName || 'general')}_${fdate(f.attendedAt || f.createdAt)}`; }
+    else { build = requestReportHtml; input = {request: f, attention: f.attentionId ? data.followups.find(x => x.id === f.attentionId) || null : null, visit, finding, photos, documents}; title = `Solicitud_${safeName(f.producerName || 'general')}_${fdate(f.createdAt)}`; }
+  } else {
+    const {from, to, inRange} = range();
+    build = periodReportHtml; input = {from, to, visits: data.visits.filter(v => inRange(v.startedAt)), findings: data.findings.filter(f => inRange(f.observedAt)), photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt)),
+      followups: data.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at))), byTechnician: kind === 'tecnico'};
+    title = `${kind === 'tecnico' ? 'Gestion_por_tecnico' : 'Gestion'}_${fdate(from)}_${fdate(to)}`;
+  }
+  const seg = (name, items, cur) => `<div class="vc-seg" role="group" aria-label="${esc(name)}">${items.map(([v, l]) => `<button type="button" data-opt="${esc(name)}" data-val="${v}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
+  const toolbar = o => `<div class="vc-report-opts vc-no-print" data-opts>${seg('color', [['color', 'Color'], ['gris', 'Escala de grises']], o.color)}${seg('chrono', [['asc', 'Cronología ↑'], ['desc', 'Cronología ↓']], o.chrono)}${seg('photos', [['true', 'Con fotos'], ['false', 'Sin fotos']], o.photos)}${seg('map', [['true', 'Con mapa'], ['false', 'Sin mapa']], o.map)}</div>`;
+  const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div><div data-toolbar></div><div class="vc-report-wrap" data-report></div>`);
+  const paint = () => { const o = reportOptions(); $('[data-toolbar]', el).innerHTML = toolbar(o) + (extraBar ? extraBar() : ''); $('[data-report]', el).innerHTML = renderReport(build, input, o); };
+  if (extraBar) el.addEventListener('change', e => { if (extraBar.change(e)) { recompute(); paint(); } });
+  paint();
+  document.title = title;
+  view.cleanup.push(() => { document.title = 'Visitas de Campo'; });
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-print]')) window.print();
+    if (extraBar?.click(e)) { recompute(); paint(); return; }
+    const b = e.target.closest('[data-opt]');
+    if (b) { const o = reportOptions(), v = b.dataset.val; o[b.dataset.opt] = v === 'true' ? true : v === 'false' ? false : v; try { localStorage.setItem(REPORT_OPTS_KEY, JSON.stringify(o)); } catch { /* sin almacenamiento */ } paint(); }
+  });
+}
+
+/* ---------- Datos, respaldos y configuración ---------- */
+/* ---------- Sincronización en vivo (1.6.3) ----------
+   Los contadores de la pantalla Datos se actualizan solos con los eventos de sincronización y los cambios locales
+   (también los de otra pestaña). Solo se lee IndexedDB y la cola; no se hace ninguna petición al servidor. */
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('r') ? 'es' : 's'}`;
+const STATE_TONE = {local: '', pendiente: 'vc-chip--warn', sincronizando: 'vc-chip--run', sincronizado: 'vc-chip--ok', atencion: 'vc-chip--err'};
+function syncHead(sum) {
+  if (!sum.configured) return ['', 'No configurada · Guardado localmente', 'local'];
+  if (sum.sessionEnded) return ['', 'Sesión cerrada', 'local'];
+  const st = sum.state, nPend = sum.pendingRecords + sum.pendingPhotos;
+  const detail = st === 'atencion' ? (sum.sessionExpired ? 'sesión vencida' : [sum.conflicts.length ? plural(sum.conflicts.length, 'conflicto') : '', sum.errors ? plural(sum.errors, 'error') : ''].filter(Boolean).join(' · '))
+    : st === 'pendiente' ? `${nPend} pendiente${nPend === 1 ? '' : 's'}` : '';
+  return [STATE_TONE[st], `${SY.OVERALL_LABEL[st]}${detail ? ' · ' + detail : ''}`, st];
+}
+/** Avisos de cuota de originales y de operaciones del almacenamiento (los devuelve el servidor en el ciclo). */
+function quotaNotes(sum) {
+  const gb = n => (n / 1e9).toLocaleString('es', {maximumFractionDigits: 2}), qt = sum.quota, qb = qt?.bytes, qo = qt?.ops;
+  const quotaNote = !qb?.level ? '' : qb.level === 'bloqueo' ? `<p class="vc-note vc-note--err">${icon('alert')}<span>Almacenamiento de originales <strong>lleno</strong> (${gb(qb.used)} de ${gb(qb.block)} GB): no se aceptan más fotos en el servidor. Las fotos pendientes siguen guardadas en el teléfono; avisá a la administración.</span></p>`
+    : qb.level === 'alerta' ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Almacenamiento de originales al <strong>${Math.round(qb.percentOfBlock)} %</strong> del límite (${gb(qb.used)} de ${gb(qb.block)} GB). Avisá a la administración antes de que se bloquee.</span></p>`
+    : qb.level === 'aviso' ? `<p class="vc-note">${icon('info')}<span>Almacenamiento de originales en <strong>${gb(qb.used)} GB</strong> (aviso desde ${gb(qb.warn)} GB; límite ${gb(qb.block)} GB).</span></p>` : '';
+  const opsNote = !qo?.A || !qo?.B ? '' : ['A', 'B'].some(c => qo[c].level === 'bloqueo') ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Se alcanzó el tope mensual de operaciones del almacenamiento (${qo.A.level === 'bloqueo' ? 'subidas' : 'lecturas'}); se renueva el primer día del mes. Los datos siguen sincronizándose.</span></p>`
+    : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
+  return quotaNote + opsNote;
+}
+/* 1.6.5: piezas de Datos que dependen de los registros y fotos del equipo; liveSync las repinta sin reconstruir la pantalla. */
+const storageLine = (visits, photos, storage) => `${visits.length} visitas · ${photos.length} fotos · ${fmb(storage.usage)} usados${storage.quota ? ` de ${fmb(storage.quota)}` : ''}`;
+const backupCountsHtml = photos => Object.entries(BACKUP_STATES).map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${photos.filter(p => backupStateOf(p) === k).length}</dd></div>`).join('');
+const pendingOf = photos => photos.filter(p => p.blob && backupStateOf(p) !== 'confirmada').reduce((s, p) => s + p.size, 0);
+const setHtml = (node, html) => { if (node && node.innerHTML !== html) node.innerHTML = html; };
+/** Aviso de retirada (1.6.4): se pinta al abrir Datos y se repinta en vivo con los indicadores. Solo lectura local. */
+function removalNoticeHtml(removal, avail) {
+  const blockedNote = `<p class="vc-note vc-note--warn" data-removal="blocked">${icon('alert')}<span>${esc(removalText(removal))}</span></p>`;
+  return !removal.ok ? blockedNote : !avail.ok ? `<p class="vc-note" data-removal="unavailable">${icon('info')}<span>${esc(avail.reason)}</span></p>`
+    : `<p class="vc-note" data-removal="ok">${icon('check')}<span>Registros y fotos confirmados por el servidor${removal.completable.length ? ` (${removal.completable.length} original${removal.completable.length === 1 ? '' : 'es'} se confirmará${removal.completable.length === 1 ? '' : 'n'} al preparar)` : ''}.${removal.toVerify.length ? ` ${removal.toVerify.length} documento${removal.toVerify.length === 1 ? '' : 's'} se comprobará${removal.toVerify.length === 1 ? '' : 'n'} contra los respaldos ZIP que elijas en el paso de retirada.` : ''}</span></p>`;
+}
+function syncLiveHtml(sum) {
+  const cell = (k, label, n, tone = '') => `<div class="${n && tone ? 'is-' + tone : ''}"><dt>${label}</dt><dd data-sync-n="${k}">${n}</dd></div>`;
+  return `<dl class="vc-agro vc-syncgrid">${cell('records', 'Registros pendientes', sum.pendingRecords, 'warn')}${cell('photos', 'Fotos pendientes', sum.pendingPhotos, 'warn')}${cell('errors', 'Con error', sum.errors, 'err')}${cell('conflicts', 'Conflictos', sum.conflicts.length, 'err')}
+      ${cell('missing', 'Originales por descargar', sum.missingOriginals, 'warn')}${cell('synced', 'Sincronizados', sum.synced)}</dl>
+    <p class="vc-muted vc-small" data-sync-last>Última sincronización: ${sum.lastSyncAt ? fdt(sum.lastSyncAt) : 'todavía no'}${sum.running ? ' · <strong>sincronizando ahora…</strong>' : ''}${sum.online ? '' : ' · sin conexión'} · automática al guardar, al recuperar la conexión y cada minuto.</p>
+    ${quotaNotes(sum)}
+    ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(SY.reasonText(sum.lastError.message))}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
+    ${sum.errorDetails.length ? `<div class="vc-syncerr" data-sync-errors><p class="vc-label">Registros que requieren atención (${sum.errorDetails.length})</p>${sum.errorDetails.slice(0, 20).map(x => `<div class="vc-note vc-note--warn vc-syncerr__item" data-sync-error="${esc(x.key)}">${icon('alert')}<span><strong>${esc(x.type)}</strong>${x.farm ? ` · ${esc(x.farm)}` : ''}${x.lots ? ` · Suerte ${esc(x.lots)}` : ''}${x.date ? ` · ${fdt(x.date)}` : ''}<br>${esc(x.reason)}${x.attempts > 1 ? ` <span class="vc-muted vc-small">(${x.attempts} intentos)</span>` : ''} <span class="vc-muted vc-small">· ref. ${esc(x.shortId)}</span></span></div>`).join('')}${sum.errorDetails.length > 20 ? `<p class="vc-muted vc-small">… y ${sum.errorDetails.length - 20} más.</p>` : ''}</div>` : ''}
+    ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}`;
+}
+/** Suscribe la tarjeta de sincronización a los eventos; se desuscribe sola cuando la vista deja de estar en pantalla. */
+function liveSync(el) {
+  let t = null, offs = [];
+  const stop = () => { clearTimeout(t); offs.forEach(f => f()); offs = []; };
+  const paint = async () => {
+    const box = $('[data-sync-live]', el), chip = $('[data-sync-state]', el); if (!el.isConnected || !box) { stop(); return; }
+    const sum = await SY.summary().catch(() => null); if (!sum || !el.isConnected) return;
+    box.innerHTML = syncLiveHtml(sum);
+    if (chip) { const h = syncHead(sum); chip.className = `vc-chip ${h[0]}`; chip.textContent = h[1]; chip.dataset.state = h[2]; }
+    // 1.6.4: el aviso de retirada y el botón siguen el estado vigente (IndexedDB y configuración local, sin red). Solo se
+    // reemplaza ese aviso, y solo si cambió: los formularios de la pantalla no se repintan. La retirada vuelve a comprobarse
+    // completa al pulsar el botón y dentro de la transacción que borra.
+    const notice = $('[data-removal-live]', el), btn = $('[data-sync-remove]', el);
+    if (notice || btn) {
+      const [removal, avail] = await Promise.all([SY.removalCheck(), SY.removalAvailability()]).catch(() => [null, null]);
+      if (!removal || !avail || !el.isConnected) return;
+      const html = removalNoticeHtml(removal, avail);
+      if (notice && notice.dataset.html !== html) { notice.innerHTML = html; notice.dataset.html = html; }
+      if (btn) { btn.hidden = !avail.ok; if (removal.ok) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); }
+    }
+    const line = $('[data-storage-line]', el), bc = $('[data-backup-counts]', el), pb = $('[data-backup-pending]', el);
+    if (line || bc || pb) {
+      const [visits, photos, storage] = await Promise.all([store.all('visits'), store.all('photos'), store.storageState()]).catch(() => [null, null, null]);
+      if (!photos || !el.isConnected) return;
+      await refreshBackupIndex();
+      if (line) setHtml(line, storageLine(visits, photos, storage));
+      setHtml(bc, backupCountsHtml(photos)); setHtml(pb, fmb(pendingOf(photos)));
+    }
+  };
+  const later = () => { clearTimeout(t); t = setTimeout(paint, 200); };
+  offs = [SY.onSync(later), store.onLocalChange(later), store.onExternalChange(later)];
+  const on = () => later(); addEventListener('online', on); addEventListener('offline', on); offs.push(() => { removeEventListener('online', on); removeEventListener('offline', on); });
+  return stop;
+}
+/* ---------- 1.6.6: borrador del formulario Configuración de Datos ----------
+   Vive en la memoria de ESTA pestaña, separado del DOM: si Datos se vuelve a pintar (actualización ordinaria, llamada
+   directa a viewData, navegación), los cambios sin guardar se reponen, con el foco y el cursor del nombre si los tenía.
+   Solo «Nombre del técnico», categorías favoritas y ubicación automática: nunca servidor, usuario, contraseña ni
+   tokens. Nunca se guarda como configuración: eso lo hace solo el botón Guardar. Se descarta al guardar, con el acceso
+   local bloqueado, con la sesión cerrada y si cambia la identidad del equipo o la sesión (época). */
+let cfgDraft = null, shownSession = null;
+/** Sesión que muestra la pantalla Datos pintada por última vez (la usa app.js para distinguir un cambio real de sesión). */
+export const datosShownSession = () => shownSession;
+export const sessionKey = c => JSON.stringify([c?.endpoint ?? null, c?.user ?? null, c?.environment ?? null, c?.epoch ?? null, !!c?.sessionExpired, !!c?.sessionEnded]);
+const draftScope = cfg => JSON.stringify([store.boundIdentity() ?? null, cfg?.sessionEnded ? 'cerrada' : cfg?.epoch ?? null]);
+const readCfg = el => ({author: $('[data-author]', el).value, favorites: $$('[data-fav]', el).filter(i => i.checked).map(i => i.value), gpsAuto: $('[data-gpsauto]', el).checked});
+const sameCfg = (a, b) => a.author === b.author && a.gpsAuto === b.gpsAuto && a.favorites.join() === b.favorites.join();
+/** Antes de reemplazar la pantalla: foco y cursor del nombre, tal como están en el DOM que se va a descartar. */
+function keepCaret() {
+  const prev = $('[data-author]');
+  if (cfgDraft && prev && document.activeElement === prev) cfgDraft.caret = [prev.selectionStart, prev.selectionEnd];
+}
+function bindCfgDraft(el, saved, scope) {
+  const input = $('[data-author]', el), dirty = $('[data-cfg-dirty]', el);
+  if (cfgDraft && cfgDraft.scope !== scope) cfgDraft = null;   // otra identidad o sesión: el borrador no se traslada
+  if (cfgDraft) {
+    const v = cfgDraft.values;
+    input.value = v.author; $$('[data-fav]', el).forEach(i => { i.checked = v.favorites.includes(i.value); }); $('[data-gpsauto]', el).checked = v.gpsAuto;
+    if (cfgDraft.caret) { input.focus({preventScroll: true}); try { input.setSelectionRange(...cfgDraft.caret); } catch { /* sin selección */ } }
+  }
+  const mark = () => { if (dirty) dirty.hidden = !cfgDraft; };
+  const capture = () => {
+    const values = readCfg(el);
+    cfgDraft = sameCfg(values, saved) ? null : {scope, values, caret: document.activeElement === input ? [input.selectionStart, input.selectionEnd] : cfgDraft?.caret ?? null};
+    mark();
+  };
+  $('[data-cfg-form]', el).addEventListener('input', capture); $('[data-cfg-form]', el).addEventListener('change', capture);
+  // Salir del campo por decisión del usuario (sigue en pantalla) olvida el foco; una reconstrucción no. Chromium emite
+  // «blur» ANTES de quitar el nodo, por eso se comprueba después: si el campo ya no está en el documento, fue reemplazado.
+  input.addEventListener('blur', () => setTimeout(() => { if (cfgDraft && input.isConnected && document.activeElement !== input) cfgDraft.caret = null; }, 0));
+  mark();
+  return {saved: () => { Object.assign(saved, readCfg(el)); cfgDraft = null; mark(); }};
+}
+export async function viewData() {
+  const [photos, backups, storage, visits, authorName, favs, gpsAuto, syncCfg] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true), store.getSetting('sync', null)]);
+  await refreshBackupIndex();
+  const [sum, endpoint, lock, removal, avail, documents, deviceId, owner] = await Promise.all([SY.summary(), SY.lastEndpoint(), SY.lockState(), SY.removalCheck(), SY.removalAvailability(), store.all('documents'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
+  const key = ownerKey(owner), visibleDocs = lock.locked ? [] : documents.filter(d => !d.removedAt && docContentVisible(d, key));
+  const fingerprints = new Map(await Promise.all(visibleDocs.map(async d => [d.id, await declaredFingerprint(d)])));
+  const docCtx = {deviceId, coverage: coverageIndex(backups, key), fingerprints}, dsum = D.docsSummary(visibleDocs, docCtx);
+  const quarantine = lock.locked ? [] : await D.quarantineDocuments(), isolated = lock.locked ? 0 : documents.filter(d => !docContentVisible(d, key) && !quarantine.some(q => q.id === d.id)).length;
+  const ROLE = {admin: 'Administración', supervisor: 'Supervisión', tecnico: 'Técnico'}, SCOPE = {productor: 'Productor', finca: 'Finca', zona: 'Zona'};
+  const loginForm = (open, note) => `<details class="vc-details" ${open ? 'open' : ''}><summary>${icon('settings')}${sum.configured ? 'Volver a iniciar sesión' : 'Conectar con un servidor autorizado'}${icon('chevron')}</summary><div class="vc-details__body">
+          ${note || ''}
+          <label class="vc-field"><span>Servidor (HTTPS)</span><input data-sync-endpoint inputmode="url" placeholder="https://…" value="${esc(sum.endpoint || endpoint || '')}"></label>
+          <div class="vc-grid2"><label class="vc-field"><span>Usuario (correo)</span><input data-sync-user autocomplete="username" inputmode="email"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-sync-pass autocomplete="current-password"></label></div>
+          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
+          <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo los tokens de la sesión, en este dispositivo. Los permisos (productor, finca o zona) los aplica el servidor.</p></div></details>`;
+  const head = lock.locked ? ['vc-chip--warn', 'Acceso local bloqueado'] : syncHead(sum);
+  shownSession = sessionKey(syncCfg);
+  if (lock.locked) { cfgDraft = null; return viewLocked({lock, head, loginForm, backups}); }   // bloqueo: el borrador se descarta
+  keepCaret();
+  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state data-state="${esc(head[2] || '')}">${head[1]}</span></div>
+      ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || '')}</strong>${sum.user?.role ? ` · ${esc(ROLE[sum.user.role] || sum.user.role)}` : ''} en ${esc(sum.endpoint)}${sum.environment ? ` · entorno <strong data-sync-env>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>` : ''}.</p>
+        ${sum.environment && sum.environment !== 'produccion' ? `<p class="vc-note vc-note--warn">${icon('info')}<span>Entorno de <strong>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>: los registros enviados quedan marcados como de prueba y el servidor no los mezcla con los operativos.</span></p>` : ''}
+        ${sum.user?.assignments?.length ? `<p class="vc-muted vc-small">Asignaciones: ${sum.user.assignments.map(a => `${esc(SCOPE[a.scope] || a.scope)} ${esc(a.value)}`).join(' · ')}</p>` : ''}
+        ${sum.sessionExpired ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>La sesión venció. Los registros siguen guardados en el teléfono y se enviarán al volver a iniciar sesión con el mismo usuario.</span></p>${loginForm(true)}` : ''}
+        <div data-sync-live aria-live="polite">${syncLiveHtml(sum)}</div>
+        <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired || sum.sessionEnded ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}${sum.sessionEnded ? '' : `<button class="vc-btn" type="button" data-sync-end>Cerrar sesión</button>`}<button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'} ${avail.ok ? '' : 'hidden'}>Retirar datos del equipo</button></div>
+        <div data-removal-live>${removalNoticeHtml(removal, avail)}</div>
+        <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> exige sesión activa, conexión, volver a verificar tu identidad y elegir en ese paso los respaldos ZIP: borra solo si cada registro, foto y documento puede recuperarse tal como está ahora. Los documentos en cuarentena y los archivos de la carpeta local nunca se borran.</p>`
+      : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
+        ${loginForm(false)}`}</section>
+    <section class="vc-card vc-form" data-cfg-form><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2><span class="vc-chip vc-chip--warn" data-cfg-dirty hidden>Cambios sin guardar</span></div>
+      <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
+      <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>
+      <div><p class="vc-label" style="margin-bottom:6px">Categorías favoritas (registro rápido)</p><div class="vc-opts">${CATEGORIES.map(c => `<label class="vc-opt"><input type="checkbox" value="${c.id}" data-fav ${favs.includes(c.id) ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>
+      <div class="vc-row-actions"><button class="vc-btn vc-btn--soft" type="button" data-save-cfg>Guardar</button></div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('archive')}Almacenamiento</h2></div>
+      <p data-storage-line>${storageLine(visits, photos, storage)}</p>
+      ${storage.ratio !== null && storage.ratio > 0.8 ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Espacio casi lleno: exportá un respaldo y confirmalo.</span></p>` : ''}
+      <p class="vc-muted">${storage.persisted ? 'Almacenamiento persistente concedido: el navegador no borrará estos datos por falta de espacio.' : 'Sin almacenamiento persistente: exportá respaldos con frecuencia.'}</p>
+      ${storage.persisted ? '' : `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-persist>Solicitar almacenamiento persistente</button></div>`}
+      <dl class="vc-agro" style="margin-top:10px" data-backup-counts>${backupCountsHtml(photos)}</dl>
+      <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
+    <section class="vc-card" data-docs-data><div class="vc-card__head"><h2>${icon('folder')}Documentos en este equipo</h2><span class="vc-muted vc-small">${visibleDocs.length}</span></div>
+      <dl class="vc-agro"><div><dt>Copia verificada</dt><dd data-docn="local">${dsum.local}</dd></div><div><dt>Sin verificar</dt><dd data-docn="unverified">${dsum.unverified}</dd></div><div><dt>No encontrados o dañados</dt><dd data-docn="missing">${dsum.missing}</dd></div>
+        <div><dt>Solo ficha o miniatura</dt><dd data-docn="ficha">${dsum.fichaOnly}</dd></div><div><dt>Respaldo comprobado</dt><dd data-docn="zip">${dsum.inBackup}</dd></div><div><dt>En cuarentena</dt><dd data-docn="review">${quarantine.length}</dd></div></dl>
+      <p class="vc-muted vc-small">${esc(D.DOC_SYNC_LABELS['no-habilitada'])}: los documentos solo existen en este equipo, en la carpeta local y en los respaldos ZIP que comprobaste.</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-docs-verify>${icon('check')}Comprobar copias</button>${D.folderSupported() ? `<button class="vc-btn" type="button" data-docs-relink>${icon('folder')}Revincular desde la carpeta</button>` : ''}</div>
+      ${quarantine.length || isolated ? `<p class="vc-label" style="margin-top:10px" data-quarantine>Documentos en cuarentena</p><p class="vc-muted vc-small">Documentos anteriores a 1.6, creados sin sesión o restaurados de respaldos sin dueño. No se muestran, no se envían y no se retiran. Se recuperan solo con evidencia: el registro al que pertenecen está confirmado por el servidor para tu usuario.</p>
+        ${quarantine.filter(q => q.recoverable).length > 1 && sum.configured && !sum.sessionEnded ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary vc-btn--sm" type="button" data-doc-recover-all>Recuperar todos (${quarantine.filter(q => q.recoverable).length})</button></div>` : ''}
+        <div class="vc-list" data-review-list>${quarantine.map(q => `<div class="vc-item" data-review="${esc(q.id)}"><span class="vc-item__ic">${icon('folder')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(D.docType(q.docType).label)} · ${fdt(q.createdAt)}</span><span class="vc-item__sub">${q.recoverable ? 'Procedencia verificable' : esc(q.reason || '')}</span></span>${q.recoverable && sum.configured && !sum.sessionEnded ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-recover="${esc(q.id)}">Recuperar</button>` : ''}</div>`).join('')}</div>
+        ${isolated ? `<p class="vc-muted vc-small" data-isolated>${isolated} documento${isolated === 1 ? '' : 's'} de otra identidad aislado${isolated === 1 ? '' : 's'} en este equipo (no se muestran).</p>` : ''}` : ''}
+      <div data-docs-report role="status"></div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldo</h2></div>
+      <p>Pendiente: <span data-backup-pending>${fmb(pendingOf(photos))}</span> · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono. Incluye fotos, fichas y copias de documentos.</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-backup="pending">${icon('download')}Exportar pendientes</button><button class="vc-btn" type="button" data-backup="all">Exportar todo</button></div>
+      <p class="vc-muted vc-small" style="margin-top:6px">Guardá los archivos en la computadora o en OneDrive empresarial y después <strong>comprobalos</strong>: elegí de nuevo los archivos guardados para verificar cada ficha y copia (SHA-256). Un respaldo generado no protege nada hasta comprobarlo.</p>
+      ${backupList(backups)}
+      <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
+      <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
+  liveSync(el);
+  const draft = bindCfgDraft(el, {author: authorName, favorites: [...favs], gpsAuto}, draftScope(syncCfg));
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-sync-login]')) {
+      const b = e.target.closest('[data-sync-login]'); b.disabled = true;
+      try {
+        const {user, adopted, review} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value);
+        toast(`Sesión iniciada: ${user.name}${adopted ? ` · ${adopted} registro${adopted === 1 ? '' : 's'} del teléfono se enviarán a su nombre` : ''}${review ? ` · ${review} documento${review === 1 ? '' : 's'} en cuarentena` : ''}`); await SY.syncNow(); await viewData();
+      } catch (err) { toast(err.message, {kind: 'error'}); b.disabled = false; }
+      return;
+    }
+    if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'}); await viewData(); return; }
+    if (await sessionActions(e, el)) return;
+    const rs = e.target.closest('[data-resolve]'); if (rs) { await SY.resolveConflict(rs.dataset.resolve, rs.dataset.choice); await SY.syncNow(); await viewData(); return; }
+    if (e.target.closest('[data-docs-verify]')) { const r = await D.verifyDocuments(); toast(r.corrupt.length ? `${r.corrupt.length} copia${r.corrupt.length === 1 ? '' : 's'} dañada${r.corrupt.length === 1 ? '' : 's'}; ${r.ok} verificada${r.ok === 1 ? '' : 's'}` : `${r.ok} copia${r.ok === 1 ? '' : 's'} verificada${r.ok === 1 ? '' : 's'}`, {kind: r.corrupt.length ? 'error' : 'info'}); await viewData(); return; }
+    if (e.target.closest('[data-docs-relink]')) {
+      try { const r = await D.relinkFromFolder(); await viewData(); $('[data-docs-report]')?.insertAdjacentHTML('beforeend', `<p class="vc-note" style="margin-top:8px">${icon('folder')}<span>Carpeta revisada: ${r.scanned} archivo${r.scanned === 1 ? '' : 's'} · ${r.matched.length} original${r.matched.length === 1 ? '' : 'es'} comprobado${r.matched.length === 1 ? '' : 's'} por SHA-256${r.unmatched.length ? ` · ${r.unmatched.length} sin documento asociado (no se adoptan: ${esc(r.unmatched.slice(0, 5).map(u => u.name).join(', '))}${r.unmatched.length > 5 ? '…' : ''})` : ''}.</span></p>`); }
+      catch (err) { if (err.name !== 'AbortError') toast(err.message, {kind: 'error'}); }
+      return;
+    }
+    if (e.target.closest('[data-doc-recover-all]')) { e.target.closest('[data-doc-recover-all]').disabled = true;
+      try { const r = await D.recoverAll(); toast(`${r.recovered} documento${r.recovered === 1 ? '' : 's'} recuperado${r.recovered === 1 ? '' : 's'}${r.kept.length ? ` · ${r.kept.length} se conserva${r.kept.length === 1 ? '' : 'n'} en cuarentena (sin evidencia; no se borra${r.kept.length === 1 ? '' : 'n'})` : ''}`); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); await viewData(); }
+      return; }
+    const rec = e.target.closest('[data-doc-recover]'); if (rec) { try { await D.recoverDocument(rec.dataset.docRecover); toast('Documento recuperado (queda registrada la evidencia)'); await viewData(); } catch (err) { toast(err.message, {kind: 'error'}); } return; }
+    const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
+    if (t.matches('[data-save-cfg]')) {
+      await store.setSetting('author', $('[data-author]', el).value.trim()); const auto = $('[data-gpsauto]', el).checked; await store.setSetting('gpsAuto', auto);
+      await store.setSetting('favorites', $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8)); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
+    }
+    if (t.matches('[data-persist]')) { const ok = await store.requestPersistence(); toast(ok ? 'Almacenamiento persistente concedido' : 'El navegador no lo concedió; seguí exportando respaldos'); await viewData(); }
+    if (t.matches('[data-backup]')) {
+      t.disabled = true;
+      try { const b = await buildBackup({scope: t.dataset.backup}); for (const p of b.parts) download(p.blob, p.name); await markExported(b); toast(`Respaldo generado en ${b.parts.length} archivo${b.parts.length > 1 ? 's' : ''}. Guardalo fuera del teléfono y comprobalo eligiéndolo de nuevo.`); await viewData(); }
+      catch (err) { toast('No se pudo preparar el respaldo: ' + err.message, {kind: 'error'}); t.disabled = false; }
+    }
+  });
+  el.addEventListener('change', async e => {
+    if (e.target.matches('[data-verify]') && e.target.files.length) { await runVerify([...e.target.files], el); e.target.value = ''; return; }
+    if (!e.target.matches('[data-restore]') || !e.target.files.length) return;
+    let r; try { r = await restoreBackup([...e.target.files]); } catch (err) { toast(err.message, {kind: 'error'}); e.target.value = ''; return; }
+    e.target.value = '';
+    const dr = r.documents;
+    $('[data-report]', el).innerHTML = `<div class="vc-note" style="margin-top:10px;display:block" data-restore-report><p><strong>Restauración terminada</strong> · ${r.parts} parte${r.parts === 1 ? '' : 's'} aceptada${r.parts === 1 ? '' : 's'}${r.rejected.length ? ` · <strong>${r.rejected.length} rechazada${r.rejected.length === 1 ? '' : 's'} (no se escribió nada de ella${r.rejected.length === 1 ? '' : 's'})</strong>` : ''}</p>
+      <p>Visitas: ${r.visits.added} nuevas · ${r.visits.updated} actualizadas · ${r.visits.keptLocal} se conservaron las del teléfono.</p>
+      <p>Hallazgos: ${r.findings.added} nuevos · ${r.findings.updated} actualizados. Seguimientos: ${r.followups.added} nuevos · ${r.followups.updated} actualizados.</p>
+      <p>Fotos: ${r.photos.restored} restauradas · ${r.photos.alreadyPresent} ya estaban${r.photos.corrupt.length ? ` · <strong>${r.photos.corrupt.length} dañadas (no se guardaron)</strong>` : ''}${r.photos.conflicts.length ? ` · <strong>${r.photos.conflicts.length} con contenido distinto al del teléfono (se conservó la del teléfono)</strong>` : ''}${r.photos.missing.length ? ` · ${r.photos.missing.length} faltantes` : ''}${r.photos.stillUnavailable ? ` · ${r.photos.stillUnavailable} siguen sin original` : ''}.</p>
+      <p data-restore-docs>Documentos: ${dr.added} nuevos · ${dr.repaired} copias reparadas · ${dr.updated} fichas actualizadas${dr.review ? ` · ${dr.review} en cuarentena (sin dueño verificable)` : ''}${dr.conflicts.length ? ` · <strong>${dr.conflicts.length} con copia distinta (se conservó la local)</strong>` : ''}${dr.damaged.length ? ` · <strong>${dr.damaged.length} archivos dañados o de tipo distinto (no se guardaron)</strong>` : ''}${dr.fichaOnly.length ? ` · <strong>${dr.fichaOnly.length} solo con ficha (falta su copia: elegí la parte que la contiene)</strong>` : ''}.</p>
+      ${r.rejected.map(x => `<p data-rejected><strong>${esc(x.file)}</strong>: rechazado — ${esc(x.reason)}.</p>`).join('')}
+      ${r.incomplete.map(i => `<p><strong>Respaldo del ${fdt(i.createdAt)} incompleto:</strong> falta${i.missing.length > 1 ? 'n' : ''} la${i.missing.length > 1 ? 's' : ''} parte${i.missing.length > 1 ? 's' : ''} ${i.missing.join(', ')} de ${i.total}.</p>`).join('')}
+      ${r.incompleteItems.length ? `<details class="vc-details"><summary>${icon('info')}Elementos incompletos (${r.incompleteItems.length})${icon('chevron')}</summary><div class="vc-details__body vc-small">${r.incompleteItems.map(i => `${esc(i.kind)} ${esc(i.id.slice(-8))}: ${esc(i.reason)} (${esc(i.file)})`).join('<br>')}</div></details>` : ''}</div>`;
+  });
+}
+
+const removalText = v => SY.removalText(v);
+/** Lista de respaldos: generado ≠ comprobado. La comprobación es evidencia HISTÓRICA (referencia de 30 días); para
+ *  retirar datos hay que volver a elegir y comprobar los ZIP dentro de ese flujo. */
+function backupList(backups) {
+  const days = at => Math.floor((Date.now() - Date.parse(at)) / 86400000);
+  return `<div class="vc-list" style="margin-top:8px" data-backup-list>${backups.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(b => {
+    const docs = new Set(b.parts.flatMap(p => (p.docs || []).map(d => d.id))).size, v = b.verified;
+    const state = !v ? `<span class="vc-chip" data-backup-state="generado">Generado, sin comprobar</span>`
+      : !v.snapshotId ? `<span class="vc-chip" data-backup-state="anterior">Comprobación anterior a 1.6.1 (no vale como evidencia)</span>`
+      : v.missingParts?.length ? `<span class="vc-chip vc-chip--warn" data-backup-state="parcial">Comprobado en parte (faltan ${v.missingParts.join(', ')})</span>`
+      : `<span class="vc-chip ${days(v.at) > BACKUP_EVIDENCE_REFERENCE_DAYS ? 'vc-chip--warn' : 'vc-chip--ok'}" data-backup-state="comprobado">Comprobado ${fdt(v.at)}${days(v.at) > BACKUP_EVIDENCE_REFERENCE_DAYS ? ` (hace ${days(v.at)} días)` : ''}</span>`;
+    const nParts = b.parts.length || v?.totalParts || v?.parts?.length || 0;
+    return `<div class="vc-item" data-backup-item="${esc(b.id)}"><span class="vc-item__ic">${icon('archive')}</span><span class="vc-item__body"><span class="vc-item__title">${fdt(b.createdAt)}${b.external ? ' · comprobado desde archivo' : ''}</span><span class="vc-item__sub">${nParts} parte${nParts === 1 ? '' : 's'} · ${b.parts.reduce((s, p) => s + p.photoIds.length, 0)} fotos · ${docs} documentos${b.parts.length ? ' · ' + fmb(b.parts.reduce((s, p) => s + p.bytes, 0)) : ''}${v ? ` · comprobados: ${v.docs.length} documentos, ${v.photos.length} fotos` : ''}</span><span style="margin-top:4px">${state}</span></span></div>`; }).join('')}</div>`;
+}
+async function runVerify(files, el) {
+  let r; try { r = await verifyBackupFiles(files); } catch (err) { toast(err.message, {kind: 'error'}); return; }
+  await viewData();
+  const box = $('[data-verify-report]'); if (!box) return;
+  box.innerHTML = `<div class="vc-note" style="margin-top:8px;display:block" data-verify-result>${r.verified.map(v => `<p><strong>Respaldo del ${fdt(v.createdAt)}</strong>: ${v.documents} fichas · ${v.copies} copias y ${v.thumbs} miniaturas verificadas · ${v.photos} fotos verificadas${v.missingParts.length ? ` · <strong>faltan las partes ${v.missingParts.join(', ')}</strong>` : ''}.</p>`).join('')}
+    ${(r.legacy || []).map(x => `<p data-verify-legacy><strong>${esc(x.file)}</strong>: ${esc(x.reason)}.</p>`).join('')}
+    ${r.rejected.map(x => `<p><strong>${esc(x.file)}</strong>: rechazado — ${esc(x.reason)}.</p>`).join('')}${r.damaged.length ? `<p><strong>${r.damaged.length} archivo${r.damaged.length === 1 ? '' : 's'} dañado${r.damaged.length === 1 ? '' : 's'} o de tipo distinto</strong>: no cuentan como respaldados.</p>` : ''}
+    <p class="vc-muted vc-small">Comprobar no retira nada. Para retirar datos del equipo se vuelven a elegir los respaldos dentro de ese paso.</p></div>`;
+}
+/** Flujo de retirada (F0-R1): reautenticación + ZIP elegidos en el flujo → autorización de 5 minutos → consentimiento
+ *  expreso → retirada. Nunca se inicia desde «Comprobar». */
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+async function removalFlow(el) {
+  const avail = await SY.removalAvailability();
+  if (!avail.ok) { toast(avail.reason, {kind: 'error'}); return; }
+  const s = sheet(`<div data-removal-flow><p>Retirar los datos borra de este equipo los registros, fotos y documentos de este usuario. Solo procede si cada elemento puede recuperarse <strong>tal como está ahora</strong>: confirmado por el servidor o en los respaldos ZIP que elijas aquí.</p>
+    <label class="vc-field"><span>Respaldos ZIP (todas las partes que contienen tus documentos)</span><input type="file" accept=".zip,application/zip" multiple data-removal-files></label>
+    <div class="vc-grid2"><label class="vc-field"><span>Usuario (correo)</span><input data-removal-user autocomplete="username" inputmode="email"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-removal-pass autocomplete="current-password"></label></div>
+    <p class="vc-muted vc-small">Se vuelve a verificar tu identidad. Los archivos de la carpeta local nunca se borran.</p>
+    <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-removal-prepare>Preparar retirada</button></div><div data-removal-result role="status"></div></div>`, {title: 'Retirar datos del equipo', onClose: () => { void SY.clearRemoval(); }});
+  s.body.addEventListener('click', async ev => {
+    const prep = ev.target.closest('[data-removal-prepare]');
+    if (prep) {
+      prep.disabled = true; const out = $('[data-removal-result]', s.body);
+      try {
+        await D.ensureFolderAccess().catch(() => null);   // permiso de lectura de la carpeta (con el gesto del usuario)
+        out.innerHTML = `<p class="vc-muted vc-small">Comprobando…</p>`;
+        const r = await SY.prepareRemoval({files: [...$('[data-removal-files]', s.body).files], username: $('[data-removal-user]', s.body).value.trim(), password: $('[data-removal-pass]', s.body).value});
+        $('[data-removal-pass]', s.body).value = '';
+        if (!r.ok) {
+          out.innerHTML = `<div class="vc-note vc-note--warn" style="display:block" data-removal-blocked><p>${esc(r.message)}</p>${r.verdict.blockers.slice(0, 8).map(b => `<p class="vc-small">${esc(b.store)} ${esc(String(b.id).slice(-8))}: ${esc(b.reason)}</p>`).join('')}${r.completion?.requeued ? `<p class="vc-small">${r.completion.requeued} original${r.completion.requeued === 1 ? '' : 'es'} vuelve${r.completion.requeued === 1 ? '' : 'n'} a enviarse: sincronizá y prepará de nuevo.</p>` : ''}</div>`;
+          prep.disabled = false; return;
+        }
+        const m = r.summary;
+        out.innerHTML = `<div class="vc-note" style="display:block" data-removal-ready><p><strong>Todo puede recuperarse.</strong> Se retirarán ${pl(m.visits, 'visita', 'visitas')}, ${pl(m.findings, 'hallazgo', 'hallazgos')}, ${pl(m.followups, 'seguimiento', 'seguimientos')}, ${pl(m.photos, 'foto', 'fotos')} y ${pl(m.documents, 'documento', 'documentos')}.${m.preserved ? ` Se conservan ${m.preserved} documento${m.preserved === 1 ? '' : 's'} en cuarentena o de otra identidad.` : ''}</p>
+          <p class="vc-small">Autorización válida hasta ${fdt(r.expiresAt)} (5 minutos, un solo uso). Cualquier cambio en los datos la anula.</p>
+          <label class="vc-opt"><input type="checkbox" data-removal-consent><span>Entiendo que estos datos se borran de este equipo y que se recuperan desde el servidor y los respaldos elegidos.</span></label>
+          <div class="vc-row-actions"><button class="vc-btn vc-btn--danger" type="button" data-removal-go="${esc(r.authId)}">Retirar ahora</button></div></div>`;
+      } catch (err) { out.innerHTML = `<p class="vc-note vc-note--err" data-removal-error>${icon('alert')}<span>${esc(err.message)}</span></p>`; prep.disabled = false; }
+      return;
+    }
+    const go = ev.target.closest('[data-removal-go]');
+    if (go) {
+      go.disabled = true;
+      try { await SY.removeLocalData({authId: go.dataset.removalGo, consent: !!$('[data-removal-consent]', s.body)?.checked}); s.host.remove(); document.body.classList.remove('vc-locked'); toast('Datos retirados de este equipo'); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); go.disabled = err.code === 'CONSENT' ? false : true; if (err.code !== 'CONSENT') $('[data-removal-result]', s.body).insertAdjacentHTML('beforeend', `<p class="vc-small" data-removal-error>${esc(err.message)} Prepará la retirada de nuevo.</p>`); }
+    }
+  });
+}
+/** Cerrar sesión (siempre, también sin conexión) y retirar datos (flujo con autorización). Devuelve true si atendió el clic. */
+async function sessionActions(e, el) {
+  if (e.target.closest('[data-sync-end]')) {
+    if (!(await confirmBox('Cerrar sesión revoca el acceso de este usuario. Los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. Nada se borra. ¿Continuar?', {ok: 'Cerrar sesión', cancel: 'Cancelar'}))) return true;
+    const r = await SY.endSession(); toast(r.locked ? 'Sesión cerrada. Los datos quedan en este equipo con acceso local bloqueado.' : 'Sesión cerrada'); await viewData(); return true;
+  }
+  if (e.target.closest('[data-sync-remove]')) {
+    const pre = await SY.removalCheck();
+    if (!pre.ok) { toast(removalText(pre), {kind: 'error', actions: [{label: 'Exportar respaldo', run: () => $('[data-backup="pending"]', el)?.click()}]}); return true; }
+    await removalFlow(el); return true;
+  }
+  return false;
+}
+/** Acceso local bloqueado: sin registros, fotos ni documentos a la vista. Solo volver a entrar (mismo usuario) o
+ *  comprobar un respaldo. Retirar datos exige antes una sesión activa del dueño (no se ofrece aquí). */
+function viewLocked({lock, head, loginForm, backups}) {
+  const el = mount(`<section class="vc-card vc-form" data-sync-card data-locked><div class="vc-card__head"><h2>${icon('alert')}Acceso local bloqueado</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
+      <p>Este equipo conserva datos de <strong>${esc(lock.name || 'otro usuario')}</strong>${lock.environment ? ` (${esc(SY.ENV_LABEL[lock.environment] || lock.environment)})` : ''}. Para verlos, esa persona debe volver a iniciar sesión. Otro usuario no puede entrar hasta que se retiren.</p>
+      ${loginForm(true, '')}
+      <p class="vc-muted vc-small" data-locked-removal>Para retirar los datos de este equipo, su dueño debe iniciar sesión (con conexión) y usar «Retirar datos del equipo».</p></section>
+    <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldos</h2></div>${backupList(backups)}
+      <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>`);
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-sync-login]')) {
+      const b = e.target.closest('[data-sync-login]'); b.disabled = true;
+      try { const {user} = await SY.login($('[data-sync-endpoint]', el).value.trim(), $('[data-sync-user]', el).value.trim(), $('[data-sync-pass]', el).value); toast(`Sesión iniciada: ${user.name}`); await viewData(); }
+      catch (err) { toast(err.message, {kind: 'error'}); b.disabled = false; }
+      return;
+    }
+    await sessionActions(e, el);
+  });
+  el.addEventListener('change', async e => { if (e.target.matches('[data-verify]') && e.target.files.length) { await runVerify([...e.target.files], el); e.target.value = ''; } });
+}

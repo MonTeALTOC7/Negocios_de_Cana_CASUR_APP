@@ -16,7 +16,7 @@ documental remota. El indicador de entorno de pruebas sigue siempre visible.
 |------|--------|
 | **A. Registrar** | Seis operaciones con icono y color propios (`data-op`): evidencia rápida (petróleo, rellena), hallazgo (verde), visita formal (azul), solicitud (terracota), atención (violeta) y seguimiento (ocre). Cada una abre su destino directo, sin pasos adicionales. Hay 2 columnas en el teléfono, 3 en tableta y 6 en escritorio ancho. |
 | **B. Contexto agronómico** | Nuevo bloque reutilizable `agroContextHtml` (`components.js`, `[data-agro-ctx]`). Muestra productor y hacienda, código de finca, suerte(s), área, variedad, edad, número de corte y sistema de riego. Solo aparece lo disponible. Con una suerte se ve una ficha de datos; con varias, una fila por suerte. Una etiqueta indica si el dato es **vigente** («Maestro al dd») o **histórico** («Histórico · Maestro al dd»), según la fecha del registro. Lee el Maestro con las funciones existentes (`agroCard`, `ageLabel`), sin recalcular ni escribir nada. |
-| **C. Visita formal** | **Nueva visita:** las suertes se eligen con tarjetas que muestran área, variedad y edad del Maestro, con un contador de seleccionadas. **Ficha:** secciones separadas (`data-vsec`): información general, observaciones, hallazgos, recomendaciones, solicitudes y seguimientos, y evidencias. Una barra de acciones fija (Hallazgo, Recomendación, Solicitud, Compromiso, Atención y Finalizar o Reabrir) queda siempre visible al desplazarse. La observación general conserva su guardado manual. No hay pasos obligatorios. |
+| **C. Visita formal** | **Nueva visita:** las suertes se eligen con tarjetas que muestran área, variedad y edad del Maestro, con un contador de seleccionadas. **Ficha:** secciones separadas (`data-vsec`): información general, observaciones, hallazgos, recomendaciones, solicitudes y seguimientos, y evidencias. Una barra de acciones (Hallazgo, Recomendación, Solicitud, Compromiso, Atención y Finalizar o Reabrir) queda fija al desplazarse en escritorio; en el teléfono es una cuadrícula completa de 3×2. La observación general conserva su guardado manual. No hay pasos obligatorios. |
 | **D. Hallazgos y recomendaciones** | El formulario de hallazgo se organiza en tres secciones: observación, diagnóstico y recomendación. Conserva el registro sin visita y el guardado automático. La ficha separa «Recomendaciones, solicitudes y compromisos» de «Estado del hallazgo y cronología». Hay etiquetas de tipo (`kindTag`) para observación, recomendación, compromiso, solicitud y atención. La recomendación lleva siempre la nota «Emitida no significa que se haya implementado». Su estado se llama **Estado de ejecución**, y el seguimiento y la verificación siguen siendo opcionales. |
 | **E. Solicitudes** | El formulario tiene secciones Suertes, Conceptos y Detalle, con un contador de conceptos, una nota de unidades («cada concepto conserva su unidad; no se suman unidades distintas») y un botón ancho «Agregar otro concepto». La ficha reutiliza el resumen de saldos existente (Solicitado, Reservado, Entregado, Por reservar, Por entregar y Saldo), las reservas SIAGRI compactas, las entregas parciales y los soportes. En el formulario de entrega, el resumen de cantidades sigue visible y fijo mientras se registra. |
 | **F. Atención** | El medio se elige con botones con icono (Campo, Oficina, Teléfono, WhatsApp, Reunión y Otro, con `aria-checked`). Las secciones son «Medio y fecha» y «Asunto», con el contexto agronómico de la finca. La atención general sin finca sigue disponible y se indica de forma explícita. |
@@ -65,7 +65,79 @@ Toda la paleta sale de los tokens Petróleo CASUR. Solo se añaden `--act-solici
 
 ## 5. Validación
 
-RESULTADOS_PENDIENTES
+QA nueva: `node tools/qa-visitas-ux02.cjs BASE_URL OUT_DIR`. Usa servidor simulado y entorno de pruebas.
+
+**Semilla:**
+- una visita con dos suertes y una observación general;
+- hallazgos dentro y fuera de la visita;
+- recomendaciones (una con seguimiento programado) y un compromiso vencido;
+- una solicitud de tres conceptos con unidades distintas (12 qq, 8 L y 3.5 ha), con reserva SIAGRI y entrega parcial;
+- una atención telefónica, una atención general sin finca y dos fotos.
+
+**Anchos:** 360, 390, 412 y 1536 px. Cada ancho genera 15 capturas: formularios vacíos, completos y de varios conceptos,
+más las fichas.
+
+| Prueba | Resultado |
+|--------|-----------|
+| QA UX02 en la rama, 4 anchos | **66/66 PASS**, 0 errores JS |
+| QA UX02 sobre `main` `8f8e856`, antes | ANTES_PENDIENTE |
+| Pruebas Node (`node --test tests/*.test.mjs`) | 280/280 |
+| `tools/check-release-policy.mjs origin/main` | OK (shell 1.7.1 → 1.7.2 · visitas 1.7.0 → 1.8.0) |
+| Release Gate local (`tools/release-gate-local.sh origin/main`) | OK · versión PWA coherente 1.7.2 |
+| `qa-visitas` | 28/28 |
+| `qa-visitas-solicitudes` | 10/10 (ver nota) |
+| `qa-visitas-migracion` | 8/8 |
+| `qa-visitas-163` | 12/12 |
+| `qa-visitas-165` | 10/10 |
+| `qa-visitas-166` | 43/43 |
+| `qa-visitas-f0` | 17/17 |
+| `qa-visitas-sync` | 10/10 |
+| `qa-visitas-ux01` | 19/19 |
+| `qa-visitas-consolidacion` | 13/13 |
+| `qa-visitas-documentos` | 10/10 |
+| `qa-visitas-etiquetas` | 8/8 |
+| `qa-visitas-evidencias` | 6/6 |
+| `qa-visitas-informes` | 7/7 |
+| `qa-visitas-update` | 6/6 |
+
+**Nota sobre `qa-visitas-solicitudes`.** Esta prueba buscaba el texto literal «Requerida por el productor: 15-Ene-2026».
+La fecha sigue visible, ahora en el bloque de fechas, con la etiqueta y el valor en líneas separadas. La comprobación
+acepta ambos formatos y el dato verificado es el mismo.
+
+**Qué comprueba la QA UX02:**
+- **Registrar:** seis operaciones en orden, cada una con su color de familia y su destino.
+- **Hallazgo:**
+  - un toque crea el registro, con guardado automático;
+  - se ve el contexto agronómico (área, variedad, edad y riego);
+  - la ficha distingue observación, recomendación y estado.
+- **Nueva visita:** las suertes muestran datos del Maestro; se pueden elegir varias y crear la visita.
+- **Ficha de visita:**
+  - secciones en el orden general, observaciones, hallazgos, recomendaciones, seguimientos y evidencias;
+  - barra de acciones visible;
+  - guardado manual de la observación y cierre de la visita.
+- **Solicitud:**
+  - aviso de campo obligatorio sin guardar;
+  - tres conceptos con contador, sin sumar unidades distintas.
+- **Ficha de solicitud:**
+  - saldos por concepto;
+  - al registrar una entrega, el resumen de cantidades sigue visible arriba y junto a «Guardar»;
+  - la entrega se guarda.
+- **Atención:** seis medios con icono, texto obligatorio, WhatsApp y atención general sin finca.
+- **Recomendación:** texto obligatorio; «Estado de ejecución»; aviso de que emitida no es implementada; bloque de
+  fechas; cambio de estado.
+- **Compromiso:** fecha del compromiso con su etiqueta y estado vencido en rojo.
+- **Teléfono:**
+  - controles y acciones de al menos 44 px;
+  - título de cabecera completo, también con contadores de sincronización de dos cifras;
+  - texto de búsqueda de 30 caracteres o menos;
+  - nombres de indicadores en dos líneas como máximo;
+  - sin desbordes horizontales.
+- **Sin conexión:** vuelven a abrirse la visita, la ficha de solicitud y el formulario de nueva solicitud.
+
+**Evidencias:** `docs/evidencias-visitas-ux02/`, pares `antes` y `despues` a 390 px (`movil-*`) y a 1536 px (`pc-*`).
+No hay captura «antes» de la entrega (`09-solicitud-entrega`), porque en `main` la entrega no mantiene el resumen de
+cantidades visible.
+
 
 ## 6. Limitaciones pendientes
 
@@ -74,4 +146,8 @@ RESULTADOS_PENDIENTES
 - Lo «histórico» se decide comparando la fecha del registro con la generación del Maestro cargada. No se reconstruye
   el Maestro vigente en la fecha de la visita, porque el módulo no guarda generaciones anteriores.
 - Las fichas de informe, expediente y mapa no se rediseñan en UX02.
+- En el Maestro de origen, la suerte 21 de Pansaco tiene la variedad «VARIEDADES», un valor genérico. Se muestra tal
+  cual, porque UX02 no modifica el Maestro; conviene corregirlo en la fuente.
+- **Teléfono:** la barra de acciones de la visita es una cuadrícula de 3×2, no fija, para que ninguna acción quede
+  oculta. En escritorio sí queda fija al desplazarse. Cada sección conserva además su propio botón de alta.
 - La validación en dispositivos físicos Android e iOS queda para Work. Las capturas son de Chromium emulado.

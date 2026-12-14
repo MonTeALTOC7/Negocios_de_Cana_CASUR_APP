@@ -13,7 +13,7 @@ Formato: [versión] — fecha · resumen.
     - suertes con datos del Maestro al crearla;
     - ficha por secciones: general, observaciones, hallazgos, recomendaciones, solicitudes y seguimientos, y
       evidencias;
-    - barra de acciones siempre visible.
+    - barra de acciones visible: fija en escritorio y en cuadrícula de 3×2 en el teléfono.
   - **Hallazgo:** secciones de observación, diagnóstico y recomendación. Una recomendación emitida se distingue de una
     implementada mediante el «Estado de ejecución».
   - **Seguimientos:** cabecera por tipo y bloque de fechas (atención, compromiso vencido, requerida, programada).
@@ -27,7 +27,8 @@ Formato: [versión] — fecha · resumen.
   - Sin cambios en modelos de datos, IndexedDB, sincronización, SQL, Worker ni otros módulos.
   - App Maestra 1.7.2 (PATCH): solo la actualización coordinada del manifiesto offline. Se actualizan las pruebas que
     fijan la versión de la app.
-  - Detalle: `docs/VISITAS_UX02_OPERACIONES.md`.
+  - Pruebas: QA UX02 66/66 en 360, 390, 412 y 1536 px; 280 pruebas Node; regresiones de Visitas y Release Gate en
+    verde. Detalle: `docs/VISITAS_UX02_OPERACIONES.md`.
 
 ## App Maestra 1.7.1 · Visitas de Campo 1.7.0 (publicada, `main` `8f8e856`, PR #80)
 

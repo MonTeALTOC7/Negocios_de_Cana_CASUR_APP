@@ -24,6 +24,29 @@ export function agroHtml(record, at, {compact = false} = {}) {
   ].filter(Boolean);
   return `<dl class="vc-agro">${cells.join('')}</dl>${c.historical ? `<p class="vc-muted vc-small" style="margin-top:6px">Visita anterior a los datos del Maestro (${esc(fdate(c.dataDate))}): se muestran solo atributos estables; estado, corte y estimados no se atribuyen a esa fecha.</p>` : ''}`;
 }
+/** UX02 · Contexto agronómico compacto y reutilizable: productor y hacienda, código, suerte(s) y, de cada suerte, área,
+ *  variedad, edad, corte y riego. Solo lo disponible; los datos y cálculos son los del Maestro (agroCard), sin alterarlos.
+ *  Si el registro es anterior a los datos del Maestro, se indica «histórico» y solo se muestran atributos estables. */
+export function agroContextHtml({producer = null, records = [], at = null, scope = null, note = '', histNote = true} = {}) {
+  const cards = records.filter(Boolean).map(r => [r, agroCard(r, at)]).filter(([, c]) => c);
+  const c0 = cards[0]?.[1] || null, code = producer?.code || c0?.code || '', farm = c0?.farm && c0.farm !== producer?.name ? c0.farm : '';
+  const cut = c => c.type === 'planta' ? 'Planta' : c.cuts ? `${c.cuts}.º corte` : c.type === 'soca' ? 'Soca' : null;
+  const facts = c => [['Área', c.area !== null && c.area !== undefined ? fha(c.area) : null], ['Variedad', c.variety], ['Edad', c.age !== null && c.age !== undefined ? ageLabel(c.age) : null], ['Corte', cut(c)], ['Riego', c.irrigation]].filter(([, v]) => v !== null && v !== undefined && v !== '');
+  const hist = cards.some(([, c]) => c.historical), dd = cards.map(([, c]) => c.dataDate).filter(Boolean).sort().at(-1);
+  const lotsLabel = scope === 'finca' || (!cards.length && scope !== 'general') ? 'Finca completa' : cards.length ? `${cards.length > 1 ? 'Suertes' : 'Suerte'} ${cards.map(([, c]) => c.lot).join(', ')}` : '';
+  const sub = [code ? 'Cód. ' + code : '', farm, c0?.zone, lotsLabel].filter(Boolean).join(' · ');
+  const body = cards.length === 1 ? `<dl class="vc-agroctx__facts">${facts(c0).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
+    : cards.length > 1 ? `<ul class="vc-agroctx__lots">${cards.map(([, c]) => `<li><span class="vc-lotnum">${esc(c.lot)}</span><span>${facts(c).map(([k, v]) => `<span title="${k}">${esc(v)}</span>`).join('')}</span></li>`).join('')}</ul>` : '';
+  const tag = !cards.length ? '' : hist ? `<span class="vc-tag vc-tag--warn" data-agro-when="historico" title="Registro anterior a los datos del Maestro">${icon('clock')}Histórico · Maestro al ${fdate(dd)}</span>`
+    : `<span class="vc-tag" data-agro-when="vigente" title="Datos del Maestro vigentes">${icon('check')}Maestro${dd ? ' al ' + fdate(dd) : ' vigente'}</span>`;
+  return `<section class="vc-agroctx" data-agro-ctx><div class="vc-agroctx__head"><span class="vc-agroctx__ic">${icon(producer ? 'pin' : 'users')}</span>
+    <div class="vc-agroctx__id"><strong>${esc(producer?.name || 'General (sin finca)')}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${tag}</div>${body}
+    ${hist && histNote ? '<p class="vc-agroctx__note">Registro anterior a los datos del Maestro: estado, corte y estimados actuales no se atribuyen a esa fecha.</p>' : ''}${note ? `<p class="vc-agroctx__note">${note}</p>` : ''}</section>`;
+}
+/** UX02 · Marca de tipo de registro (observación ≠ recomendación ≠ solicitud ≠ compromiso ≠ atención), color propio. */
+export const kindTag = kind => { const k = KIND[kind]; return k ? `<span class="vc-kindtag" data-kind="${esc(kind)}">${icon(k.icon)}${esc(k.label)}</span>` : ''; };
+/** UX02 · Etiqueta del estado según el tipo: una recomendación EMITIDA no es una recomendación EJECUTADA. */
+export const stateLabel = kind => kind === 'recomendacion' ? 'Estado de ejecución' : kind === 'solicitud' ? 'Estado de la solicitud' : kind === 'compromiso' ? 'Estado del compromiso' : kind === 'hallazgo' ? 'Estado del hallazgo' : 'Estado';
 export function phenologyHtml(record, at, corrected = null) {
   const c = agroCard(record, at), ph = c?.phenology;
   if (!ph) return '';
@@ -213,8 +236,8 @@ export function findingRow(f, {visit, photos = [], followups = null} = {}) {
 export function followupRow(f) {
   const k = KIND[f.kind] || KIND.recomendacion;
   return `<a class="vc-item" href="#/seguimiento/${esc(f.id)}"><span class="vc-item__ic">${icon(k.icon)}</span>
-    <span class="vc-item__body"><span class="vc-item__title vc-item__title--wrap">${esc(f.text || k.label)}</span>
-      <span class="vc-item__sub">${esc([k.label, f.producerName || f.producer?.name || (f.kind === 'atencion' ? 'General' : ''), f.lotKey || f.lotKeys ? scopeLabel(f) : '', f.medium, f.responsible].filter(Boolean).join(' · '))}</span></span>
+    <span class="vc-item__body">${kindTag(f.kind)}<span class="vc-item__title vc-item__title--wrap">${esc(f.text || k.label)}</span>
+      <span class="vc-item__sub">${esc([KIND[f.kind] ? '' : k.label, f.producerName || f.producer?.name || (f.kind === 'atencion' ? 'General' : ''), f.lotKey || f.lotKeys ? scopeLabel(f) : '', f.medium, f.responsible].filter(Boolean).join(' · '))}</span></span>
     <span class="vc-item__side">${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}${planTag(f) || (f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : requiredDateOf(f) ? '<span class="vc-muted vc-small">Requerida ' + fdate(requiredDateOf(f)) + '</span>' : '')}</span></a>`;
 }
 export function visitRow(v, counts = {}) {

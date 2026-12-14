@@ -2,7 +2,35 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.1 · Visitas de Campo 1.7.0 (candidata, sin publicar)
+## App Maestra 1.7.2 · Visitas de Campo 1.8.0 (candidata, sin publicar)
+
+- **Visitas 1.8.0 (MINOR; presentación y organización): formularios y operaciones de campo UX02.**
+  - **Registrar:** distingue evidencia rápida, hallazgo, visita formal, solicitud, atención y seguimiento, cada uno con
+    icono y color propios. No añade pasos.
+  - **Contexto agronómico reutilizable:** productor, código, suertes, área, variedad, edad, corte y riego. Solo muestra
+    los datos disponibles e indica si son vigentes o históricos. No cambia el Maestro ni los cálculos.
+  - **Visita formal:**
+    - suertes con datos del Maestro al crearla;
+    - ficha por secciones: general, observaciones, hallazgos, recomendaciones, solicitudes y seguimientos, y
+      evidencias;
+    - barra de acciones visible: fija en escritorio y en cuadrícula de 3×2 en el teléfono.
+  - **Hallazgo:** secciones de observación, diagnóstico y recomendación. Una recomendación emitida se distingue de una
+    implementada mediante el «Estado de ejecución».
+  - **Seguimientos:** cabecera por tipo y bloque de fechas (atención, compromiso vencido, requerida, programada).
+  - **Solicitudes:**
+    - contador de conceptos y nota de unidades (no se suman unidades distintas);
+    - se reutiliza el resumen de saldos;
+    - las cantidades siguen visibles al registrar una entrega.
+  - **Atención:** selector de medio con iconos. Se mantiene la atención general sin finca.
+  - **Refinamientos de UX01 en el teléfono:** cabecera sin truncar el título, búsqueda compacta, indicadores en dos
+    columnas, controles de 44 px y filas de seguimiento sin superposición.
+  - Sin cambios en modelos de datos, IndexedDB, sincronización, SQL, Worker ni otros módulos.
+  - App Maestra 1.7.2 (PATCH): solo la actualización coordinada del manifiesto offline. Se actualizan las pruebas que
+    fijan la versión de la app.
+  - Pruebas: QA UX02 66/66 en 360, 390, 412 y 1536 px; 280 pruebas Node; regresiones de Visitas y Release Gate en
+    verde. Detalle: `docs/VISITAS_UX02_OPERACIONES.md`.
+
+## App Maestra 1.7.1 · Visitas de Campo 1.7.0 (publicada, `main` `8f8e856`, PR #80)
 
 - **Visitas 1.7.0 (MINOR; solo presentación): rediseño visual empresarial UX01.**
   - Cabecera, barra lateral y barra inferior en petróleo CASUR. Fondo gris azulado. Contexto de finca como banda

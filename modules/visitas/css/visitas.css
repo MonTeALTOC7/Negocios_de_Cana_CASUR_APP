@@ -749,3 +749,178 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-toolbar--wrap > .vc-search { flex: 1 1 260px; }
 .vc-toolbar--wrap > .vc-field--inline { flex: none; min-width: 0; }
 .vc-toolbar--wrap > .vc-field--inline input[type="date"] { width: 11.5rem; max-width: 100%; }
+
+/* ==========================================================================================================
+   UX02 · Formularios y operaciones de campo. Misma identidad Petróleo CASUR (UX01): familias semánticas por operación,
+   contexto agronómico compacto, secciones con jerarquía, estados y fechas legibles, controles táctiles ≥ 44 px.
+   ========================================================================================================== */
+:root { --act-solicitud: #9A4A1E; --act-atencion: #5B3F8C; --act-recomendacion: #2E6A3A; --act-compromiso: #8A5A0B; }
+/* Registrar: seis operaciones con su color de familia (las mismas de Inicio) */
+.vc-op { --act: var(--p7); border-left: 4px solid var(--act); color: var(--ink); }
+.vc-op .ic { width: 36px; height: 36px; padding: 7px; border-radius: 10px; background: color-mix(in srgb, var(--act) 12%, #fff); color: var(--act); }
+.vc-op b { color: var(--p9); } .vc-op:hover { border-color: var(--act); }
+.vc-op[data-op="evidencia"] { --act: var(--act-evidencia); } .vc-op[data-op="hallazgo"] { --act: var(--act-hallazgo); } .vc-op[data-op="visita"] { --act: var(--act-visita); }
+.vc-op[data-op="solicitud"] { --act: var(--act-solicitud); } .vc-op[data-op="atencion"] { --act: var(--act-atencion); } .vc-op[data-op="seguimiento"] { --act: var(--act-seguimiento); }
+.vc-op:first-child { background: #fff; color: var(--ink); border-color: var(--line); border-left-color: var(--act); }
+.vc-op:first-child .ic { color: var(--act); } .vc-op:first-child small { color: var(--ink-3); }
+.vc-op[data-op="evidencia"] { background: var(--act-evidencia); border-color: var(--act-evidencia); }
+.vc-op[data-op="evidencia"] b, .vc-op[data-op="evidencia"] small { color: #fff; } .vc-op[data-op="evidencia"] small { opacity: .85; }
+.vc-op[data-op="evidencia"] .ic { background: rgba(255,255,255,.16); color: #fff; }
+@media (min-width: 720px) { .vc-ops { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .vc-ops { grid-template-columns: repeat(6, minmax(0, 1fr)); } .vc-op { flex-direction: column; align-items: flex-start; } }
+.vc-stat[data-fam="solicitud"] { --fam-c: var(--act-solicitud); }
+/* Catálogo de hallazgos: familias en tarjetas, chips amplios */
+.vc-family { padding: 8px 10px 10px; border-radius: 12px; background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--fam); }
+@media (min-width: 900px) { .vc-families { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.vc-catchip { font-weight: 700; color: var(--p9); }
+
+/* Contexto agronómico compacto y reutilizable */
+.vc-agroctx { border: 1px solid var(--line); border-radius: 12px; background: #F6F9FA; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.vc-agroctx__head { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.vc-agroctx__ic { width: 34px; height: 34px; border-radius: 10px; background: var(--p8); color: #fff; display: grid; place-items: center; flex: none; }
+.vc-agroctx__ic .ic { width: 18px; height: 18px; }
+.vc-agroctx__id { min-width: 0; flex: 1 1 160px; display: grid; } .vc-agroctx__id strong { color: var(--p9); font-size: .98rem; overflow-wrap: anywhere; }
+.vc-agroctx__id span { font-size: .8rem; color: var(--ink-3); font-weight: 600; }
+.vc-agroctx .vc-tag { gap: 4px; height: 24px; } .vc-agroctx .vc-tag .ic { width: 13px; height: 13px; }
+.vc-agroctx__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin: 0; }
+.vc-agroctx__facts div { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; min-width: 0; }
+.vc-agroctx__facts dt { font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); font-weight: 700; }
+.vc-agroctx__facts dd { margin: 1px 0 0; font-weight: 800; color: var(--p9); font-size: .9rem; overflow-wrap: anywhere; }
+.vc-agroctx__lots { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.vc-agroctx__lots li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 8px; border-radius: 10px; background: #fff; border: 1px solid var(--line); font-size: .84rem; }
+.vc-agroctx__lots li > span:last-child { display: flex; flex-wrap: wrap; gap: 2px 10px; min-width: 0; color: var(--ink-2); font-weight: 600; }
+.vc-agroctx__lots li > span:last-child span:first-child { color: var(--p9); font-weight: 800; }
+.vc-agroctx__note { margin: 0; font-size: .78rem; color: #4B2C7A; }
+.vc-lotnum { min-width: 32px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--p7); color: #fff; font-weight: 800; font-size: .8rem; display: inline-grid; place-items: center; flex: none; }
+
+/* Secciones de formulario y de ficha */
+.vc-fsec { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+.vc-fsec__t { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .82rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--p8); }
+.vc-fsec__t .ic { width: 18px; height: 18px; color: var(--fam, var(--p6)); }
+.vc-fsec__t small { font-size: .7rem; font-weight: 700; letter-spacing: .02em; text-transform: none; color: var(--ink-3); background: var(--p05); padding: 1px 7px; border-radius: 999px; }
+.vc-fsec--rec { background: color-mix(in srgb, var(--act-recomendacion) 5%, #fff); border: 1px solid color-mix(in srgb, var(--act-recomendacion) 22%, #fff); border-radius: 12px; padding: 12px; }
+.vc-fsec--rec .vc-fsec__t, .vc-fsec--rec .vc-fsec__t .ic { color: var(--act-recomendacion); }
+.vc-count { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--p05); color: var(--p8); font-size: .76rem; font-weight: 800; letter-spacing: 0; }
+.vc-card h1 { font-size: 1.2rem; color: var(--p9); overflow-wrap: anywhere; }
+.vc-origin-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: .86rem; color: var(--ink-2); }
+.vc-origin-line .ic { width: 18px; height: 18px; color: var(--p6); }
+
+/* Tipo de registro: observación, recomendación, solicitud, compromiso y atención inconfundibles */
+.vc-kindtag { --k: var(--p7); display: inline-flex; align-items: center; gap: 5px; width: fit-content; height: 22px; padding: 0 8px 0 6px; border-radius: 6px;
+  background: color-mix(in srgb, var(--k) 12%, #fff); color: var(--k); font-size: .7rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.vc-kindtag .ic { width: 14px; height: 14px; }
+.vc-kindtag[data-kind="recomendacion"] { --k: var(--act-recomendacion); } .vc-kindtag[data-kind="solicitud"] { --k: var(--act-solicitud); }
+.vc-kindtag[data-kind="compromiso"] { --k: var(--act-compromiso); } .vc-kindtag[data-kind="atencion"] { --k: var(--act-atencion); }
+.vc-item__body > .vc-kindtag { margin-bottom: 2px; }
+
+/* Visita formal: barra de acciones siempre a la vista y secciones */
+.vc-vhead h1 { font-size: 1.3rem; }
+.vc-actbar { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px) + 4px); z-index: 20; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  padding: 8px; border-radius: 14px; background: var(--p9); }
+.vc-actbar::-webkit-scrollbar { display: none; }
+.vc-actbar .vc-btn { flex: none; min-height: 44px; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.28); color: #fff; font-size: .86rem; padding: 0 12px; }
+.vc-actbar .vc-btn .ic { width: 18px; height: 18px; }
+.vc-actbar .vc-btn--primary { background: var(--gold); border-color: var(--gold); color: var(--p9); }
+.vc-actbar .vc-btn--done { margin-left: auto; background: #fff; border-color: #fff; color: var(--p9); }
+[data-vsec="recomendaciones"] .vc-card__head h2 .ic { color: var(--act-recomendacion); } [data-vsec="seguimientos"] .vc-card__head h2 .ic { color: var(--act-seguimiento); }
+[data-vsec="hallazgos"] .vc-card__head h2 .ic { color: var(--act-hallazgo); } [data-vsec="evidencias"] .vc-card__head h2 .ic { color: var(--act-evidencia); }
+/* Nueva visita: suertes con sus datos del Maestro */
+.vc-lotpicks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+.vc-lotpick { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border-radius: 12px; border: 1.5px solid var(--line-2); background: #fff; cursor: pointer; min-width: 0; }
+.vc-lotpick input { width: 20px; height: 20px; accent-color: var(--p7); flex: none; }
+.vc-lotpick__n { min-width: 36px; height: 30px; padding: 0 6px; border-radius: 8px; background: var(--p05); color: var(--p9); font-weight: 800; display: inline-grid; place-items: center; flex: none; }
+.vc-lotpick__d { font-size: .78rem; color: var(--ink-2); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.vc-lotpick:has(input:checked) { border-color: var(--p7); background: var(--p05); box-shadow: inset 3px 0 0 var(--p7); }
+.vc-lotpick:has(input:checked) .vc-lotpick__n { background: var(--p7); color: #fff; }
+
+/* Solicitud: conceptos claros */
+.vc-concept { background: #fff; border-left: 4px solid var(--act-solicitud); gap: 10px; }
+.vc-concept__n { background: var(--act-solicitud); }
+.vc-concept__head select.vc-input--pill { min-height: 44px !important; font-weight: 700; }
+.vc-concept .vc-grid3 { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.vc-qty__row { background: #fff; border-left: 4px solid var(--act-solicitud); }
+.vc-qty__name { color: var(--p9); }
+.vc-qty__grid--bal { background: #F6F9FA; border-radius: 8px; padding: 6px; border-top: 0 !important; }
+.vc-res { background: #fff; border-left: 4px solid var(--p6); }
+.vc-res__items { padding-left: 16px; } .vc-res__items li { margin: 2px 0; }
+.vc-sticky-sum { position: sticky; top: -1px; z-index: 2; background: #fff; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.vc-sticky-sum .vc-qty { margin: 4px 0 0; } .vc-sticky-sum .vc-qty__row { padding: 6px 8px; }
+
+/* Atención: medio con icono */
+.vc-mediums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@media (min-width: 720px) { .vc-mediums { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.vc-mediums button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px; border-radius: 12px;
+  border: 1.5px solid var(--line-2); background: #fff; color: var(--p8); font-weight: 700; font-size: .82rem; cursor: pointer; }
+.vc-mediums button .ic { width: 22px; height: 22px; color: var(--act-atencion); }
+.vc-mediums button[aria-pressed="true"] { background: var(--act-atencion); border-color: var(--act-atencion); color: #fff; }
+.vc-mediums button[aria-pressed="true"] .ic { color: #fff; }
+
+/* Seguimiento: estado, fechas y acciones con jerarquía */
+.vc-fuhead .vc-card__head { align-items: flex-start; }
+.vc-fuhead h1 { font-size: 1.15rem; margin-top: 4px; }
+.vc-fuhead__state { display: grid; justify-items: end; gap: 3px; flex: none; }
+.vc-fuhead__state .vc-chip { font-size: .86rem; min-height: 30px; padding: 0 12px; }
+.vc-fuhead__who { margin: 6px 0; font-weight: 600; color: var(--ink-2); }
+.vc-fudates { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin: 8px 0; }
+.vc-fudates div { padding: 6px 10px; border-radius: 10px; background: #F6F9FA; border: 1px solid var(--line); min-width: 0; }
+.vc-fudates dt { font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); font-weight: 700; }
+.vc-fudates dd { margin: 1px 0 0; font-weight: 800; color: var(--p9); font-size: .9rem; }
+.vc-fudates .is-late { background: var(--err-bg); border-color: rgba(163,36,26,.35); } .vc-fudates .is-late dd { color: var(--err); }
+.vc-fuhead[data-kind="recomendacion"] { border-top: 3px solid var(--act-recomendacion); } .vc-fuhead[data-kind="solicitud"] { border-top: 3px solid var(--act-solicitud); }
+.vc-fuhead[data-kind="compromiso"] { border-top: 3px solid var(--act-compromiso); } .vc-fuhead[data-kind="atencion"] { border-top: 3px solid var(--act-atencion); }
+.vc-fuform[data-kind="recomendacion"] { border-top: 3px solid var(--act-recomendacion); } .vc-fuform[data-kind="compromiso"] { border-top: 3px solid var(--act-compromiso); }
+.vc-reqform { border-top: 3px solid var(--act-solicitud); } .vc-attform { border-top: 3px solid var(--act-atencion); }
+
+/* Refinamientos UX01: cabecera en el teléfono, indicadores sin palabras partidas */
+@media (max-width: 559.98px) {
+  .vc-head__title span { display: none; }
+  .vc-gpschip > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .vc-gpschip { padding: 0 12px; min-width: 44px; justify-content: center; }
+  .vc-morebtn span { display: none; }
+}
+@media (max-width: 419.98px) {
+  .vc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vc-stats .vc-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .vc-stat > span:last-child { overflow-wrap: normal; hyphens: manual; font-size: .74rem; }
+}
+/* Teléfono: controles de formulario de al menos 44 px */
+@media (max-width: 719.98px) {
+  .vc-form .vc-btn--sm, .vc-actbar .vc-btn, [data-vsec] .vc-btn--sm, .vc-fuhead .vc-btn--sm { min-height: 44px; }
+  .vc-form .vc-input--pill { min-height: 44px !important; }
+  .vc-check, .vc-radio { min-height: 44px; }
+  .vc-fsec { gap: 8px; }
+  .vc-agroctx__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* UX02 · filas de seguimiento: la columna lateral no debe montarse sobre el título en móvil */
+.vc-item__side { flex: 0 1 auto; min-width: 0; max-width: 42%; text-align: right; }
+.vc-item__side .vc-plan { white-space: normal; justify-content: flex-end; }
+
+/* UX02 · teléfono: todas las acciones de la visita a la vista (sin desplazamiento oculto) */
+@media (max-width: 719px) {
+  .vc-actbar { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .vc-actbar .vc-btn { padding: 0 6px; font-size: .8rem; justify-content: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vc-actbar .vc-btn--done { margin-left: 0; }
+}
+/* UX02 · teléfono: tarjetas de Registrar con icono arriba, el texto usa todo el ancho */
+@media (max-width: 559px) {
+  .vc-op { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; }
+  .vc-op .ic { width: 32px; height: 32px; padding: 6px; }
+}
+@media (max-width: 479px) {
+  .vc-actbar .vc-btn:not(.vc-btn--primary):not(.vc-btn--done) .ic { display: none; }
+  .vc-actbar .vc-btn { font-size: .78rem; padding: 0 4px; }
+}
+/* UX02 · cabecera a 360–419 px: el título completo convive con los contadores de sincronización */
+@media (max-width: 419px) {
+  .vc-head__title strong, .vc-head__title b, .vc-head__title h1 { font-size: 1rem; letter-spacing: -.01em; }
+  .vc-syncchip { gap: 3px; padding: 0 5px; } .vc-syncchip .ic { width: 15px; height: 15px; }
+  .vc-gpschip { padding: 0 8px; }
+}
+@media (max-width: 379px) {
+  .vc-head { padding-left: 10px; padding-right: 10px; gap: 6px; }
+  .vc-head__title strong { font-size: .95rem; }
+  .vc-head__logo { width: 28px; height: 28px; }
+  .vc-head__right { gap: 4px; }
+  .vc-gpschip { padding: 0 6px; }
+}

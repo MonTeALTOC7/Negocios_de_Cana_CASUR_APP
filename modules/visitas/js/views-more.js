@@ -1,6 +1,6 @@
 /* Vistas: Visitas (lista, detalle, nueva), formulario y ficha de seguimiento, Informes, Datos y configuración. */
 import {icon} from './icons.js';
-import {$, $$, esc, fdate, fdt, fmb, toast, sheet, confirmBox, download, share, safeName, localInput, fromLocalInput} from './ui.js';
+import {$, $$, esc, fdate, fdt, fha, fmb, toast, sheet, confirmBox, download, share, safeName, localInput, fromLocalInput} from './ui.js';
 import {civilDate, civilToday, civilAddDays} from './dates.js';
 import * as store from './store.js';
 import * as M from './model.js';
@@ -11,7 +11,8 @@ import * as R from './rules.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {viewRequestNew, viewAttentionNew, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
 import {supportsHtml, bindSupports} from './views-supports.js';
-import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
+import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks, agroContextHtml, kindTag, stateLabel} from './components.js';
+import {agroCard, ageLabel} from './agro.js';
 import {BACKUP_STATES, backupStateOf, refreshBackupIndex} from './photos.js';
 import * as SY from './sync.js';
 import {buildBackup, markExported, verifyBackupFiles, restoreBackup, partLimitBytes, fileDate} from './backup.js';
@@ -45,12 +46,18 @@ export async function viewNewVisit(params) {
   const render = () => {
     const farm = farmCode ? reader.farm(farmCode) : null, recs = farm ? reader.lotsOf(farmCode).filter(r => r.state.presence !== 'absent') : [];
     $('[data-body]', el).innerHTML = farm ? `<div class="vc-target"><span class="vc-item__ic">${icon('folder')}</span><div class="vc-target__body"><strong>${esc(farm.name)}</strong><span class="vc-muted">Código ${esc(farm.code)} · ${esc(farm.zone || '')}</span></div><button class="vc-btn vc-btn--sm" type="button" data-change>Cambiar</button></div>
-      <div class="vc-seg" role="group" aria-label="Alcance"><button type="button" data-scope="suertes" aria-pressed="${scope === 'suertes'}">Suertes</button><button type="button" data-scope="finca" aria-pressed="${scope === 'finca'}">Finca completa</button></div>
-      ${scope === 'suertes' ? `<div class="vc-opts">${recs.map(r => `<label class="vc-opt"><input type="checkbox" value="${esc(r.key)}" data-lot ${lots.has(r.key) ? 'checked' : ''}><span>${esc(r.identity.lot)}</span></label>`).join('')}</div>` : ''}
-      <label class="vc-field"><span>Fecha y hora (podés registrar una visita anterior)</span><input type="datetime-local" data-when value="${localInput()}" max="${localInput()}"></label>
+      <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('layers')}Alcance</h3>
+        <div class="vc-seg" role="group" aria-label="Alcance"><button type="button" data-scope="suertes" aria-pressed="${scope === 'suertes'}">Suertes</button><button type="button" data-scope="finca" aria-pressed="${scope === 'finca'}">Finca completa</button></div>
+        ${scope === 'suertes' ? `<p class="vc-muted vc-small">Marcá una o varias suertes · <span data-lots-n>${lots.size}</span> elegida${lots.size === 1 ? '' : 's'}</p><div class="vc-lotpicks">${recs.map(lotPick).join('')}</div>` : `<p class="vc-muted vc-small">La visita abarca la finca completa (${recs.length} suertes).</p>`}</section>
+      <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('calendar')}Fecha y hora</h3>
+        <label class="vc-field"><span>Fecha y hora (podés registrar una visita anterior)</span><input type="datetime-local" data-when value="${localInput()}" max="${localInput()}"></label></section>
       <div class="vc-row-actions"><a class="vc-btn" href="#/inicio">Cancelar</a><button class="vc-btn vc-btn--primary" type="button" data-create>${icon('check')}Crear visita</button></div>`
       : `<button class="vc-btn vc-btn--primary vc-btn--block" type="button" data-change>${icon('search')}Elegir productor o finca</button><p class="vc-muted">No hace falta estar en la finca ni tener GPS.</p>`;
   };
+  const now = new Date().toISOString(), cutOf = c => c.type === 'planta' ? 'Planta' : c.cuts ? `${c.cuts}.º corte` : c.type === 'soca' ? 'Soca' : '';
+  // Cada suerte muestra sus datos del Maestro (solo lectura) para elegir sin salir del formulario.
+  const lotPick = r => { const c = agroCard(r, now) || {}; const d = [c.area != null ? fha(c.area) : '', c.variety, c.age != null ? ageLabel(c.age) : '', cutOf(c), c.irrigation].filter(Boolean);
+    return `<label class="vc-lotpick" data-lotpick><input type="checkbox" value="${esc(r.key)}" data-lot ${lots.has(r.key) ? 'checked' : ''}><span class="vc-lotpick__n">${esc(r.identity.lot)}</span><span class="vc-lotpick__d">${d.map(esc).join(' · ')}</span></label>`; };
   render();
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-change]')) { const c = await chooseTarget({title: 'Productor y finca'}); if (c) { farmCode = c.farmCode; lots = new Set(c.lotKey ? [c.lotKey] : []); scope = lots.size ? 'suertes' : 'finca'; render(); } }
@@ -62,7 +69,7 @@ export async function viewNewVisit(params) {
       location.hash = '#/visita/' + v.id;
     }
   });
-  el.addEventListener('change', e => { if (e.target.matches('[data-lot]')) e.target.checked ? lots.add(e.target.value) : lots.delete(e.target.value); });
+  el.addEventListener('change', e => { if (e.target.matches('[data-lot]')) { e.target.checked ? lots.add(e.target.value) : lots.delete(e.target.value); const n = $('[data-lots-n]', el); if (n) n.textContent = lots.size; } });
 }
 export async function viewVisit(id) {
   const v = await store.get('visits', id); if (!v) throw Error('La visita no existe en este teléfono.');
@@ -70,24 +77,35 @@ export async function viewVisit(id) {
   const [findings, followups, photos] = await Promise.all([store.byIndex('findings', 'visitId', id), store.byIndex('followups', 'visitId', id), store.byIndex('photos', 'visitId', id)]);
   const live = findings.filter(f => !f.deletedAt), fus = followups.filter(f => !f.removedFromVisit);
   const recs = snapshotRecords(v.masterSnapshot), lots = v.scope === 'finca' ? [] : recs.filter(r => v.lotKeys.includes(r.key));
+  const recsOf = kinds => fus.filter(f => kinds.includes(f.kind)), recList = recsOf(['recomendacion']), others = recsOf(['solicitud', 'compromiso', 'atencion']);
+  const nf = (k, l) => `<a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=${k}&visita=${esc(v.id)}">${icon(KIND[k].icon)}${l || KIND[k].label}</a>`;
   const el = mount(`
-    <section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${fdt(v.startedAt)}${v.followupOf ? ' · Visita de seguimiento' : ''}</p><h2>${esc(v.producer.name)}</h2></div><span class="vc-chip ${v.status === 'abierta' ? 'vc-chip--warn' : 'vc-chip--ok'}">${v.status === 'abierta' ? 'En curso' : 'Cerrada'}</span></div>
-      <div class="vc-chips">${v.scope === 'finca' ? '<span class="vc-chip">Finca completa</span>' : lots.map(r => `<span class="vc-chip">${esc(r.identity.lot)}${v.lotSources?.[r.key] === 'gps' ? ' · GPS' : ''}</span>`).join('')}<button class="vc-chip vc-chip--ghost" type="button" data-addlot style="cursor:pointer">${icon('plus')}Suerte</button></div>
+    <section class="vc-card vc-vhead" data-vsec="general"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${v.followupOf ? 'Visita de seguimiento' : 'Visita formal'} · ${fdt(v.startedAt)}</p><h1>${esc(v.producer.name)}</h1></div><span class="vc-chip ${v.status === 'abierta' ? 'vc-chip--warn' : 'vc-chip--ok'}">${v.status === 'abierta' ? 'En curso' : 'Cerrada'}</span></div>
+      ${agroContextHtml({producer: v.producer, records: lots, at: v.startedAt, scope: v.scope, histNote: false})}
+      <div class="vc-chips" style="margin-top:8px">${v.scope === 'finca' ? '<span class="vc-chip">Finca completa</span>' : lots.map(r => `<span class="vc-chip">Suerte ${esc(r.identity.lot)}${v.lotSources?.[r.key] === 'gps' ? ' · GPS' : ''}</span>`).join('')}<button class="vc-chip vc-chip--ghost" type="button" data-addlot style="cursor:pointer">${icon('plus')}Suerte</button></div>
       ${retroNote(v, lots[0] || recs[0], v.startedAt)}
-      ${lots.length === 1 ? `<div style="margin-top:10px">${agroHtml(lots[0], v.startedAt, {compact: true})}</div>` : ''}
-      <details class="vc-details" style="margin-top:12px" ${v.general?.notes ? 'open' : ''}><summary>${icon('edit')}Observación general y datos de la visita${icon('chevron')}</summary><div class="vc-details__body vc-form" data-autosave>
-        <label class="vc-field"><span>Observación general (opcional)</span><textarea data-g="notes" rows="3">${esc(v.general?.notes || '')}</textarea></label>
-        <label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(v.startedAt)}"></label>
-        <label class="vc-field"><span>Técnico</span><input data-author value="${esc(v.author?.name || '')}"></label>
-        ${v.status === 'cerrada' ? `<label class="vc-field"><span>Motivo de la corrección <span class="vc-muted vc-small">(visita cerrada: el cambio queda trazado)</span></span><input data-reason placeholder="Opcional"></label>` : ''}
-        <div class="vc-row-actions"><button class="vc-btn vc-btn--soft" type="button" data-save-general>Guardar</button></div></div></details>
-      <p class="vc-muted vc-small" style="margin-top:10px">Datos del Maestro registrados: generación ${esc(v.masterSnapshot?.dataVersion || '—')} · ${fdate(v.masterSnapshot?.takenAt)}${v.revisions?.length ? ` · ${v.revisions.length} revisión${v.revisions.length > 1 ? 'es' : ''}` : ''}</p>
+      <p class="vc-muted vc-small" style="margin-top:8px">Datos del Maestro registrados: generación ${esc(v.masterSnapshot?.dataVersion || '—')} · ${fdate(v.masterSnapshot?.takenAt)}${v.revisions?.length ? ` · ${v.revisions.length} revisión${v.revisions.length > 1 ? 'es' : ''}` : ''}</p>
       ${v.revisions?.length ? `<details class="vc-details"><summary>${icon('clock')}Historial de cambios${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-history">${v.revisions.map(r => `<li><span>${fdt(r.at)}</span><strong>${esc((r.changed || []).join(', '))}</strong>${r.reason || r.by ? `<em>${esc([r.afterClose ? 'después del cierre' : '', r.reason, r.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol></div></details>` : ''}</section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('list')}Hallazgos</h2><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar?visita=${esc(v.id)}" data-reg>${icon('plus')}Registrar</a></div>
+    <nav class="vc-actbar vc-no-print" data-visit-actions aria-label="Acciones de la visita">
+      <a class="vc-btn vc-btn--primary" href="#/registrar?visita=${esc(v.id)}" data-reg>${icon('plus')}Hallazgo</a>${nf('recomendacion')}${nf('solicitud')}${nf('compromiso')}${nf('atencion', 'Atención')}
+      ${v.status === 'abierta' ? `<button class="vc-btn vc-btn--done" type="button" data-close>${icon('check')}Finalizar</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}</nav>
+    <section class="vc-card" data-vsec="observaciones"><div class="vc-card__head"><h2>${icon('edit')}Observaciones</h2></div>
+      ${v.general?.notes ? `<p class="vc-prose">${esc(v.general.notes)}</p>` : '<p class="vc-muted">Sin observación general. Es opcional.</p>'}
+      <details class="vc-details" style="margin-top:8px"><summary>${icon('edit')}Editar observación y datos de la visita${icon('chevron')}</summary><div class="vc-details__body vc-form" data-autosave>
+        <label class="vc-field"><span>Observación general (opcional)</span><textarea data-g="notes" rows="3">${esc(v.general?.notes || '')}</textarea></label>
+        <div class="vc-grid2"><label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(v.startedAt)}"></label>
+        <label class="vc-field"><span>Técnico</span><input data-author value="${esc(v.author?.name || '')}"></label></div>
+        ${v.status === 'cerrada' ? `<label class="vc-field"><span>Motivo de la corrección <span class="vc-muted vc-small">(visita cerrada: el cambio queda trazado)</span></span><input data-reason placeholder="Opcional"></label>` : ''}
+        <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-save-general>${icon('check')}Guardar</button></div></div></details></section>
+    <section class="vc-card" data-vsec="hallazgos"><div class="vc-card__head"><h2>${icon('malezas')}Hallazgos <span class="vc-count">${live.length}</span></h2><a class="vc-btn vc-btn--sm" href="#/registrar?visita=${esc(v.id)}" data-reg>${icon('plus')}Registrar</a></div>
       ${live.length ? `<div class="vc-stack">${live.map(f => findingRow(f, {visit: v, photos, followups: fus})).join('')}</div>` : '<p class="vc-muted">Sin hallazgos. Una visita puede tener solo una observación general o recomendaciones.</p>'}</section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('check')}Seguimiento</h2></div>${fus.length ? `<div class="vc-list">${fus.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin recomendaciones, solicitudes ni compromisos.</p>'}
-      <div class="vc-row-actions vc-row-actions--start">${Object.keys(KIND).map(k => `<a class="vc-btn vc-btn--sm ${k === 'recomendacion' ? 'vc-btn--soft' : ''}" href="#/seguimiento/nuevo?tipo=${k}&visita=${esc(v.id)}">${icon(KIND[k].icon)}${KIND[k].label}</a>`).join('')}</div></section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias de la visita</h2><span class="vc-muted vc-small" data-count>${photos.length}</span></div><p class="vc-muted vc-small" style="margin-bottom:8px">Las fotos tomadas aquí quedan vinculadas a la visita aunque no correspondan a un hallazgo.</p><div data-gal></div></section>
+    <section class="vc-card" data-vsec="recomendaciones"><div class="vc-card__head"><h2>${icon('check')}Recomendaciones <span class="vc-count">${recList.length}</span></h2>${nf('recomendacion', 'Agregar')}</div>
+      ${recList.length ? `<div class="vc-list">${recList.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin recomendaciones.</p>'}
+      <p class="vc-muted vc-small">Emitir una recomendación no significa que se haya ejecutado: cada una registra su propio estado de ejecución.</p></section>
+    <section class="vc-card" data-vsec="seguimientos"><div class="vc-card__head"><h2>${icon('seguimiento')}Solicitudes y seguimientos <span class="vc-count">${others.length}</span></h2></div>
+      ${others.length ? `<div class="vc-list">${others.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin solicitudes, compromisos ni atenciones.</p>'}
+      <div class="vc-row-actions vc-row-actions--start">${nf('solicitud')}${nf('compromiso')}${nf('atencion', 'Atención')}</div></section>
+    <section class="vc-card" data-vsec="evidencias"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias <span class="vc-count" data-count>${photos.length}</span></h2></div><p class="vc-muted vc-small" style="margin-bottom:8px">Las fotos tomadas aquí quedan vinculadas a la visita aunque no correspondan a un hallazgo.</p><div data-gal></div></section>
     <div class="vc-row-actions vc-no-print"><a class="vc-btn" href="#/informe/visita/${esc(v.id)}">${icon('report')}Informe</a>${v.status === 'abierta' ? `<button class="vc-btn vc-btn--primary" type="button" data-close>${icon('check')}Finalizar visita</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}</div>`);
   hydrateGallery(el, photos);
   await mountGallery($('[data-gal]', el), () => store.byIndex('photos', 'visitId', id), {visit: v, visitId: v.id, lotKey: lots.length === 1 ? lots[0].key : null,
@@ -141,8 +159,11 @@ export async function viewFollowupNew(params) {
   }
   const {reader} = await maestro();
   const recs = visit?.masterSnapshot ? (visit.scope === 'finca' ? snapshotRecords(visit.masterSnapshot) : snapshotRecords(visit.masterSnapshot).filter(r => visit.lotKeys.includes(r.key))) : reader.lotsOf(producer.code).filter(r => r.state.presence !== 'absent');
-  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon(KIND[kind].icon)}Nueva ${KIND[kind].label.toLowerCase()}</h2></div>
-    <p class="vc-muted">${esc(producer.name)}${finding ? ` · ${esc(category(finding.category).label)}` : ''}${visit ? ` · visita del ${fdate(visit.startedAt)}` : ' · sin visita formal'}</p>
+  const preRec = recs.find(r => r.key === lotPre) || null;
+  const el = mount(`<section class="vc-card vc-form vc-fuform" data-kind="${esc(kind)}"><div class="vc-card__head"><div style="min-width:0">${kindTag(kind)}<h1>Nueva ${KIND[kind].label.toLowerCase()}</h1></div></div>
+    ${agroContextHtml({producer, records: preRec ? [preRec] : [], at: new Date().toISOString(), scope: preRec ? 'suertes' : 'finca'})}
+    <p class="vc-origin-line">${icon(finding ? category(finding.category).icon : visit ? 'calendar' : 'info')}<span>${finding ? `Origen: hallazgo ${esc(category(finding.category).label)} del ${fdate(finding.observedAt)}` : visit ? `Origen: visita formal del ${fdate(visit.startedAt)}` : 'Sin visita formal'}</span></p>
+    ${kind === 'recomendacion' ? `<p class="vc-note">${icon('info')}<span>La recomendación queda <strong>emitida</strong>. Su ejecución y verificación son opcionales y se registran después en su ficha.</span></p>` : ''}
     ${kind === 'solicitud' ? `<label class="vc-field"><span>Tipo de solicitud</span><select data-cat>${REQUEST_TYPES.map(r => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>` : ''}
     <label class="vc-field"><span>${kind === 'recomendacion' ? 'Recomendación' : kind === 'solicitud' ? 'Detalle de la solicitud' : 'Compromiso'}</span><textarea data-text rows="3" placeholder="Lo único necesario"></textarea></label>
     <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body">
@@ -178,9 +199,15 @@ export async function viewFollowup(id) {
   const attention = f.attentionId ? await store.get('followups', f.attentionId) : null, fromAttention = f.kind === 'atencion' ? (await store.all('followups')).filter(x => x.attentionId === f.id && !x.removedFromVisit) : [];
   const ctx = {producer: f.producer || (f.producerCode ? {code: f.producerCode, name: f.producerName} : null), lotKey: f.lotKey, record: finding?.record || M.recordOf(visit, f.lotKey), dataVersion: finding?.dataVersion || null};
   const attended = f.kind === 'solicitud' && ['Atendida', 'Atendida parcialmente'].includes(stateOf('solicitud', f.state));
-  const el = mount(`<section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${KIND[f.kind].label}${f.category ? ' · ' + esc(requestType(f.category).label) : ''} · ${fdate(f.createdAt)}${visit ? ' · visita formal' : ''}</p><h2>${esc(f.text)}</h2></div>${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}</div>
-      <p>${esc(f.producerName || f.producer?.name || 'General (sin finca)')}${f.lotKey || f.lotKeys ? ' · ' + esc(R.scopeLabel(f, lotNum)) : ''}${finding ? ` · <a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : ''}</p>
-      <p class="vc-muted">${[f.product, f.quantity ? `${f.quantity} ${f.unit || ''}` : '', f.area ? `${f.area} ha` : '', f.priority ? 'Prioridad ' + f.priority : '', f.responsible ? 'Responsable: ' + f.responsible : '', f.kind === 'compromiso' && f.dueDate ? 'Fecha del compromiso: ' + fdate(f.dueDate) : '', R.requiredDateOf(f) ? 'Requerida por el productor: ' + fdate(R.requiredDateOf(f)) : '', f.notes].filter(Boolean).map(esc).join(' · ')}</p>
+  // UX02: fechas en un bloque propio (registro, compromiso, requerida, seguimiento programado); el estado, a la vista.
+  const plan = R.plannedFollowup(f), late = R.isOverdue(f), dates = [['Registrada', fdate(f.createdAt)], f.kind === 'atencion' ? ['Fecha de atención', fdt(f.attendedAt || f.createdAt)] : null,
+    f.kind === 'compromiso' && f.dueDate ? ['Fecha del compromiso', fdate(f.dueDate), late] : null, R.requiredDateOf(f) ? ['Requerida por el productor', fdate(R.requiredDateOf(f))] : null,
+    plan ? ['Seguimiento programado', plan.dueDate ? fdate(plan.dueDate) : 'Sin fecha', late && f.kind !== 'compromiso'] : null, f.updatedAt && f.updatedAt !== f.createdAt ? ['Última actualización', fdate(f.updatedAt)] : null].filter(Boolean);
+  const el = mount(`<section class="vc-card vc-fuhead" data-kind="${esc(f.kind)}"><div class="vc-card__head"><div style="min-width:0">${kindTag(f.kind)}<p class="vc-muted vc-small">${f.category ? esc(requestType(f.category).label) + ' · ' : ''}${visit ? 'Visita formal' : 'Sin visita formal'}</p><h1>${esc(f.text)}</h1></div>${f.kind === 'atencion' ? '' : `<div class="vc-fuhead__state"><span class="vc-small vc-muted">${esc(stateLabel(f.kind))}</span>${stateChip(f.kind, f.state, f)}</div>`}</div>
+      <dl class="vc-fudates" data-fu-dates>${dates.map(([k, v, warn]) => `<div class="${warn ? 'is-late' : ''}"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${f.kind === 'recomendacion' ? `<p class="vc-note">${icon('info')}<span>Emitida no significa que se haya implementado: la ejecución se registra abajo, en «${stateLabel('recomendacion')}».</span></p>` : ''}
+      <p class="vc-fuhead__who">${esc(f.producerName || f.producer?.name || 'General (sin finca)')}${f.lotKey || f.lotKeys ? ' · ' + esc(R.scopeLabel(f, lotNum)) : ''}${finding ? ` · <a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : ''}</p>
+      <p class="vc-muted">${[f.product, f.quantity ? `${f.quantity} ${f.unit || ''}` : '', f.area ? `${f.area} ha` : '', f.priority ? 'Prioridad ' + f.priority : '', f.responsible ? 'Responsable: ' + f.responsible : '', f.notes].filter(Boolean).map(esc).join(' · ')}</p>
       ${attended ? `<p class="vc-note">${icon('info')}<span>Solicitud atendida: el insumo o servicio se entregó (total o parcialmente). La ejecución agronómica y su verificación son opcionales y se registran en la recomendación o en el hallazgo.</span></p>` : ''}
       ${f.kind === 'solicitud' ? requestDetailHtml(f) : f.kind === 'atencion' ? attentionDetailHtml(f) : ''}
       ${linksHtml({visit, finding, attention, allowVisit: true, allowFinding: f.kind !== 'atencion', allowAttention: f.kind === 'solicitud'})}
@@ -192,7 +219,7 @@ export async function viewFollowup(id) {
     ${await supportsHtml(f)}
     ${before.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('image')}Evidencia inicial (antes)</h2><span class="vc-muted vc-small">Comparala con la evidencia del seguimiento</span></div><div data-before>${galleryHtml(before)}</div></section>` : ''}
     <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('flag')}Registrar seguimiento</h2></div>
-      <div class="vc-grid2"><label class="vc-field" ${f.kind === 'atencion' ? 'hidden' : ''}><span>Estado</span><select data-state>${stateOptions(f.kind, f.state).map(s => `<option ${s === stateOf(f.kind, f.state) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota (gestión, respuesta, verificación)</span><input data-note></label></div>
+      <div class="vc-grid2"><label class="vc-field" ${f.kind === 'atencion' ? 'hidden' : ''}><span>${esc(stateLabel(f.kind))}</span><select data-state>${stateOptions(f.kind, f.state).map(s => `<option ${s === stateOf(f.kind, f.state) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota (gestión, respuesta, verificación)</span><input data-note></label></div>
       <div class="vc-grid2"><label class="vc-field"><span>Las fotos nuevas son evidencia de</span><select data-role><option value="seguimiento">Seguimiento o ejecución</option><option value="verificacion">Verificación (después)</option></select></label></div>
       <p class="vc-label">Evidencia de este seguimiento</p><div data-gal></div>
       <div class="vc-row-actions"><a class="vc-btn" href="#/nueva?finca=${esc(f.producerCode)}&seguimiento=${esc(f.id)}">${icon('calendar')}Visita formal de seguimiento</a><button class="vc-btn vc-btn--primary" type="button" data-apply>${icon('check')}Registrar</button></div>

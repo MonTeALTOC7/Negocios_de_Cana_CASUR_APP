@@ -12,6 +12,10 @@ import {maestro} from './maestro.js';
 import {ACTIVE_REQUEST_TYPES, requestType, UNITS, PRIORITY, MEDIUMS, category} from './catalog.js';
 import {SIAGRI_PRODUCTS, SIAGRI_LABORS, SIAGRI_SOURCE} from './catalog-siagri.js';
 import {mount, chooseTarget, lotNum} from './views-main.js';
+import {agroContextHtml, kindTag} from './components.js';
+
+/** UX02: icono por medio de atención (mismo orden que MEDIUMS). */
+const MEDIUM_ICON = {Campo: 'pin', Oficina: 'office', 'Teléfono': 'phone', WhatsApp: 'chat', 'Reunión': 'users', Otro: 'more'};
 
 const today = () => new Date().toISOString();
 /** Productor y suertes del registro: los del hallazgo, la visita o la atención de origen; si no, el destino actual o elegido. */
@@ -75,12 +79,17 @@ export async function viewRequestNew(params) {
   const visits = (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12);
   const preType = params.get('tipo') && requestType(params.get('tipo')).id === params.get('tipo') ? params.get('tipo') : 'fertilizantes';
   const fixed = finding || visit || attention;
-  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">Nueva solicitud</p><h1>${esc(producer.name)}</h1></div></div>
+  const sel = recs.filter(r => ctx.lotKeys.includes(r.key));
+  const el = mount(`<section class="vc-card vc-form vc-reqform"><div class="vc-card__head"><div style="min-width:0">${kindTag('solicitud')}<h1>Nueva solicitud</h1></div></div>
+    ${agroContextHtml({producer, records: sel, at: today(), scope: sel.length ? 'suertes' : 'finca'})}
     <p class="vc-muted vc-small">Registrá lo que pide el productor. Recibir una solicitud no te obliga a darle seguimiento.${fixed ? ` Origen: ${finding ? 'hallazgo ' + esc(category(finding.category).label) : attention ? 'atención del ' + fdate(attention.attendedAt || attention.createdAt) : 'visita del ' + fdate(visit.startedAt)}.` : ''}</p>
-    ${lotPicker(recs, ctx.lotKeys)}
-    <p class="vc-label">Conceptos solicitados</p><div class="vc-stack" data-items>${itemRow(0, preType)}</div>
-    <button class="vc-btn vc-btn--sm" type="button" data-add-item>${icon('plus')}Otro concepto</button>
-    <label class="vc-field" style="margin-top:12px"><span>Detalle o justificación</span><textarea data-text rows="2" placeholder="Opcional si cargaste los conceptos"></textarea></label>
+    ${recs.length ? `<section class="vc-fsec"><h3 class="vc-fsec__t">${icon('layers')}Suertes</h3>${lotPicker(recs, ctx.lotKeys)}</section>` : ''}
+    <section class="vc-fsec" data-fsec="conceptos"><h3 class="vc-fsec__t">${icon('clipboard')}Conceptos solicitados <span class="vc-count" data-items-n>1</span></h3>
+      <p class="vc-muted vc-small">Cada concepto lleva su propia cantidad y unidad; no se suman unidades distintas.</p>
+      <div class="vc-stack" data-items>${itemRow(0, preType)}</div>
+      <button class="vc-btn vc-btn--soft vc-btn--block" type="button" data-add-item>${icon('plus')}Agregar otro concepto</button></section>
+    <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('edit')}Detalle</h3>
+      <label class="vc-field"><span>Detalle o justificación</span><textarea data-text rows="2" placeholder="Opcional si cargaste los conceptos"></textarea></label></section>
     <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body"><div class="vc-grid2">
       <label class="vc-field"><span>Fecha requerida por el productor</span><input type="date" data-x="requiredDate"></label>
       <label class="vc-field"><span>Prioridad</span><select data-x="priority"><option value="">Sin definir</option>${PRIORITY.map(p => `<option>${p}</option>`).join('')}</select></label>
@@ -101,8 +110,9 @@ export async function viewRequestNew(params) {
   });
   el.addEventListener('input', e => { if (e.target.matches('[data-i="name"]')) paintSource(e.target.closest('[data-item]')); });
   el.addEventListener('click', async e => {
-    if (e.target.closest('[data-add-item]')) { const n = $$('[data-item]', items).length, last = $$('[data-i="type"]', items).at(-1)?.value || preType; items.insertAdjacentHTML('beforeend', itemRow(n, last)); $(`[data-item="${n}"] [data-i="name"]`, items)?.focus(); return; }
-    if (e.target.closest('[data-del-item]')) { const rows = $$('[data-item]', items); if (rows.length > 1) { e.target.closest('[data-item]').remove(); $$('[data-item]', items).forEach((r, i) => { r.dataset.item = i; $('.vc-concept__n', r).textContent = i + 1; }); } return; }
+    const count = () => { $('[data-items-n]', el).textContent = $$('[data-item]', items).length; };
+    if (e.target.closest('[data-add-item]')) { const n = $$('[data-item]', items).length, last = $$('[data-i="type"]', items).at(-1)?.value || preType; items.insertAdjacentHTML('beforeend', itemRow(n, last)); count(); $(`[data-item="${n}"] [data-i="name"]`, items)?.focus(); return; }
+    if (e.target.closest('[data-del-item]')) { const rows = $$('[data-item]', items); if (rows.length > 1) { e.target.closest('[data-item]').remove(); $$('[data-item]', items).forEach((r, i) => { r.dataset.item = i; $('.vc-concept__n', r).textContent = i + 1; }); count(); } return; }
     if (!e.target.closest('[data-save]')) return;
     const btn = e.target.closest('[data-save]');
     try {
@@ -129,11 +139,15 @@ export async function viewAttentionNew(params) {
   const ctx = await originContext(params, {allowGeneral: true, title: 'Atención: productor (o general)'}); if (!ctx) { history.back(); return; }
   const {visit, finding, producer} = ctx, recs = await lotsOf(producer?.code);
   const visits = producer ? (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12) : [];
-  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">Atención al productor</p><h1>${producer ? esc(producer.name) : 'General (sin finca)'}</h1></div></div>
+  const sel = recs.filter(r => ctx.lotKeys.includes(r.key));
+  const el = mount(`<section class="vc-card vc-form vc-attform"><div class="vc-card__head"><div style="min-width:0">${kindTag('atencion')}<h1>${producer ? esc(producer.name) : 'General (sin finca)'}</h1></div></div>
+    ${producer ? agroContextHtml({producer, records: sel, at: today(), scope: sel.length ? 'suertes' : 'finca'}) : `<p class="vc-note">${icon('info')}<span>Atención general, sin finca: no se asocia a un productor ni a una suerte.</span></p>`}
     <p class="vc-muted vc-small">Registrá una atención por cualquier medio. No cuenta como visita de campo.${producer ? '' : ' Sin productor, el registro queda en el teléfono y solo se sincroniza si el servidor autoriza registros generales a tu perfil.'}</p>
-    <div class="vc-field"><span>Medio</span><div class="vc-seg vc-seg--wrap" role="radiogroup" data-mediums>${MEDIUMS.map((m, i) => `<button type="button" data-medium="${m}" aria-pressed="${i === (visit ? 0 : 2) ? 'true' : 'false'}">${m}</button>`).join('')}</div></div>
-    <label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(visit?.startedAt || today())}"></label>
-    <label class="vc-field"><span>Tema o resumen</span><textarea data-text rows="3" placeholder="Lo único necesario"></textarea></label>
+    <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('atencion')}Medio y fecha</h3>
+      <div class="vc-field"><span>Medio</span><div class="vc-mediums" role="radiogroup" aria-label="Medio de la atención" data-mediums>${MEDIUMS.map((m, i) => `<button type="button" role="radio" data-medium="${m}" aria-pressed="${i === (visit ? 0 : 2) ? 'true' : 'false'}" aria-checked="${i === (visit ? 0 : 2) ? 'true' : 'false'}">${icon(MEDIUM_ICON[m] || 'more')}<span>${m}</span></button>`).join('')}</div></div>
+      <label class="vc-field"><span>Fecha y hora</span><input type="datetime-local" data-when value="${localInput(visit?.startedAt || today())}"></label></section>
+    <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('edit')}Asunto</h3>
+      <label class="vc-field"><span>Tema o resumen</span><textarea data-text rows="3" placeholder="Lo único necesario"></textarea></label></section>
     <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body">
       ${lotPicker(recs, ctx.lotKeys)}
       <label class="vc-field"><span>Acuerdos</span><textarea data-x="agreements" rows="2"></textarea></label>
@@ -144,7 +158,7 @@ export async function viewAttentionNew(params) {
     ${producer ? planBlock() : ''}
     <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar atención</button></div></section>`);
   el.addEventListener('click', async e => {
-    const mb = e.target.closest('[data-medium]'); if (mb) { $$('[data-medium]', el).forEach(b => b.setAttribute('aria-pressed', String(b === mb))); return; }
+    const mb = e.target.closest('[data-medium]'); if (mb) { $$('[data-medium]', el).forEach(b => { b.setAttribute('aria-pressed', String(b === mb)); b.setAttribute('aria-checked', String(b === mb)); }); return; }
     if (!e.target.closest('[data-save]')) return;
     const text = $('[data-text]', el).value.trim(); if (!text) { toast('Escribí el tema o resumen'); $('[data-text]', el).focus(); return; }
     const when = $('[data-when]', el).value, extra = {medium: $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro', attendedAt: fromLocalInput(when) || today()};

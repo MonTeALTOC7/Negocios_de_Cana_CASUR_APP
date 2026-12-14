@@ -1,1 +1,1 @@
-{"sha":"84fa0245169c849eeeb04ddb64ddc8443ea7bf6f","pr":79,"nota":"Visitas 1.6.4: recuperación automática de fotos tras carga incompleta (requiere SQL 20261215000100 en el backend QA; Worker 1.5.6 sin cambios) y aviso de retirada en vivo. Sin merge."}
+{"sha":"50861830d11930e14777904960171761fc0774f7","pr":79,"nota":"Visitas 1.6.5: edición entre pestañas en Datos"}

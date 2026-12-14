@@ -135,12 +135,12 @@ export const REQUEST_TYPES = [
   {id: 'insecticidas', label: 'Insecticidas', group: 'insumo', icon: 'plagas', fields: ['producto', 'cantidad', 'area']},
   {id: 'madurantes', label: 'Madurantes', group: 'insumo', icon: 'madurantes', fields: ['producto', 'cantidad', 'area']},
   {id: 'semilla', label: 'Semilla', group: 'insumo', icon: 'semilleros', fields: ['producto', 'cantidad']},
-  {id: 'insumos', label: 'Otros insumos', group: 'insumo', icon: 'archive', fields: ['producto', 'cantidad']},
+  {id: 'insumos', label: 'Otros insumos', group: 'insumo', icon: 'reserva', fields: ['producto', 'cantidad']},
   {id: 'labores', label: 'Labores', group: 'labor', icon: 'labores', fields: ['producto', 'area']},
   {id: 'preparacion', label: 'Preparación de suelo', group: 'labor', icon: 'renovacion', fields: ['area']},
-  {id: 'maquinaria', label: 'Maquinaria', group: 'servicio', icon: 'settings', fields: ['producto', 'area']},
+  {id: 'maquinaria', label: 'Maquinaria', group: 'servicio', icon: 'labores', fields: ['producto', 'area']},
   {id: 'riego', label: 'Riego', group: 'servicio', icon: 'riego', fields: ['area']},
-  {id: 'servicios', label: 'Servicios', group: 'servicio', icon: 'clipboard', fields: ['producto']},
+  {id: 'servicios', label: 'Servicios', group: 'servicio', icon: 'solicitud', fields: ['producto']},
   {id: 'asistencia', label: 'Apoyo técnico', group: 'servicio', icon: 'atencion', fields: []},
   {id: 'otras', label: 'Otros', group: 'servicio', icon: 'otros', fields: ['producto', 'cantidad']},
   {id: 'mecanizadas', label: 'Labores mecanizadas', group: 'labor', legacy: true, fields: ['producto', 'area']},
@@ -192,6 +192,6 @@ export const isFinal = (kind, raw) => FINAL[kind]?.has(stateOf(kind, raw)) ?? fa
 /* Compatibilidad: OPEN/CLOSED_OK con valores heredados y vigentes (solo informativos; la agenda usa rules.js). */
 export const OPEN = new Set(['Pendiente', 'En gestión', 'Programado', 'Solicitada', 'Abierto', 'En seguimiento', 'Emitida', 'Programada', 'En ejecución', 'Gestionada', 'Autorizada', 'Atendida parcialmente', 'Registrado', 'En atención']);
 export const CLOSED_OK = new Set(['Ejecutado', 'Verificado', 'Atendida', 'Cumplido', 'Resuelto', 'Ejecutada', 'Verificada']);
-export const KIND = {recomendacion: {label: 'Recomendación', plural: 'Recomendaciones', icon: 'check'}, solicitud: {label: 'Solicitud', plural: 'Solicitudes', icon: 'clipboard'},
-  compromiso: {label: 'Compromiso', plural: 'Compromisos', icon: 'flag'}, atencion: {label: 'Atención al productor', plural: 'Atenciones al productor', icon: 'users'}};
+export const KIND = {recomendacion: {label: 'Recomendación', plural: 'Recomendaciones', icon: 'recomendacion'}, solicitud: {label: 'Solicitud', plural: 'Solicitudes', icon: 'solicitud'},
+  compromiso: {label: 'Compromiso', plural: 'Compromisos', icon: 'compromiso'}, atencion: {label: 'Atención al productor', plural: 'Atenciones al productor', icon: 'atencion'}};
 export const PHOTO_ROLES = {inicial: 'Evidencia inicial', seguimiento: 'Seguimiento', verificacion: 'Verificación'};

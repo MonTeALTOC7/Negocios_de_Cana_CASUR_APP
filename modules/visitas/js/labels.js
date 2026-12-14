@@ -7,6 +7,7 @@
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
    Los campos vacíos se omiten; la severidad solo aparece si el técnico la evaluó; las coordenadas solo si son verificables. */
 import {iconPaths} from './icons.js';
+import {illustratedMarkup} from './agro-icons.js';
 import {civilParts} from './dates.js';
 import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from './catalog.js';
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
@@ -49,19 +50,37 @@ export function wrap(ctx, text, maxW) {
   }
   return out;
 }
-/** Dibuja un icono del set propio (trazo) escalado a `size` px. */
-export function drawIcon(ctx, name, x, y, size, color, width = 1.9) {
-  const svg = iconPaths[name] || iconPaths.otros;
-  ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+/** Pinta en canvas un SVG del set propio (sintaxis restringida: path/circle/ellipse/rect con fill, stroke,
+    stroke-width, stroke-dasharray y opacity). `currentColor` toma `color`. Sin imágenes externas: sirve offline y
+    no contamina el canvas de las exportaciones. */
+function paintSvg(ctx, svg, {x, y, size, box, color, width, fill: defFill, stroke: defStroke}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size / box, size / box); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const col = v => v === 'currentColor' ? color : v;
   for (const m of svg.matchAll(/<(path|circle|rect|ellipse)\s([^>]*)\/>/g)) {
     const a = Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(x => [x[1], x[2]])), p = new Path2D();
     if (m[1] === 'path') p.addPath(new Path2D(a.d));
     else if (m[1] === 'circle') p.arc(+a.cx, +a.cy, +a.r, 0, Math.PI * 2);
     else if (m[1] === 'ellipse') p.ellipse(+a.cx, +a.cy, +a.rx, +a.ry, 0, 0, Math.PI * 2);
     else { if (p.roundRect) p.roundRect(+a.x, +a.y, +a.width, +a.height, +(a.rx || 0)); else p.rect(+a.x, +a.y, +a.width, +a.height); }
-    ctx.stroke(p);
+    const fill = col(a.fill ?? defFill), stroke = col(a.stroke ?? defStroke);
+    ctx.globalAlpha = a.opacity !== undefined ? +a.opacity : 1;
+    if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(p); }
+    if (stroke && stroke !== 'none') {
+      ctx.strokeStyle = stroke; ctx.lineWidth = a['stroke-width'] !== undefined ? +a['stroke-width'] : width;
+      ctx.setLineDash(a['stroke-dasharray'] ? a['stroke-dasharray'].split(/[\s,]+/).map(Number) : []); ctx.stroke(p);
+    }
   }
   ctx.restore();
+}
+/** Dibuja un icono compacto del set propio (24×24, trazo `color`) escalado a `size` px. */
+export function drawIcon(ctx, name, x, y, size, color, width = 1.9) {
+  paintSvg(ctx, iconPaths[name] || iconPaths.otros, {x, y, size, box: 24, color, width, fill: 'none', stroke: 'currentColor'});
+}
+/** Dibuja la variante ilustrada (64×64, colores propios) de un concepto agronómico; si no existe, la compacta. */
+export function drawIllustration(ctx, name, x, y, size, color = '#1B4D5C') {
+  const svg = illustratedMarkup(name);
+  if (!svg) return drawIcon(ctx, name, x, y, size, color);
+  paintSvg(ctx, svg, {x, y, size, box: 64, color, width: 1.6, fill: 'none', stroke: 'none'});
 }
 const toBlob = (canvas, type = 'image/jpeg', q = 0.92) => new Promise(r => canvas.toBlob(r, type, q));
 

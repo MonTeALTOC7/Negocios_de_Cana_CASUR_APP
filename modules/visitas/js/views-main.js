@@ -2,6 +2,7 @@
    Evidencia. Un hallazgo o una foto NO requieren una visita formal: llevan su propio contexto (productor, suerte e
    instantánea agronómica) y se vinculan a una visita solo cuando el técnico registra dentro de ella. */
 import {icon} from './icons.js';
+import {agroIllustration} from './agro-icons.js';
 import {$, $$, esc, fdate, fdt, toast, sheet, download, share, safeName, localInput, fromLocalInput, blobUrl} from './ui.js';
 import * as store from './store.js';
 import * as M from './model.js';
@@ -131,7 +132,7 @@ export function bindEvidence(el, {visit = null} = {}) {
     if (added.length) location.hash = `#/evidencia/${added[0].id}${added.length > 1 ? '?grupo=' + added.map(p => p.id).join(',') : ''}`;
   });
 }
-const evidenceInput = (label = 'Evidencia rápida', cls = 'vc-quick__a') => `<label class="${cls}" data-capture>${icon('camera')}<span>${label}</span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`;
+const evidenceInput = (label = 'Evidencia rápida', cls = 'vc-quick__a', ill = false) => `<label class="${cls}" data-capture>${ill ? `<span class="vc-quick__ill">${agroIllustration('evidencia')}</span>` : icon('camera')}<span>${label}</span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`;
 
 /* ---------- Inicio ---------- */
 const PERIODS = {hoy: ['Hoy', 0], semana: ['7 días', 6], mes: ['30 días', 29]};
@@ -143,10 +144,10 @@ export async function viewHome() {
     <section class="vc-greet"><div><p class="vc-greet__hi">${greet}${authorName ? ', ' + esc(authorName.split(' ')[0]) : ''} · ${fdate(new Date().toISOString())}</p><h1>Mi gestión de campo</h1></div></section>
     <section class="vc-loc vc-loc--rich" data-here><span class="vc-muted vc-small">Buscando el contexto de trabajo…</span></section>
     <section class="vc-quick4" aria-label="Registrar">
-      ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia')}
-      <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo">${icon('malezas')}<span>Hallazgo de campo</span></a>
-      <a class="vc-quick__a vc-act--visita" href="#/nueva">${icon('calendar')}<span>Visita formal</span></a>
-      <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos">${icon('seguimiento')}<span>Dar seguimiento</span></a></section>
+      ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia', true)}
+      <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo"><span class="vc-quick__ill">${agroIllustration('hallazgo')}</span><span>Hallazgo de campo</span></a>
+      <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita formal</span></a>
+      <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos"><span class="vc-quick__ill">${agroIllustration('seguimiento')}</span><span>Dar seguimiento</span></a></section>
     <form class="vc-homesearch" data-search role="search"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" name="q" placeholder="${matchMedia('(min-width: 720px)').matches ? 'Buscar hacienda, productor o suerte (p. ej. 99321)' : 'Hacienda, productor o suerte'}" aria-label="Buscar hacienda, productor o suerte" data-casur-query></label><a class="vc-btn" href="#/mapa">${icon('map')}Mapa</a></form>
     <section class="vc-card vc-kpis2" data-kpis aria-busy="true"><p class="vc-muted">Leyendo los registros de este teléfono…</p></section>
     <div data-pending></div>
@@ -197,7 +198,9 @@ export async function viewHome() {
 }
 
 /* ---------- Registrar ---------- */
-const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'calendar', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'clipboard', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'users', 'Atención al productor', 'Campo, oficina, teléfono…'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
+/* Ilustración de cada operación (colección agronómica CASUR). */
+const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', solicitud: 'solicitud', atencion: 'atencion', seguimiento: 'seguimiento'};
+const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo');
   let finding = editing ? await store.get('findings', editing) : null;
@@ -233,12 +236,12 @@ export async function viewCapture(params) {
     const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, (all ? f.ids : f.ids.filter(id => order.includes(id))).map(category)]).filter(([, , l]) => l.length);
     const onlyFinding = params.get('accion') === 'hallazgo' || intoVisit;
     $('[data-cats-card]', el).innerHTML = `${onlyFinding ? '' : `<div class="vc-card__head"><h1>¿Qué vas a registrar?</h1></div>
-      <div class="vc-ops">${OPS.map(([k, ic, l, sub]) => k === 'evidencia' ? `<label class="vc-op" data-op="${k}" data-capture>${icon(ic)}<span><b>${l}</b><small>${sub}</small></span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`
-        : `<a class="vc-op" data-op="${k}" href="${k === 'hallazgo' ? '#/registrar?accion=hallazgo' : k === 'visita' ? '#/nueva' : k === 'solicitud' ? '#/solicitud/nueva' : k === 'atencion' ? '#/atencion/nueva' : '#/gestion?k=todos&f=agenda'}">${icon(ic)}<span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
+      <div class="vc-ops">${OPS.map(([k, ic, l, sub]) => k === 'evidencia' ? `<label class="vc-op" data-op="${k}" data-capture><span class="vc-op__ill">${agroIllustration(OP_ILL[k])}</span><span><b>${l}</b><small>${sub}</small></span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`
+        : `<a class="vc-op" data-op="${k}" href="${k === 'hallazgo' ? '#/registrar?accion=hallazgo' : k === 'visita' ? '#/nueva' : k === 'solicitud' ? '#/solicitud/nueva' : k === 'atencion' ? '#/atencion/nueva' : '#/gestion?k=todos&f=agenda'}"><span class="vc-op__ill">${agroIllustration(OP_ILL[k])}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
       <label class="vc-link vc-galleryimport">${icon('image')}Importar fotos desde la galería<input type="file" accept="image/*" multiple data-evidence-gallery hidden></label>`}
-      <div class="vc-card__head" style="margin-top:${onlyFinding ? 0 : 14}px"><div><h2>${icon('malezas')}${intoVisit ? 'Hallazgo en esta visita' : 'Hallazgo de campo'}</h2><p class="vc-muted vc-small">Elegí lo observado: queda guardado al instante${intoVisit ? '' : ', sin abrir una visita'}. Los detalles son opcionales.</p></div></div>
-      <div class="vc-families">${fams.map(([k, f, list]) => `<div class="vc-family" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-family__t">${esc(f.label)}</p><div class="vc-family__chips">
-        ${list.map(c => `<button class="vc-catchip" type="button" data-cat="${c.id}" aria-pressed="${finding?.category === c.id}">${icon(c.icon)}<span>${esc(c.label)}</span></button>`).join('')}</div></div>`).join('')}</div>
+      <div class="vc-card__head" style="margin-top:${onlyFinding ? 0 : 14}px"><div><h2>${icon('hallazgo')}${intoVisit ? 'Hallazgo en esta visita' : 'Hallazgo de campo'}</h2><p class="vc-muted vc-small">Elegí lo observado: queda guardado al instante${intoVisit ? '' : ', sin abrir una visita'}. Los detalles son opcionales.</p></div></div>
+      <div class="vc-families">${fams.map(([k, f, list]) => `<div class="vc-family" data-n="${list.length}" style="--fam:${f.color};--fam-soft:${f.soft};--n:${list.length}"><p class="vc-family__t">${esc(f.label)}</p><div class="vc-family__chips">
+        ${list.map(c => `<button class="vc-catchip" type="button" data-cat="${c.id}" aria-pressed="${finding?.category === c.id}"><span class="vc-catchip__ill">${agroIllustration(c.icon)}</span><span class="vc-catchip__l">${esc(c.label)}</span></button>`).join('')}</div></div>`).join('')}</div>
       ${all ? '' : `<button class="vc-link" type="button" data-more style="margin-top:6px">${icon('more')} Ver todo el catálogo (${CATEGORIES.length})</button>`}`;
   };
   await renderTarget(); renderCats(); if (finding) await renderForm();
@@ -260,8 +263,8 @@ export async function viewCapture(params) {
         <div><p class="vc-label" style="margin-bottom:6px">Fotografías</p><div data-gal></div></div></section>
       <section class="vc-fsec" data-fsec="diagnostico"><h3 class="vc-fsec__t">${icon('info')}Diagnóstico <small>opcional</small></h3>
         <label class="vc-field"><span>Diagnóstico o hipótesis <span class="vc-muted">(lo escribe el técnico)</span></span><textarea data-f="diagnosis" rows="2" placeholder="Ej.: probable deficiencia de nitrógeno; confirmar con análisis">${esc(finding.diagnosis || '')}</textarea></label></section>
-      <section class="vc-fsec vc-fsec--rec" data-fsec="recomendacion"><h3 class="vc-fsec__t">${icon('check')}Recomendación <small>opcional</small></h3>
-        ${fus.filter(f => f.kind === 'recomendacion').map(f => `<p class="vc-note vc-note--rec">${icon('check')}<span>${esc(f.text)}</span></p>`).join('')}
+      <section class="vc-fsec vc-fsec--rec" data-fsec="recomendacion"><h3 class="vc-fsec__t">${icon('recomendacion')}Recomendación <small>opcional</small></h3>
+        ${fus.filter(f => f.kind === 'recomendacion').map(f => `<p class="vc-note vc-note--rec">${icon('recomendacion')}<span>${esc(f.text)}</span></p>`).join('')}
         <div class="vc-toolbar"><input class="vc-input" data-rec aria-label="Nueva recomendación" placeholder="Ej.: control de malezas en la cabecera"><button class="vc-btn vc-btn--soft" type="button" data-add-rec>Agregar</button></div>
         <p class="vc-muted vc-small">Emitir una recomendación no la da por ejecutada: su ejecución y verificación se registran después, si corresponde.</p></section>
       <details class="vc-details" ${Object.keys(finding.details || {}).length || sev ? 'open' : ''}><summary>${icon('clipboard')}Detalles técnicos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary>
@@ -363,7 +366,7 @@ export async function viewFinding(id) {
     <section class="vc-card vc-fhead" style="${famVars(f.category)}"><div class="vc-card__head">${familyBadge(f.category)}<span class="vc-chips">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
       <h1>${p ? `${esc(p.name)} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</h1>
       <p class="vc-muted">${fdt(f.observedAt)} · ${f.gps?.source === 'device' ? `ubicación del teléfono ±${f.gps.accuracy} m` : 'sin ubicación GPS'}${f.severity?.source === 'tecnico' ? ` · Severidad evaluada ${esc(f.severity.value)}` : ''}${f.author ? ' · ' + esc(f.author) : ''}</p>
-      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a></span>` : `${icon('malezas')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
+      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a></span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
         ${!f.visitId ? `<button class="vc-btn vc-btn--sm ${p ? '' : 'vc-btn--primary'}" type="button" data-identify>${p ? 'Cambiar hacienda o suerte' : 'Identificar hacienda y suerte'}</button>` : ''}</p>
       ${linksHtml({visit, allowVisit: true})}
       ${retroNote(visit, rec, f.observedAt)}
@@ -441,7 +444,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
-      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('malezas')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
+      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el); void paintSync(el);

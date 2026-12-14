@@ -427,8 +427,47 @@ function liveSync(el) {
   const on = () => later(); addEventListener('online', on); addEventListener('offline', on); offs.push(() => { removeEventListener('online', on); removeEventListener('offline', on); });
   return stop;
 }
+/* ---------- 1.6.6: borrador del formulario Configuración de Datos ----------
+   Vive en la memoria de ESTA pestaña, separado del DOM: si Datos se vuelve a pintar (actualización ordinaria, llamada
+   directa a viewData, navegación), los cambios sin guardar se reponen, con el foco y el cursor del nombre si los tenía.
+   Solo «Nombre del técnico», categorías favoritas y ubicación automática: nunca servidor, usuario, contraseña ni
+   tokens. Nunca se guarda como configuración: eso lo hace solo el botón Guardar. Se descarta al guardar, con el acceso
+   local bloqueado, con la sesión cerrada y si cambia la identidad del equipo o la sesión (época). */
+let cfgDraft = null, shownSession = null;
+/** Sesión que muestra la pantalla Datos pintada por última vez (la usa app.js para distinguir un cambio real de sesión). */
+export const datosShownSession = () => shownSession;
+export const sessionKey = c => JSON.stringify([c?.endpoint ?? null, c?.user ?? null, c?.environment ?? null, c?.epoch ?? null, !!c?.sessionExpired, !!c?.sessionEnded]);
+const draftScope = cfg => JSON.stringify([store.boundIdentity() ?? null, cfg?.sessionEnded ? 'cerrada' : cfg?.epoch ?? null]);
+const readCfg = el => ({author: $('[data-author]', el).value, favorites: $$('[data-fav]', el).filter(i => i.checked).map(i => i.value), gpsAuto: $('[data-gpsauto]', el).checked});
+const sameCfg = (a, b) => a.author === b.author && a.gpsAuto === b.gpsAuto && a.favorites.join() === b.favorites.join();
+/** Antes de reemplazar la pantalla: foco y cursor del nombre, tal como están en el DOM que se va a descartar. */
+function keepCaret() {
+  const prev = $('[data-author]');
+  if (cfgDraft && prev && document.activeElement === prev) cfgDraft.caret = [prev.selectionStart, prev.selectionEnd];
+}
+function bindCfgDraft(el, saved, scope) {
+  const input = $('[data-author]', el), dirty = $('[data-cfg-dirty]', el);
+  if (cfgDraft && cfgDraft.scope !== scope) cfgDraft = null;   // otra identidad o sesión: el borrador no se traslada
+  if (cfgDraft) {
+    const v = cfgDraft.values;
+    input.value = v.author; $$('[data-fav]', el).forEach(i => { i.checked = v.favorites.includes(i.value); }); $('[data-gpsauto]', el).checked = v.gpsAuto;
+    if (cfgDraft.caret) { input.focus({preventScroll: true}); try { input.setSelectionRange(...cfgDraft.caret); } catch { /* sin selección */ } }
+  }
+  const mark = () => { if (dirty) dirty.hidden = !cfgDraft; };
+  const capture = () => {
+    const values = readCfg(el);
+    cfgDraft = sameCfg(values, saved) ? null : {scope, values, caret: document.activeElement === input ? [input.selectionStart, input.selectionEnd] : cfgDraft?.caret ?? null};
+    mark();
+  };
+  $('[data-cfg-form]', el).addEventListener('input', capture); $('[data-cfg-form]', el).addEventListener('change', capture);
+  // Salir del campo por decisión del usuario (sigue en pantalla) olvida el foco; una reconstrucción no. Chromium emite
+  // «blur» ANTES de quitar el nodo, por eso se comprueba después: si el campo ya no está en el documento, fue reemplazado.
+  input.addEventListener('blur', () => setTimeout(() => { if (cfgDraft && input.isConnected && document.activeElement !== input) cfgDraft.caret = null; }, 0));
+  mark();
+  return {saved: () => { Object.assign(saved, readCfg(el)); cfgDraft = null; mark(); }};
+}
 export async function viewData() {
-  const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
+  const [photos, backups, storage, visits, authorName, favs, gpsAuto, syncCfg] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true), store.getSetting('sync', null)]);
   await refreshBackupIndex();
   const [sum, endpoint, lock, removal, avail, documents, deviceId, owner] = await Promise.all([SY.summary(), SY.lastEndpoint(), SY.lockState(), SY.removalCheck(), SY.removalAvailability(), store.all('documents'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
   const key = ownerKey(owner), visibleDocs = lock.locked ? [] : documents.filter(d => !d.removedAt && docContentVisible(d, key));
@@ -443,7 +482,9 @@ export async function viewData() {
           <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
           <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo los tokens de la sesión, en este dispositivo. Los permisos (productor, finca o zona) los aplica el servidor.</p></div></details>`;
   const head = lock.locked ? ['vc-chip--warn', 'Acceso local bloqueado'] : syncHead(sum);
-  if (lock.locked) return viewLocked({lock, head, loginForm, backups});
+  shownSession = sessionKey(syncCfg);
+  if (lock.locked) { cfgDraft = null; return viewLocked({lock, head, loginForm, backups}); }   // bloqueo: el borrador se descarta
+  keepCaret();
   const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state data-state="${esc(head[2] || '')}">${head[1]}</span></div>
       ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || '')}</strong>${sum.user?.role ? ` · ${esc(ROLE[sum.user.role] || sum.user.role)}` : ''} en ${esc(sum.endpoint)}${sum.environment ? ` · entorno <strong data-sync-env>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>` : ''}.</p>
         ${sum.environment && sum.environment !== 'produccion' ? `<p class="vc-note vc-note--warn">${icon('info')}<span>Entorno de <strong>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>: los registros enviados quedan marcados como de prueba y el servidor no los mezcla con los operativos.</span></p>` : ''}
@@ -455,7 +496,7 @@ export async function viewData() {
         <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> exige sesión activa, conexión, volver a verificar tu identidad y elegir en ese paso los respaldos ZIP: borra solo si cada registro, foto y documento puede recuperarse tal como está ahora. Los documentos en cuarentena y los archivos de la carpeta local nunca se borran.</p>`
       : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
         ${loginForm(false)}`}</section>
-    <section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2></div>
+    <section class="vc-card vc-form" data-cfg-form><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2><span class="vc-chip vc-chip--warn" data-cfg-dirty hidden>Cambios sin guardar</span></div>
       <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
       <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>
       <div><p class="vc-label" style="margin-bottom:6px">Categorías favoritas (registro rápido)</p><div class="vc-opts">${CATEGORIES.map(c => `<label class="vc-opt"><input type="checkbox" value="${c.id}" data-fav ${favs.includes(c.id) ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>
@@ -486,6 +527,7 @@ export async function viewData() {
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
   liveSync(el);
+  const draft = bindCfgDraft(el, {author: authorName, favorites: [...favs], gpsAuto}, draftScope(syncCfg));
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
       const b = e.target.closest('[data-sync-login]'); b.disabled = true;
@@ -512,7 +554,7 @@ export async function viewData() {
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
       await store.setSetting('author', $('[data-author]', el).value.trim()); const auto = $('[data-gpsauto]', el).checked; await store.setSetting('gpsAuto', auto);
-      await store.setSetting('favorites', $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8)); auto ? startGps() : stopGps(); toast('Configuración guardada');
+      await store.setSetting('favorites', $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8)); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
     }
     if (t.matches('[data-persist]')) { const ok = await store.requestPersistence(); toast(ok ? 'Almacenamiento persistente concedido' : 'El navegador no lo concedió; seguí exportando respaldos'); await viewData(); }
     if (t.matches('[data-backup]')) {

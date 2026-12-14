@@ -4,6 +4,22 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.6 (app; sin SQL, Supabase, Worker ni backend de Cloudflare): protección de ediciones no guardadas.**
+  - **Causa confirmada de la pérdida intermitente en 1.6.5.** Reproducida con la pila local real. La sesión mostrada
+    en Datos solo se registraba en `route()`. Tras una llamada directa a `viewData()`, como al iniciar sesión, quedaba
+    vieja. La siguiente reescritura ordinaria de la configuración `sync` (cursor o token renovado) desde otra pestaña
+    se tomaba como cambio de sesión y reconstruía Datos. Pasaba en la 1.ª repetición, con foto con conexión o al
+    reconectar. Ahora `viewData()` registra la sesión en cada pintado.
+  - **Borrador explícito de Configuración.** Nombre del técnico, favoritas y ubicación automática, con foco y cursor,
+    viven en memoria de la pestaña, independientes del DOM, y se reponen en cualquier pintado.
+    - Se muestra «Cambios sin guardar» y solo «Guardar» los guarda.
+    - Su ámbito es la identidad y la época de la sesión. Se descarta con bloqueo, cierre de sesión, retirada o cambio
+      de identidad.
+    - Nunca incluye credenciales.
+  - Pruebas: QA 1.6.6 43/43 con 10 repeticiones por secuencia; 1.6.5 da 32/43 con la misma herramienta. Raíz 280/280;
+    QA 1.6.5 10/10; QA 1.6.3/1.6.4 12/12; F0 17/17; sync 10/10. Release Gate OK.
+  - Detalle: `docs/VISITAS_V166_EDICIONES_NO_GUARDADAS.md`.
+
 - **Visitas 1.6.5 (app; sin Supabase, SQL ni Worker): edición entre pestañas en Datos.**
   - En Datos, un cambio hecho en otra pestaña (recomendación, foto, sincronización) reconstruía toda la pantalla y
     borraba lo escrito sin guardar en «Nombre del técnico». Ahora esos cambios ordinarios los absorbe la actualización en

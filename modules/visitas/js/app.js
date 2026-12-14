@@ -11,11 +11,11 @@ import {initSync, onSync, summary as syncSummary, syncNow, ENV_LABEL} from './sy
 import {refreshBackupIndex} from './photos.js';
 import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './views-main.js';
 import {viewMap} from './views-map.js';
-import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData} from './views-more.js';
+import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData, datosShownSession, sessionKey} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
-export const VISITAS_VERSION = '1.6.5';
+export const VISITAS_VERSION = '1.6.6';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -89,7 +89,6 @@ async function route() {
     if (locked && name !== 'datos') { go('#/datos'); return; }
     if (staleTab()) return;
     await refreshBackupIndex();   // estado de respaldo de las fotos: derivado de la evidencia local
-    if (name === 'datos') datosSession = sessionKey(await store.getSetting('sync', null).catch(() => null));   // 1.6.5: sesión que muestra Datos
     try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
     catch (e) {
       // Diagnóstico comprensible y verificable: nunca se borran datos para «arreglar» una pantalla.
@@ -186,8 +185,6 @@ window.addEventListener('unhandledrejection', e => { if (e.reason?.code === 'STA
    bloqueo, retirada, documentos, respaldos y cualquier otro mensaje siguen reconstruyendo como antes. Las demás
    pantallas no cambian. */
 const DATOS_LIVE_STORES = new Set(['visits', 'findings', 'followups', 'photos', 'outbox', 'syncState']), DATOS_LIVE_SETTINGS = new Set(['lastSyncAt', 'lastSyncError', 'docReplay']);
-const sessionKey = c => JSON.stringify([c?.endpoint ?? null, c?.user ?? null, c?.environment ?? null, c?.epoch ?? null, !!c?.sessionExpired, !!c?.sessionEnded]);
-let datosSession = null;
 const currentScreen = () => (location.hash.replace(/^#\/?/, '') || 'inicio').split('?')[0].split('/')[0];
 async function datosAbsorbs(msg) {
   if (currentScreen() !== 'datos' || document.body.hasAttribute('data-locked') || msg?.type !== 'changed' || !Array.isArray(msg.items) || !msg.items.length) return false;
@@ -197,9 +194,11 @@ async function datosAbsorbs(msg) {
     if (i?.store === 'settings' && i.id === 'sync') { session = true; continue; }
     return false;
   }
-  return !session || (datosSession !== null && sessionKey(await store.getSetting('sync', null)) === datosSession);
+  // 1.6.6: la sesión mostrada la registra viewData en cada pintado (también en las llamadas directas, p. ej. tras iniciar
+  // sesión); en 1.6.5 solo se registraba en route() y quedaba vieja, y la siguiente renovación ordinaria reconstruía Datos.
+  return !session || (datosShownSession() !== null && sessionKey(await store.getSetting('sync', null)) === datosShownSession());
 }
-store.onExternalChange(msg => { datosAbsorbs(msg).catch(() => false).then(absorbed => { if (!absorbed && !document.activeElement?.closest?.('[data-autosave]') && !$('.vc-sheet') && !$('.vc-lightbox')) void route(); }); });
+store.onExternalChange(msg => { datosAbsorbs(msg).catch(() => false).then(absorbed => { if (!absorbed && !document.activeElement?.closest?.('[data-autosave]') && !$('.vc-sheet') && !$('.vc-lightbox')) { if (currentScreen() === 'datos') state.keepScroll = true; void route(); } }); });
 
 /* ---------- Arranque ---------- */
 async function boot() {

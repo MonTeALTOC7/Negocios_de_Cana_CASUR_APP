@@ -1,0 +1,513 @@
+[
+ {
+  "label": "sin conexión 1",
+  "rebuilds": 0,
+  "log": [
+   {
+    "t": 1581,
+    "k": "edit"
+   },
+   {
+    "t": 1583,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 2014,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":1}]}"
+   },
+   {
+    "t": 2019,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":1}]}"
+   }
+  ]
+ },
+ {
+  "label": "reconexión 1",
+  "rebuilds": 1,
+  "log": [
+   {
+    "t": 1581,
+    "k": "edit"
+   },
+   {
+    "t": 1583,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 2014,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":1}]}"
+   },
+   {
+    "t": 2019,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":1}]}"
+   },
+   {
+    "t": 3398,
+    "k": "sync",
+    "m": "running"
+   },
+   {
+    "t": 3400,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3416,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3456,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3466,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":null}]}"
+   },
+   {
+    "t": 3467,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":null}]}"
+   },
+   {
+    "t": 3467,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":null}]}"
+   },
+   {
+    "t": 3469,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":null}]}"
+   },
+   {
+    "t": 3475,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3493,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 3484,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":null}]}"
+   },
+   {
+    "t": 3494,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 3485,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":null}]}"
+   },
+   {
+    "t": 3486,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3490,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-dca8310e-7663-478e-8e7f-e8fcf897360d\",\"rev\":null}]}"
+   },
+   {
+    "t": 3491,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-04f21769-95cd-4008-8f9e-33a05eaee0a3\",\"rev\":null}]}"
+   },
+   {
+    "t": 3494,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3495,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3505,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 3507,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 3509,
+    "k": "REBUILD",
+    "hash": "#/datos",
+    "vis": "visible"
+   },
+   {
+    "t": 3524,
+    "k": "sync",
+    "m": "done"
+   },
+   {
+    "t": 3515,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   },
+   {
+    "t": 3519,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 3520,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   }
+  ]
+ },
+ {
+  "label": "sin conexión 2",
+  "rebuilds": 0,
+  "log": [
+   {
+    "t": 5941,
+    "k": "edit"
+   },
+   {
+    "t": 5943,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 6332,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":1}]}"
+   },
+   {
+    "t": 6333,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":1}]}"
+   }
+  ]
+ },
+ {
+  "label": "reconexión 2",
+  "rebuilds": 0,
+  "log": [
+   {
+    "t": 5941,
+    "k": "edit"
+   },
+   {
+    "t": 5943,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 6332,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":1}]}"
+   },
+   {
+    "t": 6333,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":1}]}"
+   },
+   {
+    "t": 7668,
+    "k": "sync",
+    "m": "running"
+   },
+   {
+    "t": 7671,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7686,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7720,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7730,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":null}]}"
+   },
+   {
+    "t": 7731,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":null}]}"
+   },
+   {
+    "t": 7732,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":null}]}"
+   },
+   {
+    "t": 7734,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":null}]}"
+   },
+   {
+    "t": 7741,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7749,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":null}]}"
+   },
+   {
+    "t": 7751,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":null}]}"
+   },
+   {
+    "t": 7752,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7764,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 7755,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-2508f232-365f-42c3-98f6-f7f5c8653510\",\"rev\":null}]}"
+   },
+   {
+    "t": 7766,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 7757,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-233f9253-d5f1-4ac0-9b54-64bba4b1d621\",\"rev\":null}]}"
+   },
+   {
+    "t": 7758,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7759,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7766,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 7768,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 7769,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   },
+   {
+    "t": 7773,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 7783,
+    "k": "sync",
+    "m": "done"
+   },
+   {
+    "t": 7774,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   }
+  ]
+ },
+ {
+  "label": "sin conexión 3",
+  "rebuilds": 0,
+  "log": [
+   {
+    "t": 10208,
+    "k": "edit"
+   },
+   {
+    "t": 10209,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 10606,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":1}]}"
+   },
+   {
+    "t": 10617,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":1}]}"
+   }
+  ]
+ },
+ {
+  "label": "reconexión 3",
+  "rebuilds": 0,
+  "log": [
+   {
+    "t": 10208,
+    "k": "edit"
+   },
+   {
+    "t": 10209,
+    "k": "sync",
+    "m": "offline"
+   },
+   {
+    "t": 10606,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":1}]}"
+   },
+   {
+    "t": 10617,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":1}]}"
+   },
+   {
+    "t": 11947,
+    "k": "sync",
+    "m": "running"
+   },
+   {
+    "t": 11951,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 11965,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 11996,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 12004,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":null}]}"
+   },
+   {
+    "t": 12007,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"photos:foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":null}]}"
+   },
+   {
+    "t": 12007,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":null}]}"
+   },
+   {
+    "t": 12010,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":null}]}"
+   },
+   {
+    "t": 12020,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 12037,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 12029,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":null}]}"
+   },
+   {
+    "t": 12043,
+    "k": "sync",
+    "m": "changed"
+   },
+   {
+    "t": 12034,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":null}]}"
+   },
+   {
+    "t": 12036,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 12039,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"photos\",\"id\":\"foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"photos:foto-0a1bd344-68cc-48d3-8211-e95d66b1582e\",\"rev\":null}]}"
+   },
+   {
+    "t": 12040,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":1},{\"store\":\"syncState\",\"id\":\"followups:recomendacion-90563bec-5dbb-4f69-b5a9-2f359319b981\",\"rev\":null}]}"
+   },
+   {
+    "t": 12042,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 12046,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]}"
+   },
+   {
+    "t": 12054,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 12063,
+    "k": "sync",
+    "m": "done"
+   },
+   {
+    "t": 12055,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   },
+   {
+    "t": 12057,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]}"
+   },
+   {
+    "t": 12057,
+    "k": "msg",
+    "m": "{\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+   }
+  ]
+ }
+]

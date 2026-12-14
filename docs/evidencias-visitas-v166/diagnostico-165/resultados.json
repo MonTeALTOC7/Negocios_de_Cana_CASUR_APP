@@ -1,0 +1,185 @@
+[
+ [
+  "FAIL",
+  "1 · fotografía con conexión desde otra pestaña · repetición 1/10",
+  "foto con conexión 1: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]} | sync:running | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} | sync:done | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 2/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 3/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 4/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 5/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 6/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 7/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 8/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 9/10"
+ ],
+ [
+  "PASS",
+  "1 · fotografía con conexión desde otra pestaña · repetición 10/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 1/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 2/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 3/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 4/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 5/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 6/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 7/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 8/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 9/10"
+ ],
+ [
+  "PASS",
+  "2 · sin conexión (fotografía + recomendación) y reconexión · repetición 10/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 1/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 2/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 3/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 4/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 5/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 6/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 7/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 8/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 9/10"
+ ],
+ [
+  "PASS",
+  "3 · sincronización con configuración sin guardar · repetición 10/10"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (cambio no ordinario en otra pestaña) · repetición 1/10",
+  "reconstrucción forzada 1: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"recentCats\",\"rev\":null}]} | REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (llamada directa a viewData) · repetición 2/10",
+  "reconstrucción forzada 2: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (cambio no ordinario en otra pestaña) · repetición 3/10",
+  "reconstrucción forzada 3: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"recentCats\",\"rev\":null}]} | REBUILD | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} | {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]}"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (llamada directa a viewData) · repetición 4/10",
+  "reconstrucción forzada 4: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (cambio no ordinario en otra pestaña) · repetición 5/10",
+  "reconstrucción forzada 5: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"recentCats\",\"rev\":null}]} | REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (llamada directa a viewData) · repetición 6/10",
+  "reconstrucción forzada 6: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (cambio no ordinario en otra pestaña) · repetición 7/10",
+  "reconstrucción forzada 7: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"recentCats\",\"rev\":null}]} | REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (llamada directa a viewData) · repetición 8/10",
+  "reconstrucción forzada 8: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (cambio no ordinario en otra pestaña) · repetición 9/10",
+  "reconstrucción forzada 9: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"recentCats\",\"rev\":null}]} | REBUILD"
+ ],
+ [
+  "FAIL",
+  "3b · reconstrucción forzada de Datos (llamada directa a viewData) · repetición 10/10",
+  "reconstrucción forzada 10: nombre «Carlos», favoritas, ubicación automática, foco · reconstrucciones: 1 · causa: REBUILD"
+ ],
+ [
+  "PASS",
+  "4 · guardar el borrador: persiste tras recargar"
+ ],
+ [
+  "PASS",
+  "5a · cierre de sesión y bloqueo desde otra pestaña: no se impide y el borrador se descarta"
+ ],
+ [
+  "PASS",
+  "5b · cambio real de identidad: protección STALE_TAB vigente y borrador no trasladado"
+ ]
+]

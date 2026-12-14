@@ -78,4 +78,21 @@ Retorno: volver a 1.6.6 no requiere migración (IndexedDB v5 sin cambios).
 
 ## 5. Regresión
 
-RESULTADOS_REGRESION
+| Prueba | Resultado |
+|--------|-----------|
+| Raíz `node --test tests/*.test.mjs` | 280/280 |
+| `qa-visitas` | 28/28 |
+| `qa-visitas-solicitudes` | 10/10 |
+| `qa-visitas-migracion` | 8/8 |
+| `qa-visitas-163` | 12/12, sin errores JS |
+| `qa-visitas-165` | 10/10 |
+| `qa-visitas-166` (10 repeticiones) | 43/43 |
+| `qa-visitas-f0` | 17/17, sin errores JS |
+| `qa-visitas-sync` | 10/10 |
+| `check-release-policy` | shell 1.7.0 → 1.7.1, visitas 1.6.6 → 1.7.0 |
+| Release Gate local | OK (PWA 1.7.1 coherente) |
+
+**App Maestra 1.7.1 (PATCH).** La política exige subir la versión de la app cuando cambian `core/versions/*`,
+`core/module-registry/registry.js` o `sw.js`. Aquí solo cambia el catálogo de la nueva versión de Visitas y el
+manifiesto offline. Se sigue el precedente de 1.6.2 (Producción V1.8.3). Se actualizan las cuatro pruebas que fijan la
+versión de la app (`app-version`, `runtime-bundles`, `sw-bundle-transaction`).

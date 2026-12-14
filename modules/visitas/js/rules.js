@@ -13,8 +13,10 @@
    Heredado (≤ 1.4): una recomendación con `dueDate` escrita por el técnico se interpreta como seguimiento programado
    (lo pidió una persona), sin reescribir el registro. Una solicitud con `dueDate` es «fecha requerida». */
 import {stateOf, isFinal} from './catalog.js';
+import {civilDate, civilAddDays} from './dates.js';
 
-export const today = (now = new Date()) => new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/** «Hoy» operativo: fecha civil de Managua (dates.js). */
+export const today = (now = new Date()) => civilDate(now);
 const kindOf = r => r?.kind || (r?.category !== undefined && r?.observedAt ? 'hallazgo' : r?.masterSnapshot || r?.lotSources ? 'visita' : null);
 
 /** Plan de seguimiento vigente del registro, o null. Nunca se deduce de estados, fechas requeridas ni de la emisión. */
@@ -39,7 +41,7 @@ export const requiredDateOf = r => r?.kind === 'solicitud' ? r.requiredDate || r
 
 /** Agenda: SOLO compromisos explícitos y seguimientos activados por el usuario, ordenados por fecha. */
 export function agenda({findings = [], followups = [], visits = []} = {}, {day = today(), horizonDays = null} = {}) {
-  const limit = horizonDays == null ? null : new Date(Date.parse(day + 'T12:00:00Z') + horizonDays * 864e5).toISOString().slice(0, 10);
+  const limit = horizonDays == null ? null : civilAddDays(day, horizonDays);
   const items = [];
   for (const [type, list] of [['hallazgo', findings], ['seguimiento', followups], ['visita', visits]]) for (const r of list) {
     if (!isRealPending(r)) continue;
@@ -156,7 +158,8 @@ export {kindOf};
    de una visita no suma otra visita; una solicitud asociada a una atención sigue siendo una solicitud. Productores,
    fincas y suertes se cuentan como conjuntos únicos sobre todos los registros del período. */
 export function indicators({visits = [], findings = [], followups = [], photos = []} = {}, {from = '', to = '9999', day = today()} = {}) {
-  const inP = iso => { const d = String(iso || ''); return !!d && d >= from && d.slice(0, to.length) <= to; };
+  // Período por fecha civil de Managua (un registro de las 7:00 p. m. pertenece a ese día, no al siguiente en UTC).
+  const inP = iso => { const d = civilDate(iso || ''); return !!d && d >= String(from).slice(0, 10) && d.slice(0, to.length) <= to; };
   const fu = followups.filter(f => !f.removedFromVisit), V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));
   const A = fu.filter(f => f.kind === 'atencion' && inP(f.attendedAt || f.createdAt)), REC = fu.filter(f => f.kind === 'recomendacion' && inP(f.createdAt)), SOL = fu.filter(f => f.kind === 'solicitud' && inP(f.createdAt));
   const managed = fu.filter(f => f.kind === 'solicitud' && (f.history || []).some(h => inP(h.at) && h.state && stateOf('solicitud', h.state) !== 'Solicitada'));
@@ -206,40 +209,72 @@ export const reservationsOf = r => Array.isArray(r?.reservations) ? r.reservatio
    Solicitud ≠ reserva ≠ entrega ≠ ejecución agronómica: cada una tiene su propio dato y nada se deduce de otra. */
 const itemKey = i => i?.code ? 'c:' + i.code : 'n:' + String(i?.name || '').trim().toLowerCase();
 const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
-/** Totales por concepto de una reserva: reservado, entregado y pendiente. */
-export function reservationTotals(res) {
-  const m = new Map();
-  for (const it of res?.items || []) { const k = itemKey(it), o = m.get(k) || {key: k, code: it.code || null, name: it.name || '', unit: it.unit || '', reserved: 0, delivered: 0}; o.reserved += num(it.quantity); m.set(k, o); }
-  for (const d of (res?.deliveries || []).filter(d => !d.removedAt)) for (const it of d.items || []) {
-    const k = itemKey(it), o = m.get(k) || {key: k, code: it.code || null, name: it.name || '', unit: it.unit || '', reserved: 0, delivered: 0}; o.delivered += num(it.quantity); m.set(k, o);
-  }
+const has = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+/** Unidad normalizada para comparar (nunca se suman unidades distintas). */
+export const unitKey = u => { const t = String(u || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\.$/, ''); return /^(ha|hectareas?|has)$/.test(t) ? 'ha' : t; };
+/** Medida de un concepto (1.6.3): la cantidad con su unidad; si no tiene cantidad pero sí área (labores medidas por
+ *  superficie: «Aplicación aérea de madurante, 3.5 ha»), el área en hectáreas. */
+export function measureOf(it) {
+  if (has(it?.quantity)) return {quantity: num(it.quantity), unit: it.unit || ''};
+  if (has(it?.area)) return {quantity: num(it.area), unit: 'ha', byArea: true};
+  return {quantity: null, unit: it?.unit || ''};
+}
+/** Unidad que corresponde a un concepto de reserva/entrega guardado sin unidad (registros anteriores a 1.6.3): la del
+ *  concepto solicitado con el mismo nombre/código, si es una sola. Solo para mostrar: no reescribe nada. */
+function unitHints(r, res = null) {
+  const m = new Map(), put = (map, it, u) => { if (!u) return; const k = itemKey(it); map.set(k, map.has(k) && map.get(k) !== u ? null : u); };
+  for (const it of itemsOf(r || {})) put(m, it, measureOf(it).unit);
+  // La unidad de la propia reserva prevalece para sus entregas guardadas sin unidad.
+  if (res) { const own = new Map(); for (const it of res.items || []) put(own, it, it.unit); for (const [k, u] of own) if (u) m.set(k, u); }
+  return m;
+}
+const unitOf = (it, hints) => it?.unit || hints?.get(itemKey(it)) || '';
+const lineKey = (it, hints) => itemKey(it) + '|' + unitKey(unitOf(it, hints));
+/** Totales por concepto y unidad de una reserva: reservado, entregado y pendiente. `r` (la solicitud) completa la
+ *  unidad de los conceptos guardados sin ella. */
+export function reservationTotals(res, r = null) {
+  const m = new Map(), hints = unitHints(r, res);
+  const add = (it, field) => { const k = lineKey(it, hints), o = m.get(k) || {key: k, code: it.code || null, name: it.name || '', unit: unitOf(it, hints), reserved: 0, delivered: 0}; o[field] += num(it.quantity); m.set(k, o); };
+  for (const it of res?.items || []) add(it, 'reserved');
+  for (const d of (res?.deliveries || []).filter(d => !d.removedAt)) for (const it of d.items || []) add(it, 'delivered');
   return [...m.values()].map(o => ({...o, reserved: round3(o.reserved), delivered: round3(o.delivered), pending: round3(Math.max(0, o.reserved - o.delivered))}));
 }
 const round3 = n => Math.round(n * 1000) / 1000;
 /** Estado de una reserva, calculado (no se guarda): Reservada · Entregada parcialmente · Entregada · Anulada. */
-export function reservationState(res) {
+export function reservationState(res, r = null) {
   if (res?.annulledAt) return 'Anulada';
-  const t = reservationTotals(res), delivered = t.some(x => x.delivered > 0);
+  const t = reservationTotals(res, r), delivered = t.some(x => x.delivered > 0);
   if (t.length && t.every(x => x.reserved > 0 && x.delivered >= x.reserved)) return 'Entregada';
   return delivered ? 'Entregada parcialmente' : 'Reservada';
 }
-/** Valida una entrega frente a lo pendiente de su reserva: no se entrega más de lo reservado ni conceptos ajenos. */
-export function validateDelivery(res, items) {
+/** Valida una entrega frente a lo pendiente de su reserva: no se entrega más de lo reservado, ni conceptos ajenos, ni
+ *  en otra unidad. */
+export function validateDelivery(res, items, r = null) {
   if (res?.annulledAt) throw Error('La reserva está anulada.');
   const list = (items || []).filter(i => num(i.quantity) > 0); if (!list.length) throw Error('Indicá al menos una cantidad entregada.');
-  const pend = new Map(reservationTotals(res).map(t => [t.key, t]));
+  const hints = unitHints(r, res), pend = new Map(reservationTotals(res, r).map(t => [t.key, t]));
   for (const it of list) {
-    const t = pend.get(itemKey(it)); if (!t) throw Error(`«${it.name || it.code}» no está en la reserva.`);
-    if (num(it.quantity) > t.pending + 1e-9) throw Error(`«${t.name}»: se entregan ${num(it.quantity)} ${t.unit} y quedan ${t.pending} pendientes.`);
+    const t = pend.get(lineKey(it, hints)); if (!t) throw Error(`«${it.name || it.code}»${it.unit ? ` en ${it.unit}` : ''} no está en la reserva.`);
+    if (num(it.quantity) > t.pending + 1e-9) throw Error(`«${t.name}»: se entregan ${num(it.quantity)} ${t.unit} y quedan ${t.pending} ${t.unit} pendientes.`.replace(/ +/g, ' '));
   }
   return list.map(i => ({code: i.code || null, name: i.name || '', unit: i.unit || '', quantity: num(i.quantity)}));
 }
-/** Abastecimiento de una solicitud por concepto: solicitado, reservado (sin anuladas) y entregado. */
+/** Abastecimiento de una solicitud por concepto y unidad: solicitado, reservado (sin anuladas), entregado y los tres
+ *  saldos: por reservar (solicitado − reservado), por entregar de las reservas (reservado − entregado) y saldo total de
+ *  la solicitud (solicitado − entregado). Unidades distintas quedan en filas distintas: nunca se suman. */
 export function requestSupply(r) {
-  const m = new Map();
-  for (const it of itemsOf(r)) { const k = itemKey(it), o = m.get(k) || {key: k, name: it.name || '', unit: it.unit || '', requested: 0, reserved: 0, delivered: 0}; o.requested += num(it.quantity); m.set(k, o); }
-  for (const res of reservationsOf(r).filter(x => !x.annulledAt)) for (const t of reservationTotals(res)) {
-    const o = m.get(t.key) || {key: t.key, name: t.name, unit: t.unit, requested: 0, reserved: 0, delivered: 0}; o.reserved += t.reserved; o.delivered += t.delivered; m.set(t.key, o);
+  const m = new Map(), hints = unitHints(r);
+  const row = (key, name, unit) => ({key, name, unit, requested: null, reserved: 0, delivered: 0});
+  for (const it of itemsOf(r)) {
+    const ms = measureOf(it), k = itemKey(it) + '|' + unitKey(ms.unit), o = m.get(k) || row(k, it.name || '', ms.unit);
+    if (ms.quantity !== null) o.requested = (o.requested || 0) + ms.quantity; m.set(k, o);
   }
-  return [...m.values()].map(o => ({...o, requested: round3(o.requested), reserved: round3(o.reserved), delivered: round3(o.delivered)}));
+  for (const res of reservationsOf(r).filter(x => !x.annulledAt)) for (const t of reservationTotals(res, r)) {
+    const o = m.get(t.key) || row(t.key, t.name, t.unit); o.reserved += t.reserved; o.delivered += t.delivered; m.set(t.key, o);
+  }
+  return [...m.values()].map(o => {
+    const requested = o.requested === null ? null : round3(o.requested), reserved = round3(o.reserved), delivered = round3(o.delivered);
+    return {...o, requested, reserved, delivered, toReserve: requested === null ? null : round3(Math.max(0, requested - reserved)),
+      toDeliver: round3(Math.max(0, reserved - delivered)), balance: requested === null ? null : round3(Math.max(0, requested - delivered))};
+  });
 }

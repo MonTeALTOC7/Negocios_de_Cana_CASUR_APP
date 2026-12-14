@@ -1,12 +1,14 @@
 /* Vistas: Visitas (lista, detalle, nueva), formulario y ficha de seguimiento, Informes, Datos y configuración. */
 import {icon} from './icons.js';
-import {$, $$, esc, fdate, fdt, fmb, toast, sheet, confirmBox, download, share, safeName, localInput} from './ui.js';
+import {$, $$, esc, fdate, fdt, fmb, toast, sheet, confirmBox, download, share, safeName, localInput, fromLocalInput} from './ui.js';
+import {civilDate, civilToday, civilAddDays} from './dates.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
 import {gps, featuresFor, startGps, stopGps} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, STATES, OPEN, KIND, REQUEST_TYPES, requestType, UNITS, PRIORITY, stateOf, stateOptions, isFinal} from './catalog.js';
 import * as R from './rules.js';
+import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {viewRequestNew, viewAttentionNew, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
 import {supportsHtml, bindSupports} from './views-supports.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks} from './components.js';
@@ -55,7 +57,7 @@ export async function viewNewVisit(params) {
     const sc = e.target.closest('[data-scope]'); if (sc) { scope = sc.dataset.scope; render(); }
     if (e.target.closest('[data-create]')) {
       if (scope === 'suertes' && !lots.size) { toast('Elegí al menos una suerte o «Finca completa»'); return; }
-      const when = $('[data-when]', el).value, v = await M.createVisit({farmCode, lotKeys: scope === 'suertes' ? [...lots] : [], scope, startedAt: when ? new Date(when).toISOString() : M.nowIso(), followupOf});
+      const when = $('[data-when]', el).value, v = await M.createVisit({farmCode, lotKeys: scope === 'suertes' ? [...lots] : [], scope, startedAt: fromLocalInput(when) || M.nowIso(), followupOf});
       await M.setManualTarget(farmCode, lots.size === 1 ? [...lots][0] : null);
       location.hash = '#/visita/' + v.id;
     }
@@ -67,7 +69,7 @@ export async function viewVisit(id) {
   if (M.isIncompleteVisit(v)) return viewIncompleteVisit(v);
   const [findings, followups, photos] = await Promise.all([store.byIndex('findings', 'visitId', id), store.byIndex('followups', 'visitId', id), store.byIndex('photos', 'visitId', id)]);
   const live = findings.filter(f => !f.deletedAt), fus = followups.filter(f => !f.removedFromVisit);
-  const recs = v.masterSnapshot?.records || [], lots = v.scope === 'finca' ? [] : recs.filter(r => v.lotKeys.includes(r.key));
+  const recs = snapshotRecords(v.masterSnapshot), lots = v.scope === 'finca' ? [] : recs.filter(r => v.lotKeys.includes(r.key));
   const el = mount(`
     <section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><p class="vc-muted">${fdt(v.startedAt)}${v.followupOf ? ' · Visita de seguimiento' : ''}</p><h2>${esc(v.producer.name)}</h2></div><span class="vc-chip ${v.status === 'abierta' ? 'vc-chip--warn' : 'vc-chip--ok'}">${v.status === 'abierta' ? 'En curso' : 'Cerrada'}</span></div>
       <div class="vc-chips">${v.scope === 'finca' ? '<span class="vc-chip">Finca completa</span>' : lots.map(r => `<span class="vc-chip">${esc(r.identity.lot)}${v.lotSources?.[r.key] === 'gps' ? ' · GPS' : ''}</span>`).join('')}<button class="vc-chip vc-chip--ghost" type="button" data-addlot style="cursor:pointer">${icon('plus')}Suerte</button></div>
@@ -100,7 +102,7 @@ export async function viewVisit(id) {
     }
     if (e.target.closest('[data-save-general]')) {
       const cur = await store.get('visits', v.id), when = $('[data-when]', el).value;
-      try { await M.saveVisit({...cur, general: {...cur.general, notes: $('[data-g="notes"]', el).value}, startedAt: when ? new Date(when).toISOString() : cur.startedAt, author: {name: $('[data-author]', el).value}}, cur.rev, {reason: $('[data-reason]', el)?.value || ''}); toast(cur.status === 'cerrada' ? 'Corrección guardada y trazada' : 'Visita guardada'); await refresh(); }
+      try { await M.saveVisit({...cur, general: {...cur.general, notes: $('[data-g="notes"]', el).value}, startedAt: fromLocalInput(when, cur.startedAt) || cur.startedAt, author: {name: $('[data-author]', el).value}}, cur.rev, {reason: $('[data-reason]', el)?.value || ''}); toast(cur.status === 'cerrada' ? 'Corrección guardada y trazada' : 'Visita guardada'); await refresh(); }
       catch (err) { toast(err.message, {kind: 'error'}); }
     }
   });
@@ -138,7 +140,7 @@ export async function viewFollowupNew(params) {
     const ctx = await M.contextFor(c.farmCode, c.lotKey); producer = ctx.producer; lotPre = ctx.lotKey;
   }
   const {reader} = await maestro();
-  const recs = visit?.masterSnapshot ? (visit.scope === 'finca' ? visit.masterSnapshot.records : visit.masterSnapshot.records.filter(r => visit.lotKeys.includes(r.key))) : reader.lotsOf(producer.code).filter(r => r.state.presence !== 'absent');
+  const recs = visit?.masterSnapshot ? (visit.scope === 'finca' ? snapshotRecords(visit.masterSnapshot) : snapshotRecords(visit.masterSnapshot).filter(r => visit.lotKeys.includes(r.key))) : reader.lotsOf(producer.code).filter(r => r.state.presence !== 'absent');
   const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon(KIND[kind].icon)}Nueva ${KIND[kind].label.toLowerCase()}</h2></div>
     <p class="vc-muted">${esc(producer.name)}${finding ? ` · ${esc(category(finding.category).label)}` : ''}${visit ? ` · visita del ${fdate(visit.startedAt)}` : ' · sin visita formal'}</p>
     ${kind === 'solicitud' ? `<label class="vc-field"><span>Tipo de solicitud</span><select data-cat>${REQUEST_TYPES.map(r => `<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select></label>` : ''}
@@ -194,7 +196,9 @@ export async function viewFollowup(id) {
       <div class="vc-grid2"><label class="vc-field"><span>Las fotos nuevas son evidencia de</span><select data-role><option value="seguimiento">Seguimiento o ejecución</option><option value="verificacion">Verificación (después)</option></select></label></div>
       <p class="vc-label">Evidencia de este seguimiento</p><div data-gal></div>
       <div class="vc-row-actions"><a class="vc-btn" href="#/nueva?finca=${esc(f.producerCode)}&seguimiento=${esc(f.id)}">${icon('calendar')}Visita formal de seguimiento</a><button class="vc-btn vc-btn--primary" type="button" data-apply>${icon('check')}Registrar</button></div>
-      <ol class="vc-history">${f.history.map(h => `<li><span>${fdt(h.at)}</span><strong>${esc(stateOf(f.kind, h.state))}</strong>${h.note || h.by ? `<em>${esc([h.note, h.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol></section>`);
+      ${(() => { // 1.6.3: el historial muestra lo más reciente; lo anterior queda plegado (nada se oculta: se abre con un toque).
+        const li = h => `<li><span>${fdt(h.at)}</span><strong>${esc(stateOf(f.kind, h.state))}</strong>${h.note || h.by ? `<em>${esc([h.note, h.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`, hs = [...f.history].reverse();
+        return `<p class="vc-label" style="margin-top:10px">Historial (${hs.length})</p><ol class="vc-history" data-history>${hs.slice(0, 3).map(li).join('')}</ol>${hs.length > 3 ? `<details class="vc-details" data-history-more><summary>${icon('clock')}Ver ${hs.length - 3} anteriores${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-history">${hs.slice(3).map(li).join('')}</ol></div></details>` : ''}`; })()}</section>`);
   void paintSync(el);   // estado de sincronización de los DATOS del registro (los documentos tienen su propio indicador)
   hydrateGallery(el, [...before, ...evidence]);
   { const n = $('[data-before]', el); if (n) bindGallery(n, () => before, {visit, findingFor: () => finding}); }
@@ -225,7 +229,7 @@ function expRecent(data) {
 const expRow = f => `<a class="vc-item" href="#/informe/productor/${esc(f.code)}" data-exp="${esc(f.code)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda ' + f.code)}</span><span class="vc-item__sub">Hacienda ${esc(f.code)}${f.zone ? ' · ' + esc(f.zone) : ''}</span></span>${icon('chevron')}</a>`;
 
 export async function viewReports() {
-  const data = await M.everything(), today = new Date().toISOString().slice(0, 10), weekAgo = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const data = await M.everything(), today = civilToday(), weekAgo = civilAddDays(today, -6);
   const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('report')}Informes y exportaciones</h2></div>
     <div class="vc-grid2"><label class="vc-field"><span>Desde</span><input type="date" data-from value="${weekAgo}"></label><label class="vc-field"><span>Hasta</span><input type="date" data-to value="${today}"></label></div>
     <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-rep="periodo">${icon('report')}Gestión del período</button><button class="vc-btn" type="button" data-rep="tecnico">${icon('users')}Por técnico</button><button class="vc-btn" type="button" data-rep="evidencias">${icon('evidence')}Evidencias</button><a class="vc-btn" href="#/informe/pendientes/todo" data-rep="pendientes">${icon('flag')}Agenda de seguimiento</a></div>
@@ -255,18 +259,18 @@ const REPORT_OPTS_KEY = 'casur-visitas-report-options';
 const reportOptions = () => { try { return normalizeOptions(JSON.parse(localStorage.getItem(REPORT_OPTS_KEY) || '{}')); } catch { return normalizeOptions(); } };
 export async function viewReport(kind, arg, params = new URLSearchParams()) {
   const data = await M.everything(); let build = null, input = null, title = '', extraBar = null, recompute = null;
-  const todayIso = new Date().toISOString().slice(0, 10), weekAgo = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10), isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
-  const range = () => { const [from, to] = String(arg || '').split('_'); return {from, to, inRange: d => String(d || '').slice(0, 10) >= from && String(d || '').slice(0, 10) <= to}; };
+  const todayIso = civilToday(), weekAgo = civilAddDays(todayIso, -6), isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+  const range = () => { const [from, to] = String(arg || '').split('_'); return {from, to, inRange: d => civilDate(d || '') >= from && civilDate(d || '') <= to}; };
   if (kind === 'visita') {
     const visit = data.visits.find(v => v.id === arg); if (!visit) throw Error('Visita no encontrada');
-    const features = await featuresFor((visit.masterSnapshot?.records || []).map(r => r.identity.lotCode)).catch(() => []);
+    const features = await featuresFor(snapshotLotCodes(visit.masterSnapshot)).catch(() => []);
     build = visitReportHtml; input = {visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features};
     title = `Visita_${safeName(visit.producer.name)}_${fdate(visit.startedAt)}`;
   } else if (kind === 'hallazgo') {
     const finding = data.findings.find(f => f.id === arg); if (!finding) throw Error('Hallazgo no encontrado');
     const visit = finding.visitId ? data.visits.find(v => v.id === finding.visitId) : null, fus = data.followups.filter(f => f.findingId === arg), ids = new Set(fus.map(f => f.id));
     const rec = finding.record || M.recordOf(visit, finding.lotKey);
-    const lots = visit?.masterSnapshot ? visit.masterSnapshot.records.map(r => r.identity.lotCode) : rec ? [rec.identity.lotCode] : [];
+    const lots = visit?.masterSnapshot ? snapshotLotCodes(visit.masterSnapshot) : rec ? [rec.identity.lotCode] : [];
     const features = lots.length ? await featuresFor(lots).catch(() => []) : [];
     build = findingReportHtml; input = {finding, visit, followups: fus, photos: data.photos.filter(p => p.findingId === arg), followPhotos: data.photos.filter(p => ids.has(p.followupId) && (p.thumb || p.blob)), features};
     title = `Hallazgo_${safeName(category(finding.category).label)}_${safeName(finding.producer?.name || 'sin_identificar')}_${fdate(finding.observedAt)}`;
@@ -295,7 +299,7 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
       return c ? {id: 'cat:' + c, label: category(c).label} : fu ? {id: 'kind:' + fu.kind, label: KIND[fu.kind].label} : {id: '__none', label: 'Sin tema'}; };
     let cas = null;
     recompute = () => {
-      const base = data.photos.filter(p => { const d = String(p.takenAt || p.addedAt || '').slice(0, 10); return d >= ef.from && d <= ef.to && (p.thumb || p.blob); });
+      const base = data.photos.filter(p => { const d = civilDate(p.takenAt || p.addedAt || ''); return d >= ef.from && d <= ef.to && (p.thumb || p.blob); });
       cas = evidenceCascade(base, ef, {topicOf}); for (const l of EVIDENCE_LEVELS) ef[l] = cas.filters[l] || '';
       input = {from: ef.from, to: ef.to, photos: cas.photos, applied: cas.applied};
       const q = new URLSearchParams(EVIDENCE_LEVELS.filter(l => ef[l]).map(l => [l, ef[l]])).toString();
@@ -344,6 +348,55 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
 }
 
 /* ---------- Datos, respaldos y configuración ---------- */
+/* ---------- Sincronización en vivo (1.6.3) ----------
+   Los contadores de la pantalla Datos se actualizan solos con los eventos de sincronización y los cambios locales
+   (también los de otra pestaña). Solo se lee IndexedDB y la cola; no se hace ninguna petición al servidor. */
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('r') ? 'es' : 's'}`;
+const STATE_TONE = {local: '', pendiente: 'vc-chip--warn', sincronizando: 'vc-chip--run', sincronizado: 'vc-chip--ok', atencion: 'vc-chip--err'};
+function syncHead(sum) {
+  if (!sum.configured) return ['', 'No configurada · Guardado localmente', 'local'];
+  if (sum.sessionEnded) return ['', 'Sesión cerrada', 'local'];
+  const st = sum.state, nPend = sum.pendingRecords + sum.pendingPhotos;
+  const detail = st === 'atencion' ? (sum.sessionExpired ? 'sesión vencida' : [sum.conflicts.length ? plural(sum.conflicts.length, 'conflicto') : '', sum.errors ? plural(sum.errors, 'error') : ''].filter(Boolean).join(' · '))
+    : st === 'pendiente' ? `${nPend} pendiente${nPend === 1 ? '' : 's'}` : '';
+  return [STATE_TONE[st], `${SY.OVERALL_LABEL[st]}${detail ? ' · ' + detail : ''}`, st];
+}
+/** Avisos de cuota de originales y de operaciones del almacenamiento (los devuelve el servidor en el ciclo). */
+function quotaNotes(sum) {
+  const gb = n => (n / 1e9).toLocaleString('es', {maximumFractionDigits: 2}), qt = sum.quota, qb = qt?.bytes, qo = qt?.ops;
+  const quotaNote = !qb?.level ? '' : qb.level === 'bloqueo' ? `<p class="vc-note vc-note--err">${icon('alert')}<span>Almacenamiento de originales <strong>lleno</strong> (${gb(qb.used)} de ${gb(qb.block)} GB): no se aceptan más fotos en el servidor. Las fotos pendientes siguen guardadas en el teléfono; avisá a la administración.</span></p>`
+    : qb.level === 'alerta' ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Almacenamiento de originales al <strong>${Math.round(qb.percentOfBlock)} %</strong> del límite (${gb(qb.used)} de ${gb(qb.block)} GB). Avisá a la administración antes de que se bloquee.</span></p>`
+    : qb.level === 'aviso' ? `<p class="vc-note">${icon('info')}<span>Almacenamiento de originales en <strong>${gb(qb.used)} GB</strong> (aviso desde ${gb(qb.warn)} GB; límite ${gb(qb.block)} GB).</span></p>` : '';
+  const opsNote = !qo?.A || !qo?.B ? '' : ['A', 'B'].some(c => qo[c].level === 'bloqueo') ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Se alcanzó el tope mensual de operaciones del almacenamiento (${qo.A.level === 'bloqueo' ? 'subidas' : 'lecturas'}); se renueva el primer día del mes. Los datos siguen sincronizándose.</span></p>`
+    : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
+  return quotaNote + opsNote;
+}
+function syncLiveHtml(sum) {
+  const cell = (k, label, n, tone = '') => `<div class="${n && tone ? 'is-' + tone : ''}"><dt>${label}</dt><dd data-sync-n="${k}">${n}</dd></div>`;
+  return `<dl class="vc-agro vc-syncgrid">${cell('records', 'Registros pendientes', sum.pendingRecords, 'warn')}${cell('photos', 'Fotos pendientes', sum.pendingPhotos, 'warn')}${cell('errors', 'Con error', sum.errors, 'err')}${cell('conflicts', 'Conflictos', sum.conflicts.length, 'err')}
+      ${cell('missing', 'Originales por descargar', sum.missingOriginals, 'warn')}${cell('synced', 'Sincronizados', sum.synced)}</dl>
+    <p class="vc-muted vc-small" data-sync-last>Última sincronización: ${sum.lastSyncAt ? fdt(sum.lastSyncAt) : 'todavía no'}${sum.running ? ' · <strong>sincronizando ahora…</strong>' : ''}${sum.online ? '' : ' · sin conexión'} · automática al guardar, al recuperar la conexión y cada minuto.</p>
+    ${quotaNotes(sum)}
+    ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(SY.reasonText(sum.lastError.message))}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
+    ${sum.errorDetails.length ? `<div class="vc-syncerr" data-sync-errors><p class="vc-label">Registros que requieren atención (${sum.errorDetails.length})</p>${sum.errorDetails.slice(0, 20).map(x => `<div class="vc-note vc-note--warn vc-syncerr__item" data-sync-error="${esc(x.key)}">${icon('alert')}<span><strong>${esc(x.type)}</strong>${x.farm ? ` · ${esc(x.farm)}` : ''}${x.lots ? ` · Suerte ${esc(x.lots)}` : ''}${x.date ? ` · ${fdt(x.date)}` : ''}<br>${esc(x.reason)}${x.attempts > 1 ? ` <span class="vc-muted vc-small">(${x.attempts} intentos)</span>` : ''} <span class="vc-muted vc-small">· ref. ${esc(x.shortId)}</span></span></div>`).join('')}${sum.errorDetails.length > 20 ? `<p class="vc-muted vc-small">… y ${sum.errorDetails.length - 20} más.</p>` : ''}</div>` : ''}
+    ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}`;
+}
+/** Suscribe la tarjeta de sincronización a los eventos; se desuscribe sola cuando la vista deja de estar en pantalla. */
+function liveSync(el) {
+  let t = null, offs = [];
+  const stop = () => { clearTimeout(t); offs.forEach(f => f()); offs = []; };
+  const paint = async () => {
+    const box = $('[data-sync-live]', el), chip = $('[data-sync-state]', el); if (!el.isConnected || !box) { stop(); return; }
+    const sum = await SY.summary().catch(() => null); if (!sum || !el.isConnected) return;
+    box.innerHTML = syncLiveHtml(sum);
+    if (chip) { const h = syncHead(sum); chip.className = `vc-chip ${h[0]}`; chip.textContent = h[1]; chip.dataset.state = h[2]; }
+  };
+  const later = () => { clearTimeout(t); t = setTimeout(paint, 200); };
+  offs = [SY.onSync(later), store.onLocalChange(later), store.onExternalChange(later)];
+  const on = () => later(); addEventListener('online', on); addEventListener('offline', on); offs.push(() => { removeEventListener('online', on); removeEventListener('offline', on); });
+  return stop;
+}
 export async function viewData() {
   const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
   await refreshBackupIndex();
@@ -364,29 +417,14 @@ export async function viewData() {
           <div class="vc-grid2"><label class="vc-field"><span>Usuario (correo)</span><input data-sync-user autocomplete="username" inputmode="email"></label><label class="vc-field"><span>Contraseña</span><input type="password" data-sync-pass autocomplete="current-password"></label></div>
           <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-sync-login>Iniciar sesión</button></div>
           <p class="vc-muted vc-small">Cada técnico entra con su propio usuario. La contraseña no se guarda; solo los tokens de la sesión, en este dispositivo. Los permisos (productor, finca o zona) los aplica el servidor.</p></div></details>`;
-  const gb = n => (n / 1e9).toLocaleString('es', {maximumFractionDigits: 2}), qt = sum.quota, qb = qt?.bytes, qo = qt?.ops;
-  const quotaNote = !qb?.level ? '' : qb.level === 'bloqueo' ? `<p class="vc-note vc-note--err">${icon('alert')}<span>Almacenamiento de originales <strong>lleno</strong> (${gb(qb.used)} de ${gb(qb.block)} GB): no se aceptan más fotos en el servidor. Las fotos pendientes siguen guardadas en el teléfono; avisá a la administración.</span></p>`
-    : qb.level === 'alerta' ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Almacenamiento de originales al <strong>${Math.round(qb.percentOfBlock)} %</strong> del límite (${gb(qb.used)} de ${gb(qb.block)} GB). Avisá a la administración antes de que se bloquee.</span></p>`
-    : qb.level === 'aviso' ? `<p class="vc-note">${icon('info')}<span>Almacenamiento de originales en <strong>${gb(qb.used)} GB</strong> (aviso desde ${gb(qb.warn)} GB; límite ${gb(qb.block)} GB).</span></p>` : '';
-  const opsNote = !qo?.A || !qo?.B ? '' : ['A', 'B'].some(c => qo[c].level === 'bloqueo') ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Se alcanzó el tope mensual de operaciones del almacenamiento (${qo.A.level === 'bloqueo' ? 'subidas' : 'lecturas'}); se renueva el primer día del mes. Los datos siguen sincronizándose.</span></p>`
-    : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
-  const nPend = sum.pendingRecords + sum.pendingPhotos, plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('r') ? 'es' : 's'}`;
-  const head = lock.locked ? ['vc-chip--warn', 'Acceso local bloqueado'] : !sum.configured ? ['', 'No configurada'] : sum.sessionEnded ? ['', 'Sesión cerrada'] : sum.sessionExpired ? ['vc-chip--warn', 'Sesión vencida'] : sum.conflicts.length ? ['vc-chip--warn', plural(sum.conflicts.length, 'conflicto')]
-    : sum.errors ? ['vc-chip--warn', plural(sum.errors, 'error')] : nPend ? ['vc-chip--warn', `${nPend} pendiente${nPend === 1 ? '' : 's'}`] : ['vc-chip--ok', 'Al día'];
+  const head = lock.locked ? ['vc-chip--warn', 'Acceso local bloqueado'] : syncHead(sum);
   if (lock.locked) return viewLocked({lock, head, loginForm, backups});
-  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
+  const el = mount(`<section class="vc-card vc-form" data-sync-card><div class="vc-card__head"><h2>${icon('sync')}Sincronización</h2><span class="vc-chip ${head[0]}" data-sync-state data-state="${esc(head[2] || '')}">${head[1]}</span></div>
       ${sum.configured ? `<p>Sesión de <strong>${esc(sum.user?.name || '')}</strong>${sum.user?.role ? ` · ${esc(ROLE[sum.user.role] || sum.user.role)}` : ''} en ${esc(sum.endpoint)}${sum.environment ? ` · entorno <strong data-sync-env>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>` : ''}.</p>
         ${sum.environment && sum.environment !== 'produccion' ? `<p class="vc-note vc-note--warn">${icon('info')}<span>Entorno de <strong>${esc(SY.ENV_LABEL[sum.environment] || sum.environment)}</strong>: los registros enviados quedan marcados como de prueba y el servidor no los mezcla con los operativos.</span></p>` : ''}
         ${sum.user?.assignments?.length ? `<p class="vc-muted vc-small">Asignaciones: ${sum.user.assignments.map(a => `${esc(SCOPE[a.scope] || a.scope)} ${esc(a.value)}`).join(' · ')}</p>` : ''}
         ${sum.sessionExpired ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>La sesión venció. Los registros siguen guardados en el teléfono y se enviarán al volver a iniciar sesión con el mismo usuario.</span></p>${loginForm(true)}` : ''}
-        <dl class="vc-agro"><div><dt>Registros pendientes</dt><dd data-sync-n="records">${sum.pendingRecords}</dd></div><div><dt>Fotos pendientes</dt><dd data-sync-n="photos">${sum.pendingPhotos}</dd></div><div><dt>Con error</dt><dd>${sum.errors}</dd></div><div><dt>Conflictos</dt><dd>${sum.conflicts.length}</dd></div>
-          <div><dt>Originales por descargar</dt><dd data-sync-n="missing">${sum.missingOriginals}</dd></div><div><dt>Sincronizados</dt><dd data-sync-n="synced">${sum.synced}</dd></div></dl>
-        <p class="vc-muted vc-small">Última sincronización: ${sum.lastSyncAt ? fdt(sum.lastSyncAt) : 'todavía no'} · automática al guardar, al recuperar la conexión y cada minuto.</p>
-        ${quotaNote}${opsNote}
-        ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(sum.lastError.message)}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
-        ${sum.errorSamples.map(x => `<p class="vc-note vc-note--warn">${icon('alert')}<span>${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[x.key.split(':')[0]] || '')} ${esc(x.key.slice(-8))}: ${esc(x.error || '')}</span></p>`).join('')}
-        ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
-          <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}
+        <div data-sync-live aria-live="polite">${syncLiveHtml(sum)}</div>
         <div class="vc-row-actions vc-row-actions--start">${sum.sessionExpired || sum.sessionEnded ? '' : `<button class="vc-btn vc-btn--primary" type="button" data-sync-now>${icon('sync')}Sincronizar ahora</button>`}${sum.sessionEnded ? '' : `<button class="vc-btn" type="button" data-sync-end>Cerrar sesión</button>`}${avail.ok ? `<button class="vc-btn" type="button" data-sync-remove ${removal.ok ? '' : 'aria-disabled="true"'}>Retirar datos del equipo</button>` : ''}</div>
         ${readiness}
         <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> exige sesión activa, conexión, volver a verificar tu identidad y elegir en ese paso los respaldos ZIP: borra solo si cada registro, foto y documento puede recuperarse tal como está ahora. Los documentos en cuarentena y los archivos de la carpeta local nunca se borran.</p>`
@@ -422,6 +460,7 @@ export async function viewData() {
       <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
+  liveSync(el);
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
       const b = e.target.closest('[data-sync-login]'); b.disabled = true;

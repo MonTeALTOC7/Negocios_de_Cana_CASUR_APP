@@ -12,13 +12,14 @@
    «probable» y el técnico puede corregirla (se conservan el cálculo y la corrección). */
 const NO_CANE = new Set(['Sin Caña', 'Baja definitiva', 'Ausente de la fuente', 'Baja rentabilidad']);
 export const STAGES = ['Germinación / brotación', 'Macollamiento', 'Gran crecimiento', 'Maduración probable'];
+import {civilDate} from './dates.js';
 const RANGES = {planta: [35, 120, 270], soca: [30, 100, 260]};
 const DAY = 86400000;
 const day = iso => { const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; };
 
 /** Inicio del ciclo vigente a la fecha `at`: la más reciente entre siembra y último corte que no sea posterior. */
 export function cropCycle(record, at = new Date().toISOString()) {
-  const a = record?.attributes || {}, ref = day(at);
+  const a = record?.attributes || {}, ref = day(civilDate(at));   // edad al día civil de Managua
   const planting = day(a.plantingDate), cut = day(a.lastCutDate);
   // Si el Maestro registra una siembra o un corte POSTERIOR a la fecha consultada, no describe el ciclo de esa fecha
   // (pudo haber cortes intermedios que no conocemos): la edad queda desconocida, nunca se estima con datos actuales.
@@ -52,7 +53,7 @@ export function agroCard(record, at) {
   const a = record.attributes, ph = phenology(record, at), c = cropCycle(record, at);
   // Visita anterior a la fecha de los datos: lo que cambia con el tiempo (estado, destino, corte, estimado, plan) no se
   // atribuye a esa fecha; solo se muestran atributos estables, identificados como «según el Maestro al …».
-  const dataDate = dataDateOf(record), historical = !!(dataDate && at && String(at).slice(0, 10) < dataDate);
+  const dataDate = dataDateOf(record), historical = !!(dataDate && at && civilDate(at) < dataDate);
   const base = {
     lot: record.identity.lot, farm: record.farm?.name, code: record.identity.farmCode, zone: record.farm?.zone,
     area: a.area, variety: a.variety, texture: a.texture, irrigation: a.irrigationType, planting: a.plantingDate, lastCut: a.lastCutDate,

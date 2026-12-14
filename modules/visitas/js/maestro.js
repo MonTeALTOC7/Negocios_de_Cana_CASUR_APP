@@ -25,25 +25,7 @@ export async function refreshMaestro({force = false} = {}) {
   loading = null; await maestro(); return true;
 }
 
-/** Copia reducida y congelada en la visita: lo que el técnico vio al registrar (sin celdas de procedencia). */
-export function snapshotRecord(r) {
-  if (!r) return null;
-  return JSON.parse(JSON.stringify({
-    key: r.key, identity: r.identity, farm: r.farm, attributes: r.attributes, areas: r.areas, state: r.state,
-    estimate: {season: r.estimate.season, available: r.estimate.available, status: r.estimate.status, tch: r.estimate.tch, tons: r.estimate.tons},
-    executed: r.layers.executed, plan: r.layers.plan ? {date: r.layers.plan.date?.iso ?? null, cut: r.layers.plan.cut ?? null} : null,
-    gis: r.gis, provenance: {dataVersion: r.provenance.dataVersion, source: r.provenance.source, sourceDate: r.provenance.sourceDate},
-  }));
-}
-export function snapshotFor(reader, resolution, farmCode) {
-  const v = reader.version(), farm = reader.farm(farmCode);
-  return {
-    takenAt: new Date().toISOString(), contractVersion: v.contractVersion, dataVersion: v.dataVersion, origin: v.origin,
-    resolutionReason: resolution?.reason ?? null, aforoDate: v.aforoDate, estimateSeason: v.estimateSeason, executedSeason: v.executedSeason,
-    gisVersion: v.gisVersion, farm: farm ? {code: farm.code, name: farm.name, zone: farm.zone} : null,
-    records: reader.lotsOf(farmCode).map(snapshotRecord),
-  };
-}
+export {snapshotRecord, snapshotFor, compactSnapshot, snapshotRecords, snapshotLotCodes, snapshotRecordOf, withLotRecord, jsonBytes, SNAPSHOT_FORMAT, SNAPSHOT_BUDGET} from './snapshot.js';
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Búsqueda de productores/fincas por código o nombre, y también por código completo de suerte («99321») o por
     nombre y suerte («pansaco 21»): en esos casos se devuelve la finca de la suerte encontrada. */

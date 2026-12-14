@@ -7,6 +7,7 @@ import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, sco
 import {BACKUP_STATES, backupStateOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
 import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
 import * as store from './store.js';
+import {snapshotRecordOf} from './snapshot.js';
 import {author, everything, linkRecord} from './model.js';
 const isOverdue = overdueOf;
 
@@ -73,7 +74,7 @@ function photoContext(ctx) {
   if (ctx.context) return ctx.context;
   const f = ctx.finding || ctx.findingFor?.() || null, lotKey = ctx.lotKey ?? f?.lotKey ?? null;
   if (f?.producer) return {producer: f.producer, lotKey: f.lotKey, record: f.record || null, dataVersion: f.dataVersion || null};
-  if (ctx.visit?.producer) return {producer: ctx.visit.producer, lotKey, record: ctx.visit.masterSnapshot?.records?.find(r => r.key === lotKey) || null, dataVersion: ctx.visit.masterSnapshot?.dataVersion || null};
+  if (ctx.visit?.producer) return {producer: ctx.visit.producer, lotKey, record: snapshotRecordOf(ctx.visit.masterSnapshot, lotKey), dataVersion: ctx.visit.masterSnapshot?.dataVersion || null};
   return {producer: ctx.producer || null, lotKey, record: null, dataVersion: null};
 }
 export async function addPhotos(files, source, capture, ctx) {

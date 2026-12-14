@@ -4,6 +4,24 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.3 (app, sin Worker, sin SQL): correcciones operativas y UX, preview del PR #79.**
+  - **Pansaco y fincas grandes:** la visita guardaba la copia completa del Maestro de toda la finca (49 suertes,
+    ~66 KB, por encima del límite de 64 KB del servidor). La instantánea formato 2 distingue suerte, varias suertes y
+    finca completa. Guarda la copia completa de las suertes visitadas y, para el resto de la finca, solo una tabla
+    esencial (Pansaco: 2 KB con 1 suerte, 12 KB con la finca completa; peor finca, 22 KB). Las visitas pendientes
+    demasiado grandes se compactan solas antes de enviar: mismo id, revisión + 1, original conservado en el equipo y
+    sin duplicados. La ficha agronómica queda idéntica.
+  - **Fechas civiles de Managua** con un helper central (`js/dates.js`). Los sellos técnicos siguen en UTC.
+  - **Cantidades con unidad** en todos los estados. Saldos por reservar, por entregar de reservas y de la solicitud.
+    Nunca se suman unidades distintas. El resumen queda visible al registrar una entrega.
+  - **Datos se actualiza solo:** contadores, errores legibles (tipo, productor, finca, suerte, fecha y motivo) y cinco
+    estados de sincronización. Sin peticiones adicionales al servidor.
+  - **Mapa:** con una sola finca, etiquetas «S. NN» y cabecera con la finca. **Solicitud** compacta en móvil.
+  - Pruebas: 280/280 raíz; QA 1.6.3 10/10; regresión visual completa en verde (qa-visitas 28/28, F0 17/17, documentos
+    10/10, consolidación 13/13, sync 10/10, migración 8/8). En remoto, 15/17: los 2 fallos también ocurren en 1.6.2 y vienen
+    del Worker local. Las pruebas antiguas de respaldo se actualizaron al flujo «comprobar» de F0. Release Gate OK.
+    Detalle: `docs/VISITAS_V163_CORRECCIONES.md`.
+
 - **Visitas 1.6.2 (app, sin Worker, sin SQL): uso personal, preview del PR #79.** Código `df8f4ac`.
   - «Recuperar todos» en Datos para los documentos históricos con procedencia verificable; los demás se conservan en
     cuarentena con su motivo.

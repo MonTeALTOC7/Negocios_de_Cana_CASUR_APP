@@ -67,13 +67,16 @@ async function seed() {
   await check('Soportes documentales: indicadores compactos (equipo, sin sincronización documental, ZIP, carpeta)', async () => {
     await go('#/seguimiento/' + ids.req); await page.waitForSelector('[data-doc-state]');
     const chip = k => page.locator(`[data-doc-state] [data-doc-chip="${k}"]`);
-    assert.match(await chip('local').innerText(), /Disponible en este equipo/);
-    assert.match(await chip('sync').innerText(), /Sincronización documental no habilitada/);
+    assert.match(await chip('local').innerText(), /Verificado en este equipo/);
+    assert.match(await chip('sync').innerText(), /Sincronización documental deshabilitada/);
     assert.equal(await chip('sync').getAttribute('data-doc-sync'), 'no-habilitada');
-    assert.match(await chip('zip').innerText(), /respaldo ZIP \(1 de 2\)/);
-    assert.match(await chip('folder').innerText(), /Original en carpeta local/);
+    // Desde 1.6.0 (F0) solo se afirma lo verificado: un respaldo marcado en la ficha sin ZIP releído no es evidencia
+    // (sin chip «Respaldo comprobado»), y el original en carpeta sin comprobar en este equipo no cuenta.
+    assert.equal(await chip('zip').count(), 0, 'sin ZIP comprobado no se afirma respaldo');
+    assert.match(await chip('ficha').innerText(), /Solo ficha o miniatura \(1\)/);
     const tags = await page.locator('[data-doc-tags]').allInnerTexts();
-    assert.equal(tags.length, 2); assert.ok(tags.some(t => /ZIP: solo ficha/.test(t)), 'el documento solo en carpeta va al ZIP sin el archivo');
+    assert.equal(tags.length, 2); assert.ok(tags.some(t => /Original en carpeta sin comprobar[\s\S]*Solo ficha/.test(t)), 'el documento solo en carpeta: ' + tags.join(' | '));
+    assert.ok(tags.every(t => /Sin dueño confirmado/.test(t)), 'sin sesión no hay dueño confirmado');
     for (const t of await page.locator('[data-doc-state] .vc-tag').allInnerTexts()) assert.ok(t.length <= 45, 'texto corto: ' + t);
     await page.locator('[data-doc-state]').scrollIntoViewIfNeeded();
     await page.screenshot({path: path.join(out, 'c01-soportes-indicadores.png'), fullPage: true});
@@ -83,7 +86,7 @@ async function seed() {
       return (await M.createFollowup({kind: 'solicitud', context: c, text: 'Solicitud sin documentos (QA)', extra: {items: [{type: 'herbicidas', name: 'Manual QA', source: 'manual', quantity: 1, unit: 'L'}]}})).id; });
     await go('#/seguimiento/' + id); await page.waitForSelector('[data-doc-state]');
     assert.equal(await page.locator('[data-doc-chip="local"]').count(), 0);
-    assert.match(await page.locator('[data-doc-chip="sync"]').innerText(), /Sincronización documental no habilitada/);
+    assert.match(await page.locator('[data-doc-chip="sync"]').innerText(), /Sincronización documental deshabilitada/);
     await go('#/seguimiento/' + ids.req); await page.waitForSelector('[data-doc-state]');
   });
   await check('La sincronización de datos del registro se rotula aparte de la documental', async () => {

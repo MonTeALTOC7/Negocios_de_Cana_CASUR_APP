@@ -75,7 +75,10 @@ export const unitOf = (W, H) => Math.min(W, H * 1.05) / 1080;
 /** Lotes a pintar en el minimapa: los de la misma finca registrados en la visita, o solo la suerte. */
 export function mapLots({record = null, visit = null} = {}) {
   const code = record?.identity?.lotCode, farm = record?.identity?.farmCode;
-  const fromVisit = (visit?.masterSnapshot?.records || []).filter(r => !farm || r.identity?.farmCode === farm).map(r => r.identity?.lotCode);
+  const snap = visit?.masterSnapshot;
+  // Formato 2: el catálogo de suertes de la finca está en la cabecera (`lotCodes`).
+  const fromVisit = snap?.format === 2 ? (!farm || snap.farm?.code === farm ? snap.lotCodes || [] : [])
+    : (snap?.records || []).filter(r => !farm || r.identity?.farmCode === farm).map(r => r.identity?.lotCode);
   return [...new Set([code, ...fromVisit].filter(Boolean).map(x => String(x).toUpperCase()))];
 }
 

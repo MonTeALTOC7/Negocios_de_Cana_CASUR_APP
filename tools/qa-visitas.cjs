@@ -193,7 +193,10 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.fill('[data-q]', 'pansaco'); await page.click('[data-goto-farm="993"]'); await page.waitForTimeout(1500);
     for (let i = 0; i < 2; i++) { await page.locator('.leaflet-control-zoom-in').click(); await page.waitForTimeout(900); }
     const labels = await page.evaluate(() => [...document.querySelectorAll('.vc-maplabel')].map(x => x.innerText.replace(/\n/g, '/')));
-    assert.ok(labels.some(l => /^PANSACO\/S\. \d+/.test(l)), 'etiquetas en dos líneas: ' + labels.slice(0, 5).join(', '));
+    // 1.6.3: con una sola hacienda en vista, «S. NN» en los polígonos y la hacienda en el encabezado del mapa;
+    // con varias haciendas, HACIENDA/S. NN.
+    const single = labels.some(l => /^S\. \d+$/.test(l)) && /PANSACO/i.test(await page.evaluate(() => window.CASUR_VISITAS_MAP.head()));
+    assert.ok(single || labels.some(l => /^PANSACO\/S\. \d+/.test(l)), 'etiquetas de suerte: ' + labels.slice(0, 5).join(', '));
     await shot(page, '12-mapa-pansaco');
     await page.fill('[data-q]', '99321'); await page.click('[data-goto-lot="99321"]'); await page.waitForSelector('[data-card]:not([hidden])', {timeout: 30000});
     assert.match(await page.locator('[data-card]').innerText(), /Suerte 21[\s\S]*99321[\s\S]*Compra Venta[\s\S]*Hallazgo[\s\S]*Evidencia[\s\S]*Expediente/); await page.waitForTimeout(800); await shot(page, '13-mapa-ficha');
@@ -368,11 +371,19 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await other.close();
   });
   let parts = [];
-  await check('Respaldo: exportación, confirmación (ZIP ≠ respaldo confirmado) y partes por capacidad', async () => {
+  await check('Respaldo: exportación, comprobación (generado ≠ comprobado) y partes por capacidad', async () => {
     await page.goto(V + '#/datos'); await ready(page);
-    const [d] = await Promise.all([page.waitForEvent('download'), page.click('[data-backup="pending"]')]); await d.saveAs(path.join(out, d.suggestedFilename()));
-    await page.waitForSelector('[data-confirm]'); assert.equal(await db(page, s => s.all('photos').then(l => l.filter(p => p.backupState === 'confirmada').length)), 0);
-    await page.click('[data-confirm]'); await page.waitForSelector('.vc-chip--ok');
+    // Desde 1.6.0 (F0) no hay «confirmar»: el respaldo se comprueba eligiendo de nuevo el ZIP guardado (SHA-256),
+    // y comprobar no cambia las fotos ni la cola.
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('[data-backup="pending"]')]); const zip = path.join(out, d.suggestedFilename()); await d.saveAs(zip);
+    await page.waitForTimeout(800); assert.match(await page.locator('[data-backup-state]').first().innerText(), /Generado, sin comprobar/);
+    const photosBefore = await db(page, s => s.all('photos').then(l => JSON.stringify(l.map(p => [p.id, p.rev, p.backupState]))));
+    await page.setInputFiles('[data-verify]', zip); await page.waitForSelector('[data-verify-result]');
+    // Este escenario no inicia sesión: el ZIP no tiene dueño verificable. Sirve para restaurar (abajo), pero no cuenta
+    // como evidencia y sigue «sin comprobar». El caso con sesión está en tools/qa-visitas-f0.cjs.
+    assert.match(await page.locator('[data-verify-result]').innerText(), /sin dueño verificable: sirve para restaurar[\s\S]*Comprobar no retira nada/);
+    assert.match(await page.locator('[data-backup-state]').first().innerText(), /Generado, sin comprobar/);
+    assert.equal(await db(page, s => s.all('photos').then(l => JSON.stringify(l.map(p => [p.id, p.rev, p.backupState])))), photosBefore);
     await shot(page, '24-datos-respaldos', true);
     parts = await page.evaluate(async () => { const b = await import(new URL('js/backup.js', location.href).href); const r = await b.buildBackup({scope: 'all', limit: 1});
       return Promise.all(r.parts.map(async p => ({name: p.name, bytes: [...new Uint8Array(await p.blob.arrayBuffer())]}))); });

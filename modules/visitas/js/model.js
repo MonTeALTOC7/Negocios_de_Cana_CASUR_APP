@@ -5,14 +5,15 @@
      3. Finca/suerte OBJETO del registro (target)
    La selección manual manda: el GPS nunca la cambia. Si discrepa, solo se informa. */
 import * as store from './store.js';
-import {maestro, snapshotFor, snapshotRecord, refreshMaestro} from './maestro.js';
+import {civilDate, sameCivilDay} from './dates.js';
+import {maestro, snapshotFor, snapshotRecord, refreshMaestro, snapshotRecordOf, withLotRecord} from './maestro.js';
 import {gps, latestFix} from './geo.js';
 import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
 
 export const nowIso = () => new Date().toISOString();
-const sameDay = (a, b) => String(a).slice(0, 10) === String(b).slice(0, 10);
+const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
 
 /* ---------- Destino del registro ---------- */
 let target = null;   // {farmCode, lotKey|null, source: 'manual'}
@@ -43,7 +44,7 @@ export async function createVisit({farmCode, lotKeys = [], scope = lotKeys.lengt
   if (!farm) throw Error('Productor o finca no encontrado en el Maestro');
   const visit = {id: store.newId('visita'), schema: 2, status: 'abierta', rev: 1, createdAt: nowIso(), updatedAt: nowIso(), startedAt, closedAt: null,
     author: {name: await author()}, producer: {code: farm.code, name: farm.name, zone: farm.zone}, scope, lotKeys: [...new Set(lotKeys)],
-    lotSources: Object.fromEntries(lotKeys.map(k => [k, lotSource])), general: {}, masterSnapshot: snapshotFor(reader, resolution, farm.code),
+    lotSources: Object.fromEntries(lotKeys.map(k => [k, lotSource])), general: {}, masterSnapshot: snapshotFor(reader, resolution, farm.code, {scope, lotKeys}),
     deviceStart: latestFix(60000) ? {...latestFix(60000)} : null, followupOf, revisions: []};
   delete visit.deviceStart?.t;
   await store.put('visits', visit);
@@ -58,10 +59,11 @@ export async function ensureVisit(farmCode, lotKey, lotSource) {
   return v;
 }
 export async function addLotToVisit(visitId, lotKey, lotSource = 'manual') {
+  const {reader} = await maestro();
   return store.update('visits', visitId, cur => {
     if (cur.lotKeys.includes(lotKey)) return null;
-    // Si la suerte no estaba en la instantánea (catálogo de la finca), se agrega desde el Maestro vigente.
-    const next = {...cur, scope: 'suertes', lotKeys: [...cur.lotKeys, lotKey], lotSources: {...cur.lotSources, [lotKey]: lotSource}, updatedAt: nowIso(), rev: cur.rev + 1};
+    // Si la suerte no estaba completa en la instantánea, se agrega desde el Maestro vigente (con su propia procedencia).
+    const next = {...cur, scope: 'suertes', lotKeys: [...cur.lotKeys, lotKey], lotSources: {...cur.lotSources, [lotKey]: lotSource}, masterSnapshot: withLotRecord(cur.masterSnapshot, reader, lotKey), updatedAt: nowIso(), rev: cur.rev + 1};
     if (cur.status === 'cerrada') next.revisions = [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['lotKeys'], afterClose: true, reason: 'Suerte agregada', previous: {lotKeys: cur.lotKeys, scope: cur.scope}}];
     return next;
   }).then(async r => r || store.get('visits', visitId));
@@ -79,12 +81,13 @@ export async function saveVisit(visit, baseRev, {reason = ''} = {}) {
 }
 export async function closeVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'cerrada', closedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1})); }
 export async function reopenVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'abierta', updatedAt: nowIso(), rev: cur.rev + 1, revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['status'], previous: {status: 'cerrada'}}]})); }
-export function recordOf(visit, lotKey) { return visit?.masterSnapshot?.records?.find(r => r.key === lotKey) || null; }
+export function recordOf(visit, lotKey) { return snapshotRecordOf(visit?.masterSnapshot, lotKey); }
+export {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, visitBytes, needsSnapshotCompaction, compactVisit, repairOversizedVisits} from './snapshot.js';
 /** Visita sin productor: borrador heredado de VC01 («Nueva visita» la creaba vacía). Se conserva y se puede completar. */
 export const isIncompleteVisit = v => !v?.producer?.code;
 export async function completeVisitProducer(id, farmCode, lotKeys = []) {
   const {reader, resolution} = await maestro(), farm = reader.farm(farmCode); if (!farm) throw Error('Productor no encontrado en el Maestro');
-  return store.update('visits', id, cur => ({...cur, producer: {code: farm.code, name: farm.name, zone: farm.zone}, masterSnapshot: cur.masterSnapshot || snapshotFor(reader, resolution, farm.code),
+  return store.update('visits', id, cur => ({...cur, producer: {code: farm.code, name: farm.name, zone: farm.zone}, masterSnapshot: cur.masterSnapshot || snapshotFor(reader, resolution, farm.code, {scope: lotKeys.length ? 'suertes' : cur.scope || 'finca', lotKeys: lotKeys.length ? lotKeys : cur.lotKeys || []}),
     lotKeys: lotKeys.length ? lotKeys : cur.lotKeys || [], scope: lotKeys.length ? 'suertes' : cur.scope || 'finca', updatedAt: nowIso(), rev: cur.rev + 1,
     revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['producer'], previous: {producer: null}}]}));
 }
@@ -255,7 +258,7 @@ export async function addReservation(followupId, {number, date, items, note = ''
   return store.update('followups', followupId, cur => {
     if (!cur || cur.kind !== 'solicitud') throw Error('Solo las solicitudes llevan reservas.');
     if ((cur.reservations || []).some(r => !r.removedAt && !r.annulledAt && r.number === n)) throw Error(`La reserva ${n} ya está registrada en esta solicitud.`);
-    const res = {id: store.newId('reserva'), number: n, date: date || at.slice(0, 10), items: list, deliveries: [], note: String(note).trim(), createdAt: at, by};
+    const res = {id: store.newId('reserva'), number: n, date: date || civilDate(at), items: list, deliveries: [], note: String(note).trim(), createdAt: at, by};
     return {...cur, reservations: [...(cur.reservations || []), res], updatedAt: at, rev: cur.rev + 1, history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva SIAGRI ${n} registrada`}]};
   });
 }
@@ -263,10 +266,10 @@ export async function addDelivery(followupId, reservationId, {date, items, note 
   const by = await author(), at = nowIso();
   return store.update('followups', followupId, cur => {
     const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
-    const list = R.validateDelivery(res, items), del = {id: store.newId('entrega'), date: date || at.slice(0, 10), items: list, note: String(note).trim(), createdAt: at, by};
+    const list = R.validateDelivery(res, items, cur), del = {id: store.newId('entrega'), date: date || civilDate(at), items: list, note: String(note).trim(), createdAt: at, by};
     const next = {...res, deliveries: [...(res.deliveries || []), del]};
     return {...cur, reservations: cur.reservations.map(r => r.id === reservationId ? next : r), updatedAt: at, rev: cur.rev + 1,
-      history: [...(cur.history || []), {state: cur.state, at, by, note: `Entrega de la reserva ${res.number}: ${list.map(i => `${i.quantity} ${i.unit} ${i.name}`.trim()).join(', ')} (${R.reservationState(next)})`}]};
+      history: [...(cur.history || []), {state: cur.state, at, by, note: `Entrega de la reserva ${res.number}: ${list.map(i => `${i.quantity} ${i.unit} ${i.name}`.replace(/ +/g, ' ').trim()).join(', ')} (${R.reservationState(next, cur)})`}]};
   });
 }
 export async function annulReservation(followupId, reservationId, note) {

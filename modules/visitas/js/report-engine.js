@@ -6,6 +6,7 @@
    - Cronología flexible: los eventos que existan, en orden ascendente o descendente; sin etapas supuestas.
    - Impresión en color o en escala de grises; la legibilidad no depende del color (números, grosores, tramas). */
 import {gpsCase} from './label-model.js';
+import {civilParts} from './dates.js';
 
 export const REPORT_TYPES = [
   {id: 'visita', title: 'Informe de visita', scope: 'Una visita de campo con sus hallazgos, evidencias y registros'},
@@ -55,8 +56,8 @@ export function normalizeOptions(o = {}) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const pad2 = n => String(n).padStart(2, '0');
-const fdate = iso => { const d = iso ? new Date(String(iso).length === 10 ? iso + 'T12:00:00' : iso) : null; return d && !isNaN(d) ? `${pad2(d.getDate())}-${MONTHS[d.getMonth()]}-${d.getFullYear()}` : ''; };
-const ftime = iso => { if (!iso || String(iso).length === 10) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const fdate = iso => { const d = civilParts(iso); return d ? `${pad2(d.day)}-${MONTHS[d.month - 1]}-${d.year}` : ''; };
+const ftime = iso => { if (!iso || String(iso).length === 10) return ''; const d = civilParts(iso); return d ? `${pad2(d.hour)}:${pad2(d.minute)}` : ''; };
 
 /* ---------- Cronología ---------- */
 /** Ordena eventos {at, label, text?, note?, by?} y descarta los que no tienen fecha (no se inventan). */

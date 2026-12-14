@@ -3,26 +3,39 @@
    son datos distintos; el estado de cada reserva se calcula con sus entregas. */
 import {$, $$, esc, fdate, fdt, toast, sheet, download, blobUrl} from './ui.js';
 import {icon} from './icons.js';
+import {civilToday} from './dates.js';
 import * as M from './model.js';
 import * as R from './rules.js';
 import * as D from './documents.js';
 import * as store from './store.js';
 import {coverageIndex, ownerKey, declaredFingerprint} from './protection.js';
 
-const qty = (n, u) => `${Number(n).toLocaleString('es-NI', {maximumFractionDigits: 3})} ${u || ''}`.trim();
+const qty = (n, u) => n === null || n === undefined || n === '' ? '—' : `${Number(n).toLocaleString('es-NI', {maximumFractionDigits: 3})} ${u || ''}`.trim();
 const resTone = s => s === 'Entregada' ? 'vc-tag--ok' : s === 'Anulada' ? '' : 'vc-tag--warn';
+/** Resumen de cantidades de la solicitud por concepto y unidad (1.6.3): lo solicitado, reservado y entregado, y los tres
+ *  saldos diferenciados. Se muestra siempre (también mientras se registra una entrega). */
+export function supplyHtml(f, {focus = null} = {}) {
+  const supply = R.requestSupply(f); if (!supply.length) return '';
+  const cell = (label, v, unit, cls = '') => `<div class="vc-qty__cell ${cls}"><dt>${label}</dt><dd>${esc(qty(v, unit))}</dd></div>`;
+  return `<div class="vc-qty" data-supply>${supply.map(x => `<div class="vc-qty__row${focus && focus.has(x.key) ? ' is-focus' : ''}" data-supply-row="${esc(x.key)}">
+    <p class="vc-qty__name">${esc(x.name || 'Concepto')}${x.unit ? ` <span class="vc-muted vc-small">(${esc(x.unit)})</span>` : ''}</p>
+    <dl class="vc-qty__grid">${cell('Solicitado', x.requested, x.unit)}${cell('Reservado', x.reserved, x.unit)}${cell('Entregado', x.delivered, x.unit)}</dl>
+    <dl class="vc-qty__grid vc-qty__grid--bal">${cell('Por reservar', x.toReserve, x.unit, x.toReserve ? 'is-warn' : '')}${cell('Por entregar de reservas', x.toDeliver, x.unit, x.toDeliver ? 'is-warn' : '')}${cell('Saldo de la solicitud', x.balance, x.unit, x.balance ? 'is-strong' : 'is-ok')}</dl>
+  </div>`).join('')}</div>`;
+}
 
 function reservationsHtml(f) {
-  const list = R.reservationsOf(f), supply = R.requestSupply(f);
-  return `<section class="vc-card" data-res-card><div class="vc-card__head"><h2>${icon('archive')}Reservas y entregas SIAGRI</h2><span class="vc-tag" data-res-sync title="Las reservas y entregas son datos de la solicitud: se sincronizan con ella. Sus documentos adjuntos, no.">Datos de la solicitud</span><button class="vc-btn vc-btn--sm" type="button" data-res-add>${icon('plus')}Reserva</button></div>
-    <p class="vc-muted vc-small">Registro manual de los números de SIAGRI (sin integración automática). Una solicitud puede tener varias reservas y cada reserva varias entregas parciales. La entrega no implica que la labor se haya ejecutado.</p>
-    ${supply.length && list.length ? `<table class="vc-table vc-table--compact" data-supply><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th></tr></thead><tbody>${supply.map(s => `<tr><td>${esc(s.name || '—')}</td><td>${s.requested ? esc(qty(s.requested, s.unit)) : '—'}</td><td>${esc(qty(s.reserved, s.unit))}</td><td>${esc(qty(s.delivered, s.unit))}</td></tr>`).join('')}</tbody></table>` : ''}
-    ${list.length ? `<div class="vc-list" data-res-list>${list.map(r => { const st = R.reservationState(r), t = R.reservationTotals(r);
-      return `<div class="vc-res" data-res="${esc(r.id)}"><div class="vc-res__head"><strong>Reserva ${esc(r.number)}</strong><span class="vc-tag ${resTone(st)}" data-res-state>${esc(st)}</span><span class="vc-muted vc-small">${fdate(r.date)}${r.by ? ' · ' + esc(r.by) : ''}</span></div>
-        <ul class="vc-res__items">${t.map(x => `<li>${esc(x.name || x.code || 'Concepto')}: reservado ${esc(qty(x.reserved, x.unit))} · entregado ${esc(qty(x.delivered, x.unit))}${x.pending ? ` · <strong>pendiente ${esc(qty(x.pending, x.unit))}</strong>` : ''}</li>`).join('')}</ul>
-        ${(r.deliveries || []).length ? `<ol class="vc-history">${r.deliveries.map(d => `<li><span>${fdate(d.date)}</span><strong>Entrega</strong><em>${esc(d.items.map(i => `${qty(i.quantity, i.unit)} ${i.name}`).join(', '))}${d.note ? ' · ' + esc(d.note) : ''}</em></li>`).join('')}</ol>` : ''}
+  const list = R.reservationsOf(f), open = list.filter(r => !r.annulledAt && R.reservationState(r, f) !== 'Entregada').length;
+  return `<section class="vc-card" data-res-card><div class="vc-card__head"><h2>${icon('archive')}Reservas y entregas</h2><span class="vc-tag vc-hide-sm" data-res-sync title="Las reservas y entregas SIAGRI son datos de la solicitud: se sincronizan con ella. Sus documentos adjuntos, no.">Datos de la solicitud</span><button class="vc-btn vc-btn--sm" type="button" data-res-add>${icon('plus')}Reserva</button></div>
+    ${supplyHtml(f)}
+    ${list.length ? `<p class="vc-muted vc-small vc-res__count">${list.length} reserva${list.length === 1 ? '' : 's'}${open ? ` · ${open} con entregas pendientes` : ''}</p><div class="vc-list" data-res-list>${list.map(r => { const st = R.reservationState(r, f), t = R.reservationTotals(r, f), pend = t.filter(x => x.pending > 0), dels = (r.deliveries || []).filter(d => !d.removedAt);
+      return `<details class="vc-res" data-res="${esc(r.id)}" ${st !== 'Entregada' && !r.annulledAt ? 'open' : ''}><summary class="vc-res__head"><strong>Reserva ${esc(r.number)}</strong><span class="vc-tag ${resTone(st)}" data-res-state>${esc(st)}</span><span class="vc-muted vc-small">${fdate(r.date)}${dels.length ? ` · ${dels.length} entrega${dels.length === 1 ? '' : 's'}` : ''}${!r.annulledAt && pend.length ? ` · pendiente ${esc(pend.map(x => qty(x.pending, x.unit)).join(', '))}` : ''}</span></summary>
+        <ul class="vc-res__items">${t.map(x => `<li>${esc(x.name || x.code || 'Concepto')}: reservado <strong>${esc(qty(x.reserved, x.unit))}</strong> · entregado <strong>${esc(qty(x.delivered, x.unit))}</strong>${r.annulledAt ? '' : ` · ${x.pending ? `<strong class="vc-warn-text">pendiente ${esc(qty(x.pending, x.unit))}</strong>` : 'sin pendiente'}`}</li>`).join('')}</ul>
+        ${dels.length ? `<ol class="vc-history">${dels.map(d => `<li><span>${fdate(d.date)}</span><strong>Entrega</strong><em>${esc(d.items.map(i => `${qty(i.quantity, i.unit || t.find(x => x.name === i.name)?.unit)} · ${i.name}`).join(', '))}${d.note ? ' · ' + esc(d.note) : ''}${d.by ? ' · ' + esc(d.by) : ''}</em></li>`).join('')}</ol>` : ''}
+        ${r.by ? `<p class="vc-muted vc-small">Registrada por ${esc(r.by)}${r.note ? ' · ' + esc(r.note) : ''}</p>` : r.note ? `<p class="vc-muted vc-small">${esc(r.note)}</p>` : ''}
         ${r.annulledAt ? `<p class="vc-muted vc-small">Anulada el ${fdate(r.annulledAt)}: ${esc(r.annulNote || '')}</p>` : `<div class="vc-row-actions vc-row-actions--start">${st !== 'Entregada' ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-del-add="${esc(r.id)}">${icon('check')}Registrar entrega</button>` : ''}<button class="vc-btn vc-btn--sm" type="button" data-res-annul="${esc(r.id)}">Anular</button></div>`}
-      </div>`; }).join('')}</div>` : '<p class="vc-empty">Sin reservas registradas.</p>'}</section>`;
+      </details>`; }).join('')}</div>` : '<p class="vc-empty">Sin reservas registradas.</p>'}
+    <details class="vc-res__help"><summary class="vc-muted vc-small">Cómo se registran</summary><p class="vc-muted vc-small">Registro manual de los números de SIAGRI (sin integración automática). Una solicitud puede tener varias reservas y cada reserva varias entregas parciales. La entrega no implica que la labor se haya ejecutado. Las labores medidas por superficie se registran en hectáreas.</p></details></section>`;
 }
 
 /** Contexto de verificación de los indicadores: equipo y cobertura de respaldos de esta identidad. */
@@ -55,7 +68,7 @@ async function documentsHtml(f) {
       return `<div class="vc-item vc-doc" data-doc="${esc(d.id)}" data-doc-copy="${s.copy}" data-doc-original="${s.original}" data-doc-backup="${s.backup}"><span class="vc-item__ic">${d.thumb ? `<img alt="" src="${blobUrl(d.thumb)}">` : icon(d.copyType === 'application/pdf' || /pdf/.test(d.originalType) ? 'report' : 'image')}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(d.title)}</span><span class="vc-item__sub">${esc(D.docType(d.docType).label)} · ${fdt(d.createdAt)} · ${esc(D.DOC_MODES[d.mode] || d.mode)}${d.copySize ? ` · copia ${Math.round(d.copySize / 1024)} KB${d.copyType && d.originalType && d.copyType !== d.originalType ? ` (${esc(d.copyType.split('/')[1].toUpperCase())})` : ''}` : ''} · original ${esc(d.originalName || '')} ${Math.round((d.originalSize || 0) / 1024)} KB${d.warnings?.length ? ' · ' + esc(d.warnings.join(' ')) : ''}</span>${docTags(d, s)}</span>
       ${canOpen ? `<button class="vc-btn vc-btn--sm" type="button" data-doc-open="${esc(d.id)}">Abrir</button>` : ''}<button class="vc-icon-btn" type="button" data-doc-del="${esc(d.id)}" aria-label="Retirar documento">${icon('trash')}</button></div>`; }).join('')}</div>` : '<p class="vc-empty">Sin documentos adjuntos.</p>'}
-    <div class="vc-form vc-docform">
+    <details class="vc-docform-wrap" data-docform><summary class="vc-btn vc-btn--soft">${icon('plus')}Adjuntar documento</summary><div class="vc-form vc-docform">
       <div class="vc-grid2"><label class="vc-field"><span>Tipo de documento</span><select data-doc-type>${D.DOC_TYPES.map(t => `<option value="${t.id}" ${f.kind === 'solicitud' && t.id === 'reserva' ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
         <label class="vc-field"><span>Vincular a</span><select data-doc-res><option value="">El registro completo</option>${R.reservationsOf(f).map(r => `<option value="${esc(r.id)}">Reserva ${esc(r.number)}</option>`).join('')}</select></label></div>
       <label class="vc-field"><span>Título (opcional)</span><input data-doc-title placeholder="Ej.: Reserva 45120 firmada por bodega"></label>
@@ -63,8 +76,8 @@ async function documentsHtml(f) {
       <p class="vc-muted vc-small" data-folder-line>${D.folderSupported() ? (folder ? `Carpeta local de este usuario: <strong>${esc(folder.name)}</strong> <button class="vc-link" type="button" data-folder-pick>cambiar</button>`
         : `Sin carpeta local para este usuario. <button class="vc-link" type="button" data-folder-pick>Elegir carpeta</button>${legacy ? ` · <button class="vc-link" type="button" data-folder-legacy>Usar la carpeta elegida antes («${esc(legacy.name)}»)</button>` : ''}`)
         : 'Este navegador no permite elegir una carpeta local: se guarda una copia optimizada (150–500 KB por página) en la app.'}</p>
-      <label class="vc-btn vc-btn--primary vc-file-btn">${icon('plus')}Adjuntar documento<input type="file" accept="${D.ACCEPT}" data-doc-file hidden></label>
-    </div></section>`;
+      <label class="vc-btn vc-btn--primary vc-file-btn">${icon('plus')}Elegir archivo<input type="file" accept="${D.ACCEPT}" data-doc-file hidden></label>
+    </div></details></section>`;
 }
 
 /** Indicadores por documento: solo estados verificados (copia, original en carpeta, respaldo, procedencia, sincronización). */
@@ -79,16 +92,17 @@ export async function supportsHtml(f) {
 
 function reservationForm(f) {
   const items = R.itemsOf(f);
-  return `<div class="vc-form"><div class="vc-grid2"><label class="vc-field"><span>Número de reserva SIAGRI</span><input data-r-number inputmode="numeric" required></label><label class="vc-field"><span>Fecha</span><input type="date" data-r-date value="${new Date().toISOString().slice(0, 10)}"></label></div>
+  return `${supplyHtml(f)}<div class="vc-form"><div class="vc-grid2"><label class="vc-field"><span>Número de reserva SIAGRI</span><input data-r-number inputmode="numeric" required></label><label class="vc-field"><span>Fecha</span><input type="date" data-r-date value="${civilToday()}"></label></div>
     <p class="vc-label">Cantidades reservadas</p>
-    ${items.length ? items.map((i, n) => `<label class="vc-field vc-field--inline"><span>${esc(i.name || 'Concepto ' + (n + 1))}${i.quantity ? ` <span class="vc-muted vc-small">(solicitado ${esc(qty(i.quantity, i.unit))})</span>` : ''}</span><input type="number" min="0" step="any" data-r-q="${n}" value="${i.quantity ?? ''}"><span class="vc-muted">${esc(i.unit || '')}</span></label>`).join('')
+    ${items.length ? items.map((i, n) => { const m = R.measureOf(i); return `<label class="vc-field vc-field--inline"><span>${esc(i.name || 'Concepto ' + (n + 1))}${m.quantity !== null ? ` <span class="vc-muted vc-small">(solicitado ${esc(qty(m.quantity, m.unit))})</span>` : ''}</span><input type="number" min="0" step="any" data-r-q="${n}" value="${m.quantity ?? ''}"><span class="vc-muted" data-r-unit-label>${esc(m.unit || '')}</span></label>`; }).join('')
       : `<div class="vc-grid2"><label class="vc-field"><span>Concepto</span><input data-r-name></label><label class="vc-field"><span>Cantidad</span><input type="number" min="0" step="any" data-r-q="0"></label></div><label class="vc-field"><span>Unidad</span><input data-r-unit></label>`}
     <label class="vc-field"><span>Nota (opcional)</span><input data-r-note></label>
     <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-r-save>${icon('check')}Guardar reserva</button></div></div>`;
 }
-function deliveryForm(res) {
-  const t = R.reservationTotals(res).filter(x => x.pending > 0);
-  return `<div class="vc-form"><label class="vc-field"><span>Fecha de entrega</span><input type="date" data-d-date value="${new Date().toISOString().slice(0, 10)}"></label>
+function deliveryForm(res, f) {
+  const t = R.reservationTotals(res, f).filter(x => x.pending > 0);
+  // El resumen de cantidades queda visible (fijo arriba) mientras se registra la entrega.
+  return `<div class="vc-sticky-sum" data-delivery-summary><p class="vc-label">Reserva ${esc(res.number)} · ${esc(R.reservationState(res, f))}</p>${supplyHtml(f, {focus: new Set(t.map(x => x.key))})}</div><div class="vc-form"><label class="vc-field"><span>Fecha de entrega</span><input type="date" data-d-date value="${civilToday()}"></label>
     <p class="vc-label">Cantidades entregadas (pueden ser parciales)</p>
     ${t.map((x, n) => `<label class="vc-field vc-field--inline"><span>${esc(x.name || x.code)} <span class="vc-muted vc-small">(pendiente ${esc(qty(x.pending, x.unit))})</span></span><input type="number" min="0" step="any" max="${x.pending}" data-d-q="${n}" value="${x.pending}"><span class="vc-muted">${esc(x.unit)}</span></label>`).join('')}
     <label class="vc-field"><span>Nota (opcional)</span><input data-d-note placeholder="Ej.: retirado por el productor en bodega"></label>
@@ -104,15 +118,15 @@ export function bindSupports(el, f, after) {
       s.body.addEventListener('click', async ev => {
         if (!ev.target.closest('[data-r-save]')) return;
         const items = R.itemsOf(f), q = $$('[data-r-q]', s.body).map(i => i.value);
-        const list = items.length ? items.map((i, n) => ({code: i.code, name: i.name, unit: i.unit, quantity: q[n]})) : [{name: $('[data-r-name]', s.body).value.trim(), unit: $('[data-r-unit]', s.body).value.trim(), quantity: q[0]}];
+        const list = items.length ? items.map((i, n) => ({code: i.code, name: i.name, unit: R.measureOf(i).unit, quantity: q[n]})) : [{name: $('[data-r-name]', s.body).value.trim(), unit: $('[data-r-unit]', s.body).value.trim(), quantity: q[0]}];
         try { await M.addReservation(f.id, {number: $('[data-r-number]', s.body).value, date: $('[data-r-date]', s.body).value, items: list, note: $('[data-r-note]', s.body).value}); s.close(); toast('Reserva registrada'); await after(); }
         catch (err) { toast(err.message, {kind: 'error'}); }
       });
     }
     const da = e.target.closest('[data-del-add]');
     if (da) {
-      const res = R.reservationsOf(f).find(r => r.id === da.dataset.delAdd), t = R.reservationTotals(res).filter(x => x.pending > 0);
-      const s = sheet(deliveryForm(res), {title: `Entrega · reserva ${res.number}`});
+      const res = R.reservationsOf(f).find(r => r.id === da.dataset.delAdd), t = R.reservationTotals(res, f).filter(x => x.pending > 0);
+      const s = sheet(deliveryForm(res, f), {title: `Entrega · reserva ${res.number}`});
       s.body.addEventListener('click', async ev => {
         if (!ev.target.closest('[data-d-save]')) return;
         const q = $$('[data-d-q]', s.body).map(i => i.value), items = t.map((x, n) => ({code: x.code, name: x.name, unit: x.unit, quantity: q[n]}));

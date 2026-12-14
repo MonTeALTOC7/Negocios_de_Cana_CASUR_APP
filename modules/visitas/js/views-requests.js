@@ -4,7 +4,7 @@
    - Asociar es explícito: independiente, a una visita existente, registrar también una visita, registrar una
      atención o vincular después. Nunca se convierte un registro en otro ni se duplica. */
 import {icon} from './icons.js';
-import {$, $$, esc, fdate, fdt, toast, localInput} from './ui.js';
+import {$, $$, esc, fdate, fdt, toast, localInput, fromLocalInput} from './ui.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import * as R from './rules.js';
@@ -147,7 +147,7 @@ export async function viewAttentionNew(params) {
     const mb = e.target.closest('[data-medium]'); if (mb) { $$('[data-medium]', el).forEach(b => b.setAttribute('aria-pressed', String(b === mb))); return; }
     if (!e.target.closest('[data-save]')) return;
     const text = $('[data-text]', el).value.trim(); if (!text) { toast('Escribí el tema o resumen'); $('[data-text]', el).focus(); return; }
-    const when = $('[data-when]', el).value, extra = {medium: $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro', attendedAt: when ? new Date(when).toISOString() : today()};
+    const when = $('[data-when]', el).value, extra = {medium: $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro', attendedAt: fromLocalInput(when) || today()};
     for (const i of $$('[data-x]', el)) if (i.value.trim()) extra[i.dataset.x] = i.value.trim();
     const assoc = $('input[name="assoc"]:checked', el)?.value || (visit || finding ? 'origen' : 'independiente');
     const linkVisit = assoc === 'visita' ? await store.get('visits', $('[data-visit]', el).value) : visit;
@@ -165,7 +165,7 @@ export async function viewAttentionNew(params) {
 /* ---------- Bloques de detalle (usados en la ficha del registro) ---------- */
 export function requestDetailHtml(f) {
   const items = R.itemsOf(f);
-  return items.length ? `<table class="vc-table vc-table--compact"><thead><tr><th>Concepto</th><th>Tipo</th><th>Cantidad</th><th>Área</th></tr></thead><tbody>${items.map(i => `<tr><td>${esc(i.name || '—')}${i.source === 'manual' ? ' <span class="vc-tag vc-tag--warn">manual</span>' : i.source === 'catalogo' ? ` <span class="vc-tag vc-tag--ok">${esc(i.code || i.labor || 'catálogo')}</span>` : ''}</td><td>${esc(requestType(i.type || f.category).label)}</td><td>${i.quantity !== null && i.quantity !== undefined ? esc(`${i.quantity} ${i.unit || ''}`) : '—'}</td><td>${i.area ? esc(i.area + ' ha') : '—'}</td></tr>`).join('')}</tbody></table>` : '';
+  return items.length ? `<table class="vc-table vc-table--compact"><thead><tr><th>Concepto</th><th>Tipo</th><th>Cantidad</th><th>Área</th></tr></thead><tbody>${items.map(i => `<tr><td>${esc(i.name || '—')}${i.source === 'manual' ? ' <span class="vc-tag vc-tag--warn">manual</span>' : i.source === 'catalogo' ? ` <span class="vc-tag vc-tag--ok">${esc(i.code || i.labor || 'catálogo')}</span>` : ''}</td><td>${esc(requestType(i.type || f.category).label)}</td><td>${(m => m.quantity === null ? '—' : esc(`${m.quantity} ${m.unit || ''}`.trim()) + (m.byArea ? ' <span class="vc-muted vc-small">(por área)</span>' : ''))(R.measureOf(i))}</td><td>${i.area ? esc(i.area + ' ha') : '—'}</td></tr>`).join('')}</tbody></table>` : '';
 }
 export function attentionDetailHtml(f) {
   return `<dl class="vc-agro vc-agro--compact"><div><dt>Medio</dt><dd>${esc(f.medium || '—')}</dd></div><div><dt>Fecha</dt><dd>${fdt(f.attendedAt || f.createdAt)}</dd></div>${f.participants ? `<div><dt>Participantes</dt><dd>${esc(f.participants)}</dd></div>` : ''}</dl>

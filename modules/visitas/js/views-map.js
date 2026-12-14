@@ -39,7 +39,7 @@ export async function viewMap(params) {
     <div class="vc-map-card" data-card hidden></div></div>`, 'vc-main--map');
   const st = {scope: params.get('alcance') || await store.getSetting('mapScope', 'productores'), colorBy: await store.getSetting('mapColor', 'clasificacion'),
     zones: new Set(), tenures: new Set(), conditions: new Set(), farmCode: params.get('finca') || null, selected: null};
-  let reader, byLotCode, lots, mapApi = null, mapObj = null, gpsLayer = null, findLayer = null, labelBox = null, version = '';
+  let reader, byLotCode, lots, mapApi = null, mapObj = null, gpsLayer = null, findLayer = null, labelBox = null, headBox = null, version = '';
   try { ({reader, byLotCode} = await maestro()); } catch (e) { $('[data-status]', el).textContent = 'El Maestro no está disponible todavía: ' + e.message; return; }
   try { lots = await allLotFeatures(); version = await gisVersion(); }
   catch (e) { $('[data-status]', el).innerHTML = `${icon('alert')} La geometría GIS no está disponible sin conexión todavía (${esc(e.message)}). Abrí la App Maestra con conexión una vez para prepararla.`; return; }
@@ -75,6 +75,7 @@ export async function viewMap(params) {
   const b0 = lots.reduce((b, f) => [Math.min(b[0], f.bbox[0]), Math.min(b[1], f.bbox[1]), Math.max(b[2], f.bbox[2]), Math.max(b[3], f.bbox[3])], [180, 90, -180, -90]);
   mapObj.fitBounds([[b0[1], b0[0]], [b0[3], b0[2]]]);
   labelBox = document.createElement('div'); labelBox.className = 'vc-maplabels'; mapObj.getContainer().append(labelBox);
+  headBox = document.createElement('div'); headBox.className = 'vc-maphead'; headBox.hidden = true; headBox.setAttribute('data-map-head', ''); mapObj.getContainer().append(headBox);
   let visible = [];
   const byId = new Map(lots.map(f => [f.properties.lotId, f]));
 
@@ -99,17 +100,27 @@ export async function viewMap(params) {
     const entries = st.colorBy === 'hacienda' ? [] : Object.entries(COLORS[st.colorBy]).filter(([k]) => visible.some(f => (st.colorBy === 'condicion' ? (recOf(f) ? CONDITION(recOf(f).state.operationalState) : 'Sin Maestro') : tenureOf(recOf(f))) === k));
     $('[data-legend]', el).innerHTML = st.colorBy === 'hacienda' ? '<span>Color por hacienda</span>' : entries.map(([k, c]) => `<span><i style="background:${c};${k === 'Sin Maestro' ? 'border:1.5px dashed #fff' : ''}"></i>${esc(k)}</span>`).join('');
   }
-  /* Etiquetas: lejos, el nombre de cada hacienda; cerca, HACIENDA / S. NN. Colisiones resueltas por prioridad. */
+  /* Etiquetas: lejos, el nombre de cada hacienda; cerca, las suertes. 1.6.3: si las suertes visibles son de UNA sola
+     hacienda (o de la hacienda buscada), el polígono lleva solo «S. NN» y el nombre va una vez en el encabezado del mapa;
+     con varias haciendas a la vista se mantiene HACIENDA / S. NN. La densidad depende del zoom (más separación lejos). */
   function labels() {
     if (!labelBox) return;
     const z = mapObj.getZoom(), size = mapObj.getSize(), bounds = mapObj.getBounds().pad(0.05);
     const lotMode = z >= 15, fs = z >= 17 ? 12 : z >= 16 ? 11 : 10.5, items = [];
     const shortName = n => { const s = String(n || '').toUpperCase(); return s.length > 24 ? s.slice(0, 23) + '…' : s; };
+    let header = null;
     if (lotMode) {
-      for (const f of visible) {
-        const [lon, lat] = f.properties.anchor; if (!bounds.contains([lat, lon])) continue;
-        const r = recOf(f), p = mapObj.latLngToContainerPoint([lat, lon]);
-        items.push({p, lines: r ? [shortName(r.farm.name), `S. ${r.identity.lot}`] : [`${f.properties.lotId}`, 'Sin Maestro'], prio: (f.properties.lotId === st.selected ? 3 : r?.identity.farmCode === st.farmCode ? 2 : 0) + (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]) * 1e4, sel: f.properties.lotId === st.selected, warn: !r});
+      const inView = [];
+      for (const f of visible) { const [lon, lat] = f.properties.anchor; if (bounds.contains([lat, lon])) inView.push({f, r: recOf(f), lat, lon}); }
+      const farmsInView = new Set(inView.filter(x => x.r).map(x => x.r.identity.farmCode));
+      const single = farmsInView.size === 1 ? [...farmsInView][0] : null;
+      const shortFarm = code => code && (code === single || code === st.farmCode);
+      const focus = single || (st.farmCode && farmsInView.has(st.farmCode) ? st.farmCode : null);
+      if (focus) { const r0 = inView.find(x => x.r?.identity.farmCode === focus)?.r; if (r0) header = {name: r0.farm.name, code: focus, others: farmsInView.size - 1}; }
+      for (const {f, r, lat, lon} of inView) {
+        const p = mapObj.latLngToContainerPoint([lat, lon]);
+        const lines = !r ? [`${f.properties.lotId}`, 'Sin Maestro'] : shortFarm(r.identity.farmCode) ? [`S. ${r.identity.lot}`] : [shortName(r.farm.name), `S. ${r.identity.lot}`];
+        items.push({p, lines, short: !!r && shortFarm(r.identity.farmCode), prio: (f.properties.lotId === st.selected ? 3 : r?.identity.farmCode === st.farmCode ? 2 : 0) + (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]) * 1e4, sel: f.properties.lotId === st.selected, warn: !r});
       }
     } else if (z >= 10) {
       const farms = new Map();
@@ -120,13 +131,15 @@ export async function viewMap(params) {
         items.push({p: mapObj.latLngToContainerPoint([lat, lon]), lines: [shortName(r.farm.name)], prio: (r.identity.farmCode === st.farmCode ? 1e3 : 0) + total * 1e4});
       }
     }
+    if (headBox) { headBox.hidden = !header; headBox.innerHTML = header ? `<strong>${esc(header.name)}</strong> · Hacienda ${esc(header.code)}${header.others > 0 ? ` <span>+${header.others} vecina${header.others === 1 ? '' : 's'}</span>` : ''}` : ''; }
     items.sort((a, b) => b.prio - a.prio);
-    const boxes = [], out = [], fits = (b) => b.x >= 4 && b.y >= 4 && b.x + b.w <= size.x - 4 && b.y + b.h <= size.y - 4 && !boxes.some(o => b.x < o.x + o.w + 3 && b.x + b.w + 3 > o.x && b.y < o.y + o.h + 2 && b.y + b.h + 2 > o.y);
+    const gap = lotMode ? (z >= 17 ? 3 : z >= 16 ? 8 : 16) : 3;   // densidad según el zoom: lejos, menos etiquetas y más aire
+    const boxes = [], out = [], fits = (b) => b.x >= 4 && b.y >= 4 && b.x + b.w <= size.x - 4 && b.y + b.h <= size.y - 4 && !boxes.some(o => b.x < o.x + o.w + gap && b.x + b.w + gap > o.x && b.y < o.y + o.h + gap - 1 && b.y + b.h + gap - 1 > o.y);
     for (const it of items) {
       if (out.length >= 260) break;
       const w = Math.max(...it.lines.map(l => l.length)) * fs * 0.62 + 10, h = it.lines.length * (fs + 2) + 6, b = {x: it.p.x - w / 2, y: it.p.y - h / 2, w, h};
       if (!fits(b)) continue; boxes.push(b);
-      out.push(`<div class="vc-maplabel ${it.sel ? 'is-sel' : ''} ${it.warn ? 'is-warn' : ''}" style="left:${b.x.toFixed(0)}px;top:${b.y.toFixed(0)}px;font-size:${fs}px">${it.lines.map((l, i) => `<span${i ? ' class="vc-maplabel__lot"' : ''}>${esc(l)}</span>`).join('')}</div>`);
+      out.push(`<div class="vc-maplabel ${it.sel ? 'is-sel' : ''} ${it.warn ? 'is-warn' : ''} ${it.short ? 'is-short' : ''}" style="left:${b.x.toFixed(0)}px;top:${b.y.toFixed(0)}px;font-size:${fs}px">${it.lines.map((l, i) => `<span${i || it.short ? ' class="vc-maplabel__lot"' : ''}>${esc(l)}</span>`).join('')}</div>`);
     }
     labelBox.innerHTML = out.join(''); labelBox.style.visibility = 'visible';
   }
@@ -199,5 +212,5 @@ export async function viewMap(params) {
   view.cleanup.push(onGps(() => drawGps()));
   draw({fit: true});
   if (st.selected && byId.has(st.selected)) { fitTo([byId.get(st.selected)]); await openLot(st.selected); }
-  window.CASUR_VISITAS_MAP = {visible: () => visible.length, labels: () => labelBox?.children.length || 0, scope: () => st.scope};   // diagnóstico de QA (solo lectura)
+  window.CASUR_VISITAS_MAP = {visible: () => visible.length, labels: () => labelBox?.children.length || 0, labelTexts: () => [...(labelBox?.children || [])].map(n => n.textContent), head: () => headBox && !headBox.hidden ? headBox.textContent : null, scope: () => st.scope};   // diagnóstico de QA (solo lectura)
 }

@@ -6,6 +6,10 @@
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out] = process.argv.slice(2);
 if (!base || !out) throw Error('Uso: node tools/qa-visitas-documentos.cjs BASE_URL OUT_DIR');
+// 1.6.3: cuadro de saldos por concepto y unidad (Solicitado / Reservado / Entregado) en lugar de la tabla.
+// 1.6.3: el formulario de adjuntar queda plegado bajo «Adjuntar documento».
+const openDocForm = page => page.evaluate(() => { const d = document.querySelector('[data-docform]'); if (d && !d.open) d.querySelector('summary').click(); });
+const supplyOf = page => page.locator('[data-supply-row]').first().locator('.vc-qty__grid:not(.vc-qty__grid--bal) dd').allTextContents();
 fs.mkdirSync(out, {recursive: true});
 const V = base + 'modules/visitas/', results = [];
 let PAGE = null;
@@ -45,14 +49,14 @@ im.save(${JSON.stringify(synth)})`]);
 
   await check('Solicitud: sección de reservas SIAGRI con aviso de registro manual', async () => {
     await page.goto(V + '#/seguimiento/' + fid); await page.waitForSelector('[data-res-card]');
-    assert.match(await page.locator('[data-res-card]').innerText(), /sin integración automática/);
+    assert.match(await page.locator('[data-res-card]').textContent(), /sin integración automática/);   // 1.6.3: ayuda plegable
     assert.match(await page.locator('[data-res-card]').innerText(), /Sin reservas registradas/);
   });
   await check('Reserva 45120 con cantidades parciales respecto de lo solicitado', async () => {
     await page.click('[data-res-add]'); await page.fill('[data-r-number]', '45120'); await page.fill('[data-r-q="0"]', '8'); await page.click('[data-r-save]');
     await page.waitForSelector('[data-res] [data-res-state]');
     assert.equal(await page.locator('[data-res-state]').innerText(), 'Reservada');
-    assert.match(await page.locator('[data-supply]').innerText(), /AMETRINA\s+10 L\s+8 L\s+0 L/);
+    assert.deepEqual(await supplyOf(page), ['10 L', '8 L', '0 L']);
   });
   await check('Número duplicado rechazado; segunda reserva aceptada (varias por solicitud)', async () => {
     await page.click('[data-res-add]'); await page.fill('[data-r-number]', '45120'); await page.click('[data-r-save]');
@@ -71,7 +75,7 @@ im.save(${JSON.stringify(synth)})`]);
     await page.evaluate(() => document.querySelectorAll('.vc-sheet').forEach(n => n.remove()));
     await page.locator('[data-res]').first().locator('[data-del-add]').click(); await page.click('[data-d-save]');   // entrega el resto
     await page.waitForFunction(() => document.querySelector('[data-res] [data-res-state]')?.textContent === 'Entregada');
-    assert.match(await page.locator('[data-supply]').innerText(), /AMETRINA\s+10 L\s+10 L\s+8 L/);
+    assert.deepEqual(await supplyOf(page), ['10 L', '10 L', '8 L']);
     const st = await page.evaluate(async id => { const s = await import(new URL('js/store.js', location.href).href); const f = await s.get('followups', id); return [f.state, f.history.length]; }, fid);
     assert.equal(st[0], 'Solicitada', 'reservar o entregar no cambia el estado de la solicitud por sí solo'); assert.ok(st[1] >= 5);
     await page.screenshot({path: path.join(out, 'e01-reservas-entregas.png'), fullPage: true});
@@ -79,10 +83,10 @@ im.save(${JSON.stringify(synth)})`]);
   await check('Anular una reserva conserva el historial y deja de contarla', async () => {
     await page.locator('[data-res]').nth(1).locator('[data-res-annul]').click();
     await page.waitForFunction(() => document.querySelectorAll('[data-res]')[1]?.querySelector('[data-res-state]')?.textContent === 'Anulada');
-    assert.match(await page.locator('[data-supply]').innerText(), /AMETRINA\s+10 L\s+8 L\s+8 L/);
+    assert.deepEqual(await supplyOf(page), ['10 L', '8 L', '8 L']);
   });
   await check('Documento (foto de varios MB): copia optimizada ≤ 500 KB, original intacto (SHA-256)', async () => {
-    await page.selectOption('[data-doc-type]', 'reserva'); await page.selectOption('[data-doc-res]', {index: 1});
+    await openDocForm(page); await page.selectOption('[data-doc-type]', 'reserva'); await page.selectOption('[data-doc-res]', {index: 1});
     await page.setInputFiles('[data-doc-file]', {name: 'reserva-45120.png', mimeType: 'image/png', buffer: Buffer.from(big)});
     await page.waitForSelector('[data-doc]');
     const d = await page.evaluate(async () => { const s = await import(new URL('js/store.js', location.href).href); const [x] = await s.all('documents'); return {copySize: x.copySize, originalSize: x.originalSize, mode: x.mode, type: x.copyType, res: x.reservationId, sha: x.originalSha256, w: x.copyWidth, h: x.copyHeight}; });
@@ -95,7 +99,7 @@ im.save(${JSON.stringify(synth)})`]);
     await page.evaluate(() => document.querySelectorAll('.vc-sheet').forEach(n => n.remove()));
   });
   await check('PDF liviano se guarda tal cual; retiro reversible', async () => {
-    await page.selectOption('[data-doc-type]', 'acta');
+    await openDocForm(page); await page.selectOption('[data-doc-type]', 'acta');
     await page.setInputFiles('[data-doc-file]', {name: 'acta.pdf', mimeType: 'application/pdf', buffer: pdf});
     await page.waitForFunction(() => document.querySelectorAll('[data-doc]').length === 2);
     await page.locator('[data-doc]').nth(1).locator('[data-doc-del]').click();

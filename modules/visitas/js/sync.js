@@ -21,8 +21,9 @@ import * as store from './store.js';
 import {sha256, thumbnail} from './photos.js';
 import {ownerKey, evaluateRemoval, AUTH_TTL_MS, LOCAL_PHOTO_FIELDS} from './protection.js';
 import {DOC_SYNC} from './documents.js';
+import {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, jsonBytes, repairOversizedVisits} from './snapshot.js';
 
-export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizado: 'Sincronizado', conflicto: 'Conflicto', error: 'Error'};
+export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
 const STORES = ['visits', 'findings', 'followups', 'photos'];
 const BATCH = 50, MAX_BLOB = 25 * 1024 * 1024, DOWNLOADS_PER_CYCLE = 300;
@@ -287,19 +288,48 @@ export async function enqueueAll(epoch) {
 export async function statusOf(storeName, id) {
   const key = `${storeName}:${id}`, [o, s, cfg] = await Promise.all([store.get('outbox', key), store.get('syncState', key), config()]);
   if (!cfg) return 'local';
-  if (o) return o.status === 'conflicto' ? 'conflicto' : o.status === 'error' ? 'error' : 'pendiente';
+  if (o) return o.status === 'conflicto' ? 'conflicto' : o.status === 'error' ? 'error' : state.running ? 'sincronizando' : 'pendiente';
   return s?.status === 'sincronizado' ? 'sincronizado' : 'pendiente';
 }
+const STORE_LABEL = {visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto', documents: 'Documento'};
+const KIND_LABEL = {solicitud: 'Solicitud', atencion: 'Atención', recomendacion: 'Recomendación', compromiso: 'Compromiso'};
+/** Motivo comprensible de un error de sincronización (los mensajes técnicos conocidos se traducen). */
+export function reasonText(msg) {
+  const m = String(msg || '');
+  if (/Registro demasiado grande/i.test(m) && !/KB/.test(m)) return 'El registro supera el tamaño máximo que acepta el servidor (64 KB). Se compacta y reintenta solo; si persiste, avisá.';
+  if (/Productor fuera del catálogo/i.test(m)) return 'El productor no está en el catálogo del Maestro del servidor.';
+  if (/La suerte no corresponde/i.test(m)) return 'La suerte no pertenece al productor registrado.';
+  if (/Falta el original verificado/i.test(m)) return 'Falta subir la foto original; se reintenta.';
+  if (/forbidden|Fuera de las asignaciones/i.test(m)) return 'Fuera de las asignaciones de este usuario (productor, finca o zona).';
+  if (/Failed to fetch|NetworkError|timeout/i.test(m)) return 'Sin conexión con el servidor; se reintenta.';
+  return m || 'Error sin detalle';
+}
+/** Identificación legible de un registro de la cola: tipo, productor, finca, suerte y fecha (no solo su id interno). */
+export function describeRecord(storeName, rec, id = rec?.id) {
+  const r = rec || {}, prod = r.producer || (r.producerCode ? {code: r.producerCode, name: r.producerName} : null);
+  const lots = (r.lotKeys?.length ? r.lotKeys : r.lotKey ? [r.lotKey] : []).map(k => String(k).split('|')[1] || k);
+  return {store: storeName, type: (storeName === 'followups' && KIND_LABEL[r.kind]) || STORE_LABEL[storeName] || storeName, producer: prod?.name || null, producerCode: prod?.code || null,
+    farm: prod?.name ? `${prod.name}${prod.code ? ' · Hacienda ' + prod.code : ''}` : null, lots: r.scope === 'finca' && storeName === 'visits' ? 'Finca completa' : lots.join(', ') || null,
+    date: r.startedAt || r.observedAt || r.attendedAt || r.takenAt || r.createdAt || r.addedAt || null, shortId: String(id || '').slice(-8), missing: !rec};
+}
+/** Estado general (cinco estados visibles): local · pendiente · sincronizando · sincronizado · atencion. */
+export const overallState = s => !s.configured ? 'local' : s.running ? 'sincronizando' : s.sessionExpired || s.errors || s.conflicts.length ? 'atencion' : s.pending ? 'pendiente' : 'sincronizado';
+export const OVERALL_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', atencion: 'Requiere atención'};
+/** Resumen local (solo IndexedDB y la cola: nunca consulta al servidor). */
 export async function summary() {
   const [outbox, syncState, cfg, photos] = await Promise.all([store.all('outbox'), store.all('syncState'), config(), store.all('photos')]);
-  const open = outbox.filter(o => o.status !== 'conflicto');
-  return {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired && !cfg?.sessionEnded,
+  const open = outbox.filter(o => o.status !== 'conflicto'), errs = open.filter(o => o.status === 'error');
+  const errorDetails = await Promise.all(errs.sort((a, b) => String(b.queuedAt).localeCompare(String(a.queuedAt))).map(async o => ({key: o.key, error: o.error, reason: reasonText(o.error), attempts: o.attempts || 0, nextAt: o.nextAt || 0,
+    ...describeRecord(o.store, await store.get(o.store, o.id).catch(() => null), o.id)})));
+  const out = {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired && !cfg?.sessionEnded,
     sessionEnded: !!cfg?.sessionEnded, locked: !!(await store.getSetting('localLock', null)),
-    pending: open.filter(o => o.status === 'pendiente').length, errors: open.filter(o => o.status === 'error').length, conflicts: outbox.filter(o => o.status === 'conflicto'),
+    pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, conflicts: outbox.filter(o => o.status === 'conflicto'),
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
-    missingOriginals: photos.filter(p => !p.blob && p.sha256 && !p.unavailable).length, errorSamples: open.filter(o => o.status === 'error').slice(0, 3).map(o => ({key: o.key, error: o.error})),
+    missingOriginals: photos.filter(p => !p.blob && p.sha256 && !p.unavailable).length, errorSamples: errorDetails.slice(0, 3).map(x => ({key: x.key, error: x.error})), errorDetails,
     synced: syncState.filter(s => s.status === 'sincronizado').length, lastSyncAt: (await store.getSetting('lastSyncAt', null)), lastError: (await store.getSetting('lastSyncError', null)),
     quota: cfg ? state.quota : null, running: !!state.running, online: typeof navigator === 'undefined' || navigator.onLine !== false};
+  out.state = overallState(out);
+  return out;
 }
 
 /* ---------- Transporte HTTP (con renovación automática de la sesión) ----------
@@ -321,7 +351,12 @@ async function call(path, init = {}, {epoch, retried = false} = {}) {
   return r;
 }
 /** Datos que se envían: sin binarios ni campos de respaldo LOCAL (no dicen nada del servidor ni de otro equipo). */
-const meta = (name, r) => { if (name !== 'photos') return r; const {blob, thumb, ...rest} = r; for (const k of LOCAL_PHOTO_FIELDS) delete rest[k]; return rest; };
+const meta = (name, r) => {
+  if (name === 'visits') { const out = {...r}; for (const k of LOCAL_VISIT_FIELDS) delete out[k]; return out; }
+  if (name !== 'photos') return r; const {blob, thumb, ...rest} = r; for (const k of LOCAL_PHOTO_FIELDS) delete rest[k]; return rest;
+};
+/** Al recibir una visita del servidor se conservan sus campos locales (instantánea original archivada en el teléfono). */
+const keepLocalVisit = (incoming, local) => { const out = {...incoming}; for (const k of LOCAL_VISIT_FIELDS) { delete out[k]; if (local && local[k] !== undefined) out[k] = local[k]; } return out; };
 /** Al recibir una foto del servidor: los campos de respaldo son los LOCALES (o ninguno), nunca los remotos. */
 const keepLocalPhoto = (incoming, local) => { const out = {...incoming}; for (const k of LOCAL_PHOTO_FIELDS) { delete out[k]; if (local && local[k] !== undefined) out[k] = local[k]; } return out; };
 const validRev = r => Number.isInteger(r) && r >= 0;
@@ -352,6 +387,9 @@ async function cycle() {
   emit({status: 'running'});
   const report = {pushed: 0, blobs: 0, conflicts: 0, errors: 0, pulled: 0, downloaded: 0}, epoch = cfg.epoch;
   try {
+    // Visitas guardadas con la instantánea antigua de una finca grande (el servidor las rechazaba por tamaño): se
+    // compactan en sitio antes de enviar (mismo id, sin duplicados; la original queda archivada en el teléfono).
+    report.repaired = (await repairOversizedVisits(store)).length;
     await push(cfg, report, epoch);
     await pull(cfg, report, epoch);
     await refreshQuota(epoch);
@@ -380,6 +418,9 @@ async function push(cfg, report, epoch) {
         catch (e) { if (e.code === 'STALE_SESSION') throw e; await markError(o, e, epoch); report.errors++; if (['AUTH', 'NETWORK'].includes(e.code)) throw e; continue; }
       }
       const s = await store.get('syncState', o.key);
+      // Registro que el servidor rechazaría por tamaño: no se envía (sin solicitud inútil) y queda con un motivo claro.
+      const bytes = jsonBytes(meta(o.store, rec));
+      if (bytes > RECORD_SAFE_BYTES) { await markError(o, fail(`Registro demasiado grande para el servidor (${Math.round(bytes / 1024)} KB; máximo 64 KB). Queda guardado en el teléfono.`, 'TOO_LARGE'), epoch); report.errors++; continue; }
       // El entorno del registro: el que ya tenía (recibido o enviado antes) o el de la sesión. El servidor rechaza otro.
       batch.push({store: o.store, id: o.id, rev: rec.rev ?? null, baseRev: s?.remoteRev ?? null, deleted: !!rec.deletedAt, data: {...meta(o.store, rec), env: rec.env || cfg.environment || undefined}});
     }
@@ -456,7 +497,7 @@ async function pull(cfg, report, epoch) {
       if (local && (local.rev || 0) > c.rev) continue;          // lo local es más nuevo
       // La revisión local se alinea con la del servidor (que puede haberla aumentado al resolver un conflicto).
       const data = {...c.data, rev: Math.max(c.rev, c.data.rev || 0)};
-      let value = data, blob = null;
+      let value = c.store === 'visits' ? keepLocalVisit(data, local) : data, blob = null;
       if (c.store === 'photos') {
         value = keepLocalPhoto(local?.blob && local.sha256 === c.data.sha256 ? {...data, blob: local.blob, thumb: local.thumb} : data, local);
         blob = prevState?.blob && prevState.blob === c.data.sha256 ? prevState.blob : null;   // la confirmación del original no se hereda de otro SHA

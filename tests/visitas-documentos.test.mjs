@@ -20,7 +20,7 @@ test('estado de la reserva calculado con sus entregas parciales', () => {
 
 test('una entrega no puede superar lo pendiente ni incluir conceptos ajenos', () => {
   const p = res({deliveries: [{items: [{code: '62000014', quantity: 5}]}]});
-  assert.throws(() => R.validateDelivery(p, [{code: '62000014', name: 'AMETRINA', quantity: 4}]), /quedan 3 pendientes/);
+  assert.throws(() => R.validateDelivery(p, [{code: '62000014', name: 'AMETRINA', quantity: 4}]), /quedan 3 L pendientes/);
   assert.throws(() => R.validateDelivery(p, [{name: 'Urea', quantity: 1}]), /no está en la reserva/);
   assert.throws(() => R.validateDelivery(p, [{code: '62000014', quantity: 0}]), /al menos una cantidad/);
   assert.throws(() => R.validateDelivery(res({annulledAt: 'x'}), [{code: '62000014', quantity: 1}]), /anulada/);

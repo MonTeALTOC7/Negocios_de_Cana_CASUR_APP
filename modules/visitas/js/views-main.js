@@ -2,7 +2,7 @@
    Evidencia. Un hallazgo o una foto NO requieren una visita formal: llevan su propio contexto (productor, suerte e
    instantánea agronómica) y se vinculan a una visita solo cuando el técnico registra dentro de ella. */
 import {icon} from './icons.js';
-import {$, $$, esc, fdate, fdt, toast, sheet, download, share, safeName, localInput, blobUrl} from './ui.js';
+import {$, $$, esc, fdate, fdt, toast, sheet, download, share, safeName, localInput, fromLocalInput, blobUrl} from './ui.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import * as SY from './sync.js';
@@ -10,6 +10,8 @@ import {maestro, searchFarms, searchLots} from './maestro.js';
 import {gps, onGps, startGps, GPS_LABEL, featuresFor, latestFix} from './geo.js';
 import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, FAMILIES, progressOf, filledDetails, stateOf, stateOptions} from './catalog.js';
 import * as R from './rules.js';
+import {civilDate, civilToday, civilAddDays, civilParts} from './dates.js';
+import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, planTag, bindLinks} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
 import {followupSheet, labeledPhoto, placeText, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
@@ -28,11 +30,17 @@ export function mount(html, cls = '') {
 export const refresh = () => new Promise(done => window.dispatchEvent(new CustomEvent('casur-visitas:refresh', {detail: done})));
 export const lotNum = key => key ? key.split('|')[1] : '';
 /** Estado real de sincronización de los registros visibles (Guardado localmente / Pendiente / Sincronizado / Conflicto / Error). */
+const watched = new WeakSet();
 export async function paintSync(root) {
   for (const n of $$('[data-sync]', root)) {
     const [st, id] = n.dataset.sync.split(':'), s = await SY.statusOf(st, id).catch(() => 'local');
     n.dataset.state = s; n.innerHTML = `${icon(s === 'sincronizado' ? 'check' : s === 'conflicto' || s === 'error' ? 'alert' : 'sync')}${n.dataset.syncScope === 'registro' ? 'Datos del registro: ' : ''}${esc(SY.SYNC_LABEL[s])}${s === 'local' ? ' · sincronización no configurada' : ''}`;
   }
+  // 1.6.3: el indicador se actualiza solo (eventos de sincronización y cambios locales) mientras la vista está en pantalla.
+  if (!root || watched.has(root)) return;
+  watched.add(root); let t = null;
+  const later = () => { clearTimeout(t); t = setTimeout(() => { if (!root.isConnected) { offs.forEach(f => f()); return; } void paintSync(root); }, 250); };
+  const offs = [SY.onSync(later), store.onLocalChange(later), store.onExternalChange(later)];
 }
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
 export const errorCard = (title, e) => `<section class="vc-card vc-card--error" role="alert"><h2>${icon('alert')}${esc(title)}</h2><p class="vc-muted">${esc(e?.message || e)}</p>
@@ -127,10 +135,10 @@ const evidenceInput = (label = 'Evidencia rápida', cls = 'vc-quick__a') => `<la
 
 /* ---------- Inicio ---------- */
 const PERIODS = {hoy: ['Hoy', 0], semana: ['7 días', 6], mes: ['30 días', 29]};
-const since = key => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - PERIODS[key][1]); return d.toISOString(); };
+const since = key => civilAddDays(civilToday(), -PERIODS[key][1]);   // fecha civil de Managua
 export async function viewHome() {
   const [authorName, period] = await Promise.all([M.author().catch(() => ''), store.getSetting('homePeriod', 'semana').catch(() => 'semana')]);
-  const hour = new Date().getHours(), greet = hour < 12 ? 'Buenos días' : hour < 18 ? 'Buenas tardes' : 'Buenas noches';
+  const hour = civilParts().hour, greet = hour < 12 ? 'Buenos días' : hour < 18 ? 'Buenas tardes' : 'Buenas noches';
   const el = mount(`
     <section class="vc-greet"><div><p class="vc-greet__hi">${greet}${authorName ? ', ' + esc(authorName.split(' ')[0]) : ''} · ${fdate(new Date().toISOString())}</p><h1>Mi gestión de campo</h1></div></section>
     <section class="vc-loc vc-loc--rich" data-here><span class="vc-muted vc-small">Buscando el contexto de trabajo…</span></section>
@@ -152,7 +160,7 @@ export async function viewHome() {
   try { data = await M.everything(); }
   catch (e) { $('[data-kpis]', el).outerHTML = errorCard('No se pudieron leer los registros de este teléfono', e); return; }
   const render = per => {
-    const from = since(per), inP = iso => String(iso || '') >= from;
+    const from = since(per), inP = iso => !!iso && civilDate(iso) >= from;
     const visits = data.visits.filter(v => inP(v.startedAt)), field = data.findings.filter(f => !f.visitId && inP(f.observedAt)), photos = data.photos.filter(p => inP(p.takenAt || p.addedAt));
     const attended = M.attendedProducers({visits, findings: data.findings.filter(f => inP(f.observedAt)), photos});
     const K = R.indicators(data, {from});
@@ -270,7 +278,7 @@ export async function viewCapture(params) {
     next.details = readDetails(form);
     const sev = $('[data-sev]:checked', form)?.value; next.severity = sev ? {value: sev, source: 'tecnico', at: new Date().toISOString()} : null;
     const st = $('[data-stage]', form); if (st && next.phenology) next.phenology = {...next.phenology, corrected: st.value || null};
-    const ob = $('[data-observed]', form); if (ob?.value) next.observedAt = new Date(ob.value).toISOString();
+    const ob = $('[data-observed]', form); if (ob?.value) next.observedAt = fromLocalInput(ob.value, finding.observedAt);
     return next;
   }
   function schedule() {
@@ -333,7 +341,7 @@ export async function viewCapture(params) {
 /** Aviso de registro retrospectivo: la fecha es anterior a los datos del Maestro con que se registró. */
 export function retroNote(visit, record, at) {
   const dd = dataDateOf(record) || visit?.masterSnapshot?.aforoDate || null;
-  if (!dd || !at || String(at).slice(0, 10) >= dd) return '';
+  if (!dd || !at || civilDate(at) >= dd) return '';
   return `<p class="vc-note vc-note--retro">${icon('clock')}<span><strong>Registro retrospectivo</strong> (${fdate(at)}). Los datos del Maestro son del ${fdate(dd)}: estado, corte y estimados actuales no se atribuyen a esa fecha y la etapa fenológica solo se calcula si hay historial suficiente.</span></p>`;
 }
 
@@ -388,7 +396,7 @@ export async function showFollowupSheet(findingId) {
     const f = await store.get('findings', findingId); if (!f || f.deletedAt) throw Error('El hallazgo no existe o fue eliminado.');
     const visit = f.visitId ? await store.get('visits', f.visitId) : null, rec = f.record || M.recordOf(visit, f.lotKey), cat = category(f.category), p = M.producerOf(f);
     const fus = (await store.byIndex('followups', 'findingId', f.id)).filter(x => !x.removedFromVisit), photos = await store.byIndex('photos', 'findingId', f.id);
-    const lots = visit?.masterSnapshot ? visit.masterSnapshot.records.map(r => r.identity.lotCode) : rec ? [rec.identity.lotCode] : [];
+    const lots = visit?.masterSnapshot ? snapshotLotCodes(visit.masterSnapshot) : rec ? [rec.identity.lotCode] : [];
     const feats = lots.length ? await featuresFor(lots).catch(() => []) : [];
     const ids = new Set(fus.map(x => x.id)), all = await store.all('photos');
     const blob = await followupSheet({finding: f, visit, record: rec, photos: photos.filter(x => x.blob), followPhotos: all.filter(x => ids.has(x.followupId) && x.blob), followups: fus, features: feats});

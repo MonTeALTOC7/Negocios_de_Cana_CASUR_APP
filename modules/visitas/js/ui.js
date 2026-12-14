@@ -1,18 +1,22 @@
 /* Utilidades de interfaz de Visitas: escape, fechas dd-MMM-aaaa, avisos con acción (Deshacer), panel inferior,
    visor de fotos y descargas/compartir. Sin dependencias externas. */
 import {icon} from './icons.js';
+import {civilParts, civilInput, fromCivilInput} from './dates.js';
 
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const parse = v => { if (!v) return null; const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : new Date(v); return isNaN(d) ? null : d; };
-export const fdate = v => { const d = parse(v); return d ? `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMonth()]}-${d.getFullYear()}` : '—'; };
-export const ftime = v => { const d = parse(v); return d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
-export const fdt = v => parse(v) ? `${fdate(v)} · ${ftime(v)}` : '—';
+// Fechas y horas mostradas en la hora civil de Managua (dates.js), no en la zona del dispositivo.
+const parse = v => civilParts(v);
+export const fdate = v => { const d = parse(v); return d ? `${String(d.day).padStart(2, '0')}-${MONTHS[d.month - 1]}-${d.year}` : '—'; };
+export const ftime = v => { const d = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? null : parse(v); return d ? `${String(d.hour).padStart(2, '0')}:${String(d.minute).padStart(2, '0')}` : ''; };
+export const fdt = v => !parse(v) ? '—' : ftime(v) ? `${fdate(v)} · ${ftime(v)}` : fdate(v);
 export const fnum = (v, d = 2) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('es-NI', {maximumFractionDigits: d});
 export const fha = v => v === null || v === undefined ? '—' : `${fnum(v)} ha`;
 export const fmb = b => b === null || b === undefined ? '—' : `${fnum(b / 1048576, 1)} MB`;
-export const localInput = iso => { const d = iso ? new Date(iso) : new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+/** Valor de <input type="datetime-local"> en hora de Managua; `fromLocalInput` lo convierte de vuelta a ISO UTC. */
+export const localInput = iso => civilInput(iso || new Date());
+export const fromLocalInput = (value, previous = null) => !value ? null : previous && civilInput(previous) === value ? previous : fromCivilInput(value);
 export const relTime = iso => { const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? 'hace instantes' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : fdate(iso); };
 
 /* ---------- Avisos ---------- */

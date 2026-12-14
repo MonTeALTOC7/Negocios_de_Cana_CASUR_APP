@@ -121,7 +121,7 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
       assert.equal((await q('select count(*)::int n from visitas.records where id = $1', [photo2]))[0].n, 0, 'el registro de la foto no llegó sin su original');
       for (let i = 0; i < 4 && await status(A.p, 'photos', photo2) !== 'sincronizado'; i++) { await unblock(A.p); await sync(A.p, s => s.syncNow()); }
       await A.ctx.unroute('**/v1/blobs/*');
-      assert.equal(await status(A.p, 'photos', photo2), 'sincronizado', JSON.stringify(r1)); assert.ok(puts >= 3, 'hubo reintentos: ' + puts);
+      assert.equal(await status(A.p, 'photos', photo2), 'sincronizado', JSON.stringify(r1) + ' · cola: ' + JSON.stringify(await db(A.p, (s, id) => s.get('outbox', 'photos:' + id), photo2)) + ' · puts ' + puts); assert.ok(puts >= 3, 'hubo reintentos: ' + puts);
       assert.ok((await S.r2Keys()).some(k => k.endsWith(sha(jpg2))));
     });
     await check('7 · Sin duplicados: reenvíos y reintentos no crean registros, revisiones ni archivos nuevos', async () => {
@@ -234,18 +234,17 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
       assert.equal(r, 'OTHER_OWNER');
       assert.equal((await db(B.p, s => s.getSetting('sync'))).user.id, S.users.tecnicoA.id, 'la sesión de B sigue siendo del técnico A');
     });
-    await check('Cierre de sesión seguro: se niega con pendientes; con todo confirmado borra los datos locales del técnico', async () => {
+    await check('Cierre de sesión (desde 1.6.0): siempre posible, sin red; no borra nada y bloquea el acceso local', async () => {
       await A.ctx.setOffline(true); await A.p.evaluate(() => dispatchEvent(new Event('offline')));
       await A.p.evaluate(async () => (await import(new URL('js/model.js', location.href).href)).quickFinding('riego'));
-      const refused = await sync(A.p, async s => { try { await s.logout(); return null; } catch (e) { return {code: e.code, records: e.records}; } });
-      assert.deepEqual(refused, {code: 'PENDING', records: 1}); assert.ok((await db(A.p, s => s.all('findings'))).length >= 2, 'nada se borró');
-      await A.ctx.setOffline(false); await A.p.evaluate(() => dispatchEvent(new Event('online'))); await unblock(A.p); await sync(A.p, s => s.syncNow());
+      const before = await db(A.p, async s => ({findings: (await s.all('findings')).length, photos: (await s.all('photos')).length, outbox: (await s.all('outbox')).length}));
+      const r = await sync(A.p, s => s.endSession());
+      const left = await db(A.p, async s => ({findings: (await s.all('findings')).length, photos: (await s.all('photos')).length, outbox: (await s.all('outbox')).length}));
+      assert.deepEqual(left, before, 'cerrar sesión no borra registros, fotos ni cola'); assert.ok(before.outbox >= 1, 'quedaba un pendiente');
+      assert.equal(r.locked, true, 'con datos en el equipo, el acceso local queda bloqueado');
+      await A.ctx.setOffline(false); await A.p.evaluate(() => dispatchEvent(new Event('online')));
       await A.p.goto(V + '#/datos'); await ready(A.p);
-      await A.p.click('[data-sync-out]'); await A.p.click('.vc-sheet [data-r="1"]');
-      await A.p.waitForFunction(() => /No configurada/.test(document.querySelector('[data-sync-card]')?.innerText || ''), null, {timeout: 15000});
-      const left = await db(A.p, async s => ({findings: (await s.all('findings')).length, photos: (await s.all('photos')).length, outbox: (await s.all('outbox')).length, sync: await s.getSetting('sync'), owner: await s.getSetting('deviceOwner')}));
-      assert.deepEqual(left, {findings: 0, photos: 0, outbox: 0, sync: null, owner: null});
-      await A.p.waitForFunction(() => document.querySelector('#syncChip').hidden && document.querySelector('#envBadge').hidden, null, {timeout: 5000});
+      assert.match(await A.p.locator('[data-sync-card]').innerText(), /Acceso local bloqueado/i);
       await A.p.screenshot({path: path.join(out, 'remoto-sesion-cerrada.png')});
     });
     await check('10 · Recuperación después de reinstalar: dispositivo limpio recupera registros y originales verificados', async () => {

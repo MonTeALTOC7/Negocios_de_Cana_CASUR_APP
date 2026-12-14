@@ -4,7 +4,7 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-Actualizado: 13-Dic-2026 · Visitas **1.6.2** (frontend en la preview del PR #79, código `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
+Actualizado: 14-Dic-2026 · Visitas **1.6.3** (frontend en la preview del PR #79; correcciones operativas sobre 1.6.2 `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
 
 ## 1. Estado actual
 
@@ -147,6 +147,7 @@ bash tools/release-gate-local.sh origin/main
 | 1.5.5 (Worker + SQL opcional) | Confirmación sin releer al poseedor y al editor de un registro existente; PDF nuevo verificado por R2; medición reutilizando originales | `docs/VISITAS_V155_REINTENTOS_DEDUP.md` |
 | 1.5.6 (Worker, sin SQL) | Diagnóstico del primer PDF (cabecera `X-Visitas-Aislamiento`, modo `arranque`), diagnóstico de la deduplicación de 5 MB con alternativa documentada, C12 determinista con arnés QA aparte, cierre de sesiones sintéticas | `docs/VISITAS_V156_CPU_CONCILIACION.md` |
 | 1.6.0 · F0 | Protección y recuperación documental: barrera estricta, cierre de sesión ≠ retirada, propiedad e aislamiento, carpeta por usuario, ZIP esquema 4, indicadores verificados, IndexedDB v5 (rechazada por la validación de Codex) | `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` |
+| 1.6.3 | Correcciones operativas: instantánea formato 2 (Pansaco), fechas de Managua, saldos con unidad, Datos en vivo, mapa y solicitud móvil | `docs/VISITAS_V163_CORRECCIONES.md` |
 | 1.6.2 | Uso personal: «Recuperar todos», adopción de la sesión anterior al actualizar, ruta 1.5.1 → 1.6.2 probada | `docs/VISITAS_RUTA_USO_PERSONAL.md` |
 | 1.6.1 · F0-R1 | Cierre de protección documental: evidencia íntegra por instantánea, retirada autorizada (5 min, un uso, reautenticación), época de sesión y pestañas, cuarentena con recuperación por evidencia, estado de respaldo derivado | `docs/VISITAS_V161_F0R1.md` |
 

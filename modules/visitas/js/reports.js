@@ -8,6 +8,8 @@ import {agroCard, ageLabel} from './agro.js';
 import {locationLabel, backupStateOf} from './photos.js';
 import {placeText} from './labels.js';
 import {workbook} from './xlsx.js';
+import {civilDate} from './dates.js';
+import {snapshotRecords, snapshotRecordOf} from './snapshot.js';
 import * as E from './report-engine.js';
 import {docType, docStatus, DOC_MODES} from './documents.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
@@ -44,7 +46,7 @@ function photoGrid(list, extra = () => '', o = O) {
 
 /** Informe de visita (vista previa e impresión). data: {visit, findings, followups, photos, features}. */
 export function visitReportHtml({visit, findings, followups, photos, features = []}) {
-  const recs = visit.masterSnapshot?.records || [], visited = visit.scope === 'finca' ? recs : recs.filter(r => visit.lotKeys.includes(r.key));
+  const recs = snapshotRecords(visit.masterSnapshot), visited = visit.scope === 'finca' ? recs : recs.filter(r => visit.lotKeys.includes(r.key));
   const used = new Set([...visited.map(r => r.key), ...findings.map(f => f.lotKey).filter(Boolean)]);
   const lots = recs.filter(r => used.has(r.key));
   const hl = new Set(lots.map(r => r.identity.lotCode)), labels = new Map(lots.map(r => [r.identity.lotCode, r.identity.lot]));
@@ -88,7 +90,7 @@ function findingBlock(f, followups, photos) {
 
 /** Hallazgo individual (de visita o de campo) con su seguimiento y evidencias antes/después. */
 export function findingReportHtml({finding: f, visit = null, followups, photos, followPhotos = [], features = []}) {
-  const rec = f.record || visit?.masterSnapshot?.records?.find(r => r.key === f.lotKey) || null, c = rec ? agroCard(rec, f.observedAt) : null;
+  const rec = f.record || snapshotRecordOf(visit?.masterSnapshot, f.lotKey), c = rec ? agroCard(rec, f.observedAt) : null;
   return `<article class="${E.docClass(O)}">${header(`${f.visitId ? 'Hallazgo de visita formal' : 'Hallazgo de campo'} · ${category(f.category).label}`, [`${pname(f)}${f.producer?.code ? ' · Hacienda ' + f.producer.code : ''}`, [f.lotKey ? `Suerte ${lotNum(f.lotKey)}${rec ? ' · código ' + rec.identity.lotCode : ''}` : 'Finca completa', `${fdate(f.observedAt)} ${ftime(f.observedAt)}`, f.author ? `Técnico: ${f.author}` : ''].filter(Boolean).join(' · ')])}
     ${O.map && features.length && rec ? E.farmMapSvg(features, {highlight: new Set([rec.identity.lotCode]), labels: new Map([[rec.identity.lotCode, rec.identity.lot]]), points: mapPoints({findings: [f], photos: [...photos, ...followPhotos]})}) : ''}
     ${c ? `<p>${esc([c.variety ? 'Variedad ' + c.variety : '', c.age !== null ? 'Edad ' + ageLabel(c.age) : '', c.area !== null ? fnum(c.area) + ' ha' : '', c.irrigation, f.phenology?.corrected || c.phenology?.stage ? `${f.phenology?.corrected || c.phenology.stage} (${f.phenology?.corrected ? 'corregida en campo' : 'probable por edad'})` : ''].filter(Boolean).join(' · '))}</p>` : ''}
@@ -127,7 +129,7 @@ export function periodReportHtml({from, to, visits, findings, followups, photos 
   const pend = [...followups, ...findings].filter(R.isRealPending);
   const tech = () => { const m = new Map(), add = (who, k) => { const key = who || 'Sin técnico indicado'; const o = m.get(key) || {visitas: 0, campo: 0, visita: 0, seguimientos: 0}; o[k]++; m.set(key, o); };
     visits.forEach(v => add(v.author?.name, 'visitas')); findings.forEach(f => add(f.author, f.visitId ? 'visita' : 'campo'));
-    followups.forEach(f => (f.history || []).slice(1).filter(h => h.at.slice(0, 10) >= from && h.at.slice(0, 10) <= to).forEach(h => add(h.by, 'seguimientos')));
+    followups.forEach(f => (f.history || []).slice(1).filter(h => civilDate(h.at) >= from && civilDate(h.at) <= to).forEach(h => add(h.by, 'seguimientos')));
     return `<h2>Gestión por técnico</h2><table><thead><tr><th>Técnico</th><th>Visitas formales</th><th>Hallazgos en visitas</th><th>Hallazgos de campo</th><th>Seguimientos registrados</th></tr></thead><tbody>${[...m].map(([k, o]) => row(esc(k), o.visitas, o.visita, o.campo, o.seguimientos)).join('')}</tbody></table>`; };
   return `<article class="${E.docClass(O)}">${header(byTechnician ? 'Gestión por técnico' : 'Gestión del período', [`Del ${fdate(from)} al ${fdate(to)}`, `${visits.length} visitas formales · ${field.length} hallazgos de campo · ${photos.length} evidencias · ${producers.size} productores atendidos`])}
     ${(() => { const K = R.indicators({visits, findings, followups, photos}, {from, to}); const cell = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
@@ -200,9 +202,9 @@ export function requestReportHtml({request: f, attention = null, visit = null, f
   return `<article class="${E.docClass(O)}" data-doc="solicitud">${header('Reporte de solicitud', [`${pname(f)}${f.producerCode ? ' · Hacienda ' + f.producerCode : ''}`, `${f.category ? requestType(f.category).label + ' · ' : ''}${fdate(f.createdAt)} · Estado: ${stateOf('solicitud', f.state)}`])}
     ${kv([['Detalle', esc(f.text || '—')], ['Alcance', esc(R.scopeLabel(f, lotNum))], ['Fecha requerida por el productor', R.requiredDateOf(f) ? fdate(R.requiredDateOf(f)) : ''], ['Responsable', esc(f.responsible || '')], ['Atención de origen', attention ? `${esc(attention.medium || '')} · ${fdate(attention.attendedAt || attention.createdAt)}` : ''], ['Visita vinculada', visit ? fdate(visit.startedAt) : ''], ['Hallazgo vinculado', finding ? esc(category(finding.category).label) : '']])}
     <h2>Conceptos solicitados</h2>${items.length ? `<table><thead><tr><th>Concepto</th><th>Tipo</th><th>Origen</th><th>Cantidad</th><th>Área</th><th>Notas</th></tr></thead><tbody>${items.map(i => row(esc(i.name || '—'), esc(i.type ? requestType(i.type).label : '—'), i.source === 'catalogo' ? 'Catálogo SIAGRI' + (i.code ? ' · ' + esc(i.code) : '') : i.source === 'manual' ? 'Ingreso manual' : '—', q(i.quantity, i.unit), i.area || i.area === 0 ? fnum(i.area) + ' ha' : '—', esc(i.notes || ''))).join('')}</tbody></table>` : '<p>Sin conceptos detallados.</p>'}
-    ${res.length ? `<h2>Reservas SIAGRI</h2><table><thead><tr><th>Reserva</th><th>Fecha</th><th>Estado</th><th>Concepto</th><th>Reservado</th><th>Entregado</th><th>Pendiente</th></tr></thead><tbody>${res.flatMap(r => R.reservationTotals(r).map((t, i) => row(i ? '' : esc(r.number), i ? '' : fdate(r.date), i ? '' : esc(R.reservationState(r)), esc(t.name), q(t.reserved, t.unit), q(t.delivered, t.unit), r.annulledAt ? '—' : q(t.pending, t.unit)))).join('')}</tbody></table>
+    ${res.length ? `<h2>Reservas SIAGRI</h2><table><thead><tr><th>Reserva</th><th>Fecha</th><th>Estado</th><th>Concepto</th><th>Reservado</th><th>Entregado</th><th>Pendiente</th></tr></thead><tbody>${res.flatMap(r => R.reservationTotals(r, f).map((t, i) => row(i ? '' : esc(r.number), i ? '' : fdate(r.date), i ? '' : esc(R.reservationState(r, f)), esc(t.name), q(t.reserved, t.unit), q(t.delivered, t.unit), r.annulledAt ? '—' : q(t.pending, t.unit)))).join('')}</tbody></table>
       ${res.some(r => (r.deliveries || []).some(d => !d.removedAt)) ? `<h2>Entregas parciales</h2><table><thead><tr><th>Fecha</th><th>Reserva</th><th>Conceptos entregados</th><th>Nota</th></tr></thead><tbody>${res.flatMap(r => (r.deliveries || []).filter(d => !d.removedAt).map(d => row(fdate(d.date), esc(r.number), esc((d.items || []).map(i => `${i.name} ${q(i.quantity, i.unit)}`).join('; ')), esc(d.note || '')))).join('')}</tbody></table>` : ''}
-      <h2>Solicitado, reservado y entregado</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th></tr></thead><tbody>${supply.map(t => row(esc(t.name), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit))).join('')}</tbody></table>
+      <h2>Solicitado, reservado, entregado y saldos</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar de reservas</th><th>Saldo de la solicitud</th></tr></thead><tbody>${supply.map(t => row(esc(t.name), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit), q(t.toReserve, t.unit), q(t.toDeliver, t.unit), q(t.balance, t.unit))).join('')}</tbody></table>
       <p class="vc-report__note">Las reservas anuladas no suman en lo reservado. La entrega no implica ejecución agronómica: esa se registra en la recomendación o en el hallazgo.</p>` : ''}
     ${docsTable(documents)}
     ${photos.length && O.photos ? `<h2>Evidencias</h2>${photoGrid(photos)}` : ''}

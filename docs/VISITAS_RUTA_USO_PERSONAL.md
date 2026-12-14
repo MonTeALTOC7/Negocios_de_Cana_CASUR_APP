@@ -3,11 +3,17 @@
 Fecha: 13-Dic-2026 · Alcance definido por el propietario funcional: **un solo usuario operativo** (Carlos); la jefatura
 consulta resultados por reportería. No se desarrolla una plataforma multiusuario.
 
-Candidata: Visitas **1.6.2** (código `df8f4ac`, sobre 1.6.1 F0-R1 `16241bf`; rama `claude/maestro-central-visitas`, PR #79).
+Candidata: Visitas **1.6.3** (correcciones de la primera jornada real sobre 1.6.2 `df8f4ac` y 1.6.1 F0-R1 `16241bf`; rama `claude/maestro-central-visitas`, PR #79).
 Se conserva todo; no hay reestructuración.
 
 **Avance (13-Dic-2026):** acciones 1 y 2 hechas en 1.6.2 (preview actualizada y «Recuperar todos»). También se corrigió
 que la sesión guardada por 1.5.1 dejara de sincronizar tras actualizar. Siguen la acción 3 (jornada de campo) y la 5.
+
+**Avance (14-Dic-2026):** 1.6.3 corrige lo observado en la primera jornada. La visita a Pansaco quedaba pendiente con
+«Registro demasiado grande»; ahora se compacta sola y se envía. También corrige las fechas que pasaban al día siguiente
+después de las 18:00, los saldos de las labores por hectárea y Datos, que no se actualizaba sin salir de la pantalla.
+Al actualizar el equipo **no hace falta hacer nada**: la visita pendiente se envía en la siguiente sincronización.
+Detalle: `docs/VISITAS_V163_CORRECCIONES.md`.
 
 ## 1. Estado por prioridad
 

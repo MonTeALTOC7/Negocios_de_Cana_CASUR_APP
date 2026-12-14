@@ -7,6 +7,7 @@
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
    Los campos vacíos se omiten; la severidad solo aparece si el técnico la evaluó; las coordenadas solo si son verificables. */
 import {iconPaths} from './icons.js';
+import {civilParts} from './dates.js';
 import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from './catalog.js';
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
@@ -18,8 +19,9 @@ export {LABEL_VARIANTS} from './label-model.js';
 const C = {petrol900: '#0F2A33', petrol800: '#143A46', petrol700: '#1B4D5C', petrol600: '#23647A', petrol500: '#2F7E97', petrol100: '#DCEBF0', petrol50: '#EEF5F7',
   ink: '#0B1720', soft: '#475569', line: '#D5DEE4', white: '#FFFFFF', gold: '#F4C542', sev: {Baja: '#2E7D5B', Media: '#B7791F', Alta: '#B42318'}};
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-export const fdate = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMonth()]}-${d.getFullYear()}` : ''; };
-export const ftime = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
+// Hora civil de Managua (dates.js), sea cual sea la zona del dispositivo.
+export const fdate = iso => { const d = civilParts(iso); return d ? `${String(d.day).padStart(2, '0')}-${MONTHS[d.month - 1]}-${d.year}` : ''; };
+export const ftime = iso => { const d = civilParts(iso); return d ? `${String(d.hour).padStart(2, '0')}:${String(d.minute).padStart(2, '0')}` : ''; };
 const coord = (v, pos, neg) => `${Math.abs(v).toFixed(5)}° ${v >= 0 ? pos : neg}`;
 /** Coordenadas solo si son verificables (EXIF o lectura cercana y precisa); las aproximadas no se rotulan como exactas. */
 export const coordsText = loc => loc && Number.isFinite(loc.lat) && loc.source !== 'none' && !loc.approximate ? `${coord(loc.lat, 'N', 'S')} · ${coord(loc.lon, 'E', 'O')}${Number.isFinite(loc.accuracy) ? ` · ±${loc.accuracy} m` : ''}` : '';

@@ -3,6 +3,7 @@
    Los registros pueden venir de visitas formales o ser independientes (hallazgos de campo, evidencias rápidas): todo
    se agrupa por el productor que lleva cada registro. Ningún número se presenta como impacto agronómico. */
 import {icon} from './icons.js';
+import {civilDate} from './dates.js';
 import {$, $$, esc, fdate, fdt, fha, relTime, blobUrl} from './ui.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
@@ -124,7 +125,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   const panes = {
     resumen: () => {
       const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, openF.filter(x => familyOf(x.category) === k)]).filter(([, , l]) => l.length);
-      const recurrent = Object.entries(findings.reduce((a, f) => ((a[f.category] ??= new Set()).add((f.observedAt || '').slice(0, 10)), a), {})).filter(([, s]) => s.size > 1).sort((a, b) => b[1].size - a[1].size);
+      const recurrent = Object.entries(findings.reduce((a, f) => ((a[f.category] ??= new Set()).add(civilDate(f.observedAt || '')), a), {})).filter(([, s]) => s.size > 1).sort((a, b) => b[1].size - a[1].size);
       const due = agendaItems.slice(0, 5);
       return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Situación actual</h2></div>
           ${fams.length ? `<div class="vc-famgrid">${fams.map(([k, f, l]) => `<div class="vc-famcard" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-famcard__t">${esc(f.label)}</p>
@@ -176,7 +177,7 @@ function timelineHtml({visits, findings, followups, photos}) {
   for (const r of [...findings, ...followups]) for (const h of r.followup?.history || []) {
     ev.push({at: h.at, kind: 'seguimiento', ic: 'calendar', title: ({activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'})[h.action] || 'Seguimiento', sub: [h.dueDate ? 'para el ' + fdate(h.dueDate) : '', r.text || (r.category && !r.kind ? category(r.category).label : '')].filter(Boolean).join(' · '), text: h.reason || h.note || '', href: r.kind ? '#/seguimiento/' + r.id : '#/hallazgo/' + r.id, by: h.by});
   }
-  const shots = photos.reduce((a, p) => { const k = `${p.visitId || 'campo'}|${String(when(p)).slice(0, 10)}`; (a[k] ??= []).push(p); return a; }, {});
+  const shots = photos.reduce((a, p) => { const k = `${p.visitId || 'campo'}|${civilDate(when(p))}`; (a[k] ??= []).push(p); return a; }, {});
   for (const list of Object.values(shots)) ev.push({at: list.map(when).sort()[0], kind: 'fotos', ic: 'camera', title: plural(list.length, 'fotografía'), sub: [...new Set(list.map(photoKind))].join(' · '), photos: list.filter(p => p.thumb || p.blob), href: list[0].visitId ? '#/visita/' + list[0].visitId : '#/evidencia/' + list[0].id});
   ev.sort((a, b) => byDate(a.at, b.at));
   if (!ev.length) return '<section class="vc-card"><p class="vc-empty">Todavía no hay actividad registrada con este productor.</p></section>';
@@ -291,7 +292,7 @@ export async function viewEvidence(params) {
   const render = () => {
     const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)));
     const pairs = only || kind || backup ? [] : beforeAfter(data.findings.filter(f => !prod || codeOf(f) === prod), data.followups, data.photos);
-    const groups = Object.entries(sel.reduce((a, p) => { const k = `${String(when(p)).slice(0, 10)}|${codeOf(p) || '—'}`; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => byDate(a[0], b[0]));
+    const groups = Object.entries(sel.reduce((a, p) => { const k = `${civilDate(when(p))}|${codeOf(p) || '—'}`; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => byDate(a[0], b[0]));
     $('[data-list]', el).innerHTML = (pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : '')
       + (groups.length ? groups.map(([key, list]) => { const [day] = key.split('|'), p = M.producerOf(list[0]);
         return `<section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><h2 class="vc-truncate">${p ? esc(p.name) : 'Sin identificar'}</h2><p class="vc-muted">${fdate(day)} · ${plural(list.length, 'fotografía')}</p></div>${p ? `<a href="#/productor/${esc(p.code)}?tab=evidencias">Expediente</a>` : ''}</div>

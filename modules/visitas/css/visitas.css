@@ -599,3 +599,153 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-docform-wrap { margin-top: 10px; } .vc-docform-wrap > summary { list-style: none; cursor: pointer; width: max-content; } .vc-docform-wrap > summary::-webkit-details-marker { display: none; }
 .vc-docform-wrap[open] > summary { margin-bottom: 10px; }
 @media (max-width: 560px) { .vc-hide-sm { display: none !important; } [data-res-card] .vc-card__head h2 { flex: 1 1 auto; min-width: 0; } }
+
+/* ==========================================================================================================
+   UX01 · Rediseño visual empresarial (Inicio, Gestión, navegación, cabecera y contexto, acciones, «Por completar»,
+   tarjetas, botones, iconos y estados). Misma paleta Petróleo CASUR; sin degradados ni sombras decorativas.
+   Familias de acción con color semántico propio; pendientes (ocre) y errores (rojo) inequívocos.
+   ========================================================================================================== */
+:root {
+  --bg: #E5EBEE; --line: #D5DFE5; --line-2: #BFCDD6; --ink-3: #4A5B68;
+  --sh: 0 1px 2px rgba(15,42,51,.08);
+  --act-evidencia: #1B4D5C; --act-hallazgo: #2E6A3A; --act-visita: #1E5A8A; --act-seguimiento: #8A5A0B; --act-productor: #5B3F8C;
+  --pend: #B7791F; --pend-bg: #FFF1D6;
+}
+/* Cabecera institucional en petróleo oscuro */
+.vc-head { background: var(--p9); color: #fff; border-bottom: 1px solid #0A1E25; box-shadow: none; }
+.vc-head__title strong { color: #fff; }
+.vc-head__title span { color: #A9C6CF; }
+.vc-head__logo { border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
+.vc-gpschip, .vc-syncchip, .vc-morebtn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.24); color: #E6F0F3; }
+.vc-gpschip .dot { background: #8FA6B0; }
+.vc-syncchip[data-s="ok"] { color: #8BE3B6; border-color: rgba(139,227,182,.45); background: rgba(31,157,99,.18); }
+.vc-syncchip[data-s="pendiente"] { color: #FFD27A; border-color: rgba(255,210,122,.55); background: rgba(212,155,43,.18); }
+.vc-syncchip[data-s="error"], .vc-syncchip[data-s="auth"], .vc-syncchip[data-s="conflicto"] { color: #fff; border-color: #E5534B; background: #B3261E; }
+/* El indicador de entorno (pruebas/desarrollo) se mantiene visible y destacado */
+.vc-envbar { background: #B45309; border-bottom: 1px solid #8A3F06; }
+
+/* Navegación móvil (inferior) en petróleo oscuro: alto contraste bajo el sol */
+.vc-nav { background: var(--p9); border-top: 1px solid #0A1E25; box-shadow: none; }
+.vc-nav a, .vc-nav button { color: #B5CBD2; font-size: .72rem; }
+.vc-nav [aria-current="page"] { color: #fff; }
+.vc-nav [aria-current="page"]::before { background: var(--gold); }
+.vc-nav .vc-fab { color: #E6F0F3; }
+.vc-fab span.vc-fab__circle { background: var(--gold); color: var(--p9); box-shadow: none; }
+.vc-fab[aria-current="page"] span.vc-fab__circle { background: #fff; }
+.vc-badge { box-shadow: 0 0 0 2px var(--p9); }
+@media (min-width: 1024px) {
+  /* Barra lateral en petróleo oscuro */
+  .vc-nav { background: var(--p9); border-right: 0; padding: 14px 10px; }
+  .vc-nav a, .vc-nav button { color: #C3D6DC; font-size: .9rem; font-weight: 600; }
+  .vc-nav a:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .vc-nav [aria-current="page"] { background: rgba(255,255,255,.11); color: #fff; }
+  .vc-nav [aria-current="page"]::before { background: var(--gold); }
+  .vc-nav__group { color: #7FA3AE; }
+  .vc-nav .vc-fab { color: #fff; font-weight: 700; }
+  .vc-fab span.vc-fab__circle { background: var(--gold); color: var(--p9); }
+  .vc-main--home, .vc-main--wide { max-width: 1240px; }
+}
+
+/* Tarjetas, botones y estados */
+.vc-card { border-color: var(--line); box-shadow: var(--sh); }
+.vc-card__head h2 { color: var(--p9); }
+.vc-card__head h2 .ic { color: var(--p6); }
+.vc-btn { border-color: var(--line-2); }
+.vc-btn:hover:not(:disabled) { border-color: var(--p5); }
+.vc-btn--primary:hover:not(:disabled) { background: var(--p8); border-color: var(--p8); }
+.vc-btn:focus-visible, .vc-quick__a:focus-visible, .vc-stat:focus-visible, .vc-item:focus-visible, .vc-nav a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.vc-chip--warn { background: var(--pend-bg); color: #7A4A00; border: 1px solid rgba(183,121,31,.4); }
+.vc-chip--err { background: var(--err-bg); color: var(--err); border: 1px solid rgba(163,36,26,.35); }
+.vc-chip--ok { border: 1px solid rgba(31,107,75,.3); }
+.vc-item:hover { background: var(--p05); }
+
+/* Inicio · saludo compacto */
+.vc-main--home .vc-greet { padding: 0 2px; }
+.vc-main--home .vc-greet h1 { font-size: 1.3rem; }
+/* Inicio · contexto de finca con presencia institucional */
+.vc-loc--rich { background: var(--p8); border-color: var(--p8); color: #fff; padding: 10px 12px; }
+.vc-loc--rich .vc-loc__ic { background: rgba(255,255,255,.12); color: #fff; }
+.vc-loc--rich .vc-loc__ic.is-gps { background: rgba(31,157,99,.35); color: #fff; }
+.vc-loc--rich .vc-loc__body strong { color: #fff; font-size: 1rem; }
+.vc-loc--rich .vc-loc__body > span { color: #C6DAE0; }
+.vc-loc--rich .vc-loc__facts { color: #E8F1F4 !important; font-weight: 600; }
+.vc-loc--rich .vc-loc__warn { color: #FFD27A; }
+.vc-loc--rich .vc-muted { color: #C6DAE0; }
+.vc-loc--rich .vc-btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.35); color: #fff; }
+.vc-loc--rich .vc-btn:hover { border-color: #fff; }
+.vc-loc--rich .vc-btn--primary { background: var(--gold); border-color: var(--gold); color: var(--p9); }
+.vc-loc--rich .vc-icon-btn { color: #fff; }
+/* Inicio · acciones principales con color por familia */
+.vc-quick__a { --act: var(--p7); background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--act); color: var(--ink); min-height: 56px; font-size: .9rem; }
+.vc-quick__a .ic { width: 34px; height: 34px; padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--act) 12%, #fff); color: var(--act); }
+.vc-quick__a:hover { border-color: var(--act); }
+.vc-act--evidencia { --act: var(--act-evidencia); } .vc-act--hallazgo { --act: var(--act-hallazgo); } .vc-act--visita { --act: var(--act-visita); } .vc-act--seguimiento { --act: var(--act-seguimiento); }
+.vc-quick__a--primary { background: var(--act-evidencia); border-color: var(--act-evidencia); color: #fff; }
+.vc-quick__a--primary .ic { background: rgba(255,255,255,.16); color: #fff; }
+.vc-quick__a--primary:hover { background: var(--p9); }
+/* Inicio · indicadores de Gestión: número protagonista, icono y denominación */
+.vc-kpis2 { padding: 12px 14px 14px; }
+.vc-kpis2 .vc-card__head { flex-wrap: wrap; }
+.vc-stats { gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 720px) { .vc-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .vc-stats { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+.vc-stat { --fam-c: var(--p6); display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 8px; row-gap: 4px;
+  min-height: 72px; padding: 9px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--fam-c); }
+.vc-stat:hover { border-color: var(--fam-c); }
+.vc-stat__ic { width: 26px; height: 26px; border-radius: 7px; background: color-mix(in srgb, var(--fam-c) 12%, #fff); color: var(--fam-c); display: flex; align-items: center; justify-content: center; }
+.vc-stat__ic .ic { width: 16px; height: 16px; }
+.vc-stat b { font-size: 1.6rem; line-height: 1; font-weight: 800; color: var(--p9); min-width: 0; }
+.vc-stat > span:last-child { grid-column: 1 / -1; font-size: .76rem; line-height: 1.2; color: var(--ink-2); font-weight: 650; }
+.vc-stat[data-fam="visita"] { --fam-c: var(--act-visita); } .vc-stat[data-fam="hallazgo"] { --fam-c: var(--act-hallazgo); } .vc-stat[data-fam="evidencia"] { --fam-c: var(--act-evidencia); }
+.vc-stat[data-fam="productor"] { --fam-c: var(--act-productor); } .vc-stat[data-fam="seguimiento"] { --fam-c: var(--act-seguimiento); }
+.vc-stat.is-pend { background: var(--pend-bg); border-color: rgba(183,121,31,.45); --fam-c: var(--pend); }
+.vc-stat.is-pend b { color: #7A4A00; }
+.vc-stat.is-err { --fam-c: var(--err); background: var(--err-bg); border-color: rgba(163,36,26,.45); }
+.vc-stat.is-err b { color: var(--err); }
+.vc-seg { background: #E8EEF1; }
+.vc-seg button[aria-pressed="true"], .vc-seg button[aria-selected="true"] { background: var(--p7); color: #fff; box-shadow: none; }
+/* Inicio · «Por completar»: compacto, en ocre, sin ocultar registros */
+.vc-card--pending { border-left: 4px solid var(--pend); }
+.vc-card--pending .vc-card__head h2 .ic { color: var(--pend); }
+.vc-list--compact .vc-item { padding: 6px 4px; gap: 10px; min-height: 48px; }
+.vc-list--compact .vc-item__ic { width: 32px; height: 32px; border-radius: 9px; background: var(--pend-bg); color: #7A4A00; }
+.vc-list--compact .vc-item__ic .ic { width: 18px; height: 18px; }
+.vc-list--compact .vc-item__title { font-size: .9rem; }
+.vc-list--compact .vc-item__sub { font-size: .78rem; }
+.vc-list--compact .vc-item > .ic:last-child { width: 18px; height: 18px; color: var(--ink-3); }
+@media (min-width: 900px) {
+  .vc-list--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+  .vc-list--compact > .vc-item:nth-child(2) { border-top: 0; }
+}
+/* Inicio · búsqueda y enlaces */
+.vc-homesearch .vc-input { background: #fff; }
+.vc-homelinks a { background: #fff; color: var(--p8); }
+.vc-homelinks a:hover { border-color: var(--p5); }
+/* Gestión · cabecera de página y pestañas */
+.vc-pagehead h1 { color: var(--p9); }
+.vc-tabs button[aria-selected="true"] { color: var(--p9); border-bottom-color: var(--gold); }
+.vc-filters button[aria-pressed="true"] { background: var(--p7); border-color: var(--p7); }
+/* Móvil: menos desplazamiento y objetivos táctiles ≥ 44 px */
+@media (max-width: 719.98px) {
+  .vc-main--home { gap: 10px; padding-top: 10px; }
+  .vc-main--home .vc-greet h1 { font-size: 1.15rem; }
+  .vc-main--home .vc-greet__hi { font-size: .8rem; }
+  .vc-loc--rich { gap: 8px; }
+  .vc-loc--rich .vc-loc__body { flex-basis: calc(100% - 50px); }
+  .vc-loc--rich .vc-loc__acts { margin-left: 46px; }
+  .vc-quick__a { min-height: 52px; padding: 6px 10px; gap: 8px; font-size: .86rem; }
+  .vc-quick__a .ic { width: 30px; height: 30px; padding: 5px; }
+  .vc-stat { min-height: 64px; padding: 7px 8px; }
+  .vc-stat b { font-size: 1.35rem; }
+  .vc-stat > span:last-child { font-size: .72rem; }
+  .vc-seg--sm button { min-height: 44px; padding: 0 12px; }
+  .vc-homesearch .vc-btn { min-height: 46px; }
+}
+/* UX01 · ajuste: números alineados arriba y denominaciones largas sin desbordar */
+.vc-stat { align-content: start; }
+.vc-stat > span:last-child { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 719.98px) { .vc-stat > span:last-child { font-size: .7rem; letter-spacing: -.01em; } }
+/* UX01 · Gestión: la búsqueda conserva un ancho útil y los filtros se reparten sin superponerse */
+.vc-toolbar--wrap > .vc-search { flex: 1 1 260px; }
+.vc-toolbar--wrap > .vc-field--inline { flex: none; min-width: 0; }
+.vc-toolbar--wrap > .vc-field--inline input[type="date"] { width: 11.5rem; max-width: 100%; }

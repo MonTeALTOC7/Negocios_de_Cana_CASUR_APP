@@ -240,7 +240,7 @@ export async function viewGestion(params) {
   let k = params.get('k') || 'hallazgos', f = params.get('f') || 'todos', q = '', origin = '', since = '', medium = '', zone = '';
   if (f === 'abiertos') f = 'sin-cierre';
   if (k === 'vencidos') { k = 'todos'; f = 'vencidos'; }
-  const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Gestión técnica</h1><p class="vc-muted">Problemas observados y lo que se recomendó, solicitó y acordó</p></div><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar">${icon('plus')}Registrar</a></div>
+  const el = mount(`<section class="vc-card vc-pagehead"><div class="vc-card__head"><div><h1>Gestión técnica</h1><p class="vc-muted">Problemas observados y lo que se recomendó, solicitó y acordó</p></div><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar">${icon('plus')}Registrar</a></div>
     ${tabsHtml(GKINDS, k)}
     <div class="vc-toolbar vc-toolbar--wrap" style="margin-top:10px"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, suerte o texto" data-q data-casur-query></label>
       <div class="vc-seg" role="group" aria-label="Estado">${GFILTERS.map(([x, l]) => `<button type="button" data-f="${x}" aria-pressed="${x === f}">${l}</button>`).join('')}</div>
@@ -248,7 +248,7 @@ export async function viewGestion(params) {
       <label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-since></label>
       <select class="vc-input vc-input--pill" data-zone aria-label="Zona"><option value="">Todas las zonas</option>${[...new Set([...data.findings, ...data.followups, ...data.visits].map(x => x.producer?.zone).filter(Boolean))].sort().map(z => `<option>${esc(z)}</option>`).join('')}</select>
       <select class="vc-input vc-input--pill" data-medium aria-label="Medio"><option value="">Todos los medios</option>${MEDIUMS.map(m => `<option>${m}</option>`).join('')}</select></div></section>
-    <div class="vc-stack" data-list></div>`);
+    <div class="vc-stack" data-list></div>`, 'vc-main--wide');
   const match = (x, ...texts) => !q || texts.join(' ').toLowerCase().includes(q.toLowerCase());
   const render = () => {
     const list = $('[data-list]', el);

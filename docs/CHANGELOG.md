@@ -2,6 +2,22 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.1 · Visitas de Campo 1.7.0 (candidata, sin publicar)
+
+- **Visitas 1.7.0 (MINOR; solo presentación): rediseño visual empresarial UX01.**
+  - Cabecera, barra lateral y barra inferior en petróleo CASUR. Fondo gris azulado. Contexto de finca como banda
+    institucional. El indicador de entorno sigue siempre visible.
+  - Inicio: acciones principales con color por familia (evidencia, hallazgo, visita y seguimiento). Los indicadores de
+    Gestión llevan icono, número protagonista y denominación, y van **antes** de «Por completar». «Por completar» se
+    compacta en dos columnas en pantallas anchas sin ocultar registros. Pendientes en ocre y vencidos en rojo.
+  - Gestión: encabezado de página, pestañas y filtros reestilizados; búsqueda con ancho útil. Inicio y Gestión usan
+    hasta 1240 px en escritorio.
+  - Teléfono: objetivos táctiles de al menos 44 px y menos desplazamiento.
+  - Sin cambios en modelos de datos, IndexedDB, sincronización, fotos, respaldos, SQL, Worker ni otros módulos.
+  - App Maestra 1.7.1 (PATCH): solo la actualización coordinada del manifiesto offline. Se actualizan las pruebas que
+    fijan la versión de la app.
+  - Pruebas: QA UX01 19/19 (en `main`: 16/19). Detalle: `docs/VISITAS_UX01_REDISENO.md`.
+
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
 - **Visitas 1.6.6 (app; sin SQL, Supabase, Worker ni backend de Cloudflare): protección de ediciones no guardadas.**

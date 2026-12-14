@@ -80,7 +80,7 @@ más las fichas.
 | Prueba | Resultado |
 |--------|-----------|
 | QA UX02 en la rama, 4 anchos | **66/66 PASS**, 0 errores JS |
-| QA UX02 sobre `main` `8f8e856`, antes | ANTES_PENDIENTE |
+| QA UX02 sobre `main` `8f8e856`, antes | 20/66 (los 46 fallos son las mejoras de UX02 que aún no existen en `main`), 0 errores JS |
 | Pruebas Node (`node --test tests/*.test.mjs`) | 280/280 |
 | `tools/check-release-policy.mjs origin/main` | OK (shell 1.7.1 → 1.7.2 · visitas 1.7.0 → 1.8.0) |
 | Release Gate local (`tools/release-gate-local.sh origin/main`) | OK · versión PWA coherente 1.7.2 |

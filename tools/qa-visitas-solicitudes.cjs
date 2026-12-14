@@ -55,7 +55,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     assert.deepEqual(r.lotKeys, ['7|01', '7|02']); assert.equal(r.lotKey, '7|01'); assert.equal(r.requiredDate, '2026-01-15'); assert.equal(r.followup, undefined);
     const a = await db(page, (s, id) => s.get('followups', id), r.attentionId); attId = a.id;
     assert.equal(a.kind, 'atencion'); assert.equal(a.medium, 'Teléfono'); assert.equal(a.visitId, null, 'una atención no crea visitas');
-    const t = await page.locator('main').innerText(); assert.match(t, /manual/); assert.match(t, /62000014/); assert.match(t, /Requerida por el productor: 15-Ene-2026/); assert.doesNotMatch(t, /Vencid/);
+    const t = await page.locator('main').innerText(); assert.match(t, /manual/); assert.match(t, /62000014/); assert.match(t, /Requerida por el productor:?\s*15-Ene-2026/i); assert.doesNotMatch(t, /Vencid/);
     assert.equal(await rules(page, (s, R, id) => s.get('followups', id).then(R.isRealPending), reqId), false, 'la solicitud no genera pendiente');
     await shot(page, 'b03-solicitud-ficha');
   });

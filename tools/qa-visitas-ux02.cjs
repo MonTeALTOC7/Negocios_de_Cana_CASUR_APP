@@ -221,6 +221,11 @@ async function seed() {
         await go('#/inicio'); await page.waitForSelector('[data-kpis]');
         const t = await page.$eval('.vc-head__title strong', e => ({cut: e.scrollWidth > e.clientWidth + 1, text: e.innerText}));
         assert.ok(!t.cut, 'título truncado: ' + t.text);
+        // Peor caso: chip de sincronización con dos contadores de dos cifras (registros y fotos pendientes).
+        const t2 = await page.evaluate(() => { const c = document.querySelector('#syncChip'), prev = [c.hidden, c.innerHTML];
+          c.hidden = false; c.innerHTML = c.innerHTML.replace(/<span class="n">[\s\S]*$/, '') + '<span class="n">12</span><span class="n"><svg class="ic" viewBox="0 0 24 24"></svg>10</span>';
+          const e = document.querySelector('.vc-head__title strong'), cut = e.scrollWidth > e.clientWidth + 1; [c.hidden, c.innerHTML] = prev; return cut; });
+        assert.ok(!t2, 'título truncado con contadores de sincronización');
         const ph = await page.$eval('.vc-homesearch input', e => ({fits: e.scrollWidth <= e.clientWidth + 1, ph: e.placeholder, w: e.clientWidth, len: e.placeholder.length}));
         assert.ok(ph.len <= 30, 'denominación del buscador demasiado larga: ' + ph.ph);
         const hy = await page.$$eval('[data-kpis] .vc-stat > span:last-child', l => l.filter(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length > 2; }).map(e => e.innerText));

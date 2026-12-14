@@ -895,3 +895,32 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 /* UX02 · filas de seguimiento: la columna lateral no debe montarse sobre el título en móvil */
 .vc-item__side { flex: 0 1 auto; min-width: 0; max-width: 42%; text-align: right; }
 .vc-item__side .vc-plan { white-space: normal; justify-content: flex-end; }
+
+/* UX02 · teléfono: todas las acciones de la visita a la vista (sin desplazamiento oculto) */
+@media (max-width: 719px) {
+  .vc-actbar { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .vc-actbar .vc-btn { padding: 0 6px; font-size: .8rem; justify-content: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vc-actbar .vc-btn--done { margin-left: 0; }
+}
+/* UX02 · teléfono: tarjetas de Registrar con icono arriba, el texto usa todo el ancho */
+@media (max-width: 559px) {
+  .vc-op { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; }
+  .vc-op .ic { width: 32px; height: 32px; padding: 6px; }
+}
+@media (max-width: 479px) {
+  .vc-actbar .vc-btn:not(.vc-btn--primary):not(.vc-btn--done) .ic { display: none; }
+  .vc-actbar .vc-btn { font-size: .78rem; padding: 0 4px; }
+}
+/* UX02 · cabecera a 360–419 px: el título completo convive con los contadores de sincronización */
+@media (max-width: 419px) {
+  .vc-head__title strong, .vc-head__title b, .vc-head__title h1 { font-size: 1rem; letter-spacing: -.01em; }
+  .vc-syncchip { gap: 3px; padding: 0 5px; } .vc-syncchip .ic { width: 15px; height: 15px; }
+  .vc-gpschip { padding: 0 8px; }
+}
+@media (max-width: 379px) {
+  .vc-head { padding-left: 10px; padding-right: 10px; gap: 6px; }
+  .vc-head__title strong { font-size: .95rem; }
+  .vc-head__logo { width: 28px; height: 28px; }
+  .vc-head__right { gap: 4px; }
+  .vc-gpschip { padding: 0 6px; }
+}

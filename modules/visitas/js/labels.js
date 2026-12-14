@@ -105,6 +105,15 @@ async function labelFeatures(lots, ms = 2500) {
     return await Promise.race([featuresFor(lots).catch(() => []), new Promise(r => setTimeout(() => r([]), ms))]);
   } catch { return []; }
 }
+/** Códigos de todas las suertes de la finca según el Maestro vigente (solo lectura, sin bloquear la etiqueta). */
+async function farmLotCodes(farmCode, ms = 1500) {
+  if (!farmCode) return [];
+  try {
+    const {maestro} = await import('./maestro.js');
+    const m = await Promise.race([maestro(), new Promise(r => setTimeout(() => r(null), ms))]);
+    return m?.reader ? m.reader.lotsOf(String(farmCode)).map(r => r.identity?.lotCode).filter(Boolean) : [];
+  } catch { return []; }
+}
 const LT = {bg: '#0F2A33', bg2: '#143A46', text: '#FFFFFF', soft: '#C9DCE3', mute: '#93AFB9', ok: '#9FE0C2', warn: '#F4C542'};
 
 export async function labeledPhoto({photo, visit = null, finding = null, record = null, author = '', variant = null, features = null}) {
@@ -119,7 +128,7 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol500, soft: C.petrol50};
   // Geometrías: solo si la variante lleva mapa y hay suerte identificada. La suerte es el foco; el resto, contexto.
   const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
-  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit}));
+  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)}));
   const focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
   const gc = gpsCase(photo.location, focus), withMap = variant !== 'sinmapa' && (focus.length > 0 || (feats.length > 0 && !!gc.point));
   const id = labelIdentity({producer, record, lotKey}), when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
@@ -164,16 +173,25 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   return blob;
 }
 
+/** Puntos de `pts` a menos de `d` del centro de `ref` (encuadre acotado alrededor de la suerte en fincas muy grandes). */
+function nearest(pts, ref, d) {
+  const cx = ref.reduce((a, p) => a + p[0], 0) / ref.length, cy = ref.reduce((a, p) => a + p[1], 0) / ref.length;
+  return pts.filter(([x, y]) => Math.abs(x - cx) <= d && Math.abs(y - cy) <= d);
+}
 /** Minimapa vectorial del pie (sin teselas, funciona offline): suerte resaltada, vecinas en gris, norte y punto
     de captura SOLO si es verificable (rojo dentro de la suerte; ámbar con anillo si cae fuera). */
 function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
   const r = 10 * u, groups = byLot(features), focus = groups.get(focusId) || [];
   ctx.save(); ctx.fillStyle = '#E9F1F4'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
-  const fit = coordsOf(focus.length ? focus : features); if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
-  const P = projector(fit, {x, y, w, h, pad: 12 * u, zoom: 0.86});
+  // UX03: encuadre de la finca completa (todas sus suertes); la suerte asociada va resaltada. Si la finca es muy
+  // extensa frente a la suerte, se acerca para que la suerte resaltada no quede como un punto ilegible.
+  const all = coordsOf(features), own = coordsOf(focus), span = c => { if (!c.length) return 0; const xs = c.map(p => p[0]), ys = c.map(p => p[1]); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); };
+  const fit = own.length && span(all) > span(own) * 14 ? own.concat(nearest(all, own, span(own) * 5)) : all.length ? all : own;
+  if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
+  const P = projector(fit, {x, y, w, h, pad: 10 * u, zoom: 0.94});
   if (P) {
     for (const [lotId, group] of groups) if (lotId !== focusId) drawUnion(ctx, group, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.25)', stroke: '#A3B1BF', line: 1 * u, gap: 1.2 * u});
-    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(47,126,151,0.45)', stroke: C.petrol800, line: 2.4 * u, gap: 1.6 * u});
+    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(244,197,66,0.9)', stroke: C.petrol900, line: 2.6 * u, gap: 1.6 * u});
     if (gc.point) {
       const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
       if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }

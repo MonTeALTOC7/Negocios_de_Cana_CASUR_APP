@@ -10,7 +10,7 @@ import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
 import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType, stateOf, isFinal, MEDIUMS} from './catalog.js';
 import * as R from './rules.js';
-import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml} from './components.js';
+import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml, photoTile} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
 import {backupStateOf} from './photos.js';
@@ -29,8 +29,7 @@ async function dossierData(code) {
 }
 const tabsHtml = (tabs, cur) => `<nav class="vc-tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === cur}">${l}${n ? `<span class="vc-tabs__n">${n}</span>` : ''}</button>`).join('')}</nav>`;
 /** Miniaturas que abren la evidencia (identificar, comentar, etiquetar y compartir). */
-const thumbs = list => `<div class="vc-gallery">${list.map(p => `<a class="vc-ph" href="#/evidencia/${esc(p.id)}" aria-label="Evidencia del ${fdate(when(p))}">${p.thumb || p.blob ? `<img alt="" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>'}
-  <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></a>`).join('')}</div>`;
+const thumbs = list => `<div class="vc-gallery">${list.map(p => photoTile(p, {href: '#/evidencia/' + esc(p.id)})).join('')}</div>`;
 const hydrate = (root, photos) => { const m = new Map(photos.map(p => [p.id, p])); for (const img of $$('[data-src-photo]', root)) { const p = m.get(img.dataset.srcPhoto), b = p?.thumb || p?.blob; if (b) img.src = blobUrl(b); } };
 const group = (list, title = '') => list.length ? `<div class="vc-galgroup">${title ? `<p class="vc-galgroup__t">${title}</p>` : ''}${thumbs(list)}</div>` : '';
 /** Pares antes/después: evidencia inicial del hallazgo frente a la evidencia del seguimiento de sus recomendaciones. */

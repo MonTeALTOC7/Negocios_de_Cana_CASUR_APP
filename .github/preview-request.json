@@ -1,5 +1,1 @@
-{
-  "sha": "215f6b5681d9a744b952e3398f7077b00f7ab262",
-  "pr": 79,
-  "nota": "Visitas 1.6.2 (App 1.7.0): uso personal. Incluye F0-R1 (protección documental), «Recuperar todos» y continuidad de la sesión al actualizar desde 1.5.1. Backend QA sin cambios; sincronización documental remota desactivada."
-}
+{"sha":"98eb210d314737c8e676567e41f1275de8893111","pr":79,"nota":"Visitas 1.6.3: correcciones operativas y UX (Pansaco, fechas de Managua, saldos con unidad, sincronización en vivo). Sin merge."}

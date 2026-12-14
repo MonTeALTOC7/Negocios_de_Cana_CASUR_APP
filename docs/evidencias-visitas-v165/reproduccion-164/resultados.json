@@ -1,0 +1,48 @@
+[
+ [
+  "FAIL",
+  "pc · Recomendación creada en otra pestaña: el texto, el foco y el cursor siguen; los indicadores se actualizan",
+  "el texto escrito sin guardar se perdió · mensajes recibidos: {\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-81d38faf-72c6-4899-ba92-6d388be289d3\",\"rev\":1}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-81d38faf-72c6-4899-ba92-6d388be289d3\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]} + actual - expected  + 'Carlos'"
+ ],
+ [
+  "FAIL",
+  "pc · Fotografía adjuntada en otra pestaña: el texto, el foco y el cursor siguen; fotos y almacenamiento se actualizan",
+  "A no se actualizó: línea de almacenamiento (fotos)"
+ ],
+ [
+  "FAIL",
+  "pc · Sin conexión y al reconectar: el texto, el foco y el cursor siguen; pendientes y sincronización se actualizan",
+  "el texto escrito sin guardar se perdió · mensajes recibidos: {\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-142540ba-7a86-438b-b77f-d68800696de5\",\"rev\":1}]} + actual - expected  + 'Carlos'"
+ ],
+ [
+  "PASS",
+  "pc · Guardar el campo editado: persiste tras recargar"
+ ],
+ [
+  "PASS",
+  "pc · Sesión vencida en otra pestaña: Datos sí se reconstruye (comportamiento previo)"
+ ],
+ [
+  "FAIL",
+  "movil · Recomendación creada en otra pestaña: el texto, el foco y el cursor siguen; los indicadores se actualizan",
+  "el texto escrito sin guardar se perdió · mensajes recibidos: {\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-aaeb1c0a-a88f-4a0a-b291-81738f6deaac\",\"rev\":1}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"syncState\",\"id\":\"followups:recomendacion-aaeb1c0a-a88f-4a0a-b291-81738f6deaac\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"sync\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncAt\",\"rev\":null}]} ; {\"type\":\"changed\",\"items\":[{\"store\":\"settings\",\"id\":\"lastSyncError\",\"rev\":null}]} + actual - expected  + 'Carlos'"
+ ],
+ [
+  "FAIL",
+  "movil · Fotografía adjuntada en otra pestaña: el texto, el foco y el cursor siguen; fotos y almacenamiento se actualizan",
+  "A no se actualizó: línea de almacenamiento (fotos)"
+ ],
+ [
+  "FAIL",
+  "movil · Sin conexión y al reconectar: el texto, el foco y el cursor siguen; pendientes y sincronización se actualizan",
+  "el texto escrito sin guardar se perdió · mensajes recibidos: {\"type\":\"changed\",\"items\":[{\"store\":\"followups\",\"id\":\"recomendacion-1e9098f2-9124-45d3-83a1-ff31f404c269\",\"rev\":1}]} + actual - expected  + 'Carlos'"
+ ],
+ [
+  "PASS",
+  "movil · Guardar el campo editado: persiste tras recargar"
+ ],
+ [
+  "PASS",
+  "movil · Sesión vencida en otra pestaña: Datos sí se reconstruye (comportamiento previo)"
+ ]
+]

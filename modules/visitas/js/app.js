@@ -15,7 +15,7 @@ import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, view
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 
-export const VISITAS_VERSION = '1.6.4';
+export const VISITAS_VERSION = '1.6.5';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -89,6 +89,7 @@ async function route() {
     if (locked && name !== 'datos') { go('#/datos'); return; }
     if (staleTab()) return;
     await refreshBackupIndex();   // estado de respaldo de las fotos: derivado de la evidencia local
+    if (name === 'datos') datosSession = sessionKey(await store.getSetting('sync', null).catch(() => null));   // 1.6.5: sesión que muestra Datos
     try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
     catch (e) {
       // Diagnóstico comprensible y verificable: nunca se borran datos para «arreglar» una pantalla.
@@ -177,8 +178,28 @@ function staleTab() {
 }
 store.onExternalChange(msg => { if (msg?.type === 'identity' && (msg.ownerKey ?? null) !== store.boundIdentity()) { staleIdentity = true; staleTab(); } });
 window.addEventListener('unhandledrejection', e => { if (e.reason?.code === 'STALE_TAB') { staleIdentity = true; staleTab(); } });
-/* Otra pestaña cambió un registro: se actualiza la vista si no hay edición en curso aquí. */
-store.onExternalChange(() => { if (!document.activeElement?.closest?.('[data-autosave]') && !$('.vc-sheet') && !$('.vc-lightbox')) void route(); });
+/* Otra pestaña cambió un registro: se actualiza la vista si no hay edición en curso aquí.
+   1.6.5: en Datos, los cambios ORDINARIOS (registros, fotos, cola, estado de sincronización y el avance del ciclo, que
+   también reescribe la configuración «sync» con el cursor o el token renovado) los absorbe liveSync, que repinta
+   indicadores, avisos, botones y conteos sin reconstruir la pantalla: así no se pierde lo que se está escribiendo (valor,
+   foco y cursor). Un cambio REAL de sesión (servidor, usuario, entorno, época, sesión vencida o cerrada), identidad,
+   bloqueo, retirada, documentos, respaldos y cualquier otro mensaje siguen reconstruyendo como antes. Las demás
+   pantallas no cambian. */
+const DATOS_LIVE_STORES = new Set(['visits', 'findings', 'followups', 'photos', 'outbox', 'syncState']), DATOS_LIVE_SETTINGS = new Set(['lastSyncAt', 'lastSyncError', 'docReplay']);
+const sessionKey = c => JSON.stringify([c?.endpoint ?? null, c?.user ?? null, c?.environment ?? null, c?.epoch ?? null, !!c?.sessionExpired, !!c?.sessionEnded]);
+let datosSession = null;
+const currentScreen = () => (location.hash.replace(/^#\/?/, '') || 'inicio').split('?')[0].split('/')[0];
+async function datosAbsorbs(msg) {
+  if (currentScreen() !== 'datos' || document.body.hasAttribute('data-locked') || msg?.type !== 'changed' || !Array.isArray(msg.items) || !msg.items.length) return false;
+  let session = false;
+  for (const i of msg.items) {
+    if (DATOS_LIVE_STORES.has(i?.store) || (i?.store === 'settings' && DATOS_LIVE_SETTINGS.has(i.id))) continue;
+    if (i?.store === 'settings' && i.id === 'sync') { session = true; continue; }
+    return false;
+  }
+  return !session || (datosSession !== null && sessionKey(await store.getSetting('sync', null)) === datosSession);
+}
+store.onExternalChange(msg => { datosAbsorbs(msg).catch(() => false).then(absorbed => { if (!absorbed && !document.activeElement?.closest?.('[data-autosave]') && !$('.vc-sheet') && !$('.vc-lightbox')) void route(); }); });
 
 /* ---------- Arranque ---------- */
 async function boot() {

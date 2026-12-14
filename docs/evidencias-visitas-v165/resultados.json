@@ -1,0 +1,42 @@
+[
+ [
+  "PASS",
+  "pc · Recomendación creada en otra pestaña: el texto, el foco y el cursor siguen; los indicadores se actualizan"
+ ],
+ [
+  "PASS",
+  "pc · Fotografía adjuntada en otra pestaña: el texto, el foco y el cursor siguen; fotos y almacenamiento se actualizan"
+ ],
+ [
+  "PASS",
+  "pc · Sin conexión y al reconectar: el texto, el foco y el cursor siguen; pendientes y sincronización se actualizan"
+ ],
+ [
+  "PASS",
+  "pc · Guardar el campo editado: persiste tras recargar"
+ ],
+ [
+  "PASS",
+  "pc · Sesión vencida en otra pestaña: Datos sí se reconstruye (comportamiento previo)"
+ ],
+ [
+  "PASS",
+  "movil · Recomendación creada en otra pestaña: el texto, el foco y el cursor siguen; los indicadores se actualizan"
+ ],
+ [
+  "PASS",
+  "movil · Fotografía adjuntada en otra pestaña: el texto, el foco y el cursor siguen; fotos y almacenamiento se actualizan"
+ ],
+ [
+  "PASS",
+  "movil · Sin conexión y al reconectar: el texto, el foco y el cursor siguen; pendientes y sincronización se actualizan"
+ ],
+ [
+  "PASS",
+  "movil · Guardar el campo editado: persiste tras recargar"
+ ],
+ [
+  "PASS",
+  "movil · Sesión vencida en otra pestaña: Datos sí se reconstruye (comportamiento previo)"
+ ]
+]

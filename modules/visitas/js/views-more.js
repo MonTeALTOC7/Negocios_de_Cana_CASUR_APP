@@ -371,6 +371,11 @@ function quotaNotes(sum) {
     : ['A', 'B'].some(c => qo[c].level === 'aviso') ? `<p class="vc-note">${icon('info')}<span>El uso mensual de operaciones del almacenamiento supera el 80 % del tope.</span></p>` : '';
   return quotaNote + opsNote;
 }
+/* 1.6.5: piezas de Datos que dependen de los registros y fotos del equipo; liveSync las repinta sin reconstruir la pantalla. */
+const storageLine = (visits, photos, storage) => `${visits.length} visitas · ${photos.length} fotos · ${fmb(storage.usage)} usados${storage.quota ? ` de ${fmb(storage.quota)}` : ''}`;
+const backupCountsHtml = photos => Object.entries(BACKUP_STATES).map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${photos.filter(p => backupStateOf(p) === k).length}</dd></div>`).join('');
+const pendingOf = photos => photos.filter(p => p.blob && backupStateOf(p) !== 'confirmada').reduce((s, p) => s + p.size, 0);
+const setHtml = (node, html) => { if (node && node.innerHTML !== html) node.innerHTML = html; };
 /** Aviso de retirada (1.6.4): se pinta al abrir Datos y se repinta en vivo con los indicadores. Solo lectura local. */
 function removalNoticeHtml(removal, avail) {
   const blockedNote = `<p class="vc-note vc-note--warn" data-removal="blocked">${icon('alert')}<span>${esc(removalText(removal))}</span></p>`;
@@ -408,6 +413,14 @@ function liveSync(el) {
       if (notice && notice.dataset.html !== html) { notice.innerHTML = html; notice.dataset.html = html; }
       if (btn) { btn.hidden = !avail.ok; if (removal.ok) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); }
     }
+    const line = $('[data-storage-line]', el), bc = $('[data-backup-counts]', el), pb = $('[data-backup-pending]', el);
+    if (line || bc || pb) {
+      const [visits, photos, storage] = await Promise.all([store.all('visits'), store.all('photos'), store.storageState()]).catch(() => [null, null, null]);
+      if (!photos || !el.isConnected) return;
+      await refreshBackupIndex();
+      if (line) setHtml(line, storageLine(visits, photos, storage));
+      setHtml(bc, backupCountsHtml(photos)); setHtml(pb, fmb(pendingOf(photos)));
+    }
   };
   const later = () => { clearTimeout(t); t = setTimeout(paint, 200); };
   offs = [SY.onSync(later), store.onLocalChange(later), store.onExternalChange(later)];
@@ -417,8 +430,6 @@ function liveSync(el) {
 export async function viewData() {
   const [photos, backups, storage, visits, authorName, favs, gpsAuto] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true)]);
   await refreshBackupIndex();
-  const counts = Object.fromEntries(Object.keys(BACKUP_STATES).map(k => [k, photos.filter(p => backupStateOf(p) === k).length]));
-  const pendingBytes = photos.filter(p => p.blob && backupStateOf(p) !== 'confirmada').reduce((s, p) => s + p.size, 0);
   const [sum, endpoint, lock, removal, avail, documents, deviceId, owner] = await Promise.all([SY.summary(), SY.lastEndpoint(), SY.lockState(), SY.removalCheck(), SY.removalAvailability(), store.all('documents'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
   const key = ownerKey(owner), visibleDocs = lock.locked ? [] : documents.filter(d => !d.removedAt && docContentVisible(d, key));
   const fingerprints = new Map(await Promise.all(visibleDocs.map(async d => [d.id, await declaredFingerprint(d)])));
@@ -450,11 +461,11 @@ export async function viewData() {
       <div><p class="vc-label" style="margin-bottom:6px">Categorías favoritas (registro rápido)</p><div class="vc-opts">${CATEGORIES.map(c => `<label class="vc-opt"><input type="checkbox" value="${c.id}" data-fav ${favs.includes(c.id) ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>
       <div class="vc-row-actions"><button class="vc-btn vc-btn--soft" type="button" data-save-cfg>Guardar</button></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('archive')}Almacenamiento</h2></div>
-      <p>${visits.length} visitas · ${photos.length} fotos · ${fmb(storage.usage)} usados${storage.quota ? ` de ${fmb(storage.quota)}` : ''}</p>
+      <p data-storage-line>${storageLine(visits, photos, storage)}</p>
       ${storage.ratio !== null && storage.ratio > 0.8 ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Espacio casi lleno: exportá un respaldo y confirmalo.</span></p>` : ''}
       <p class="vc-muted">${storage.persisted ? 'Almacenamiento persistente concedido: el navegador no borrará estos datos por falta de espacio.' : 'Sin almacenamiento persistente: exportá respaldos con frecuencia.'}</p>
       ${storage.persisted ? '' : `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-persist>Solicitar almacenamiento persistente</button></div>`}
-      <dl class="vc-agro" style="margin-top:10px">${Object.entries(BACKUP_STATES).map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${counts[k]}</dd></div>`).join('')}</dl>
+      <dl class="vc-agro" style="margin-top:10px" data-backup-counts>${backupCountsHtml(photos)}</dl>
       <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
     <section class="vc-card" data-docs-data><div class="vc-card__head"><h2>${icon('folder')}Documentos en este equipo</h2><span class="vc-muted vc-small">${visibleDocs.length}</span></div>
       <dl class="vc-agro"><div><dt>Copia verificada</dt><dd data-docn="local">${dsum.local}</dd></div><div><dt>Sin verificar</dt><dd data-docn="unverified">${dsum.unverified}</dd></div><div><dt>No encontrados o dañados</dt><dd data-docn="missing">${dsum.missing}</dd></div>
@@ -467,7 +478,7 @@ export async function viewData() {
         ${isolated ? `<p class="vc-muted vc-small" data-isolated>${isolated} documento${isolated === 1 ? '' : 's'} de otra identidad aislado${isolated === 1 ? '' : 's'} en este equipo (no se muestran).</p>` : ''}` : ''}
       <div data-docs-report role="status"></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldo</h2></div>
-      <p>Pendiente: ${fmb(pendingBytes)} · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono. Incluye fotos, fichas y copias de documentos.</p>
+      <p>Pendiente: <span data-backup-pending>${fmb(pendingOf(photos))}</span> · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono. Incluye fotos, fichas y copias de documentos.</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-backup="pending">${icon('download')}Exportar pendientes</button><button class="vc-btn" type="button" data-backup="all">Exportar todo</button></div>
       <p class="vc-muted vc-small" style="margin-top:6px">Guardá los archivos en la computadora o en OneDrive empresarial y después <strong>comprobalos</strong>: elegí de nuevo los archivos guardados para verificar cada ficha y copia (SHA-256). Un respaldo generado no protege nada hasta comprobarlo.</p>
       ${backupList(backups)}

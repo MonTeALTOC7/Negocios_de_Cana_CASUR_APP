@@ -4,6 +4,16 @@ Formato: [versión] — fecha · resumen.
 
 ## App Maestra 1.7.0 · Visitas de Campo 1.5.1 (candidata, sin publicar)
 
+- **Visitas 1.6.5 (app; sin Supabase, SQL ni Worker): edición entre pestañas en Datos.**
+  - En Datos, un cambio hecho en otra pestaña (recomendación, foto, sincronización) reconstruía toda la pantalla y
+    borraba lo escrito sin guardar en «Nombre del técnico». Ahora esos cambios ordinarios los absorbe la actualización en
+    vivo (`liveSync`): indicadores, avisos, botones, conteo de visitas/fotos y estado de respaldo se repintan en su
+    lugar; el texto, el foco y el cursor se conservan. Un cambio real de sesión (servidor, usuario, entorno, época,
+    sesión vencida o cerrada), identidad, bloqueo, retirada, documentos o respaldos sigue reconstruyendo como antes.
+    Las demás pantallas no cambian.
+  - Pruebas: QA 1.6.5 10/10 (PC y móvil; contra 1.6.4: 4/10, reproduce la pérdida); raíz 280/280; QA 1.6.3/1.6.4
+    12/12; F0 17/17; sync 10/10. Release Gate OK. Detalle: `docs/VISITAS_V165_EDICION_PESTANAS.md`.
+
 - **Visitas 1.6.4 (app) + SQL `20261215000100_visitas_reserva_tamano` (Worker 1.5.6 sin cambios): cierre de dos defectos.**
   - **Fotos tras una carga incompleta.** Una carga que declaró un tamaño menor dejaba una reserva con ese tamaño, y el
     reintento con el original completo fallaba con 503 (22023 «Tamaño distinto del reservado»), incluso con la reserva

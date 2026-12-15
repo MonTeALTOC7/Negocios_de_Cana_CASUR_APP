@@ -413,7 +413,7 @@ html.casur-embedded .vc-tabs { top: 0; }
 .vc-report__finding { break-inside: avoid-page; border-left: 3px solid var(--p5); padding: 4px 0 4px 10px; margin-bottom: 10px; }
 .vc-report-wrap { display: grid; gap: 12px; }
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page { size: letter; margin: 13mm 12mm 15mm; }
   body { background: #fff; } .vc-head, .vc-nav, .vc-no-print, .vc-toast, .casur-update { display: none !important; }
   .vc-main { padding: 0; max-width: none; } .vc-report { box-shadow: none; padding: 0; max-width: none; }
 }
@@ -1026,3 +1026,57 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-lotpick__d > span:first-child { color: var(--ink-1, #1F2D33); font-weight: 700; }
 /* Escritorio amplio: más ancho útil para formularios y listas (las vistas de lectura conservan su medida). */
 @media (min-width: 1280px) { .vc-main:not(.vc-main--map):not(.vc-main--home) { max-width: 1120px; } }
+/* ---------- UX04 · Expediente técnico e informes gerenciales ---------- */
+.vc-filters--selects { flex-wrap: wrap; overflow: visible; }
+.vc-filters--selects select { flex: 1 1 150px; max-width: 240px; }
+.vc-chip--muted { background: #F1F4F6; color: var(--ink-3); }
+.vc-prod__last { display: block; font-size: .76rem; color: var(--ink-3); margin-top: 3px; }
+.vc-akpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 6px; }
+.vc-akpi { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; min-width: 0; }
+.vc-akpi dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3); font-weight: 700; }
+.vc-akpi dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 800; color: var(--p9); white-space: nowrap; }
+.vc-akpi small { display: block; font-size: .7rem; color: var(--ink-3); line-height: 1.3; margin-top: 2px; }
+.vc-periodbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.vc-periodbar .vc-field--inline > input { width: auto; min-width: 0; }
+.vc-gkpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.vc-gkpi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; padding: 8px 10px; cursor: pointer; font: inherit; color: var(--ink-2); min-height: 62px; }
+.vc-gkpi span { font-size: .74rem; line-height: 1.2; } .vc-gkpi strong { font-size: 1.25rem; color: var(--p9); }
+.vc-gkpi:hover { border-color: var(--p5); } .vc-gkpi[aria-pressed="true"] { border-color: var(--p8); box-shadow: inset 0 0 0 1px var(--p8); background: var(--p05); }
+.vc-gkpis--now .vc-gkpi[data-gkpi="overdue"]:not([data-n="0"]) strong { color: var(--err); }
+[data-kpi-detail]:not(:empty) { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+[data-kpi-detail] .vc-list { display: grid; gap: 6px; }
+.vc-tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.vc-sit td, .vc-sit th { font-size: .8rem; } .vc-sit td:nth-child(n+2):nth-child(-n+5) { text-align: center; }
+.vc-sit__fam th { background: var(--fam-soft); color: var(--fam); font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; border-left: 3px solid var(--fam); }
+.vc-sit .vc-fam { white-space: nowrap; }
+.vc-mgmt { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin: 0; }
+.vc-mgmt div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.vc-mgmt dt { font-size: .74rem; color: var(--ink-3); } .vc-mgmt dd { margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--p9); }
+.vc-table--sm td, .vc-table--sm th { padding: 5px 6px; font-size: .8rem; }
+.vc-deliv { margin: 4px 0 0; padding-left: 18px; font-size: .82rem; }
+.vc-lotrow__tch { color: var(--p7) !important; font-weight: 600; }
+.vc-reportgroups { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+@media (min-width: 900px) { .vc-reportgroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.vc-repgroup h2 { display: flex; align-items: center; gap: 8px; }
+.vc-repgroup p.vc-muted { margin: 2px 0 8px; }
+.vc-replinks { display: grid; gap: 6px; }
+.vc-replinks .vc-btn { justify-content: flex-start; }
+@media (max-width: 719px) { .vc-akpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vc-gkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vc-akpi dd { font-size: 1.05rem; } }
+/* UX04 · diseño documental: carta, sin cortes de imagen, encabezados de tabla repetidos, sin páginas vacías. */
+.vc-report__kpis small { display: block; font-size: 9.5px; color: #475569; line-height: 1.25; margin-top: 2px; }
+.vc-report__kpis--agro dd { font-size: 15px; }
+.vc-report__photos figure.is-thumb img { outline: 1px dashed #94A3B8; outline-offset: -1px; }
+.vc-report [data-hist] td:nth-child(3) { font-weight: 700; }
+.vc-report__finding > p:first-child { break-after: avoid; page-break-after: avoid; }
+.vc-report svg { max-width: 100%; height: auto; }
+.vc-report [data-doc="expediente"] h2:first-of-type { margin-top: 8px; }
+@media print {
+  .vc-report__finding { break-inside: auto; page-break-inside: auto; }
+  .vc-report__photos img { max-height: 70mm; }
+  .vc-report__map svg { max-height: 150mm; }
+  .vc-report table { font-size: 10.5px; }
+  .vc-report th, .vc-report td { padding: 3px 5px; }
+  .vc-report__evidence img { max-height: 175mm; }
+  .vc-report-wrap, .vc-main { display: block; }
+}
+@media (min-width: 700px) { .vc-report table { display: table; } }

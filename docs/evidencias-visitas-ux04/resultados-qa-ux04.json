@@ -1,0 +1,203 @@
+[
+ [
+  "PASS",
+  "movil390 · Catálogo: Pansaco con última atención y situación; código sin duplicar productor/finca"
+ ],
+ [
+  "PASS",
+  "movil390 · Catálogo: secano, sin atención registrada y filtros de situación"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: indicadores agronómicos = cálculo ponderado oficial (denominador, cobertura, aforo ≠ generación)"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: gestión por período (7 d, 30 d, rango, todo) = gestionKpis; KPI abre su detalle"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: situación agronómica por familia, recurrencia y finca completa aparte; sin porcentajes"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: suertes con búsqueda y filtros (49 de Pansaco)"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: cronología integral con reservas, entregas y verificación; filtros por suerte y tipo"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: seguimiento separa emitida, ejecutada, verificada, gestionada, entregada y compromisos"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: solicitudes por concepto y unidad (qq y kg separados), reservas y entregas parciales"
+ ],
+ [
+  "PASS",
+  "movil390 · Expediente: evidencias con miniatura sin original identificada"
+ ],
+ [
+  "PASS",
+  "movil390 · Informes: organizados por propósito sin perder accesos"
+ ],
+ [
+  "PASS",
+  "movil390 · Informe del expediente: mismos indicadores que la pantalla (todo el historial) y resumido/detallado"
+ ],
+ [
+  "PASS",
+  "movil390 · Gestión del período: filtros (zona, productor, sistema, categoría, tipo, estado) y paridad con gestionKpis"
+ ],
+ [
+  "PASS",
+  "movil390 · Visita histórica: dato registrado en la visita ≠ Maestro vigente, ambos visibles, calidad de instantánea"
+ ],
+ [
+  "PASS",
+  "movil390 · Informe de visita: miniatura usada por original ausente se indica; mapa con norte y escala"
+ ],
+ [
+  "PASS",
+  "movil390 · Informe de solicitud: entregas parciales y unidades separadas"
+ ],
+ [
+  "PASS",
+  "tableta768 · Catálogo: Pansaco con última atención y situación; código sin duplicar productor/finca"
+ ],
+ [
+  "PASS",
+  "tableta768 · Catálogo: secano, sin atención registrada y filtros de situación"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: indicadores agronómicos = cálculo ponderado oficial (denominador, cobertura, aforo ≠ generación)"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: gestión por período (7 d, 30 d, rango, todo) = gestionKpis; KPI abre su detalle"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: situación agronómica por familia, recurrencia y finca completa aparte; sin porcentajes"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: suertes con búsqueda y filtros (49 de Pansaco)"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: cronología integral con reservas, entregas y verificación; filtros por suerte y tipo"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: seguimiento separa emitida, ejecutada, verificada, gestionada, entregada y compromisos"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: solicitudes por concepto y unidad (qq y kg separados), reservas y entregas parciales"
+ ],
+ [
+  "PASS",
+  "tableta768 · Expediente: evidencias con miniatura sin original identificada"
+ ],
+ [
+  "PASS",
+  "tableta768 · Informes: organizados por propósito sin perder accesos"
+ ],
+ [
+  "PASS",
+  "tableta768 · Informe del expediente: mismos indicadores que la pantalla (todo el historial) y resumido/detallado"
+ ],
+ [
+  "PASS",
+  "tableta768 · Gestión del período: filtros (zona, productor, sistema, categoría, tipo, estado) y paridad con gestionKpis"
+ ],
+ [
+  "PASS",
+  "tableta768 · Visita histórica: dato registrado en la visita ≠ Maestro vigente, ambos visibles, calidad de instantánea"
+ ],
+ [
+  "PASS",
+  "tableta768 · Informe de visita: miniatura usada por original ausente se indica; mapa con norte y escala"
+ ],
+ [
+  "PASS",
+  "tableta768 · Informe de solicitud: entregas parciales y unidades separadas"
+ ],
+ [
+  "PASS",
+  "pc1536 · Catálogo: Pansaco con última atención y situación; código sin duplicar productor/finca"
+ ],
+ [
+  "PASS",
+  "pc1536 · Catálogo: secano, sin atención registrada y filtros de situación"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: indicadores agronómicos = cálculo ponderado oficial (denominador, cobertura, aforo ≠ generación)"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: gestión por período (7 d, 30 d, rango, todo) = gestionKpis; KPI abre su detalle"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: situación agronómica por familia, recurrencia y finca completa aparte; sin porcentajes"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: suertes con búsqueda y filtros (49 de Pansaco)"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: cronología integral con reservas, entregas y verificación; filtros por suerte y tipo"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: seguimiento separa emitida, ejecutada, verificada, gestionada, entregada y compromisos"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: solicitudes por concepto y unidad (qq y kg separados), reservas y entregas parciales"
+ ],
+ [
+  "PASS",
+  "pc1536 · Expediente: evidencias con miniatura sin original identificada"
+ ],
+ [
+  "PASS",
+  "pc1536 · Informes: organizados por propósito sin perder accesos"
+ ],
+ [
+  "PASS",
+  "pc1536 · Informe del expediente: mismos indicadores que la pantalla (todo el historial) y resumido/detallado"
+ ],
+ [
+  "PASS",
+  "pc1536 · Gestión del período: filtros (zona, productor, sistema, categoría, tipo, estado) y paridad con gestionKpis"
+ ],
+ [
+  "PASS",
+  "pc1536 · Visita histórica: dato registrado en la visita ≠ Maestro vigente, ambos visibles, calidad de instantánea"
+ ],
+ [
+  "PASS",
+  "pc1536 · Informe de visita: miniatura usada por original ausente se indica; mapa con norte y escala"
+ ],
+ [
+  "PASS",
+  "pc1536 · Informe de solicitud: entregas parciales y unidades separadas"
+ ],
+ [
+  "PASS",
+  "PDF carta: expediente largo de Pansaco, solicitud con entregas parciales, gestión del período y visita (color y grises)"
+ ],
+ [
+  "PASS",
+  "Sin errores de JavaScript",
+  ""
+ ]
+]

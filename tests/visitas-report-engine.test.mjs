@@ -12,8 +12,9 @@ test('seis tipos de documento con un mismo motor', () => {
 });
 
 test('opciones: color o gris, cronología ascendente o descendente, fotos y mapa opcionales', () => {
-  assert.deepEqual(E.normalizeOptions({}), {color: 'color', chrono: 'asc', photos: true, map: true});
-  assert.deepEqual(E.normalizeOptions({color: 'gris', chrono: 'desc', photos: false, map: false}), {color: 'gris', chrono: 'desc', photos: false, map: false});
+  assert.deepEqual(E.normalizeOptions({}), {color: 'color', chrono: 'asc', photos: true, map: true, detail: 'detallado'});
+  assert.deepEqual(E.normalizeOptions({color: 'gris', chrono: 'desc', photos: false, map: false}), {color: 'gris', chrono: 'desc', photos: false, map: false, detail: 'detallado'});
+  assert.equal(E.normalizeOptions({detail: 'resumido'}).detail, 'resumido', 'UX04: informe resumido o detallado');
   assert.equal(E.docClass({color: 'gris'}), 'vc-report vc-report--gris'); assert.equal(E.docClass({}), 'vc-report');
 });
 

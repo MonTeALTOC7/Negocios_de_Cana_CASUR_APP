@@ -1,0 +1,156 @@
+// Visitas UX04 · Indicadores del expediente y de la gestión: ponderación oficial con denominador y cobertura,
+// paridad con R.indicators, situación agronómica sin porcentajes, cronología sin duplicados, abastecimiento por
+// unidad, estado del catálogo e integridad histórica.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as D from '../modules/visitas/js/dossier-metrics.js';
+import * as R from '../modules/visitas/js/rules.js';
+
+const lot = (n, o = {}) => ({key: `993|${n}`, identity: {farmCode: '993', lot: String(n), lotCode: `993${n}`}, farm: {code: '993', name: 'Pansaco', zone: '2-Centro'},
+  attributes: {area: 10, irrigationType: 'Gravedad', plantingDate: '2025-01-01', lastCutDate: '2026-01-01', variety: 'CP72-2086', ...o.attributes},
+  areas: {milling: o.milling ?? (o.attributes?.area ?? 10)}, state: {presence: 'present', participatesCurrentArea: true, participatesMilling: true, ...o.state},
+  estimate: {season: '26/27', status: 'usable', available: true, tch: 80, ...o.estimate}, layers: {executed: {season: '25/26', tch: 70, ...o.executed}}});
+
+test('sistema productivo: secano, riego, mixto y no identificado', () => {
+  assert.equal(D.irrigationClass('Secano'), 'secano');
+  assert.equal(D.irrigationClass('Goteo'), 'riego');
+  assert.equal(D.irrigationClass(null), 'no identificado');
+  assert.equal(D.farmSystem([lot(1), lot(2, {attributes: {irrigationType: 'Secano'}})]), 'mixto');
+  assert.equal(D.farmSystem([lot(1, {attributes: {irrigationType: null}})]), 'no identificado');
+});
+
+test('TCH y edad ponderados por área válida, con denominador y cobertura (no promedio simple)', () => {
+  const recs = [lot(1, {attributes: {area: 30}, estimate: {tch: 90}, executed: {tch: 60}}), lot(2, {attributes: {area: 10}, estimate: {tch: 50}, executed: {tch: 100}})];
+  const s = D.agronomicSummary(recs, {at: '2026-07-01T12:00:00Z', version: {aforoDate: '2026-10-12', dataVersion: 'g1'}});
+  assert.equal(s.activeArea, 40);
+  assert.equal(s.tchEst.value, (30 * 90 + 10 * 50) / 40, 'ponderado = 80, no la media simple 70');
+  assert.equal(s.tchPrev.value, (30 * 60 + 10 * 100) / 40);
+  assert.equal(s.tchEst.denominator, 40); assert.equal(s.tchEst.coverage, 1);
+  assert.equal(s.age.complete, true); assert.ok(s.age.value > 5 && s.age.value < 6);
+  assert.equal(s.tchEst.aforoDate, '2026-10-12'); assert.equal(s.tchEst.season, '26/27'); assert.equal(s.tchPrev.season, '25/26');
+});
+
+test('estimado no utilizable sale del denominador y queda como área pendiente; nada se inventa', () => {
+  const s = D.agronomicSummary([lot(1), lot(2, {estimate: {status: 'zero', tch: 0}})]);
+  assert.equal(s.tchEst.value, 80); assert.equal(s.tchEst.denominator, 10); assert.equal(s.tchEst.pendingArea, 10); assert.equal(s.tchEst.coverage, 0.5);
+  const none = D.agronomicSummary([lot(1, {estimate: {status: 'missing', tch: null}, executed: {tch: null}})]);
+  assert.equal(none.tchEst.value, null); assert.equal(none.tchPrev.value, null);
+});
+
+test('edad con cobertura parcial: no se presenta como total (N/D) y conserva el valor parcial y la cobertura', () => {
+  const s = D.agronomicSummary([lot(1), lot(2, {attributes: {plantingDate: null, lastCutDate: null}})], {at: '2026-07-01T12:00:00Z'});
+  assert.equal(s.age.value, null); assert.ok(s.age.partialValue > 0); assert.equal(s.age.coverage, 0.5);
+});
+
+test('suertes inactivas o ausentes no suman área vigente; riego/secano por área activa', () => {
+  const s = D.agronomicSummary([lot(1), lot(2, {state: {participatesCurrentArea: false, participatesMilling: false}}), lot(3, {state: {presence: 'absent'}}), lot(4, {attributes: {irrigationType: 'Secano', area: 5}})]);
+  assert.equal(s.activeArea, 15); assert.equal(s.lots, 3); assert.equal(s.areaBySystem.riego, 10); assert.equal(s.areaBySystem.secano, 5);
+});
+
+const DAY = '2026-12-15';
+const data = () => ({
+  visits: [{id: 'v1', startedAt: '2026-12-10T14:00:00Z', producer: {code: '993'}, scope: 'suertes', lotKeys: ['993|21']}],
+  findings: [
+    {id: 'h1', category: 'plagas', observedAt: '2026-12-10T15:00:00Z', lotKey: '993|21', status: 'Registrado', producer: {code: '993'}, severity: {source: 'tecnico', value: 'Alta'}, visitId: 'v1'},
+    {id: 'h2', category: 'plagas', observedAt: '2026-11-01T15:00:00Z', lotKey: '993|22', status: 'Resuelto', producer: {code: '993'}},
+    {id: 'h3', category: 'malezas', observedAt: '2026-12-12T15:00:00Z', lotKey: null, status: 'Registrado', producer: {code: '993'}},
+  ],
+  followups: [
+    {id: 'r1', kind: 'recomendacion', findingId: 'h1', state: 'Verificada', producerCode: '993', createdAt: '2026-12-10T16:00:00Z', history: [{state: 'Emitida', at: '2026-12-10T16:00:00Z'}, {state: 'Ejecutada', at: '2026-12-11T16:00:00Z'}, {state: 'Verificada', at: '2026-12-12T16:00:00Z'}]},
+    {id: 'r2', kind: 'recomendacion', findingId: 'h2', state: 'Emitida', producerCode: '993', createdAt: '2026-11-01T16:00:00Z', history: [{state: 'Emitida', at: '2026-11-01T16:00:00Z'}]},
+    {id: 'c1', kind: 'compromiso', state: 'Pendiente', dueDate: '2026-12-01', producerCode: '993', createdAt: '2026-11-20T16:00:00Z', history: [{state: 'Pendiente', at: '2026-11-20T16:00:00Z'}]},
+    {id: 'a1', kind: 'atencion', medium: 'Teléfono', state: 'Registrada', producerCode: '993', attendedAt: '2026-12-13T16:00:00Z', createdAt: '2026-12-13T16:00:00Z', history: []},
+    {id: 's1', kind: 'solicitud', state: 'Atendida parcialmente', producerCode: '993', createdAt: '2026-12-09T16:00:00Z', attentionId: 'a1',
+      items: [{name: 'Urea', quantity: 10, unit: 'qq'}, {name: 'Urea', quantity: 2, unit: 'kg'}, {name: 'Aplicación aérea', area: 3.5}],
+      reservations: [{id: 'res1', number: 'R-1', date: '2026-12-10', createdAt: '2026-12-10T10:00:00Z', items: [{name: 'Urea', quantity: 8, unit: 'qq'}], deliveries: [{id: 'd1', date: '2026-12-11', createdAt: '2026-12-11T10:00:00Z', items: [{name: 'Urea', quantity: 5, unit: 'qq'}]}]}],
+      history: [{state: 'Solicitada', at: '2026-12-09T16:00:00Z'}, {state: 'Solicitada', at: '2026-12-10T10:00:00Z', note: 'Reserva SIAGRI R-1 registrada'}, {state: 'Atendida parcialmente', at: '2026-12-11T10:00:00Z', note: 'Entrega de la reserva R-1: 5 qq Urea (Entregada parcialmente)'}]},
+  ],
+  photos: [{id: 'p1', findingId: 'h1', lotKey: '993|21', takenAt: '2026-12-10T15:05:00Z', addedAt: '2026-12-10T15:06:00Z'}, {id: 'p2', findingId: 'h1', lotKey: '993|21', takenAt: '2026-12-10T15:07:00Z'}],
+});
+
+test('gestión: paridad con R.indicators en 7 días, 30 días y todo; vencidos y obligaciones al día de consulta', () => {
+  for (const k of ['7d', '30d', 'todo']) {
+    const p = D.periodRange(k, {day: DAY}), g = D.gestionKpis(data(), p, {day: DAY});
+    assert.equal(g.parity, true, 'paridad ' + k);
+  }
+  const g7 = D.gestionKpis(data(), D.periodRange('7d', {day: DAY}), {day: DAY});
+  assert.deepEqual([g7.visits.n, g7.findings.n, g7.evidences.n, g7.recommendations.n, g7.executed.n, g7.verified.n, g7.requests.n, g7.attentions.n], [1, 2, 2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(g7.overdue.ids, ['c1'], 'el compromiso vencido sigue vencido aunque se creó antes del período');
+  assert.deepEqual(g7.openFindings.ids.sort(), ['h1', 'h3'], 'hallazgos sin cierre: informativos, distintos de obligaciones');
+  assert.deepEqual(g7.obligations.ids, ['c1']);
+  const all = D.gestionKpis(data(), D.periodRange('todo'), {day: DAY});
+  assert.equal(all.findings.n, 3); assert.equal(all.recommendations.n, 2); assert.equal(all.commitments.n, 1);
+});
+
+test('rango personalizado invertido se ordena', () => {
+  assert.deepEqual(D.periodRange('rango', {from: '2026-12-10', to: '2026-12-01'}), {kind: 'rango', from: '2026-12-01', to: '2026-12-10'});
+});
+
+test('situación agronómica: conteos, recurrencia por fechas distintas, finca completa aparte; sin porcentajes', () => {
+  const s = D.agronomicSituation(data().findings, data().followups, {farmSys: 'riego'});
+  const pl = s.find(x => x.category === 'plagas');
+  assert.equal(pl.count, 2); assert.equal(pl.recurrence, 2); assert.deepEqual(pl.lots, ['993|21', '993|22']); assert.equal(pl.fincaCompleta, 0);
+  assert.equal(pl.recommendations, 2); assert.equal(pl.recStates.Verificada, 1); assert.equal(pl.severities.Alta, 1); assert.equal(pl.family, 'sanidad');
+  const ma = s.find(x => x.category === 'malezas');
+  assert.deepEqual(ma.lots, [], 'el hallazgo de finca completa no se atribuye a cada suerte'); assert.equal(ma.fincaCompleta, 1); assert.equal(ma.system, 'riego');
+  for (const x of s) for (const k of Object.keys(x)) assert.ok(!/percent|incid|loss|area/i.test(k), 'sin campos de incidencia ni área afectada: ' + k);
+});
+
+test('cronología integral: reservas y entregas desde su dato, sin duplicar la nota del historial; filtros', () => {
+  const ev = D.integralEvents(data());
+  assert.equal(new Set(ev.map(e => e.id)).size, ev.length, 'ids únicos');
+  assert.equal(ev.filter(e => e.type === 'reserva').length, 1); assert.equal(ev.filter(e => e.type === 'entrega').length, 1);
+  assert.equal(ev.filter(e => e.type === 'verificacion').length, 1);
+  assert.equal(ev.filter(e => e.type === 'evidencia').length, 1, 'dos fotos del mismo hallazgo y día: un evento');
+  const r = ev.find(e => e.type === 'reserva'); assert.equal(r.at, '2026-12-10'); assert.equal(r.registeredAt, '2026-12-10T10:00:00Z');
+  assert.ok(D.filterEvents(ev, {lot: '993|21'}).every(e => e.lots.includes('993|21')));
+  assert.ok(!D.filterEvents(ev, {lot: '993|21'}).some(e => e.id === 'h:h3'), 'finca completa no aparece al filtrar una suerte');
+  assert.ok(D.filterEvents(ev, {lot: 'finca'}).some(e => e.id === 'h:h3'));
+  assert.equal(D.filterEvents(ev, {category: 'plagas', type: 'hallazgo'}).length, 2);
+  assert.equal(D.filterEvents(ev, {period: D.periodRange('rango', {from: '2026-12-11', to: '2026-12-11'})}).every(e => e.at.startsWith('2026-12-11')), true);
+});
+
+test('abastecimiento por concepto y unidad: qq y kg NUNCA se suman; labor por área en ha; saldos', () => {
+  const s = D.supplyByConcept(data().followups);
+  const qq = s.find(x => x.unit === 'qq'), kg = s.find(x => x.unit === 'kg'), ha = s.find(x => x.unit === 'ha');
+  assert.deepEqual([qq.requested, qq.reserved, qq.delivered, qq.toReserve, qq.toDeliver, qq.balance], [10, 8, 5, 2, 3, 5]);
+  assert.deepEqual([kg.requested, kg.reserved, kg.delivered], [2, 0, 0]);
+  assert.equal(ha.requested, 3.5);
+  const m = D.managementStates(data().followups);
+  assert.deepEqual(m.recExecuted.map(x => x.id), ['r1']); assert.deepEqual(m.reqDelivered.map(x => x.id), ['s1']); assert.deepEqual(m.comOpen.map(x => x.id), ['c1']);
+  assert.deepEqual(m.noFollowup.map(x => x.id).sort(), ['r1', 'r2'], 'recomendaciones sin seguimiento: válidas, no obligaciones');
+});
+
+test('catálogo: «sin registros disponibles» ≠ «sin atención registrada»; ausencia no es incumplimiento', () => {
+  assert.equal(D.producerStatus(null, {available: false}).key, 'sin-datos');
+  assert.equal(D.producerStatus(null).key, 'sin-atencion');
+  assert.equal(D.producerStatus({records: 3}).key, 'al-dia');
+  assert.equal(D.producerStatus({records: 3, overdue: 1, pending: 2}).key, 'vencido');
+});
+
+test('integridad histórica: calidad de la instantánea y diferencias sin reemplazar', () => {
+  assert.equal(D.snapshotQuality({}).key, 'ausente');
+  assert.equal(D.snapshotQuality({masterSnapshot: {format: 2, records: [{}]}}).key, 'completa');
+  assert.equal(D.snapshotQuality({masterSnapshot: {format: 2, records: [], lots: {rows: [[1]]}}}).key, 'compacta');
+  assert.equal(D.snapshotQuality({masterSnapshot: {format: 2, compactedFrom: {format: 1}}}).key, 'compactada');
+  assert.equal(D.snapshotQuality({masterSnapshot: {format: 2, truncated: true}}).key, 'truncada');
+  const d = D.historicalDiff(lot(1, {attributes: {variety: 'CP72'}}), lot(1, {attributes: {variety: 'CC01'}}));
+  assert.deepEqual(d.map(x => [x.field, x.historical, x.current]), [['variety', 'CP72', 'CC01']]);
+});
+
+test('R.indicators no cambió: el expediente lo reutiliza', () => {
+  const K = R.indicators(data(), {from: '', to: '9999-12-31', day: DAY});
+  assert.equal(K.findings, 3); assert.equal(K.overdue, 1);
+});
+
+test('alcance del período: productor, suerte, sistema, categoría, tipo y estado', () => {
+  const d = data(), sys = r => (r.lotKey === '993|22' ? 'secano' : 'riego');
+  assert.equal(D.scopeFilter(d, {productor: '7'}).findings.length, 0);
+  assert.deepEqual(D.scopeFilter(d, {suerte: '993|21'}).findings.map(x => x.id), ['h1']);
+  assert.deepEqual(D.scopeFilter(d, {sistema: 'secano'}, {systemOf: sys}).findings.map(x => x.id), ['h2']);
+  const cat = D.scopeFilter(d, {categoria: 'plagas'});
+  assert.deepEqual(cat.findings.map(x => x.id).sort(), ['h1', 'h2']); assert.deepEqual(cat.followups.map(x => x.id).sort(), ['r1', 'r2']); assert.equal(cat.photos.length, 2);
+  const t = D.scopeFilter(d, {tipo: 'solicitudes'}); assert.deepEqual([t.visits.length, t.findings.length, t.photos.length, t.followups.map(x => x.id)], [0, 0, 0, ['s1']]);
+  const v = D.scopeFilter(d, {estado: 'vencidos'}, {day: DAY}); assert.deepEqual(v.followups.map(x => x.id), ['c1']); assert.equal(v.photos.length, 0, 'las evidencias no tienen estado');
+  assert.deepEqual(D.scopeFilter(d, {estado: 'cerrados'}).findings.map(x => x.id), ['h2']);
+});

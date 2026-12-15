@@ -4,7 +4,7 @@
    se agrupa por el productor que lleva cada registro. Ningún número se presenta como impacto agronómico. */
 import {icon} from './icons.js';
 import {civilDate} from './dates.js';
-import {$, $$, esc, fdate, fdt, fha, relTime, blobUrl} from './ui.js';
+import {$, $$, esc, fdate, fdt, fha, fnum, relTime, blobUrl} from './ui.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
@@ -17,6 +17,8 @@ import {backupStateOf} from './photos.js';
 import {numberedPoints} from './report-engine.js';
 import {mount, initials, lotNum, errorCard, bindEvidence} from './views-main.js';
 import {tenureOf} from './views-map.js';
+import * as D from './dossier-metrics.js';
+import * as DOC from './documents.js';
 
 const byDate = (a, b) => String(b).localeCompare(String(a));
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
@@ -44,52 +46,72 @@ function beforeAfter(findings, followups, photos) {
 const compareBlock = pairs => pairs.map(({finding: f, before, after}) => compareHtml(before, after,
   {title: `${familyBadge(f.category)} <span>${esc(f.producer?.name || '')} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'}</span>`}).replace(/<button class="vc-ph" type="button" data-photo="([^"]+)"[^>]*>/g, '<a class="vc-ph" href="#/evidencia/$1">').replace(/<\/button><figcaption>/g, '</a><figcaption>')).join('');
 
-/* ---------- Productores: catálogo completo del Maestro vigente ---------- */
+/* ---------- Productores: catálogo completo del Maestro vigente ----------
+   UX04: búsqueda, tenencia, zona, sistema productivo y situación de gestión. «Sin registros disponibles» (no se
+   pudieron leer los datos del teléfono) ≠ «Sin atención registrada» (hay datos, ninguno de esta hacienda). Un dato
+   ausente no es incumplimiento. Productor y finca comparten el código de hacienda en el Maestro: se muestra una vez. */
 const PAGE = 25;
+const SITUATIONS = [['', 'Toda situación'], ['con-registros', 'Con registros'], ['sin-atencion', 'Sin atención registrada'], ['pendientes', 'Con pendientes'], ['vencidos', 'Con vencidos']];
+const STATUS_CHIP = {vencido: 'vc-chip--err', pendiente: 'vc-chip--warn', 'al-dia': 'vc-chip--ok', 'sin-atencion': 'vc-chip--muted', 'sin-datos': 'vc-chip--muted'};
+const cutClass = c => c.type === 'planta' ? 'planta' : c.cuts ? 'soca' : '';
+const LOT_SORTS = [['area', 'mayor área'], ['age', 'mayor edad'], ['cut', 'más cortes'], ['tchPrev', 'mayor TCH zafra anterior'], ['tchEst', 'mayor TCH estimado']];
 export async function viewProducers(params) {
   let reader; try { ({reader} = await maestro()); } catch (e) { mount(errorCard('El Maestro no está disponible todavía', e)); return; }
   const data = await M.everything().catch(e => ({error: e, visits: [], findings: [], photos: [], followups: []}));
-  const lastBy = new Map(), openBy = new Map(), overdueBy = new Map(), regBy = new Map();
-  const touch = (code, at) => { if (code && (!lastBy.has(code) || at > lastBy.get(code))) lastBy.set(code, at); };
-  for (const v of data.visits) { touch(v.producer.code, v.startedAt); regBy.set(v.producer.code, (regBy.get(v.producer.code) || 0) + 1); }
-  for (const f of data.findings) { const c = codeOf(f); touch(c, f.observedAt); if (c) regBy.set(c, (regBy.get(c) || 0) + 1); if (c && R.isRealPending(f)) openBy.set(c, (openBy.get(c) || 0) + 1); if (c && M.isOverdue(f)) overdueBy.set(c, (overdueBy.get(c) || 0) + 1); }
-  for (const p of data.photos) touch(codeOf(p), when(p));
-  for (const f of data.followups) { if (R.isRealPending(f)) openBy.set(f.producerCode, (openBy.get(f.producerCode) || 0) + 1); if (M.isOverdue(f)) overdueBy.set(f.producerCode, (overdueBy.get(f.producerCode) || 0) + 1); }
+  const available = !data.error, stats = new Map();
+  const st = c => { let o = stats.get(c); if (!o) stats.set(c, o = {records: 0, last: '', lastKind: '', pending: 0, overdue: 0}); return o; };
+  const touch = (code, at, kind) => { if (!code) return; const o = st(code); o.records++; if (String(at) > o.last) { o.last = at; o.lastKind = kind; } };
+  const duty = (code, r) => { if (!code) return; if (R.isRealPending(r)) st(code).pending++; if (M.isOverdue(r)) st(code).overdue++; };
+  for (const v of data.visits) { touch(v.producer?.code, v.startedAt, 'Visita formal'); duty(v.producer?.code, v); }
+  for (const f of data.findings) { touch(codeOf(f), f.observedAt, f.visitId ? 'Hallazgo en visita' : 'Hallazgo de campo'); duty(codeOf(f), f); }
+  for (const f of data.followups) { touch(codeOf(f), f.kind === 'atencion' ? f.attendedAt || f.createdAt : f.createdAt, (KIND[f.kind] || {}).label || 'Registro'); duty(codeOf(f), f); }
+  for (const p of data.photos) touch(codeOf(p), when(p), 'Evidencia');
   // Resumen agronómico por hacienda (Maestro, solo lectura).
   const summary = new Map(reader.farms().map(f => {
     const lots = reader.lotsOf(f.code), present = lots.filter(r => r.state.presence !== 'absent');
     const active = lots.filter(r => r.state.participatesCurrentArea && Number.isFinite(r.attributes.area)).reduce((s, r) => s + r.attributes.area, 0);
     const dom = key => { const m = new Map(); for (const r of present) { const k = r.attributes[key]; if (k) m.set(k, (m.get(k) || 0) + (r.attributes.area || 0)); } return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
-    return [f.code, {lots: present.length, active, tenures: [...new Set(lots.map(tenureOf))], zones: [...new Set(lots.map(r => r.farm.zone).filter(Boolean))], variety: dom('variety'), irrigation: dom('irrigationType')}];
+    return [f.code, {lots: present.length, active, tenures: [...new Set(lots.map(tenureOf))], zones: [...new Set(lots.map(r => r.farm.zone).filter(Boolean))], variety: dom('variety'), system: D.farmSystem(present)}];
   }));
-  let filter = params.get('f') || 'todos', q = params.get('q') || '', zone = '', shown = PAGE;
+  const statusOf = code => D.producerStatus(stats.get(code), {available});
+  let filter = params.get('f') || 'todos', q = params.get('q') || '', zone = '', system = params.get('sistema') || '', situation = params.get('situacion') || '', shown = PAGE;
   const FILTERS = [['todos', 'Todos'], ['Compra Venta', 'Compra Venta'], ['Arriendo', 'Arriendo'], ['Propio', 'Propio'], ['atendidos', 'Con registros'], ['pendientes', 'Con pendientes']];
+  const sel = (attr, label, opts, cur) => `<select class="vc-input vc-input--pill" ${attr} aria-label="${label}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Productores y haciendas</h1><p class="vc-muted">Catálogo del Maestro ${esc(reader.version().dataVersion)} · aforo ${fdate(reader.version().aforoDate)}</p></div><a class="vc-btn vc-btn--sm" href="#/mapa">${icon('map')}Mapa</a></div>
     <label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Nombre, código de hacienda o de suerte" data-q value="${esc(q)}" data-casur-query></label>
-    <div class="vc-filters" style="margin-top:10px">${FILTERS.map(([k, l]) => `<button type="button" data-f="${esc(k)}" aria-pressed="${k === filter}">${l}</button>`).join('')}
-      <select class="vc-input vc-input--pill" data-zone aria-label="Zona"><option value="">Todas las zonas</option>${['1-Sur', '2-Centro', '3-Norte', '5-Productores'].map(z => `<option>${z}</option>`).join('')}</select></div>
-    ${data.error ? `<p class="vc-note vc-note--err" style="margin-top:8px">${icon('alert')}<span>No se pudieron leer los registros de este teléfono (${esc(data.error.message)}): el catálogo se muestra sin ellos.</span></p>` : ''}
-    <p class="vc-muted vc-small" data-count style="margin-top:8px"></p><div class="vc-list" data-list></div><div data-more></div></section>`);
+    <div class="vc-filters" style="margin-top:10px">${FILTERS.map(([k, l]) => `<button type="button" data-f="${esc(k)}" aria-pressed="${k === filter}">${l}</button>`).join('')}</div>
+    <div class="vc-filters vc-filters--selects" style="margin-top:8px">${sel('data-zone', 'Zona', [['', 'Todas las zonas'], ...['1-Sur', '2-Centro', '3-Norte', '5-Productores'].map(z => [z, z])], zone)}
+      ${sel('data-system', 'Sistema productivo', [['', 'Riego y secano'], ['riego', 'Riego'], ['secano', 'Secano'], ['mixto', 'Mixto'], ['no identificado', 'Sin sistema identificado']], system)}
+      ${sel('data-situation', 'Situación de gestión', SITUATIONS, situation)}</div>
+    ${data.error ? `<p class="vc-note vc-note--err" style="margin-top:8px">${icon('alert')}<span>No se pudieron leer los registros de este teléfono (${esc(data.error.message)}): el catálogo se muestra sin ellos y la situación queda «sin registros disponibles».</span></p>` : ''}
+    <p class="vc-muted vc-small" data-count style="margin-top:8px"></p><div class="vc-list" data-list></div><div data-more></div>
+    <p class="vc-muted vc-small" style="margin-top:8px">«Sin atención registrada» significa que este teléfono no tiene registros de esa hacienda; no indica incumplimiento.</p></section>`);
   const list = () => {
     let farms = q ? searchFarms(reader, q, 500) : reader.farms();
     if (['Compra Venta', 'Arriendo', 'Propio'].includes(filter)) farms = farms.filter(f => summary.get(f.code).tenures.includes(filter));
-    if (filter === 'atendidos') farms = farms.filter(f => lastBy.has(f.code)).sort((a, b) => byDate(lastBy.get(a.code), lastBy.get(b.code)));
-    if (filter === 'pendientes') farms = farms.filter(f => openBy.get(f.code)).sort((a, b) => (overdueBy.get(b.code) || 0) - (overdueBy.get(a.code) || 0) || (openBy.get(b.code) || 0) - (openBy.get(a.code) || 0));
+    if (filter === 'atendidos') farms = farms.filter(f => stats.get(f.code)?.records).sort((a, b) => byDate(stats.get(a.code).last, stats.get(b.code).last));
+    if (filter === 'pendientes') farms = farms.filter(f => stats.get(f.code)?.pending).sort((a, b) => (stats.get(b.code).overdue - stats.get(a.code).overdue) || (stats.get(b.code).pending - stats.get(a.code).pending));
     if (zone) farms = farms.filter(f => summary.get(f.code).zones.includes(zone));
+    if (system) farms = farms.filter(f => summary.get(f.code).system === system);
+    if (situation === 'con-registros') farms = farms.filter(f => stats.get(f.code)?.records);
+    if (situation === 'sin-atencion') farms = farms.filter(f => !stats.get(f.code)?.records);
+    if (situation === 'pendientes') farms = farms.filter(f => stats.get(f.code)?.pending);
+    if (situation === 'vencidos') farms = farms.filter(f => stats.get(f.code)?.overdue);
     return farms;
   };
   const row = f => {
-    const s = summary.get(f.code), reg = regBy.get(f.code) || 0, o = openBy.get(f.code) || 0, od = overdueBy.get(f.code) || 0;
-    return `<a class="vc-item vc-prod" href="#/productor/${esc(f.code)}"><span class="vc-avatar">${esc(initials(f.name))}</span>
-      <span class="vc-item__body"><span class="vc-item__title">${esc(f.name)}</span>
-        <span class="vc-item__sub">${esc([`Hacienda ${f.code}`, s.zones.join(', '), plural(s.lots, 'suerte'), s.active ? fha(s.active) + ' activas' : ''].filter(Boolean).join(' · '))}</span>
-        <span class="vc-prod__tags">${s.tenures.map(t => `<span class="vc-tag vc-tag--${t === 'Compra Venta' ? 'cv' : t === 'Arriendo' ? 'ca' : t === 'Propio' ? 'pr' : 'na'}">${esc(t)}</span>`).join('')}${s.variety ? `<span class="vc-tag">${esc(s.variety)}</span>` : ''}${s.irrigation ? `<span class="vc-tag">${esc(s.irrigation)}</span>` : ''}${reg ? `<span class="vc-tag vc-tag--reg">${plural(reg, 'registro')} · ${relTime(lastBy.get(f.code))}</span>` : ''}</span></span>
-      <span class="vc-item__side">${od ? `<span class="vc-chip vc-chip--err">${od} vencido${od > 1 ? 's' : ''}</span>` : o ? `<span class="vc-chip vc-chip--warn">${o} abierto${o > 1 ? 's' : ''}</span>` : ''}${icon('chevron')}</span></a>`;
+    const s = summary.get(f.code), o = stats.get(f.code), status = statusOf(f.code);
+    return `<a class="vc-item vc-prod" href="#/productor/${esc(f.code)}" data-prod-row="${esc(f.code)}" data-sys="${esc(s.system)}"><span class="vc-avatar">${esc(initials(f.name))}</span>
+      <span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda sin nombre')}</span>
+        <span class="vc-item__sub">${esc([`Cód. ${f.code}`, s.zones.join(', '), plural(s.lots, 'suerte'), s.active ? fha(s.active) + ' vigentes' : '', s.system !== 'no identificado' ? D.SYSTEM_LABEL[s.system] : ''].filter(Boolean).join(' · '))}</span>
+        <span class="vc-prod__tags">${s.tenures.map(t => `<span class="vc-tag vc-tag--${t === 'Compra Venta' ? 'cv' : t === 'Arriendo' ? 'ca' : t === 'Propio' ? 'pr' : 'na'}">${esc(t)}</span>`).join('')}${s.variety ? `<span class="vc-tag">${esc(s.variety)}</span>` : ''}</span>
+        ${o?.records ? `<span class="vc-prod__last" data-last>Última atención ${fdate(o.last)} · ${esc(o.lastKind)} · ${plural(o.records, 'registro')}</span>` : ''}</span>
+      <span class="vc-item__side"><span class="vc-chip ${STATUS_CHIP[status.key] || ''}" data-status="${status.key}">${esc(status.label)}</span>${icon('chevron')}</span></a>`;
   };
   const render = () => {
     const farms = list(), page = farms.slice(0, shown);
     $('[data-count]', el).textContent = farms.length ? `Mostrando ${page.length} de ${farms.length} haciendas` : '';
-    $('[data-list]', el).innerHTML = page.map(row).join('') || `<p class="vc-empty">${filter === 'atendidos' ? 'Todavía no hay registros de ningún productor en este teléfono.' : filter === 'pendientes' ? 'Ningún productor tiene pendientes abiertos.' : 'Sin coincidencias en el Maestro.'}</p>`;
+    $('[data-list]', el).innerHTML = page.map(row).join('') || `<p class="vc-empty">${filter === 'atendidos' || situation === 'con-registros' ? 'Todavía no hay registros de ningún productor en este teléfono.' : filter === 'pendientes' || situation === 'pendientes' ? 'Ningún productor tiene pendientes abiertos.' : 'Sin coincidencias en el Maestro.'}</p>`;
     $('[data-more]', el).innerHTML = farms.length > shown ? `<button class="vc-btn vc-btn--block" type="button" data-page>Mostrar ${Math.min(PAGE, farms.length - shown)} más (quedan ${farms.length - shown})</button>` : '';
   };
   el.addEventListener('click', e => {
@@ -97,95 +119,216 @@ export async function viewProducers(params) {
     if (e.target.closest('[data-page]')) { shown += PAGE; render(); }
   });
   $('[data-q]', el).addEventListener('input', e => { q = e.target.value; shown = PAGE; render(); });
-  $('[data-zone]', el).addEventListener('change', e => { zone = e.target.value; shown = PAGE; render(); });
-  render();
-}
-
-/* ---------- Expediente técnico ---------- */
-export async function viewProducer(code, params = new URLSearchParams()) {
-  const {reader} = await maestro(), farm = reader.farm(code); if (!farm) throw Error('Productor no encontrado en el Maestro.');
-  const d = await dossierData(farm.code), {visits, findings, followups, photos} = d;
-  visits.sort((a, b) => byDate(a.startedAt, b.startedAt));
-  const records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent');
-  const activeArea = records.filter(r => r.state.participatesCurrentArea && Number.isFinite(r.attributes.area)).reduce((s, r) => s + r.attributes.area, 0);
-  // «Sin cierre» es información agronómica, no una obligación. Pendientes reales: compromisos y seguimientos activados.
-  const openF = findings.filter(f => !isFinal('hallazgo', f.status)), agendaItems = R.agenda({findings, followups, visits}), overdue = agendaItems.filter(a => a.overdue);
-  const lastAt = [...visits.map(v => v.startedAt), ...findings.map(f => f.observedAt), ...photos.map(when)].sort(byDate)[0];
-  let tab = params.get('tab') || 'resumen';
-  const el = mount(`<section class="vc-card vc-dossier">
-      <div class="vc-dossier__id"><span class="vc-avatar vc-avatar--lg">${esc(initials(farm.name))}</span><div style="min-width:0"><p class="vc-eyebrow">Expediente técnico</p><h1>${esc(farm.name)}</h1>
-        <p class="vc-muted">${esc([`Hacienda ${farm.code}`, [...new Set(records.map(r => r.farm.zone))].join(', '), [...new Set(records.map(tenureOf))].join(' / '), plural(records.length, 'suerte'), activeArea ? `${fha(activeArea)} en área vigente` : ''].filter(Boolean).join(' · '))}</p></div></div>
-      <p class="vc-dossier__state">${lastAt ? `Último registro ${fdate(lastAt)} (${relTime(lastAt)})` : 'Sin registros en este teléfono'} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'hallazgo sin cierre', 'hallazgos sin cierre')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'seguimiento vencido', 'seguimientos vencidos')}</strong>` : ''}</p>
-      <div class="vc-dossier__acts"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-reg>${icon('hallazgo')}Hallazgo</button><a class="vc-btn vc-btn--sm" href="#/nueva?finca=${esc(farm.code)}">${icon('calendar')}Visita formal</a>
-        <a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}">${icon('map')}Mapa</a><a class="vc-btn vc-btn--sm" href="#/informe/productor/${esc(farm.code)}">${icon('report')}Informe</a></div></section>
-    ${tabsHtml([['resumen', 'Resumen'], ['suertes', 'Suertes', records.length], ['cronologia', 'Cronología'], ['seguimiento', 'Seguimiento', agendaItems.length], ['evidencias', 'Evidencias', photos.length]], tab)}
-    <div class="vc-stack" data-pane></div>`);
-  const pane = $('[data-pane]', el);
-  const panes = {
-    resumen: () => {
-      const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, openF.filter(x => familyOf(x.category) === k)]).filter(([, , l]) => l.length);
-      const recurrent = Object.entries(findings.reduce((a, f) => ((a[f.category] ??= new Set()).add(civilDate(f.observedAt || '')), a), {})).filter(([, s]) => s.size > 1).sort((a, b) => b[1].size - a[1].size);
-      const due = agendaItems.slice(0, 5);
-      return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Situación actual</h2></div>
-          ${fams.length ? `<div class="vc-famgrid">${fams.map(([k, f, l]) => `<div class="vc-famcard" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-famcard__t">${esc(f.label)}</p>
-            ${[...new Set(l.map(x => x.category))].map(c => { const ls = l.filter(x => x.category === c); return `<p class="vc-famcard__row">${icon(category(c).icon)}<span><strong>${esc(category(c).label)}</strong> · ${esc([...new Set(ls.map(x => x.lotKey ? 'S ' + lotNum(x.lotKey) : 'Finca'))].join(', '))}</span></p>`; }).join('')}</div>`).join('')}</div>`
-            : `<p class="vc-muted">${findings.length ? 'Todos los hallazgos registrados tienen un estado de cierre.' : 'Sin hallazgos registrados.'}</p>`}</section>
-        ${recurrent.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Problemas recurrentes</h2><span class="vc-muted vc-small">observados en más de una fecha</span></div>
-          <div class="vc-chips">${recurrent.map(([c, s]) => `<span class="vc-fam" style="${famVars(c)}">${icon(category(c).icon)}<span>${esc(category(c).label)} · ${plural(s.size, 'fecha')}</span></span>`).join('')}</div></section>` : ''}
-        <section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda del productor</h2></div>${due.length ? `<div class="vc-list">${due.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record, {photos}) : visitRow(a.record)).join('')}</div>` : '<p class="vc-muted">Sin compromisos ni seguimientos programados.</p>'}</section>
-        ${visits[0] ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Última visita formal</h2></div><div class="vc-list">${visitRow(visits[0], {findings: findings.filter(f => f.visitId === visits[0].id).length, photos: photos.filter(p => p.visitId === visits[0].id).length})}</div>
-          ${visits[0].general?.notes ? `<p class="vc-quote">${esc(visits[0].general.notes)}</p>` : ''}</section>` : ''}`;
-    },
-    suertes: () => `<section class="vc-card"><p class="vc-muted vc-small" style="margin-bottom:8px">Datos del Maestro ${esc(reader.version().dataVersion)} (aforo ${fdate(reader.version().aforoDate)}). Tocá una suerte para ver su ficha completa.</p><div class="vc-stack">${records.map(r => {
-      const c = agroCard(r, new Date().toISOString()), fs = findings.filter(f => f.lotKey === r.key), open = fs.filter(f => R.isRealPending(f)).length;
-      const facts = [c.variety, c.area !== null ? fha(c.area) : '', c.age !== null ? ageLabel(c.age) : '', c.type === 'planta' ? 'Planta' : c.cuts ? `Soca · ${c.cuts}.º corte` : '', c.irrigation, c.texture].filter(Boolean);
-      return `<details class="vc-lotrow"><summary><span class="vc-lotnum">${esc(r.identity.lot)}</span><span class="vc-item__body"><span class="vc-item__title">Suerte ${esc(r.identity.lot)} <span class="vc-muted vc-small">· ${esc(r.identity.lotCode)} · ${esc(tenureOf(r))}</span></span>
-          <span class="vc-item__sub">${esc(facts.join(' · ') || 'Sin datos agronómicos')}</span><span class="vc-item__ph">${phenologyHtml(r, new Date().toISOString())}${open ? ` <span class="vc-chip vc-chip--warn">${plural(open, 'seguimiento')}</span>` : ''}</span></span>${icon('chevron')}</summary>
-        <div class="vc-lotrow__body">${agroHtml(r, new Date().toISOString())}<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha de la suerte</a><a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}&suerte=${encodeURIComponent(r.key)}">${icon('map')}Mapa</a></div></div></details>`; }).join('')}</div></section>`,
-    cronologia: () => timelineHtml({visits, findings, followups, photos}),
-    seguimiento: () => followupBoard({findings, followups, photos, visits}),
-    evidencias: () => {
-      const pairs = beforeAfter(findings, followups, photos), live = photos.filter(p => p.thumb || p.blob);
-      const lots = [...new Set(live.map(p => p.lotKey || ''))].sort();
-      return `${pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : ''}
-        <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias por suerte</h2><span class="vc-muted vc-small">${plural(live.length, 'fotografía')}</span></div>
-        ${lots.map(k => group(live.filter(p => (p.lotKey || '') === k).sort((a, b) => byDate(when(a), when(b))), k ? `Suerte ${esc(lotNum(k))}` : 'Finca completa')).join('') || '<p class="vc-muted">Sin fotografías.</p>'}</section>`;
-    },
-  };
-  const render = () => { pane.innerHTML = panes[tab](); hydrate(pane, photos); };
-  el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; $$('[data-tab]', el).forEach(x => x.setAttribute('aria-selected', String(x === t))); history.replaceState(null, '', `#/productor/${farm.code}?tab=${tab}`); render(); }
-    if (e.target.closest('[data-reg]')) { await M.setManualTarget(farm.code, null); location.hash = '#/registrar?accion=hallazgo'; }
+  el.addEventListener('change', e => {
+    if (e.target.matches('[data-zone]')) zone = e.target.value; else if (e.target.matches('[data-system]')) system = e.target.value; else if (e.target.matches('[data-situation]')) situation = e.target.value; else return;
+    shown = PAGE; render();
   });
   render();
 }
 
-/** Cronología: visitas, hallazgos (de visita o de campo), seguimiento, cambios de estado y fotografías. */
-function timelineHtml({visits, findings, followups, photos}) {
-  const ev = [];
-  for (const v of visits) ev.push({at: v.startedAt, kind: 'visita', ic: 'calendar', title: v.followupOf ? 'Visita formal de seguimiento' : 'Visita formal', sub: v.scope === 'finca' ? 'Finca completa' : 'Suertes ' + v.lotKeys.map(lotNum).join(', '), text: v.general?.notes || '', href: '#/visita/' + v.id, by: v.author?.name});
-  for (const f of findings) {
-    ev.push({at: f.observedAt, kind: 'hallazgo', cat: f.category, title: `${f.visitId ? 'Hallazgo' : 'Hallazgo de campo'} · ${category(f.category).label}`, sub: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : 'Finca completa', text: [f.observation, f.diagnosis ? 'Diagnóstico: ' + f.diagnosis : ''].filter(Boolean).join('\n'), href: '#/hallazgo/' + f.id, by: f.author});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: 'flag', title: `${category(f.category).label} → ${stateOf('hallazgo', h.state)}`, sub: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : '', text: h.note, href: '#/hallazgo/' + f.id, by: h.by});
-  }
-  for (const f of followups) {
-    const label = {recomendacion: 'Recomendación emitida', solicitud: 'Solicitud registrada', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'}[f.kind] || 'Registro';
-    ev.push({at: f.kind === 'atencion' ? f.attendedAt || f.createdAt : f.createdAt, kind: f.kind, ic: (KIND[f.kind] || KIND.recomendacion).icon, title: label + (f.category ? ' · ' + requestType(f.category).label : '') + (f.medium ? ' · ' + f.medium : ''), sub: [f.lotKey || f.lotKeys ? R.scopeLabel(f, lotNum) : '', f.kind === 'compromiso' && f.dueDate ? 'para el ' + fdate(f.dueDate) : '', f.responsible].filter(Boolean).join(' · '), text: f.text, href: '#/seguimiento/' + f.id});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, kind: 'estado', ic: stateOf(f.kind, h.state) === 'Verificada' ? 'check' : 'flag', title: `${(KIND[f.kind] || KIND.recomendacion).label} → ${stateOf(f.kind, h.state)}`, sub: f.text, text: h.note, href: '#/seguimiento/' + f.id, by: h.by});
-  }
-  for (const r of [...findings, ...followups]) for (const h of r.followup?.history || []) {
-    ev.push({at: h.at, kind: 'seguimiento', ic: 'calendar', title: ({activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'})[h.action] || 'Seguimiento', sub: [h.dueDate ? 'para el ' + fdate(h.dueDate) : '', r.text || (r.category && !r.kind ? category(r.category).label : '')].filter(Boolean).join(' · '), text: h.reason || h.note || '', href: r.kind ? '#/seguimiento/' + r.id : '#/hallazgo/' + r.id, by: h.by});
-  }
-  const shots = photos.reduce((a, p) => { const k = `${p.visitId || 'campo'}|${civilDate(when(p))}`; (a[k] ??= []).push(p); return a; }, {});
-  for (const list of Object.values(shots)) ev.push({at: list.map(when).sort()[0], kind: 'fotos', ic: 'camera', title: plural(list.length, 'fotografía'), sub: [...new Set(list.map(photoKind))].join(' · '), photos: list.filter(p => p.thumb || p.blob), href: list[0].visitId ? '#/visita/' + list[0].visitId : '#/evidencia/' + list[0].id});
-  ev.sort((a, b) => byDate(a.at, b.at));
-  if (!ev.length) return '<section class="vc-card"><p class="vc-empty">Todavía no hay actividad registrada con este productor.</p></section>';
+/* ---------- Expediente técnico (UX04) ----------
+   Encabezado, indicadores agronómicos del Maestro vigente (ponderados, con denominador y cobertura), gestión técnica
+   por período (cada indicador abre su detalle), situación agronómica, suertes con filtros, cronología integral,
+   seguimiento, solicitudes y evidencias. Los números de gestión salen de dossier-metrics.js: los mismos del informe. */
+const pct = c => c === null || c === undefined ? '—' : `${fnum(c * 100, 1)} %`;
+const zLabel = s => s ? 'Z' + s : '';
+const GKPI = [['visits', 'Visitas formales'], ['attentions', 'Atenciones'], ['findings', 'Hallazgos'], ['evidences', 'Evidencias'], ['recommendations', 'Recomendaciones emitidas'],
+  ['executed', 'Recomendaciones ejecutadas'], ['verified', 'Recomendaciones verificadas'], ['requests', 'Solicitudes'], ['commitments', 'Compromisos acordados'], ['followupsScheduled', 'Seguimientos programados']];
+const GKPI_NOW = [['overdue', 'Vencidos reales'], ['obligations', 'Compromisos y seguimientos vigentes'], ['openFindings', 'Hallazgos sin cierre (informativo)']];
+export const periodBarHtml = p => `<div class="vc-periodbar" data-periodbar><div class="vc-seg vc-seg--wrap" role="group" aria-label="Período">${Object.entries(D.PERIODS).map(([k, l]) => `<button type="button" data-period="${k}" aria-pressed="${p.kind === k}">${esc(l)}</button>`).join('')}</div>
+  ${p.kind === 'rango' ? `<label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-pfrom value="${esc(p.from)}"></label><label class="vc-field vc-field--inline"><span>Hasta</span><input type="date" class="vc-input vc-input--pill" data-pto value="${esc(p.to)}"></label>` : ''}</div>`;
+function agroStrip(agro) {
+  const k = (key, label, value, raw, sub) => `<div class="vc-akpi" data-kpi-agro="${key}" data-value="${raw ?? ''}" tabindex="0" title="${esc(sub || '')}"><dt>${esc(label)}</dt><dd>${value}</dd>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  const tp = agro.tchPrev, te = agro.tchEst, ag = agro.age;
+  return `<dl class="vc-akpis" data-agro-kpis>
+    ${k('area', 'Área vigente', fha(agro.activeArea), agro.activeArea, `${plural(agro.activeLots, 'suerte activa', 'suertes activas')}`)}
+    ${k('lots', 'Suertes', String(agro.lots), agro.lots, 'presentes en el Maestro')}
+    ${k('tchPrev', `TCH ${zLabel(tp.season) || 'zafra anterior'}`, tp.value === null ? 'N/D' : fnum(tp.value, 1), tp.value, tp.value === null ? 'sin TCH ejecutado en el área activa' : `ponderado sobre ${fha(tp.denominator)} (${pct(tp.coverage)} del área activa)`)}
+    ${k('tchEst', `TCH estimado ${zLabel(te.season)}`, te.value === null ? 'N/D' : fnum(te.value, 1), te.value, te.value === null ? 'sin estimado utilizable' : `sobre ${fha(te.denominator)} de molienda (${pct(te.coverage)})${te.pendingArea > 1e-7 ? ` · ${fha(te.pendingArea)} pendientes de estimado` : ''}`)}
+    ${k('age', 'Edad ponderada', ag.value === null ? 'N/D' : `${fnum(ag.value, 1)} meses`, ag.partialValue, ag.value !== null ? `por área activa (${pct(ag.coverage)})` : ag.partialValue === null ? 'sin fechas de siembra o corte' : `cobertura incompleta: ${fha(ag.denominator)} de ${fha(ag.base)} (${pct(ag.coverage)})`)}
+    ${k('riego', 'Área de riego', fha(agro.areaBySystem.riego), agro.areaBySystem.riego, plural(agro.lotsBySystem.riego, 'suerte'))}
+    ${k('secano', 'Área de secano', fha(agro.areaBySystem.secano), agro.areaBySystem.secano, plural(agro.lotsBySystem.secano, 'suerte'))}
+    ${agro.areaBySystem['no identificado'] > 0 ? k('sinSistema', 'Sin sistema identificado', fha(agro.areaBySystem['no identificado']), agro.areaBySystem['no identificado'], plural(agro.lotsBySystem['no identificado'], 'suerte')) : ''}</dl>
+  <p class="vc-muted vc-small" data-agro-note>Datos del Maestro vigente: generación ${esc(agro.dataVersion || '—')}${agro.generatedAt ? ` del ${fdate(agro.generatedAt)}` : ''} · TCH estimado del aforo ${fdate(agro.aforoDate)} · ponderaciones por área válida, sin promedios simples ni valores extrapolados.</p>`;
+}
+const recHref = r => r.masterSnapshot || r.lotSources ? '#/visita/' + r.id : r.kind ? '#/seguimiento/' + r.id : r.category && r.observedAt ? '#/hallazgo/' + r.id : '#/evidencia/' + r.id;
+function situationHtml(sit) {
+  if (!sit.length) return `<section class="vc-card" data-situation><div class="vc-card__head"><h2>${icon('gestion')}Situación agronómica</h2></div><p class="vc-muted">Sin hallazgos en el período.</p></section>`;
+  const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, sit.filter(x => x.family === k)]).filter(([, , l]) => l.length);
+  const sev = o => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(' · ') || '—';
+  return `<section class="vc-card" data-situation><div class="vc-card__head"><h2>${icon('gestion')}Situación agronómica</h2><span class="vc-muted vc-small">hallazgos del período por familia y categoría</span></div>
+    <div class="vc-tablewrap"><table class="vc-table vc-sit"><thead><tr><th>Categoría</th><th>Hallazgos</th><th>Fechas distintas</th><th>Suertes</th><th>Finca completa</th><th>Severidad registrada</th><th>Última observación</th><th>Recomendaciones</th><th>Sistema</th></tr></thead><tbody>
+    ${fams.map(([k, f, list]) => `<tr class="vc-sit__fam" style="--fam:${f.color};--fam-soft:${f.soft}"><th colspan="9">${esc(f.label)}</th></tr>${list.map(x => `<tr data-sit-cat="${esc(x.category)}" data-recurrence="${x.recurrence}" style="${famVars(x.category)}">
+      <td><span class="vc-fam">${icon(category(x.category).icon)}<span>${esc(category(x.category).label)}</span></span></td><td>${x.count}${x.open ? ` <span class="vc-muted vc-small">(${x.open} sin cierre)</span>` : ''}</td><td>${x.recurrence}</td>
+      <td>${esc(x.lots.map(lotNum).join(', ') || '—')}</td><td>${x.fincaCompleta || '—'}</td><td>${esc(sev(x.severities))}</td><td>${fdate(x.last)}</td>
+      <td>${x.recommendations ? `${x.recommendations} · ${esc(Object.entries(x.recStates).map(([s, n]) => `${s} ${n}`).join(', '))}` : '—'}</td><td>${esc(D.SYSTEM_LABEL[x.system])}</td></tr>`).join('')}`).join('')}
+    </tbody></table></div></section>
+    <p class="vc-muted vc-small">Son conteos de registros del técnico: no miden la extensión del daño ni su efecto en el rendimiento. Un hallazgo de finca completa no se atribuye a cada suerte.</p>`;
+}
+export async function viewProducer(code, params = new URLSearchParams()) {
+  const {reader} = await maestro(), farm = reader.farm(code); if (!farm) throw Error('Productor no encontrado en el Maestro.');
+  const d = await dossierData(farm.code), {visits, findings, followups, photos} = d;
+  visits.sort((a, b) => byDate(a.startedAt, b.startedAt));
+  const records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent'), recByKey = new Map(records.map(r => [r.key, r]));
+  const agro = D.agronomicSummary(records, {version: {...reader.version(), generatedAt: reader.view?.generatedAt || null}}), farmSys = D.farmSystem(records);
+  // «Sin cierre» es información agronómica, no una obligación. Pendientes reales: compromisos y seguimientos activados.
+  const openF = findings.filter(f => !isFinal('hallazgo', f.status)), agendaItems = R.agenda({findings, followups, visits}), overdue = agendaItems.filter(a => a.overdue);
+  const lastAt = [...visits.map(v => v.startedAt), ...findings.map(f => f.observedAt), ...followups.map(f => f.attendedAt || f.createdAt), ...photos.map(when)].sort(byDate)[0];
+  const requests = followups.filter(f => f.kind === 'solicitud' && !f.removedFromVisit);
+  const byId = new Map([...visits, ...findings, ...followups, ...photos].map(x => [x.id, x]));
+  let tab = params.get('tab') || 'resumen', period = D.periodRange(params.get('p') || 'todo', {from: params.get('desde') || '', to: params.get('hasta') || ''}), kpiSel = '', tl = {lot: '', type: '', category: ''}, lf = {q: '', state: '', sys: '', find: false, cut: '', sort: 'lot'};
+  const inPeriod = () => { const inP = iso => { const x = civilDate(iso || ''); return !!x && x >= (period.from || '') && x <= period.to; }; return {visits: visits.filter(v => inP(v.startedAt)), findings: findings.filter(f => inP(f.observedAt))}; };
+  const el = mount(`<section class="vc-card vc-dossier">
+      <div class="vc-dossier__id"><span class="vc-avatar vc-avatar--lg">${esc(initials(farm.name))}</span><div style="min-width:0"><p class="vc-eyebrow">Expediente técnico</p><h1>${esc(farm.name)}</h1>
+        <p class="vc-muted">${esc([`Cód. ${farm.code}`, [...new Set(records.map(r => r.farm.zone))].join(', '), [...new Set(records.map(tenureOf))].join(' / '), farmSys !== 'no identificado' ? D.SYSTEM_LABEL[farmSys] : ''].filter(Boolean).join(' · '))}</p></div></div>
+      <p class="vc-dossier__state">${lastAt ? `Última atención ${fdate(lastAt)} (${relTime(lastAt)})` : 'Sin atención registrada en este teléfono'} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'hallazgo sin cierre', 'hallazgos sin cierre')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'seguimiento vencido', 'seguimientos vencidos')}</strong>` : ''}</p>
+      <div class="vc-dossier__acts"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-reg>${icon('hallazgo')}Hallazgo</button><a class="vc-btn vc-btn--sm" href="#/nueva?finca=${esc(farm.code)}">${icon('calendar')}Visita formal</a>
+        <a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}">${icon('map')}Mapa</a><a class="vc-btn vc-btn--sm" href="#/informe/productor/${esc(farm.code)}" data-dossier-report>${icon('report')}Informe</a></div>
+      ${agroStrip(agro)}</section>
+    ${tabsHtml([['resumen', 'Resumen'], ['suertes', 'Suertes', records.length], ['cronologia', 'Cronología'], ['seguimiento', 'Seguimiento', agendaItems.length], ['solicitudes', 'Solicitudes', requests.length], ['evidencias', 'Evidencias', photos.length]], tab)}
+    <div class="vc-stack" data-pane></div>`);
+  const pane = $('[data-pane]', el);
+  const itemHtml = r => `<div data-kpi-item>${r.masterSnapshot || r.lotSources ? visitRow(r, {findings: findings.filter(f => f.visitId === r.id).length}) : r.kind ? followupRow(r) : r.category && r.observedAt ? findingRow(r, {photos}) : `<div class="vc-gallery">${photoTile(r, {href: '#/evidencia/' + esc(r.id)})}</div>`}</div>`;
+  const panes = {
+    resumen: () => {
+      const g = D.gestionKpis(d, period), P = inPeriod();
+      const btn = ([k, l]) => `<button type="button" class="vc-gkpi" data-gkpi="${k}" data-n="${g[k].n}" aria-pressed="${kpiSel === k}"><span>${esc(l)}</span><strong>${g[k].n}</strong></button>`;
+      const fams = Object.entries(FAMILIES).map(([k, f]) => [k, f, openF.filter(x => familyOf(x.category) === k)]).filter(([, , l]) => l.length);
+      const due = agendaItems.slice(0, 5);
+      return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('clipboard')}Gestión técnica</h2><span class="vc-muted vc-small">${esc(D.periodLabel(period).replace(/(\d{4}-\d{2}-\d{2})/g, m => fdate(m)))}</span></div>
+          ${periodBarHtml(period)}
+          <div class="vc-gkpis">${GKPI.map(btn).join('')}</div>
+          <p class="vc-label" style="margin-top:10px">Al día de consulta</p><div class="vc-gkpis vc-gkpis--now">${GKPI_NOW.map(btn).join('')}</div>
+          <p class="vc-muted vc-small">Cada registro cuenta una vez en su tipo. Vencidos, obligaciones vigentes y hallazgos sin cierre describen el estado actual: el historial no permite reconstruir con certeza el estado de una fecha pasada.</p>
+          <div data-kpi-detail>${kpiSel ? `<p class="vc-label">${esc([...GKPI, ...GKPI_NOW].find(x => x[0] === kpiSel)[1])} · ${g[kpiSel].n}</p><div class="vc-list">${g[kpiSel].ids.map(id => byId.get(id)).filter(Boolean).map(itemHtml).join('') || '<p class="vc-muted">Sin registros.</p>'}</div>` : ''}</div></section>
+        <section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Situación actual</h2><span class="vc-muted vc-small">hallazgos sin cierre</span></div>
+          ${fams.length ? `<div class="vc-famgrid">${fams.map(([k, f, l]) => `<div class="vc-famcard" style="--fam:${f.color};--fam-soft:${f.soft}"><p class="vc-famcard__t">${esc(f.label)}</p>
+            ${[...new Set(l.map(x => x.category))].map(c => { const ls = l.filter(x => x.category === c); return `<p class="vc-famcard__row">${icon(category(c).icon)}<span><strong>${esc(category(c).label)}</strong> · ${esc([...new Set(ls.map(x => x.lotKey ? 'S ' + lotNum(x.lotKey) : 'Finca'))].join(', '))}</span></p>`; }).join('')}</div>`).join('')}</div>`
+            : `<p class="vc-muted">${findings.length ? 'Todos los hallazgos registrados tienen un estado de cierre.' : 'Sin hallazgos registrados.'}</p>`}</section>
+        ${situationHtml(D.agronomicSituation(P.findings, followups, {recordOf: k => recByKey.get(k), farmSys}))}
+        <section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda del productor</h2></div>${due.length ? `<div class="vc-list">${due.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record, {photos}) : visitRow(a.record)).join('')}</div>` : '<p class="vc-muted">Sin compromisos ni seguimientos programados.</p>'}</section>
+        ${visits[0] ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Última visita formal</h2></div><div class="vc-list">${visitRow(visits[0], {findings: findings.filter(f => f.visitId === visits[0].id).length, photos: photos.filter(p => p.visitId === visits[0].id).length})}</div>
+          ${visits[0].general?.notes ? `<p class="vc-quote">${esc(visits[0].general.notes)}</p>` : ''}</section>` : ''}`;
+    },
+    suertes: () => {
+      const states = [...new Set(records.map(r => r.state.operationalState).filter(Boolean))].sort();
+      return `<section class="vc-card"><div class="vc-toolbar vc-toolbar--wrap"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Suerte, código o variedad" data-lq value="${esc(lf.q)}"></label>
+          <select class="vc-input vc-input--pill" data-lstate aria-label="Estado productivo"><option value="">Todo estado</option>${states.map(s => `<option ${s === lf.state ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+          <select class="vc-input vc-input--pill" data-lsys aria-label="Sistema"><option value="">Riego y secano</option>${['riego', 'secano', 'no identificado'].map(s => `<option value="${s}" ${s === lf.sys ? 'selected' : ''}>${D.SYSTEM_LABEL[s]}</option>`).join('')}</select>
+          <select class="vc-input vc-input--pill" data-lcut aria-label="Corte"><option value="">Planta y soca</option>${[['planta', 'Planta'], ['soca', 'Soca']].map(([v, l]) => `<option value="${v}" ${v === lf.cut ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select class="vc-input vc-input--pill" data-lsort aria-label="Ordenar"><option value="lot">Orden: n.º de suerte</option>${LOT_SORTS.map(([v, l]) => `<option value="${v}" ${v === lf.sort ? 'selected' : ''}>Orden: ${l}</option>`).join('')}</select>
+          <label class="vc-check"><input type="checkbox" data-lfind ${lf.find ? 'checked' : ''}><span>Con hallazgos</span></label><span class="vc-muted vc-small" data-lcount></span></div>
+        <p class="vc-muted vc-small" style="margin:8px 0">Datos del Maestro ${esc(reader.version().dataVersion)} (aforo ${fdate(reader.version().aforoDate)}). Los hallazgos de finca completa no se cuentan en cada suerte. Tocá una suerte para ver su ficha.</p><div class="vc-stack" data-lots></div></section>`;
+    },
+    cronologia: () => {
+      const ev = D.integralEvents(d), lots = [...new Set(ev.flatMap(e => e.lots))].sort((a, b) => (parseInt(lotNum(a)) || 0) - (parseInt(lotNum(b)) || 0)), cats = [...new Set(ev.map(e => e.category).filter(Boolean))], types = [...new Set(ev.map(e => e.type))];
+      const sel = (attr, label, opts, cur) => `<select class="vc-input vc-input--pill" ${attr} aria-label="${label}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+      return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('timeline')}Cronología integral</h2><span class="vc-muted vc-small">fecha de ocurrencia; se indica el registro cuando difiere</span></div>${periodBarHtml(period)}
+        <div class="vc-toolbar vc-toolbar--wrap" style="margin-top:8px">${sel('data-tl-lot', 'Suerte', [['', 'Todas las suertes'], ['finca', 'Finca completa'], ...lots.map(k => [k, 'Suerte ' + lotNum(k)])], tl.lot)}
+          ${sel('data-tl-type', 'Tipo', [['', 'Todos los tipos'], ...Object.entries(D.EVENT_TYPES).filter(([k]) => types.includes(k))], tl.type)}${sel('data-tl-cat', 'Categoría', [['', 'Todas las categorías'], ...cats.map(c => [c, category(c).label])], tl.category)}</div></section>
+        ${timelineHtml(D.filterEvents(ev, {...tl, period}), byId)}`;
+    },
+    seguimiento: () => { const m = D.managementStates(followups);
+      const c = (l, list) => `<div><dt>${esc(l)}</dt><dd>${list.length}</dd></div>`;
+      return `<section class="vc-card" data-mgmt><div class="vc-card__head"><h2>${icon('seguimiento')}Estado de la gestión</h2><span class="vc-muted vc-small">cada dato es propio: nada se deduce de otro</span></div>
+        <dl class="vc-mgmt">${c('Recomendaciones emitidas', m.recEmitted)}${c('Recomendaciones ejecutadas', m.recExecuted)}${c('Recomendaciones verificadas', m.recVerified)}${c('Solicitudes gestionadas', m.reqManaged)}${c('Solicitudes con entregas', m.reqDelivered)}${c('Compromisos cumplidos', m.comFulfilled)}${c('Compromisos abiertos', m.comOpen)}${c('Recomendaciones sin seguimiento (válido)', m.noFollowup)}</dl></section>
+        ${followupBoard({findings, followups, photos, visits})}`; },
+    solicitudes: () => requestsHtml(requests),
+    evidencias: () => {
+      const pairs = beforeAfter(findings, followups, photos), live = photos.filter(p => p.thumb || p.blob), thumbOnly = live.filter(p => !p.blob);
+      const lots = [...new Set(live.map(p => p.lotKey || ''))].sort();
+      return `${pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2><span class="vc-muted vc-small">solo pares reales: hallazgo y seguimiento de su recomendación</span></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : ''}
+        <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias por suerte</h2><span class="vc-muted vc-small">${plural(live.length, 'fotografía')}</span></div>
+        ${thumbOnly.length ? `<p class="vc-note">${icon('info')}<span>${plural(thumbOnly.length, 'evidencia se muestra', 'evidencias se muestran')} con miniatura: el original no está en este teléfono (sin original local).</span></p>` : ''}
+        ${lots.map(k => group(live.filter(p => (p.lotKey || '') === k).sort((a, b) => byDate(when(a), when(b))), k ? `Suerte ${esc(lotNum(k))}` : 'Finca completa')).join('') || '<p class="vc-muted">Sin fotografías.</p>'}</section>`;
+    },
+  };
+  const lotsList = () => {
+    const box = $('[data-lots]', pane); if (!box) return;
+    const now = new Date().toISOString(), q = lf.q.trim().toLowerCase();
+    const shown = records.filter(r => { const fs = findings.filter(f => f.lotKey === r.key).length;
+      return (!q || r.identity.lot.toLowerCase() === q || String(r.identity.lotCode).toLowerCase().includes(q) || String(r.attributes.variety || '').toLowerCase().includes(q)) && (!lf.state || r.state.operationalState === lf.state)
+        && (!lf.sys || D.irrigationClass(r.attributes.irrigationType) === lf.sys) && (!lf.find || fs > 0)
+        && (!lf.cut || cutClass(agroCard(r, now)) === lf.cut); });
+    if (lf.sort !== 'lot') { const val = r => { const c = agroCard(r, now); return {area: c.area, age: c.age, cut: c.type === 'planta' ? 0 : c.cuts, tchPrev: c.tchPrev, tchEst: c.tchEst}[lf.sort]; };
+      // Mayor a menor; las suertes sin el dato van al final (nunca se les inventa un valor).
+      shown.sort((a, b) => { const x = val(a), y = val(b); return (x == null) - (y == null) || (y ?? 0) - (x ?? 0); }); }
+    $('[data-lcount]', pane).textContent = `${shown.length} de ${records.length} suertes`;
+    box.innerHTML = shown.map(r => {
+      const c = agroCard(r, now), fs = findings.filter(f => f.lotKey === r.key), open = fs.filter(f => R.isRealPending(f)).length, sys = D.irrigationClass(r.attributes.irrigationType);
+      const facts = [c.variety, c.area !== null ? fha(c.area) : '', c.age !== null ? ageLabel(c.age) : '', c.type === 'planta' ? 'Planta' : c.cuts ? `Soca · ${c.cuts}.º corte` : '', c.irrigation, c.texture].filter(Boolean);
+      const tch = [c.tchPrev ? `TCH ${zLabel(c.prevSeason)} ${fnum(c.tchPrev, 1)}` : '', c.tchEst ? `TCH est. ${zLabel(c.estSeason)} ${fnum(c.tchEst, 1)}` : ''].filter(Boolean).join(' · ');
+      return `<details class="vc-lotrow" data-lot="${esc(r.key)}" data-sys="${sys}" data-state="${esc(r.state.operationalState || '')}" data-find="${fs.length}"><summary><span class="vc-lotnum">${esc(r.identity.lot)}</span><span class="vc-item__body"><span class="vc-item__title">Suerte ${esc(r.identity.lot)} <span class="vc-muted vc-small">· ${esc(r.identity.lotCode)} · ${esc(tenureOf(r))}${r.state.operationalState ? ' · ' + esc(r.state.operationalState) : ''}</span></span>
+          <span class="vc-item__sub">${esc(facts.join(' · ') || 'Sin datos agronómicos')}</span>${tch ? `<span class="vc-item__sub vc-lotrow__tch">${esc(tch)}</span>` : ''}<span class="vc-item__ph">${phenologyHtml(r, now)}${fs.length ? ` <span class="vc-chip">${plural(fs.length, 'hallazgo')}</span>` : ''}${open ? ` <span class="vc-chip vc-chip--warn">${plural(open, 'seguimiento')}</span>` : ''}</span></span>${icon('chevron')}</summary>
+        <div class="vc-lotrow__body">${agroHtml(r, now)}<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha de la suerte</a><a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}&suerte=${encodeURIComponent(r.key)}">${icon('map')}Mapa</a>${fs.length ? `<a class="vc-btn vc-btn--sm" href="#/suerte/${encodeURIComponent(r.key)}">${icon('alert')}${plural(fs.length, 'registro')}</a>` : ''}</div></div></details>`; }).join('') || '<p class="vc-empty">Sin suertes con estos filtros.</p>';
+  };
+  const url = () => { const q = new URLSearchParams({tab}); if (period.kind !== 'todo') q.set('p', period.kind); if (period.kind === 'rango') { q.set('desde', period.from); q.set('hasta', period.to); } history.replaceState(null, '', `#/productor/${farm.code}?${q}`);
+    const rep = $('[data-dossier-report]', el); if (rep) rep.href = `#/informe/productor/${farm.code}?${new URLSearchParams(period.kind === 'rango' ? {p: 'rango', desde: period.from, hasta: period.to} : {p: period.kind})}`; };
+  const render = () => { pane.innerHTML = panes[tab](); hydrate(pane, photos); if (tab === 'suertes') lotsList(); if (tab === 'solicitudes') fillDocs(pane, requests); url(); };
+  el.addEventListener('click', async e => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; $$('[data-tab]', el).forEach(x => x.setAttribute('aria-selected', String(x === t))); render(); }
+    const p = e.target.closest('[data-period]'); if (p) { period = D.periodRange(p.dataset.period, {from: period.from || D.periodRange('30d').from, to: period.kind === 'todo' ? R.today() : period.to}); render(); }
+    const k = e.target.closest('[data-gkpi]'); if (k) { kpiSel = kpiSel === k.dataset.gkpi ? '' : k.dataset.gkpi; render(); }
+    if (e.target.closest('[data-reg]')) { await M.setManualTarget(farm.code, null); location.hash = '#/registrar?accion=hallazgo'; }
+  });
+  el.addEventListener('change', e => {
+    const x = e.target;
+    if (x.matches('[data-pfrom],[data-pto]')) { const f = $('[data-pfrom]', el)?.value, to = $('[data-pto]', el)?.value; if (f && to) { period = D.periodRange('rango', {from: f, to}); render(); } return; }
+    if (x.matches('[data-tl-lot]')) tl.lot = x.value; else if (x.matches('[data-tl-type]')) tl.type = x.value; else if (x.matches('[data-tl-cat]')) tl.category = x.value;
+    else if (x.matches('[data-lstate]')) { lf.state = x.value; lotsList(); return; } else if (x.matches('[data-lsys]')) { lf.sys = x.value; lotsList(); return; } else if (x.matches('[data-lfind]')) { lf.find = x.checked; lotsList(); return; } else if (x.matches('[data-lcut]')) { lf.cut = x.value; lotsList(); return; } else if (x.matches('[data-lsort]')) { lf.sort = x.value; lotsList(); return; } else return;
+    render();
+  });
+  el.addEventListener('input', e => { if (e.target.matches('[data-lq]')) { lf.q = e.target.value; lotsList(); } });
+  render();
+}
+
+/** Solicitudes del productor: consolidado por concepto y unidad (nunca se suman unidades distintas) y, por solicitud,
+ *  reservas SIAGRI, entregas parciales y soportes documentales. Solicitud ≠ reserva ≠ entrega ≠ ejecución agronómica. */
+function requestsHtml(requests) {
+  if (!requests.length) return '<section class="vc-card"><p class="vc-empty">Sin solicitudes registradas para este productor.</p></section>';
+  const q = (n, u) => n === null || n === undefined ? '—' : `${fnum(n, 3)} ${u || ''}`.trim();
+  const sup = D.supplyByConcept(requests);
+  return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('clipboard')}Solicitado, reservado y entregado</h2><span class="vc-muted vc-small">por concepto y unidad</span></div>
+      <div class="vc-tablewrap"><table class="vc-table" data-supply><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar</th><th>Saldo</th><th>Solicitudes</th></tr></thead><tbody>
+      ${sup.map(t => `<tr data-supply-unit="${esc(t.unit)}"><td>${esc(t.name || '—')}</td><td>${q(t.requested, t.unit)}</td><td>${q(t.reserved, t.unit)}</td><td>${q(t.delivered, t.unit)}</td><td>${q(t.toReserve, t.unit)}</td><td>${q(t.toDeliver, t.unit)}</td><td>${q(t.balance, t.unit)}</td><td>${t.requests.length}</td></tr>`).join('')}</tbody></table></div>
+      <p class="vc-muted vc-small">Las unidades distintas quedan en filas distintas. Las reservas anuladas no suman. Una entrega no implica ejecución agronómica: esa se registra en la recomendación o en el hallazgo.</p></section>
+    ${[...requests].sort((a, b) => byDate(a.createdAt, b.createdAt)).map(f => { const res = R.reservationsOf(f);
+      return `<section class="vc-card vc-reqcard"><div class="vc-list">${followupRow(f)}</div><p class="vc-muted vc-small">${esc(stateOf('solicitud', f.state))} · registrada ${fdate(f.createdAt)}${R.requiredDateOf(f) ? ' · requerida por el productor ' + fdate(R.requiredDateOf(f)) : ''} · <span data-docs="${esc(f.id)}">soportes…</span></p>
+        ${res.length ? `<div class="vc-tablewrap"><table class="vc-table vc-table--sm"><thead><tr><th>Reserva</th><th>Fecha</th><th>Estado</th><th>Concepto</th><th>Reservado</th><th>Entregado</th><th>Pendiente</th></tr></thead><tbody>${res.flatMap(r => R.reservationTotals(r, f).map((t, i) => `<tr><td>${i ? '' : esc(r.number)}</td><td>${i ? '' : fdate(r.date)}</td><td>${i ? '' : esc(R.reservationState(r, f))}</td><td>${esc(t.name)}</td><td>${q(t.reserved, t.unit)}</td><td>${q(t.delivered, t.unit)}</td><td>${r.annulledAt ? '—' : q(t.pending, t.unit)}</td></tr>`)).join('')}</tbody></table></div>
+          ${res.some(r => (r.deliveries || []).some(x => !x.removedAt)) ? `<p class="vc-label" style="margin-top:6px">Entregas parciales</p><ul class="vc-deliv">${res.flatMap(r => (r.deliveries || []).filter(x => !x.removedAt).map(x => `<li>${fdate(x.date)} · ${esc(r.number)} · ${esc((x.items || []).map(i => `${fnum(i.quantity, 3)} ${i.unit || ''} ${i.name}`.replace(/ +/g, ' ')).join('; '))}</li>`)).join('')}</ul>` : ''}` : '<p class="vc-muted vc-small">Sin reservas registradas.</p>'}</section>`; }).join('')}`;
+}
+async function fillDocs(root, requests) {
+  for (const f of requests) { const n = await DOC.documentsOf('followups', f.id).then(l => l.filter(x => !x.removedAt).length).catch(() => null); const s = root.querySelector(`[data-docs="${CSS.escape(f.id)}"]`); if (s) s.textContent = n === null ? 'soportes no disponibles' : n ? plural(n, 'soporte documental', 'soportes documentales') : 'sin soportes documentales'; }
+}
+
+/** Cronología integral (eventos de dossier-metrics, sin duplicados) con el texto de cada registro original. */
+function timelineHtml(events, byId) {
+  if (!events.length) return '<section class="vc-card"><p class="vc-empty">Sin actividad registrada con estos filtros.</p></section>';
+  const href = e => ({visits: '#/visita/', findings: '#/hallazgo/', followups: '#/seguimiento/', photos: '#/evidencia/'})[e.ref.store] + e.ref.id;
+  const lots = e => e.finca ? 'Finca completa' : e.lots.length > 1 ? 'Suertes ' + e.lots.map(lotNum).join(', ') : e.lots.length ? 'Suerte ' + lotNum(e.lots[0]) : '';
+  const PLAN = {activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'};
+  const OPEN = {recomendacion: 'Recomendación emitida', solicitud: 'Solicitud registrada', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'};
+  const view = e => { const r = byId.get(e.ref.id) || {};
+    switch (e.type) {
+      case 'visita': return {ic: 'calendar', title: r.followupOf ? 'Visita formal de seguimiento' : 'Visita formal', sub: e.finca ? 'Finca completa' : 'Suertes ' + e.lots.map(lotNum).join(', '), text: r.general?.notes || ''};
+      case 'hallazgo': return {cat: e.category, title: `${r.visitId ? 'Hallazgo' : 'Hallazgo de campo'} · ${category(e.category).label}`, sub: lots(e), text: [r.observation, r.diagnosis ? 'Diagnóstico: ' + r.diagnosis : ''].filter(Boolean).join('\n')};
+      case 'estado': case 'verificacion': case 'actualizacion': { const who = e.ref.store === 'findings' ? category(e.category).label : (KIND[e.kind] || KIND.recomendacion).label;
+        return {ic: e.type === 'verificacion' ? 'check' : 'flag', title: e.type === 'actualizacion' ? `${who} · actualización` : `${who} → ${e.state}`, sub: e.ref.store === 'findings' ? lots(e) : r.text || '', text: e.note}; }
+      case 'recomendacion': case 'solicitud': case 'compromiso': case 'atencion': return {ic: (KIND[e.type] || KIND.recomendacion).icon, title: OPEN[e.type] + (r.category ? ' · ' + requestType(r.category).label : '') + (r.medium ? ' · ' + r.medium : ''),
+        sub: [r.lotKey || r.lotKeys ? R.scopeLabel(r, lotNum) : e.type === 'atencion' && !r.producerCode ? 'General (sin finca)' : '', r.kind === 'compromiso' && r.dueDate ? 'para el ' + fdate(r.dueDate) : '', r.responsible].filter(Boolean).join(' · '), text: r.text};
+      case 'reserva': return {ic: 'archive', title: `Reserva SIAGRI ${e.number}${e.annulled ? ' (anulada)' : ''}`, sub: r.text || '', text: ''};
+      case 'entrega': return {ic: 'check', title: `Entrega de la reserva ${e.number}`, sub: r.text || '', text: e.items.map(i => `${fnum(i.quantity, 3)} ${i.unit || ''} ${i.name}`.replace(/ +/g, ' ')).join('; ')};
+      case 'seguimiento': return {ic: 'calendar', title: PLAN[e.action] || 'Seguimiento', sub: [e.due ? 'para el ' + fdate(e.due) : '', r.text || (r.category && !r.kind ? category(r.category).label : '')].filter(Boolean).join(' · '), text: e.note};
+      case 'evidencia': { const list = e.photoIds.map(id => byId.get(id)).filter(Boolean); return {ic: 'camera', title: plural(e.count, 'fotografía'), sub: [lots(e), ...new Set(list.map(photoKind))].filter(Boolean).join(' · '), photos: list.filter(p => p.thumb || p.blob)}; }
+      default: return {ic: 'flag', title: D.EVENT_TYPES[e.type] || 'Registro', sub: '', text: ''};
+    } };
+  const ev = [...events].sort((a, b) => byDate(a.at, b.at));
   let month = '';
-  return `<section class="vc-card"><ol class="vc-timeline">${ev.map(e => {
-    const m = fdate(e.at).slice(3), head = m !== month ? `<li class="vc-timeline__month">${esc(m)}</li>` : ''; month = m;
-    return `${head}<li class="vc-timeline__ev vc-timeline__ev--${e.kind}" style="${e.cat ? famVars(e.cat) : ''}"><span class="vc-timeline__dot">${icon(e.cat ? category(e.cat).icon : e.ic)}</span>
-      <a class="vc-timeline__body" href="${e.href}"><span class="vc-timeline__when">${fdt(e.at)}${e.by ? ' · ' + esc(e.by) : ''}</span><strong>${esc(e.title)}</strong>${e.sub ? `<span class="vc-muted">${esc(e.sub)}</span>` : ''}
-      ${e.text ? `<span class="vc-timeline__text">${esc(e.text)}</span>` : ''}${e.photos?.length ? `<span class="vc-thumbs">${e.photos.slice(0, 6).map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a></li>`;
+  return `<section class="vc-card"><ol class="vc-timeline">${ev.map(e => { const v = view(e), m = fdate(e.at).slice(3), head = m !== month ? `<li class="vc-timeline__month">${esc(m)}</li>` : ''; month = m;
+    const reg = e.registeredAt && civilDate(e.registeredAt) !== civilDate(e.at) ? ` · registrado ${fdate(e.registeredAt)}` : '', upd = e.updatedAt && civilDate(e.updatedAt) !== civilDate(e.registeredAt || e.at) ? ` · actualizado ${fdate(e.updatedAt)}` : '';
+    return `${head}<li class="vc-timeline__ev vc-timeline__ev--${e.type}" data-ev-type="${e.type}" style="${v.cat ? famVars(v.cat) : ''}"><span class="vc-timeline__dot">${icon(v.cat ? category(v.cat).icon : v.ic)}</span>
+      <a class="vc-timeline__body" href="${href(e)}"><span class="vc-timeline__when">${fdt(e.at)}${e.by ? ' · ' + esc(e.by) : ''}${reg}${upd}</span><strong>${esc(v.title)}</strong>${v.sub ? `<span class="vc-muted">${esc(v.sub)}</span>` : ''}
+      ${v.text ? `<span class="vc-timeline__text">${esc(v.text)}</span>` : ''}${v.photos?.length ? `<span class="vc-thumbs">${v.photos.slice(0, 6).map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a></li>`;
   }).join('')}</ol></section>`;
 }
 
@@ -199,7 +342,7 @@ function followupBoard({findings, followups, photos, visits = []}) {
     ${byState.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('gestion')}Hallazgos por estado</h2></div>
       <div class="vc-stages">${byState.map(([l, list]) => `<div class="vc-stage"><p class="vc-stage__t">${esc(l)} <span class="vc-muted">${list.length}</span></p><div class="vc-stack">${list.map(f => findingRow(f, {photos})).join('')}</div></div>`).join('')}</div></section>` : ''}
     ${kinds.map(([k, list]) => list.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon(KIND[k].icon)}${KIND[k].plural}</h2><span class="vc-muted vc-small">${list.length}</span></div><div class="vc-list">${list.map(followupRow).join('')}</div></section>` : '').join('')}
-    <p class="vc-muted vc-small">Una recomendación no es una labor ejecutada y una solicitud atendida no es una ejecución agronómica: la ejecución y la verificación las declara el técnico con su nota y evidencia.</p>`;
+    <p class="vc-muted vc-small">Una recomendación no es una labor ejecutada y una solicitud atendida no es una ejecución agronómica: la ejecución y la verificación las declara el técnico con su nota y evidencia. El seguimiento es opcional, salvo los compromisos acordados.</p>`;
 }
 
 /* ---------- Ficha de suerte ---------- */

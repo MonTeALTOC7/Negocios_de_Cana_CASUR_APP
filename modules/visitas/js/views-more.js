@@ -415,7 +415,7 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
         followups: scoped.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at)))};
       const lotsOpts = pf.productor ? reader.lotsOf(pf.productor).filter(r => r.state.presence !== 'absent').map(r => [r.key, 'Suerte ' + r.identity.lot]) : [];
       opts = {zona: [...new Set([...data.visits, ...data.findings, ...data.followups].map(zoneOf).filter(Boolean))].sort().map(z => [z, z]), productor: producersAll, suerte: lotsOpts,
-        sistema: ['riego', 'secano', 'ventana', 'mixto', 'no identificado'].map(k => [k, DM.SYSTEM_LABEL[k]]), categoria: [...new Set(data.findings.map(f => f.category))].map(c => [c, category(c).label]).sort((a, b) => a[1].localeCompare(b[1])),
+        sistema: ['riego', 'secano', 'mixto', 'no identificado'].map(k => [k, DM.SYSTEM_LABEL[k]]), categoria: [...new Set(data.findings.map(f => f.category))].map(c => [c, category(c).label]).sort((a, b) => a[1].localeCompare(b[1])),
         tipo: Object.entries(DM.SCOPE_TYPES), estado: Object.entries(DM.SCOPE_STATES)};
       const q = new URLSearchParams(PF.filter(k => pf[k]).map(k => [k, pf[k]])).toString();
       history.replaceState(null, '', `#/informe/${kind === 'tecnico' ? 'tecnico' : 'periodo'}/${pr.from}_${pr.to}${q ? '?' + q : ''}`);

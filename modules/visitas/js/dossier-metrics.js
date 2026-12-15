@@ -25,18 +25,28 @@ const DAYS_PER_MONTH = 30.4375;   // misma duración mensual del Cronológico
 const round = (n, d = 2) => n === null ? null : Math.round(n * 10 ** d) / 10 ** d;
 
 /* ---------- Sistema productivo ---------- */
-/* Catálogo oficial de tipos de riego del Maestro (docs/MAESTRO_UX14_ZONA.md y MAESTRO_REFINAMIENTO_CIERRE.md): Riego =
-   Gravedad, Goteo, Aspersión, Mini-Aspersión y Pivote; Secano; Ventana se conserva tal como viene en la fuente, sin
-   reclasificar. Un valor ausente o desconocido NUNCA se clasifica como riego: queda «no identificado». */
-export const IRRIGATION_CATALOG = Object.freeze({
-  gravedad: 'riego', goteo: 'riego', aspersion: 'riego', miniaspersion: 'riego', pivote: 'riego',
-  secano: 'secano', ventana: 'ventana',
-});
+/* Catálogo oficial de tipos de riego del Maestro (docs/MAESTRO_UX14_ZONA.md y MAESTRO_REFINAMIENTO_CIERRE.md). El
+   SISTEMA PRODUCTIVO tiene solo dos clases conocidas: riego (Gravedad, Goteo, Aspersión, Mini-Aspersión, Pivote y
+   Ventana; Producción cuenta Ventana dentro de `areaRiego`, p. ej. Amayo 31,64 ha) y secano. El TIPO de riego se
+   conserva aparte como desglose (`irrigationTypeLabel`, `areaByType`) y no se confunde con el sistema. Un valor
+   ausente o desconocido NUNCA se clasifica como riego: queda «no identificado». */
+const TYPES = [['gravedad', 'Gravedad', 'riego'], ['goteo', 'Goteo', 'riego'], ['aspersion', 'Aspersión', 'riego'], ['miniaspersion', 'Mini-Aspersión', 'riego'],
+  ['pivote', 'Pivote', 'riego'], ['ventana', 'Ventana', 'riego'], ['secano', 'Secano', 'secano']];
+export const IRRIGATION_CATALOG = Object.freeze(Object.fromEntries(TYPES.map(([k, , c]) => [k, c])));
+const TYPE_LABEL = Object.fromEntries(TYPES.map(([k, l]) => [k, l]));
 const catalogKey = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-/** Clase de una suerte según su tipo de riego: riego / secano / ventana / no identificado. */
+/** Sistema productivo de una suerte según su tipo de riego: riego / secano / no identificado. */
 export function irrigationClass(type) { return IRRIGATION_CATALOG[catalogKey(type)] || 'no identificado'; }
-export const SYSTEM_CLASSES = ['riego', 'secano', 'ventana', 'no identificado'];
-export const SYSTEM_LABEL = {riego: 'Riego', secano: 'Secano', ventana: 'Ventana', mixto: 'Mixto', 'no identificado': 'No identificado'};
+/** Tipo de riego canónico del catálogo (Gravedad, Ventana, Secano…) o null si no es un valor del catálogo. */
+export function irrigationTypeLabel(type) { return TYPE_LABEL[catalogKey(type)] || null; }
+export const SYSTEM_CLASSES = ['riego', 'secano', 'no identificado'];
+/** Desglose legible del área de riego por tipo (sin Secano ni Sin dato), p. ej. «Gravedad 10 ha, Ventana 4 ha».
+ *  Es informativo: el sistema productivo sigue siendo riego, secano, mixto o no identificado. */
+export function typeBreakdown(byType = {}, fmt = String) {
+  const list = Object.entries(byType).filter(([t, a]) => a > 1e-9 && IRRIGATION_CATALOG[catalogKey(t)] === 'riego');
+  return list.length ? list.map(([t, a]) => `${t} ${fmt(a)}`).join(', ') : '';
+}
+export const SYSTEM_LABEL = {riego: 'Riego', secano: 'Secano', mixto: 'Mixto', 'no identificado': 'No identificado'};
 /** Combina clases sin depender del orden: dos o más clases identificadas → «mixto»; una sola → esa clase; ninguna →
  *  «no identificado». `complete` indica si todas las suertes evaluadas tienen clase identificada. */
 export function combineSystems(classes) {
@@ -44,15 +54,26 @@ export function combineSystems(classes) {
   return {system: known.length > 1 ? 'mixto' : known[0] || 'no identificado', classes: known, complete: list.length > 0 && list.every(c => c && c !== 'no identificado')};
 }
 const isActive = r => !!r?.state?.participatesCurrentArea && fin(r?.attributes?.area) > 0;
-/** Sistema productivo de una finca: SOLO con el área vigente (suertes que participan del área activa); las inactivas o
- *  ausentes no lo determinan. Sin área vigente → «no identificado». */
+/** Sistema productivo de una finca por ÁREA VIGENTE (las suertes inactivas o ausentes no lo determinan):
+ *  riego si solo hay área irrigada, secano si solo hay área de secano, mixto si hay de ambas, no identificado si no hay
+ *  área clasificada. `complete` es falso si parte del área vigente no tiene tipo de riego del catálogo; `coverage` es el
+ *  área clasificada / área vigente. Riego + secano + sin dato = área vigente. */
 export function farmSystemDetail(records) {
   const active = (records || []).filter(r => r?.state?.presence !== 'absent' && isActive(r));
-  const c = combineSystems(active.map(r => irrigationClass(r.attributes?.irrigationType)));
-  const unidentifiedArea = active.filter(r => irrigationClass(r.attributes?.irrigationType) === 'no identificado').reduce((t, r) => t + r.attributes.area, 0);
-  return {...c, activeLots: active.length, unidentifiedArea, reason: active.length ? null : 'Sin área vigente'};
+  const area = {riego: 0, secano: 0, 'no identificado': 0};
+  for (const r of active) area[irrigationClass(r.attributes?.irrigationType)] += r.attributes.area;
+  const total = area.riego + area.secano + area['no identificado'], R = area.riego > 1e-9, S = area.secano > 1e-9;
+  return {system: R && S ? 'mixto' : R ? 'riego' : S ? 'secano' : 'no identificado', classes: [R && 'riego', S && 'secano'].filter(Boolean),
+    complete: active.length > 0 && area['no identificado'] <= 1e-9, coverage: total > 0 ? (area.riego + area.secano) / total : null,
+    areaRiego: area.riego, areaSecano: area.secano, areaSinDato: area['no identificado'], unidentifiedArea: area['no identificado'],
+    activeLots: active.length, reason: active.length ? null : 'Sin área vigente'};
 }
 export const farmSystem = records => farmSystemDetail(records).system;
+/** Rótulo del sistema de una finca con su cobertura: «Riego», «Mixto (cobertura incompleta: 5 ha sin tipo de riego)». */
+export function systemText(d, fmt = String) {
+  if (!d || d.system === 'no identificado') return '';
+  return SYSTEM_LABEL[d.system] + (d.complete ? '' : ` (cobertura incompleta: ${fmt(d.areaSinDato)} sin tipo de riego)`);
+}
 /** Sistema de un registro (visita, hallazgo, seguimiento, foto) evaluando TODAS sus suertes. Prioriza el dato histórico
  *  guardado en el propio registro (instantánea de la visita o ficha de la suerte al registrar); solo si falta usa el
  *  Maestro vigente y lo declara (`source: 'vigente'`). `currentOf(key)`: registro vigente; `farmLotsOf(code)`: suertes
@@ -95,15 +116,16 @@ export function agronomicSummary(records, {at = new Date().toISOString(), versio
   // denominador («cero no equivale a vacío»); solo se excluyen las suertes sin TCH registrado.
   const prev = weighted(active.map(r => ({w: activeArea(r), v: prevTch(r) !== null && prevTch(r) >= 0 ? prevTch(r) : null})), area);
   const age = weighted(active.map(r => { const c = cropCycle(r, at); return {w: activeArea(r), v: c ? c.ageDays / DAYS_PER_MONTH : null}; }), area);
-  // Área y suertes por clase: SOLO área vigente (las inactivas no suman). Riego + secano + ventana + no identificado = área vigente.
-  const bySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0])), lotsBySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0]));
-  for (const r of active) { const c = irrigationClass(r.attributes?.irrigationType); bySystem[c] += activeArea(r); lotsBySystem[c]++; }
+  // Área y suertes por sistema: SOLO área vigente (las inactivas no suman). Riego + secano + no identificado = área vigente.
+  // Desglose aparte por tipo de riego del catálogo (Gravedad, Ventana…): informativo, no es el sistema productivo.
+  const bySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0])), lotsBySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0])), byType = {};
+  for (const r of active) { const c = irrigationClass(r.attributes?.irrigationType), t = irrigationTypeLabel(r.attributes?.irrigationType) || 'Sin dato'; bySystem[c] += activeArea(r); lotsBySystem[c]++; byType[t] = (byType[t] || 0) + activeArea(r); }
   const sysDetail = farmSystemDetail(present);
   const executedSeason = present.map(r => r.layers?.executed?.season ?? r.executed?.season).find(Boolean) || version.executedSeason || null;
   const estimateSeason = present.map(r => r.estimate?.season).find(Boolean) || version.estimateSeason || null;
   return {
     lots: present.length, activeLots: active.length, inactiveLots: present.length - active.length, activeArea: area, millingArea: millArea, system: sysDetail.system, systemComplete: sysDetail.complete,
-    areaBySystem: bySystem, lotsBySystem,
+    areaBySystem: bySystem, lotsBySystem, areaByType: byType, systemCoverage: sysDetail.coverage,
     tchPrev: {...prev, season: executedSeason},
     tchEst: {...est, season: estimateSeason, pendingArea: Math.max(0, millArea - est.denominator), aforoDate: version.aforoDate || null},
     age: {...age, value: age.complete ? age.value : null, partialValue: age.value},

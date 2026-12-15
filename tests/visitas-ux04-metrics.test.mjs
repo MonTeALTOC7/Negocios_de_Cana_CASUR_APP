@@ -156,10 +156,11 @@ test('alcance del período: productor, suerte, sistema, categoría, tipo y estad
 });
 
 /* ---------- UX04-R1 ---------- */
-test('R1 · catálogo oficial de riego: solo los tipos del Maestro son riego; desconocido o vacío → no identificado; Ventana propia', () => {
+test('R2 · catálogo oficial de riego: los tipos del Maestro (Ventana incluida) son riego; desconocido o vacío → no identificado', () => {
   for (const t of ['Gravedad', 'Goteo', 'Aspersion', 'Aspersión', 'Mini-Aspersion', 'MINI ASPERSION', 'Pivote']) assert.equal(D.irrigationClass(t), 'riego', t);
   assert.equal(D.irrigationClass('Secano'), 'secano');
-  assert.equal(D.irrigationClass('Ventana'), 'ventana', 'Ventana no se reclasifica como riego');
+  assert.equal(D.irrigationClass('Ventana'), 'riego', 'Ventana es un tipo de riego (Producción: Amayo 31,64 ha de riego)');
+  assert.equal(D.irrigationTypeLabel('VENTANA'), 'Ventana'); assert.equal(D.irrigationTypeLabel('mini aspersion'), 'Mini-Aspersión'); assert.equal(D.irrigationTypeLabel('Bombeo'), null);
   for (const t of ['Bombeo', 'Riego', 'Sin dato', 'N/D', '—', '', null, undefined]) assert.equal(D.irrigationClass(t), 'no identificado', String(t));
 });
 
@@ -173,10 +174,8 @@ test('R1 · sistema de la finca solo con área vigente: una suerte inactiva de s
   // Desconocido junto a riego: la finca es riego, pero no completa; nunca se suma el desconocido al riego.
   const u = D.agronomicSummary([lot(1), lot(2, {attributes: {irrigationType: 'Bombeo', area: 5}})]);
   assert.equal(u.system, 'riego'); assert.equal(u.systemComplete, false); assert.equal(u.areaBySystem.riego, 10); assert.equal(u.areaBySystem['no identificado'], 5);
-  const v = D.agronomicSummary([lot(1), lot(2, {attributes: {irrigationType: 'Ventana'}})]);
-  assert.equal(v.system, 'mixto'); assert.equal(v.areaBySystem.ventana, 10);
   const sum = s => Object.values(s.areaBySystem).reduce((a, b) => a + b, 0);
-  assert.equal(sum(u), u.activeArea, 'riego + secano + ventana + no identificado = área vigente');
+  assert.equal(sum(u), u.activeArea, 'riego + secano + no identificado = área vigente');
 });
 
 test('R1 · sistema de un registro con varias suertes: todas cuentan y el orden no cambia el resultado', () => {
@@ -262,4 +261,44 @@ test('R1 · «Última atención» solo por atención efectiva; fotos, hallazgos 
   assert.equal(a.records, 5);
   const none = D.activitySummary({photos: [{id: 'p', takenAt: '2026-12-10T10:00:00Z'}]});
   assert.equal(none.lastAttention, null); assert.equal(none.lastRecord.kind, 'Evidencia');
+});
+
+/* ---------- UX04-R2 · sistema productivo por área vigente (Ventana = riego) ---------- */
+const sysOf = recs => { const d = D.farmSystemDetail(recs), a = D.agronomicSummary(recs); assert.equal(a.system, d.system); assert.equal(a.systemComplete, d.complete); return d; };
+test('R2.1 · solo Ventana = Riego', () => {
+  const d = sysOf([lot(1, {attributes: {irrigationType: 'Ventana'}}), lot(2, {attributes: {irrigationType: 'Ventana'}})]);
+  assert.equal(d.system, 'riego'); assert.equal(d.complete, true); assert.equal(d.areaRiego, 20); assert.equal(d.areaSecano, 0);
+  assert.deepEqual(D.agronomicSummary([lot(1, {attributes: {irrigationType: 'Ventana'}})]).areaByType, {Ventana: 10}, 'el tipo específico se conserva como desglose');
+});
+test('R2.2 · Gravedad + Ventana = Riego (no mixto)', () => {
+  const recs = [lot(1), lot(2, {attributes: {irrigationType: 'Ventana', area: 4}})], d = sysOf(recs), a = D.agronomicSummary(recs);
+  assert.equal(d.system, 'riego'); assert.equal(a.areaBySystem.riego, 14);
+  assert.deepEqual(a.areaByType, {Gravedad: 10, Ventana: 4}, 'desglose por tipo separado del sistema productivo');
+});
+test('R2.3 · Gravedad + Secano = Mixto', () => {
+  const d = sysOf([lot(1), lot(2, {attributes: {irrigationType: 'Secano', area: 3}})]);
+  assert.equal(d.system, 'mixto'); assert.equal(d.areaRiego, 10); assert.equal(d.areaSecano, 3); assert.equal(d.complete, true);
+});
+test('R2.4 · Riego + área desconocida = Riego con cobertura incompleta', () => {
+  const d = sysOf([lot(1), lot(2, {attributes: {irrigationType: 'Bombeo', area: 5}}), lot(3, {attributes: {irrigationType: '', area: 5}})]);
+  assert.equal(d.system, 'riego'); assert.equal(d.complete, false); assert.equal(d.areaSinDato, 10); assert.equal(d.areaRiego, 10);
+  assert.ok(Math.abs(d.coverage - 0.5) < 1e-9, 'cobertura = área clasificada / área vigente');
+});
+test('R2.5 · solo Secano = Secano', () => {
+  const d = sysOf([lot(1, {attributes: {irrigationType: 'Secano'}}), lot(2, {attributes: {irrigationType: 'SECANO'}})]);
+  assert.equal(d.system, 'secano'); assert.equal(d.complete, true); assert.equal(d.areaRiego, 0);
+});
+test('R2.6 · sistema completamente desconocido = No identificado', () => {
+  const d = sysOf([lot(1, {attributes: {irrigationType: null}}), lot(2, {attributes: {irrigationType: 'Sin dato'}})]);
+  assert.equal(d.system, 'no identificado'); assert.equal(d.complete, false); assert.equal(d.coverage, 0);
+});
+test('R2 · varias suertes Gravedad + Ventana en un registro = riego, sin depender del orden; filtro del informe gerencial', () => {
+  const cur = new Map([lot(1), lot(2, {attributes: {irrigationType: 'Ventana'}}), lot(3, {attributes: {irrigationType: 'Secano'}})].map(r => [r.key, r]));
+  const opts = {currentOf: k => cur.get(k)};
+  assert.equal(D.recordSystem({lotKeys: ['993|2', '993|1']}, opts).system, 'riego');
+  assert.equal(D.recordSystem({lotKeys: ['993|1', '993|2', '993|3']}, opts).system, 'mixto');
+  assert.ok(!D.SYSTEM_CLASSES.includes('ventana') && !('ventana' in D.SYSTEM_LABEL), 'Ventana no es un sistema productivo');
+  const d = {visits: [], followups: [], photos: [], findings: [{id: 'a', lotKeys: ['993|1', '993|2']}, {id: 'b', lotKey: '993|3'}]};
+  const sys = f => D.recordSystem(f, opts).system;
+  assert.deepEqual(D.scopeFilter(d, {sistema: 'riego'}, {systemOf: sys}).findings.map(x => x.id), ['a']);
 });

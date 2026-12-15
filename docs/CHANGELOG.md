@@ -15,6 +15,10 @@ Formato: [versión] — fecha · resumen.
       de otra; «Última atención» (visita o atención) separada de «Último registro»;
     - paginación PDF sin páginas de solo pie (visita histórica en 1 página), grises vectoriales y la prueba de páginas
       sin contenido (`tools/pdf-substance.cjs`).
+  - **UX04-R2:** Ventana es riego (Amayo: 31,64 ha de riego, como en Producción); sistema productivo por área vigente
+    (riego, secano, mixto, no identificado) con cobertura y desglose por tipo aparte; conciliación independiente contra
+    `areaRiego`, `areaSecano` y `areaSinDatoRiego` (100/100); Gestión del período en 2 páginas y detector de última página
+    visualmente subutilizada.
   - **Indicadores** (`modules/visitas/js/dossier-metrics.js`, módulo puro):
     - agronómicos del Maestro vigente con los criterios oficiales del Cronológico: área vigente, TCH Z25/26, TCH
       estimado Z26/27 y edad ponderada por área válida, con denominador y cobertura; edad N/D con cobertura parcial;

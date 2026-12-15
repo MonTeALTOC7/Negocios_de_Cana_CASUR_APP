@@ -52,7 +52,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
   const lots = recs.filter(r => used.has(r.key));
   const hl = new Set(lots.map(r => r.identity.lotCode)), labels = new Map(lots.map(r => [r.identity.lotCode, r.identity.lot]));
   const fusBy = k => followups.filter(f => f.kind === k && !f.removedFromVisit);
-  const row = (...c) => `<tr>${c.map(v => `<td>${v}</td>`).join('')}</tr>`;
+  const row = (...c) => `<tr>${c.map(td).join('')}</tr>`;
   const lotTable = lots.length ? `<h2>Suertes visitadas · dato registrado en la visita</h2><table><thead><tr><th>Suerte</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Estado</th></tr></thead><tbody>
     ${lots.map(r => { const c = agroCard(r, visit.startedAt); return row(esc(r.identity.lot), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), esc(c.state || '—')); }).join('')}</tbody></table>` : '';
   const general = Object.entries(visit.general || {}).filter(([k, v]) => v && k !== 'notes');
@@ -79,7 +79,9 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
     ${footer()}</article>`;
 }
 
-const row = (...c) => `<tr>${c.map(v => `<td>${v}</td>`).join('')}</tr>`;
+/* Una fecha («11-Dic-2026», con o sin hora) no se parte en dos líneas: duplicaba la altura de las filas impresas. */
+const td = v => `<td${/^\d{1,2}-[A-Za-zÁÉÍÓÚáéíóú]{3}-\d{4}( \d{1,2}:\d{2})?$/.test(String(v)) ? ' class="vc-nw"' : ''}>${v}</td>`;
+const row = (...c) => `<tr>${c.map(td).join('')}</tr>`;
 /** Integridad histórica: el dato registrado en la visita (instantánea) y el del Maestro vigente, ambos visibles; nunca
     se reemplaza uno por otro ni se reconstruye un historial que no existe. */
 function histHtml(visit, lots, current, currentVersion) {
@@ -131,13 +133,13 @@ function agroBlock(a) {
     ${cell('TCH ' + (zl(a.tchPrev.season) || 'zafra anterior'), a.tchPrev.value === null ? 'N/D' : fnum(a.tchPrev.value, 1), a.tchPrev.value === null ? '' : `sobre ${fnum(a.tchPrev.denominator)} ha (${pctTxt(a.tchPrev.coverage)})`)}
     ${cell('TCH estimado ' + zl(a.tchEst.season), a.tchEst.value === null ? 'N/D' : fnum(a.tchEst.value, 1), a.tchEst.value === null ? '' : `sobre ${fnum(a.tchEst.denominator)} ha de molienda (${pctTxt(a.tchEst.coverage)})${a.tchEst.pendingArea > 1e-7 ? ` · ${fnum(a.tchEst.pendingArea)} ha pendientes` : ''}`)}
     ${cell('Edad ponderada', a.age.value === null ? 'N/D' : fnum(a.age.value, 1) + ' meses', a.age.value !== null ? `por área activa (${pctTxt(a.age.coverage)})` : a.age.partialValue === null ? 'sin fechas' : `cobertura incompleta (${pctTxt(a.age.coverage)})`)}
-    ${cell('Riego', fnum(a.areaBySystem.riego) + ' ha', a.lotsBySystem.riego + ' suertes')}${cell('Secano', fnum(a.areaBySystem.secano) + ' ha', a.lotsBySystem.secano + ' suertes')}${a.areaBySystem.ventana > 0 ? cell('Ventana', fnum(a.areaBySystem.ventana) + ' ha', a.lotsBySystem.ventana + ' suertes') : ''}${a.areaBySystem['no identificado'] > 0 ? cell('Sin sistema identificado', fnum(a.areaBySystem['no identificado']) + ' ha', a.lotsBySystem['no identificado'] + ' suertes') : ''}</dl>
+    ${cell('Riego', fnum(a.areaBySystem.riego) + ' ha', [a.lotsBySystem.riego + ' suertes', D.typeBreakdown(a.areaByType, v => fnum(v) + ' ha')].filter(Boolean).join(' · '))}${cell('Secano', fnum(a.areaBySystem.secano) + ' ha', a.lotsBySystem.secano + ' suertes')}${a.areaBySystem['no identificado'] > 0 ? cell('Sin sistema identificado', fnum(a.areaBySystem['no identificado']) + ' ha', a.lotsBySystem['no identificado'] + ' suertes') : ''}</dl>
     <p class="vc-report__note">Maestro vigente: generación ${esc(a.dataVersion || '—')}${a.generatedAt ? ` del ${fdate(a.generatedAt)}` : ''} · TCH estimado del aforo ${fdate(a.aforoDate)}. TCH y edad ponderados por área válida, con su denominador; sin promedios simples ni valores extrapolados.</p>`;
 }
 function situationTable(sit) {
   if (!sit.length) return '';
   const sev = o => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(' · ') || '—';
-  return `<h2>Situación agronómica</h2><table><thead><tr><th>Familia · categoría</th><th>Hallazgos</th><th>Fechas distintas</th><th>Suertes</th><th>Finca completa</th><th>Severidad registrada</th><th>Última</th><th>Recomendaciones</th><th>Sistema</th></tr></thead><tbody>
+  return `<h2>Situación agronómica</h2><table class="vc-sit"><thead><tr><th>Familia · categoría</th><th>Hallazgos</th><th>Fechas distintas</th><th>Suertes</th><th>Finca completa</th><th>Severidad registrada</th><th>Última</th><th>Recomendaciones</th><th>Sistema</th></tr></thead><tbody>
     ${sit.map(x => row(esc(`${FAMILIES[x.family]?.label || ''} · ${category(x.category).label}`), x.count, x.recurrence, esc(x.lots.map(lotNum).join(', ') || '—'), x.fincaCompleta || '—', esc(sev(x.severities)), fdate(x.last), x.recommendations ? `${x.recommendations} · ${esc(Object.entries(x.recStates).map(([a, n]) => `${a} ${n}`).join(', '))}` : '—', esc(D.SYSTEM_LABEL[x.system]))).join('')}</tbody></table>
     <p class="vc-report__note">Conteos de registros del técnico: no miden extensión del daño ni efecto en el rendimiento. Los hallazgos de finca completa no se atribuyen a cada suerte.</p>`;
 }
@@ -161,7 +163,7 @@ export function producerReportHtml({farm, records, version = {}, visits, finding
   const tenure = [...new Set(records.map(r => r.farm?.tenure).filter(Boolean))].join(' / ');
   const lotsShown = full ? records : records.filter(r => H.some(f => f.lotKey === r.key));
   const ev = full && O.chrono ? D.filterEvents(D.integralEvents({visits, findings, followups, photos}), {period}) : [];
-  return `<article class="${E.docClass(O)}" data-doc="expediente">${header('Expediente técnico del productor', [`${farm.name} · Cód. ${farm.code}`, [farm.zone, tenure, D.SYSTEM_LABEL[farmSys] !== 'No identificado' ? D.SYSTEM_LABEL[farmSys] : '', 'Período: ' + periodText(period), full ? 'Detallado' : 'Resumido'].filter(Boolean).join(' · ')])}
+  return `<article class="${E.docClass(O)}" data-doc="expediente">${header('Expediente técnico del productor', [`${farm.name} · Cód. ${farm.code}`, [farm.zone, tenure, D.systemText(D.farmSystemDetail(records), v => fnum(v) + ' ha'), 'Período: ' + periodText(period), full ? 'Detallado' : 'Resumido'].filter(Boolean).join(' · ')])}
     ${agroBlock(agro)}
     ${gestionBlock(g)}
     ${O.map && features.length ? E.farmMapSvg(features, {highlight: new Set([...H.map(f => recBy.get(f.lotKey)?.identity?.lotCode || f.record?.identity?.lotCode), ...P.map(p => recBy.get(p.lotKey)?.identity?.lotCode)].filter(Boolean)), labels: new Map(records.map(r => [r.identity.lotCode, r.identity.lot])), points: mapPoints({findings: H, photos: P})}) : ''}

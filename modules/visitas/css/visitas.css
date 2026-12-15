@@ -1073,6 +1073,7 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-report [data-hist] td:nth-child(3) { font-weight: 700; }
 .vc-report__finding > p:first-child { break-after: avoid; page-break-after: avoid; }
 .vc-report svg { max-width: 100%; height: auto; }
+.vc-report td.vc-nw { white-space: nowrap; }
 .vc-report [data-doc="expediente"] h2:first-of-type { margin-top: 8px; }
 @media print {
   .vc-report__finding { break-inside: auto; page-break-inside: auto; }
@@ -1086,6 +1087,11 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
   .vc-report h2 { margin: 12px 0 6px; }
   .vc-report[data-doc="visita"] .vc-report__map svg { max-height: 105mm; }
   .vc-report > :last-child { margin-bottom: 0; }
+  /* UX04-R2 · gestión del período: indicadores de conteo en 5 columnas (2 filas en lugar de 3) y filas de la situación
+     agronómica en una línea (categoría y sistema sin partir). La letra no cambia. */
+  .vc-report__kpis:not(.vc-report__kpis--agro) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .vc-report table.vc-sit td:first-child { min-width: 38mm; }
+  .vc-report table.vc-sit td:last-child { white-space: nowrap; }
   /* Fotos de un hallazgo: leyenda al lado de la imagen y dos por fila, en vez de una imagen por fila con dos tercios vacíos. */
   .vc-report__finding .vc-report__photos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
   .vc-report__finding .vc-report__photos figure { display: grid; grid-template-columns: 50mm minmax(0, 1fr); gap: 6px; align-items: start; }

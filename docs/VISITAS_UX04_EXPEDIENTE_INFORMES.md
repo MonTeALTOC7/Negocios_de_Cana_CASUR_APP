@@ -44,7 +44,7 @@ muestra su denominador y su cobertura.
 | TCH zafra anterior (Z25/26) | Σ(área activa × TCH ejecutado ≥ 0) / Σ área activa con TCH registrado. Un TCH 0 registrado entra en numerador y denominador («cero no equivale a vacío», mismo criterio que `producer.tch` en Producción); solo se excluye el vacío. | ha con dato y cobertura sobre el área activa | «Sin TCH registrado» |
 | TCH estimado (Z26/27) | Σ(área de molienda × TCH `estimate.status = usable` > 0) / Σ área de molienda utilizable | ha utilizables y ha pendientes de estimado | «Sin estimado utilizable» |
 | Edad ponderada | Σ(área activa × edad en meses de 30,4375 días) / Σ área activa con edad válida | cobertura | Con cobertura parcial muestra **N/D** y el valor parcial aparte; nunca lo presenta como total. |
-| Sistema productivo | Área **activa** por clase según el catálogo oficial del Maestro (`IRRIGATION_CATALOG`): Gravedad, Goteo, Aspersión, Mini-Aspersión y Pivote → riego; Secano → secano; Ventana → ventana (categoría propia, no se reclasifica). Cualquier otro valor o vacío → **no identificado**, nunca riego. Las suertes inactivas no deciden el sistema. Con más de una clase conocida, la finca es **mixta**. | ha y n.º de suertes por clase | «No identificado» |
+| Sistema productivo | Por **área vigente**, con el catálogo oficial (`IRRIGATION_CATALOG`): Gravedad, Goteo, Aspersión, Mini-Aspersión, Pivote y **Ventana** → riego; Secano → secano; cualquier otro valor o vacío → **no identificado**, nunca riego. Finca: riego (solo área irrigada), secano (solo área de secano), **mixto** (ambas), no identificado (sin área clasificada). Gravedad + Ventana es riego, no mixto. Con área sin tipo, el sistema lleva «cobertura incompleta». Las suertes inactivas no deciden. El **tipo** de riego (Gravedad, Ventana…) se muestra aparte como desglose (`areaByType`). | ha y n.º de suertes por sistema; riego + secano + sin dato = área vigente | «No identificado» |
 
 **Fechas distintas:** la nota del expediente separa la **generación** del Maestro (por ejemplo `2026.11.22-aforo.1102`,
 generada el 22-Nov-2026) del **aforo** del 12-Oct-2026, que origina el TCH estimado.
@@ -305,8 +305,8 @@ secciones pertinentes.
 
 ### 7.2 Resultados
 
-- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 23 pruebas (14 de UX04 y 9 de R1) y
-  `tests/visitas-pdf-substance.test.mjs` 5. Cubren:
+- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 30 pruebas (14 de UX04, 9 de R1 y 7 de R2) y
+  `tests/visitas-pdf-substance.test.mjs` 7. Cubren:
   - ponderación, área pendiente, edad parcial y suertes inactivas;
   - paridad de 7 días, 30 días y todo;
   - situación agronómica, eventos e insumos (qq, kg y ha);
@@ -322,7 +322,7 @@ secciones pertinentes.
 |-----|---------|-----------------|
 | Expediente largo de Pansaco | 7 (carta) | Encabezados de tabla repetidos, sin páginas vacías, fotos sin recorte. Versión en grises legible (`pag-pdf-expediente-pansaco-grises-*.jpg`). |
 | Solicitud con entregas parciales | 1 | Unidades separadas y saldo por unidad. |
-| Gestión del período | 3 | Filtros declarados; pendientes al día de consulta separados de la actividad. |
+| Gestión del período | 2 | Filtros declarados; pendientes al día de consulta separados de la actividad. Antes de R2, la página 3 tenía solo dos filas (12 % del alto útil). |
 | Visita histórica | 1 | Integridad histórica: histórico frente a vigente. Antes de R1, la página 2 contenía solo el pie. |
 | Visita de Pansaco | 2 | Mapa con puntos numerados y miniatura identificada; fotos de hallazgo con leyenda al lado. |
 
@@ -344,9 +344,6 @@ En `docs/evidencias-visitas-ux04/capturas/`:
   almacenamiento no se cambió.
 - **Fotos sin original en el teléfono:** el informe usa la miniatura y lo indica; no descarga originales remotos.
 - **Edad ponderada:** con cobertura parcial se muestra N/D. El valor parcial queda disponible con su cobertura.
-- **Última página de Gestión del período:** con los datos de prueba, la página 3 lleva solo la tabla de compromisos
-  vigentes (3 filas, 177 caracteres). Es contenido sustantivo; la herramienta lo marca como aviso, no como fallo, y no se
-  redujo la letra para forzarla en la página 2.
 - **Estimados o edades incompletos:** en la generación `2026.11.22-aforo.1102` ninguna finca tiene estimado o edad
   incompletos; ese caso solo está cubierto por las pruebas unitarias.
 - **Impresión:** la paginación final depende del motor de impresión del navegador. Se validó en Chromium.
@@ -377,12 +374,13 @@ Correcciones sobre la revisión del SHA `572182c`. Las versiones candidatas no c
 
 ### 10.2 Sistema productivo
 
-- **Catálogo oficial** (`IRRIGATION_CATALOG`, `irrigationClass`): riego, secano, ventana o **no identificado**. Antes,
-  cualquier texto distinto de «Secano» se tomaba como riego.
+- **Catálogo oficial** (`IRRIGATION_CATALOG`, `irrigationClass`): riego, secano o **no identificado**. Antes,
+  cualquier texto distinto de «Secano» se tomaba como riego. (R1 trató Ventana como sistema propio; R2 lo corrigió:
+  Ventana es riego, ver §11.)
 - **Finca** (`farmSystemDetail`): solo cuentan las suertes con área vigente. Una suerte inactiva no vuelve mixta a una
   finca. Una finca sin área vigente queda como no identificada y se indica el motivo.
-- **Varias suertes** (`recordSystem`): se evalúan todas las suertes del registro. El resultado es riego, secano, ventana,
-  mixto o no identificado, y no depende del orden de selección.
+- **Varias suertes** (`recordSystem`): se evalúan todas las suertes del registro. El resultado es riego, secano, mixto o
+  no identificado, y no depende del orden de selección.
 - **Procedencia:** primero el dato histórico registrado en el hallazgo o en la instantánea de la visita. Si no existe, se
   usa el Maestro vigente y se declara: «con el dato registrado», «con el Maestro vigente (sin dato histórico)» o mixta.
   En Gestión del período, la línea de filtros dice cuántos registros se clasificaron de cada forma.
@@ -399,7 +397,7 @@ Maestro y la misma fecha de consulta (15-Dic-2026, America/Managua) que Visitas,
 | Pansaco | 993 | 15/15 |
 | Secano | NORMA LUICIA CASTRO JIMENEZ (24) | 15/15 |
 | Mixta (riego y secano) | Ochomogo (1) | 15/15 |
-| Con Ventana | Amayo (7) | 15/15 |
+| Con Ventana | Amayo (7) | 15/15 (R2: ver §11) |
 | Semilla activa | Ochomogo (1) | 15/15 |
 | Suertes inactivas | La Pradera (9) | 15/15 |
 | Estimado o edad incompletos | — | No existe en la generación vigente |
@@ -431,4 +429,78 @@ ponderada con numerador y área con edad válida, y área de riego, secano, vent
 - **QA UX04:** 50/50 controles en 390, 768 y 1536, PDF y JavaScript. Capturas y PDF regenerados en
   `docs/evidencias-visitas-ux04/`.
 - **Regresiones y Release Gate:** detalle en la descripción del PR.
+
+## 11. UX04-R2 — Clasificación agronómica y PDF
+
+Versiones candidatas sin cambio: Visitas 1.10.0 y App Maestra 1.7.4. No se modificaron Producción, el Maestro, el aforo
+ni otros módulos.
+
+### 11.1 Riego y secano
+
+- **Corrección:** R1 trataba Ventana como un sistema independiente, de modo que Amayo (código 7) aparecía como «Ventana»
+  y Gravedad + Ventana como «mixto». En Producción, Amayo tiene riego dominante Ventana, 31,64 ha de riego y 0 ha de
+  secano. Ahora Ventana es riego, igual que Gravedad, Goteo, Aspersión, Mini-Aspersión y Pivote.
+- **Sistema de la finca por área vigente** (`farmSystemDetail`): riego si solo hay área irrigada, secano si solo hay área
+  de secano, mixto si hay de ambas, no identificado si no hay área clasificada. Devuelve `areaRiego`, `areaSecano`,
+  `areaSinDato` y `coverage`. Con área sin tipo, el encabezado dice «Riego (cobertura incompleta: X ha sin tipo de
+  riego)».
+- **Tipo frente a sistema:** el desglose por tipo (`areaByType`, `typeBreakdown`) aparece en el indicador «Área de
+  riego», por ejemplo «Gravedad 10 ha, Ventana 4 ha». No es un sistema productivo: desaparecen el indicador «Área de
+  ventana» y la opción «Ventana» de los filtros.
+- **Filtro del informe gerencial y registros con varias suertes:** las opciones son riego, secano, mixto y no
+  identificado. Un hallazgo sobre suertes de Gravedad y Ventana es riego, en cualquier orden.
+- **Pruebas** (`tests/visitas-ux04-metrics.test.mjs`, R2.1–R2.6 y una de varias suertes y filtro):
+  1. Solo Ventana = Riego.
+  2. Gravedad + Ventana = Riego.
+  3. Gravedad + Secano = Mixto.
+  4. Riego + área desconocida = Riego con cobertura incompleta.
+  5. Solo Secano = Secano.
+  6. Sistema completamente desconocido = No identificado.
+
+### 11.2 Conciliación independiente con Producción
+
+La conciliación de R1 reclasificaba los tipos de riego con la misma regla en ambos lados, así que no validaba el
+sistema de forma independiente. Ahora `tools/conciliacion-visitas-produccion.cjs` compara contra los **campos oficiales
+del productor** en Producción (`areaRiego`, `areaSecano` y `areaSinDatoRiego`, calculados por `casur-enhancements.js`), sin
+clasificar nada en la herramienta. El sistema esperado se deriva solo de esas áreas.
+
+Controles adicionales por finca:
+
+- riego, secano y sin dato frente a los campos oficiales;
+- riego + secano + sin dato = área vigente, en cada lado;
+- sistema productivo esperado frente al de Visitas;
+- desglose por tipo de riego, informativo y separado.
+
+| Caso | Finca | Riego dominante | Áreas oficiales (riego / secano / sin dato) | Sistema | Resultado |
+|------|-------|-----------------|---------------------------------------------|---------|-----------|
+| Ventana | Amayo (7) | Ventana | 31,64 / 0 / 0 | Riego | 18/18 |
+| Otro riego + Ventana | San Fernandito (15) | Ventana (Goteo 18,95 + Ventana 56,15 ha) | 75,10 / 0 / 0 | Riego (no mixto) | 18/18 |
+| Pansaco | 993 | Gravedad | 368,44 / 0 / 0 | Riego | 18/18 |
+| Mixta | Ochomogo (1) | Secano | 142,28 / 137,37 / 0 | Mixto | 18/18 |
+| Secano | NORMA LUICIA CASTRO JIMENEZ (24) | Secano | 0 / 8,2 / 0 | Secano | 18/18 |
+| **Todas las fincas** | 100 | | | | **100/100** |
+
+En las 100 fincas, `areaRiego + areaSecano + areaSinDatoRiego` coincide con el área vigente. Todos los tipos de la
+generación vigente están en el catálogo (Secano, Aspersion, Gravedad, Ventana, Goteo, Pivote y Mini-Aspersion).
+Producción cuenta como riego cualquier texto no vacío distinto de Secano; Visitas deja como no identificado un valor
+fuera del catálogo. Hoy no existe ninguno, por lo que no hay diferencia. Si aparece, la conciliación lo mostrará como
+discrepancia en el área sin dato.
+
+### 11.3 Gestión del período y detector de uso visual
+
+- **PDF:** la página 3 tenía solo dos filas de compromisos (12 % del alto útil). Se ganó espacio sin reducir la letra ni
+  quitar información:
+  - los indicadores de conteo van en 5 columnas al imprimir (2 filas en lugar de 3);
+  - las fechas no se parten («11-Dic-» / «2026» duplicaba la altura de las filas);
+  - las filas de la situación agronómica ocupan una línea.
+
+  Gestión del período queda en **2 páginas** (97 % y 69 % de uso).
+- **Detector** (`tools/pdf-substance.cjs`):
+  - rasteriza cada página en grises a 30 ppp y mide hasta dónde llega la tinta dentro del alto útil (`fill`);
+  - `underusedPage` marca la **última** página de un documento de varias páginas con menos del 30 % de uso y sin imagen
+    de contenido;
+  - las páginas intermedias, los documentos de una página y las páginas finales con mapa o fotografía no se marcan, así
+    que no hay falsos positivos por mapas o fotos;
+  - la QA UX04 ahora **falla** ante una última página subutilizada (antes solo avisaba);
+  - pruebas en `tests/visitas-pdf-substance.test.mjs`.
 

@@ -42,14 +42,14 @@
      "reason": null
     },
     "areaBySystem": {
-     "riego": 368.44000000000005,
+     "riego": 368.44,
      "secano": 0,
-     "ventana": 0,
      "no identificado": 0
     },
     "areaByType": {
      "Gravedad": 368.44000000000005
     },
+    "riegoDom": "Gravedad",
     "lots": 49,
     "activeLots": 42,
     "seedLots": 2,
@@ -98,8 +98,10 @@
     "areaBySystem": {
      "riego": 368.44000000000005,
      "secano": 0,
-     "ventana": 0,
      "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 368.44000000000005
     },
     "system": "riego",
     "systemComplete": true,
@@ -175,27 +177,45 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 368.44,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
      "produccion": 368.44000000000005,
      "visitas": 368.44000000000005,
      "ok": true
     },
     {
-     "key": "Área de secano (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
      "ok": true
     },
     {
-     "key": "Área de ventana (ha)",
-     "produccion": 0,
-     "visitas": 0,
-     "ok": true
-    },
-    {
-     "key": "Área sin sistema identificado (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "gravedad 368.44",
+     "visitas": "gravedad 368.44",
      "ok": true
     }
    ]
@@ -235,12 +255,12 @@
     "areaBySystem": {
      "riego": 0,
      "secano": 8.2,
-     "ventana": 0,
      "no identificado": 0
     },
     "areaByType": {
      "Secano": 8.2
     },
+    "riegoDom": "Secano",
     "lots": 2,
     "activeLots": 2,
     "seedLots": 0,
@@ -289,8 +309,10 @@
     "areaBySystem": {
      "riego": 0,
      "secano": 8.2,
-     "ventana": 0,
      "no identificado": 0
+    },
+    "areaByType": {
+     "Secano": 8.2
     },
     "system": "secano",
     "systemComplete": true,
@@ -366,27 +388,45 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
+     "key": "Área de riego (ha) · areaRiego",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área de secano (ha)",
+     "key": "Área de secano (ha) · areaSecano",
      "produccion": 8.2,
      "visitas": 8.2,
      "ok": true
     },
     {
-     "key": "Área de ventana (ha)",
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área sin sistema identificado (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "secano",
+     "visitas": "secano",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "secano 8.2",
+     "visitas": "secano 8.2",
      "ok": true
     }
    ]
@@ -426,7 +466,6 @@
     "areaBySystem": {
      "riego": 142.28,
      "secano": 137.37,
-     "ventana": 0,
      "no identificado": 0
     },
     "areaByType": {
@@ -434,6 +473,7 @@
      "Gravedad": 16.31,
      "Secano": 137.37
     },
+    "riegoDom": "Secano",
     "lots": 20,
     "activeLots": 20,
     "seedLots": 2,
@@ -482,8 +522,12 @@
     "areaBySystem": {
      "riego": 142.28,
      "secano": 137.37,
-     "ventana": 0,
      "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
     },
     "system": "mixto",
     "systemComplete": true,
@@ -559,33 +603,51 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
+     "key": "Área de riego (ha) · areaRiego",
      "produccion": 142.28,
      "visitas": 142.28,
      "ok": true
     },
     {
-     "key": "Área de secano (ha)",
+     "key": "Área de secano (ha) · areaSecano",
      "produccion": 137.37,
      "visitas": 137.37,
      "ok": true
     },
     {
-     "key": "Área de ventana (ha)",
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área sin sistema identificado (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "mixto",
+     "visitas": "mixto",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "visitas": "goteo 125.97, gravedad 16.31, secano 137.37",
      "ok": true
     }
    ]
   },
   {
-   "label": "Con Ventana",
+   "label": "Ventana (Amayo)",
    "code": "7",
    "name": "Amayo",
    "sameGeneration": true,
@@ -617,14 +679,14 @@
      "reason": null
     },
     "areaBySystem": {
-     "riego": 0,
+     "riego": 31.64,
      "secano": 0,
-     "ventana": 31.64,
      "no identificado": 0
     },
     "areaByType": {
      "Ventana": 31.64
     },
+    "riegoDom": "Ventana",
     "lots": 5,
     "activeLots": 5,
     "seedLots": 0,
@@ -671,12 +733,14 @@
      "partialValue": 7.55982212623015
     },
     "areaBySystem": {
-     "riego": 0,
+     "riego": 31.64,
      "secano": 0,
-     "ventana": 31.64,
      "no identificado": 0
     },
-    "system": "ventana",
+    "areaByType": {
+     "Ventana": 31.64
+    },
+    "system": "riego",
     "systemComplete": true,
     "lots": 5,
     "activeLots": 5,
@@ -750,27 +814,258 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
-     "produccion": 0,
-     "visitas": 0,
-     "ok": true
-    },
-    {
-     "key": "Área de secano (ha)",
-     "produccion": 0,
-     "visitas": 0,
-     "ok": true
-    },
-    {
-     "key": "Área de ventana (ha)",
+     "key": "Área de riego (ha) · areaRiego",
      "produccion": 31.64,
      "visitas": 31.64,
      "ok": true
     },
     {
-     "key": "Área sin sistema identificado (ha)",
+     "key": "Área de secano (ha) · areaSecano",
      "produccion": 0,
      "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "ventana 31.64",
+     "visitas": "ventana 31.64",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Riego con Ventana y otro tipo",
+   "code": "15",
+   "name": "San Fernandito",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "15",
+    "name": "San Fernandito",
+    "activeArea": 75.10000000000001,
+    "displayedArea": 75.1,
+    "millingArea": 71.66,
+    "tchPrev": {
+     "value": 89.1,
+     "numerator": 6691.1253799999995,
+     "denominator": 75.10000000000001
+    },
+    "tchEst": {
+     "value": 77.4,
+     "numerator": 5546.75,
+     "denominator": 71.66,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 9.481370493004535,
+     "numerator": 712.0509240246407,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 75.1,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 56.15,
+     "Goteo": 18.950000000000003
+    },
+    "riegoDom": "Ventana",
+    "lots": 9,
+    "activeLots": 9,
+    "seedLots": 1,
+    "seedArea": 3.44,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "15",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 75.10000000000001,
+    "millingArea": 71.66000000000001,
+    "tchPrev": {
+     "value": 89.0962101198402,
+     "numerator": 6691.1253799999995,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "lots": 9,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 77.40371197320681,
+     "numerator": 5546.750000000001,
+     "denominator": 71.66000000000001,
+     "base": 71.66000000000001,
+     "lots": 8,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 9.481370493004535,
+     "numerator": 712.0509240246407,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "lots": 9,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 9.481370493004535
+    },
+    "areaBySystem": {
+     "riego": 75.10000000000001,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 56.15,
+     "Goteo": 18.950000000000003
+    },
+    "system": "riego",
+    "systemComplete": true,
+    "lots": 9,
+    "activeLots": 9,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 71.66,
+     "visitas": 71.66000000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 89.1,
+     "visitas": 89.1,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 6691.1253799999995,
+     "visitas": 6691.1253799999995,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 77.4,
+     "visitas": 77.4,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 5546.75,
+     "visitas": 5546.750000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 71.66,
+     "visitas": 71.66000000000001,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 9.481370493004535,
+     "visitas": 9.481370493004535,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 712.0509240246407,
+     "visitas": 712.0509240246407,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 75.1,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 75.10000000000001,
+     "visitas": 75.1,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 18.95, ventana 56.15",
+     "visitas": "goteo 18.95, ventana 56.15",
      "ok": true
     }
    ]
@@ -810,7 +1105,6 @@
     "areaBySystem": {
      "riego": 142.28,
      "secano": 137.37,
-     "ventana": 0,
      "no identificado": 0
     },
     "areaByType": {
@@ -818,6 +1112,7 @@
      "Gravedad": 16.31,
      "Secano": 137.37
     },
+    "riegoDom": "Secano",
     "lots": 20,
     "activeLots": 20,
     "seedLots": 2,
@@ -866,8 +1161,12 @@
     "areaBySystem": {
      "riego": 142.28,
      "secano": 137.37,
-     "ventana": 0,
      "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
     },
     "system": "mixto",
     "systemComplete": true,
@@ -943,27 +1242,45 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
+     "key": "Área de riego (ha) · areaRiego",
      "produccion": 142.28,
      "visitas": 142.28,
      "ok": true
     },
     {
-     "key": "Área de secano (ha)",
+     "key": "Área de secano (ha) · areaSecano",
      "produccion": 137.37,
      "visitas": 137.37,
      "ok": true
     },
     {
-     "key": "Área de ventana (ha)",
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área sin sistema identificado (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "mixto",
+     "visitas": "mixto",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "visitas": "goteo 125.97, gravedad 16.31, secano 137.37",
      "ok": true
     }
    ]
@@ -1003,12 +1320,12 @@
     "areaBySystem": {
      "riego": 44.19,
      "secano": 0,
-     "ventana": 0,
      "no identificado": 0
     },
     "areaByType": {
      "Gravedad": 44.19
     },
+    "riegoDom": "Gravedad",
     "lots": 5,
     "activeLots": 4,
     "seedLots": 1,
@@ -1057,8 +1374,10 @@
     "areaBySystem": {
      "riego": 44.19,
      "secano": 0,
-     "ventana": 0,
      "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 44.19
     },
     "system": "riego",
     "systemComplete": true,
@@ -1134,27 +1453,45 @@
      "ok": true
     },
     {
-     "key": "Área de riego (ha)",
+     "key": "Área de riego (ha) · areaRiego",
      "produccion": 44.19,
      "visitas": 44.19,
      "ok": true
     },
     {
-     "key": "Área de secano (ha)",
+     "key": "Área de secano (ha) · areaSecano",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área de ventana (ha)",
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
      "produccion": 0,
      "visitas": 0,
      "ok": true
     },
     {
-     "key": "Área sin sistema identificado (ha)",
-     "produccion": 0,
-     "visitas": 0,
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "gravedad 44.19",
+     "visitas": "gravedad 44.19",
      "ok": true
     }
    ]

@@ -1006,3 +1006,23 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-ph__tag { z-index: 1; flex-wrap: wrap; }
 .vc-ph__tag i.is-warn { background: rgba(183,121,31,.92); }
 .vc-ph:has(.vc-ph__missing) .vc-ph__id { color: var(--ink-2); }
+
+/* Selector de suertes UX03: búsqueda, marcar visibles / limpiar, resumen y lista compacta con desplazamiento propio. */
+.vc-lotbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
+.vc-lotbar .vc-search { flex: 1 1 220px; margin: 0; }
+.vc-lotbar__acts { display: flex; gap: 6px; }
+.vc-lotsum { margin: 4px 0 6px; }
+.vc-lotpicks { max-height: min(52vh, 460px); overflow: auto; overscroll-behavior: contain; padding: 2px; border-radius: 12px; }
+.vc-lotpick { min-height: 46px; padding: 5px 8px; gap: 8px; position: relative; }
+.vc-lotpick[hidden] { display: none; }
+.vc-lotpick__d { flex: 1; }
+.vc-lotpick__st { flex: none; font-size: .64rem; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #EEF2F4; color: var(--ink-2); }
+.vc-lotpick__st[data-st="Molienda"] { background: #E3F2E6; color: #23633A; }
+.vc-lotpick__st[data-st="Semilla"] { background: #EFE7F8; color: #5B3D8C; }
+.vc-lotpick__st[data-st="Sin Caña"] { background: #F1F5F9; color: #64748B; }
+.vc-lotpicks { grid-auto-rows: max-content; align-content: start; }
+.vc-lotpick__d { display: grid; gap: 1px; font-size: .74rem; line-height: 1.25; }
+.vc-lotpick__d > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-lotpick__d > span:first-child { color: var(--ink-1, #1F2D33); font-weight: 700; }
+/* Escritorio amplio: más ancho útil para formularios y listas (las vistas de lectura conservan su medida). */
+@media (min-width: 1280px) { .vc-main:not(.vc-main--map):not(.vc-main--home) { max-width: 1120px; } }

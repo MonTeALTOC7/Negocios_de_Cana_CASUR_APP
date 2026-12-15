@@ -1,6 +1,6 @@
 {
   "appVersion": "1.7.2",
-  "releaseId": "1.7.2-19ce2d79d6e9b453",
+  "releaseId": "1.7.2-9de34716def0e2b3",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -148,7 +148,7 @@
     "modules/tch/js/visit-evidence.js": "bec2488bfe6c9bc714219ed37911d409cdc4356a9adf2308ff6206cfd0998db6",
     "modules/tch/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/tch/vite.config.js": "62888309642341485f816909e93bed3bb536d235eacb66c62498e83c1c65c260",
-    "modules/visitas/css/visitas.css": "8a36cf55ed750f45a43993b5888971a1c84de1b085c86806015c9daeecdcd3da",
+    "modules/visitas/css/visitas.css": "47737cf2fc6cd6f58fad0953d547ce2e6fa6bfb9cfd3e1e6d7a2bb93f7dea0c6",
     "modules/visitas/icons/visitas-192.png": "29e220a1b3ac116d27353700628297ebedfd3275f679560819874427e8053b45",
     "modules/visitas/icons/visitas-512.png": "5da9a7ec7fcc69a878b90ca59e03115f83ae41bd9d6e6ec998b8a08aa056d536",
     "modules/visitas/icons/visitas-maskable-192.png": "7dd2425b465652a962970eb1f72d54c7d4ff41d0443a238536fe64b85ccd4bb0",
@@ -184,7 +184,7 @@
     "modules/visitas/js/views-dossier.js": "bd6232170085fa5762cfa2771a965e809cc089864f58ab902c1cf0edc8b8af6c",
     "modules/visitas/js/views-main.js": "9eb14a969b8452df2d7dc3fe79e083c5405094102a6f2764bb48a9462b99711e",
     "modules/visitas/js/views-map.js": "1b4fb024be4aa6f04855a129328a4f788c515786e055c2f454e709ec296edacb",
-    "modules/visitas/js/views-more.js": "9d5dd190e73b706384ff917a11551350b2f08a506e0c2c928d3aded4ee4359f2",
+    "modules/visitas/js/views-more.js": "9f87201d4ce1dcff8db703c4a2a488f9b199eedcd7e3e749086c93e67cab08b0",
     "modules/visitas/js/views-requests.js": "1d5bdddf56d86b4fa317df8f610c58299927a309c5bdcfa439cb176cad882ab4",
     "modules/visitas/js/views-supports.js": "d8f51f842e9d630392acd5734c87a33981b812e9409226e2e2b8d664345aab32",
     "modules/visitas/js/xlsx.js": "02fa4b9447d51b8ce97b5524941d56520d814630378757d281b3d369e9e076a8",

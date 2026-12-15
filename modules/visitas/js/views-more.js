@@ -48,7 +48,10 @@ export async function viewNewVisit(params) {
     $('[data-body]', el).innerHTML = farm ? `<div class="vc-target"><span class="vc-item__ic">${icon('folder')}</span><div class="vc-target__body"><strong>${esc(farm.name)}</strong><span class="vc-muted">Código ${esc(farm.code)} · ${esc(farm.zone || '')}</span></div><button class="vc-btn vc-btn--sm" type="button" data-change>Cambiar</button></div>
       <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('layers')}Alcance</h3>
         <div class="vc-seg" role="group" aria-label="Alcance"><button type="button" data-scope="suertes" aria-pressed="${scope === 'suertes'}">Suertes</button><button type="button" data-scope="finca" aria-pressed="${scope === 'finca'}">Finca completa</button></div>
-        ${scope === 'suertes' ? `<p class="vc-muted vc-small">Marcá una o varias suertes · <span data-lots-n>${lots.size}</span> elegida${lots.size === 1 ? '' : 's'}</p><div class="vc-lotpicks">${recs.map(lotPick).join('')}</div>` : `<p class="vc-muted vc-small">La visita abarca la finca completa (${recs.length} suertes).</p>`}</section>
+        ${scope === 'suertes' ? `<div class="vc-lotbar"><label class="vc-search vc-search--sm">${icon('search')}<input class="vc-input" type="search" placeholder="Buscar suerte, variedad o estado" data-lotq aria-label="Buscar suerte"></label>
+          <div class="vc-lotbar__acts"><button class="vc-btn vc-btn--sm" type="button" data-lots-all>Marcar visibles</button><button class="vc-btn vc-btn--sm" type="button" data-lots-none>Limpiar</button></div></div>
+          <p class="vc-muted vc-small vc-lotsum" data-lots-sum>${lotSummary(recs)}</p><div class="vc-lotpicks">${recs.map(lotPick).join('')}</div><p class="vc-empty" data-lots-empty hidden>Ninguna suerte coincide con la búsqueda.</p>`
+          : `<p class="vc-muted vc-small">La visita abarca la <strong>finca completa</strong> (${recs.length} suertes): no se registran suertes individuales.</p>`}</section>
       <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('calendar')}Fecha y hora</h3>
         <label class="vc-field"><span>Fecha y hora (podés registrar una visita anterior)</span><input type="datetime-local" data-when value="${localInput()}" max="${localInput()}"></label></section>
       <div class="vc-row-actions"><a class="vc-btn" href="#/inicio">Cancelar</a><button class="vc-btn vc-btn--primary" type="button" data-create>${icon('check')}Crear visita</button></div>`
@@ -56,12 +59,20 @@ export async function viewNewVisit(params) {
   };
   const now = new Date().toISOString(), cutOf = c => c.type === 'planta' ? 'Planta' : c.cuts ? `${c.cuts}.º corte` : c.type === 'soca' ? 'Soca' : '';
   // Cada suerte muestra sus datos del Maestro (solo lectura) para elegir sin salir del formulario.
-  const lotPick = r => { const c = agroCard(r, now) || {}; const d = [c.area != null ? fha(c.area) : '', c.variety, c.age != null ? ageLabel(c.age) : '', cutOf(c), c.irrigation].filter(Boolean);
-    return `<label class="vc-lotpick" data-lotpick><input type="checkbox" value="${esc(r.key)}" data-lot ${lots.has(r.key) ? 'checked' : ''}><span class="vc-lotpick__n">${esc(r.identity.lot)}</span><span class="vc-lotpick__d">${d.map(esc).join(' · ')}</span></label>`; };
+  // UX03: estado productivo del Maestro vigente (si existe) para distinguir suertes en molienda, semilla o sin caña.
+  const stateOfRec = r => r.state?.operationalState || '';
+  const lotPick = r => { const c = agroCard(r, now) || {}; const d = [c.area != null ? fha(c.area) : '', c.variety, c.age != null ? ageLabel(c.age) : '', cutOf(c), c.irrigation].filter(Boolean), st = stateOfRec(r);
+    const hay = [r.identity.lot, r.identity.lotCode, st, ...d].join(' ').toLowerCase();
+    return `<label class="vc-lotpick" data-lotpick data-lotn="${esc(String(r.identity.lot).replace(/^0+(?=.)/, '').toLowerCase())}" data-hay="${esc(hay)}"><input type="checkbox" value="${esc(r.key)}" data-lot ${lots.has(r.key) ? 'checked' : ''}><span class="vc-lotpick__n">${esc(r.identity.lot)}</span><span class="vc-lotpick__d"><span>${[c.area != null ? fha(c.area) : '', c.variety].filter(Boolean).map(esc).join(' · ')}</span><span>${[c.age != null ? ageLabel(c.age) : '', cutOf(c), c.irrigation].filter(Boolean).map(esc).join(' · ')}</span></span>${st ? `<span class="vc-lotpick__st" data-st="${esc(st)}">${esc(st)}</span>` : ''}</label>`; };
+  const lotNumOf = k => String(k).split('|')[1];
+  const lotSummary = recs => lots.size ? `<strong data-lots-n>${lots.size}</strong> de ${recs.length} suertes elegidas: ${[...lots].map(lotNumOf).sort((a, b) => a.localeCompare(b, 'es', {numeric: true})).map(esc).join(', ')}` : `Marcá una o varias de las ${recs.length} suertes · <span data-lots-n>0</span> elegidas`;
+  const refreshSum = () => { const farm = farmCode ? reader.farm(farmCode) : null, recs = farm ? reader.lotsOf(farmCode).filter(r => r.state.presence !== 'absent') : []; const box = $('[data-lots-sum]', el); if (box) box.innerHTML = lotSummary(recs); };
   render();
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-change]')) { const c = await chooseTarget({title: 'Productor y finca'}); if (c) { farmCode = c.farmCode; lots = new Set(c.lotKey ? [c.lotKey] : []); scope = lots.size ? 'suertes' : 'finca'; render(); } }
     const sc = e.target.closest('[data-scope]'); if (sc) { scope = sc.dataset.scope; render(); }
+    if (e.target.closest('[data-lots-all]')) { for (const i of $$('[data-lotpick]:not([hidden]) [data-lot]', el)) { i.checked = true; lots.add(i.value); } refreshSum(); }
+    if (e.target.closest('[data-lots-none]')) { for (const i of $$('[data-lot]', el)) i.checked = false; lots.clear(); refreshSum(); }
     if (e.target.closest('[data-create]')) {
       if (scope === 'suertes' && !lots.size) { toast('Elegí al menos una suerte o «Finca completa»'); return; }
       const when = $('[data-when]', el).value, v = await M.createVisit({farmCode, lotKeys: scope === 'suertes' ? [...lots] : [], scope, startedAt: fromLocalInput(when) || M.nowIso(), followupOf});
@@ -69,7 +80,10 @@ export async function viewNewVisit(params) {
       location.hash = '#/visita/' + v.id;
     }
   });
-  el.addEventListener('change', e => { if (e.target.matches('[data-lot]')) { e.target.checked ? lots.add(e.target.value) : lots.delete(e.target.value); const n = $('[data-lots-n]', el); if (n) n.textContent = lots.size; } });
+  el.addEventListener('change', e => { if (e.target.matches('[data-lot]')) { e.target.checked ? lots.add(e.target.value) : lots.delete(e.target.value); refreshSum(); } });
+  el.addEventListener('input', e => { if (!e.target.matches('[data-lotq]')) return; const q = e.target.value.trim().toLowerCase(); let n = 0;
+    for (const lab of $$('[data-lotpick]', el)) { const hit = !q || (/^\d+[a-z]?$/.test(q) ? lab.dataset.lotn.startsWith(q.replace(/^0+(?=.)/, '')) : lab.dataset.hay.includes(q));   /* número: por suerte; texto: variedad, estado, riego */ lab.hidden = !hit; n += hit; }
+    const em = $('[data-lots-empty]', el); if (em) em.hidden = n > 0; });
 }
 export async function viewVisit(id) {
   const v = await store.get('visits', id); if (!v) throw Error('La visita no existe en este teléfono.');

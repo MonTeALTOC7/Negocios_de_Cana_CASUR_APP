@@ -173,25 +173,21 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   return blob;
 }
 
-/** Puntos de `pts` a menos de `d` del centro de `ref` (encuadre acotado alrededor de la suerte en fincas muy grandes). */
-function nearest(pts, ref, d) {
-  const cx = ref.reduce((a, p) => a + p[0], 0) / ref.length, cy = ref.reduce((a, p) => a + p[1], 0) / ref.length;
-  return pts.filter(([x, y]) => Math.abs(x - cx) <= d && Math.abs(y - cy) <= d);
-}
 /** Minimapa vectorial del pie (sin teselas, funciona offline): suerte resaltada, vecinas en gris, norte y punto
     de captura SOLO si es verificable (rojo dentro de la suerte; ámbar con anillo si cae fuera). */
 function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
   const r = 10 * u, groups = byLot(features), focus = groups.get(focusId) || [];
   ctx.save(); ctx.fillStyle = '#E9F1F4'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
-  // UX03: encuadre de la finca completa (todas sus suertes); la suerte asociada va resaltada. Si la finca es muy
-  // extensa frente a la suerte, se acerca para que la suerte resaltada no quede como un punto ilegible.
-  const all = coordsOf(features), own = coordsOf(focus), span = c => { if (!c.length) return 0; const xs = c.map(p => p[0]), ys = c.map(p => p[1]); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); };
-  const fit = own.length && span(all) > span(own) * 14 ? own.concat(nearest(all, own, span(own) * 5)) : all.length ? all : own;
+  // UX03: encuadre de la finca completa (todas sus suertes); la suerte asociada va resaltada en amarillo.
+  const own = coordsOf(focus), fit = features.length ? coordsOf(features) : own;
   if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
   const P = projector(fit, {x, y, w, h, pad: 10 * u, zoom: 0.94});
   if (P) {
     for (const [lotId, group] of groups) if (lotId !== focusId) drawUnion(ctx, group, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.25)', stroke: '#A3B1BF', line: 1 * u, gap: 1.2 * u});
     if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(244,197,66,0.9)', stroke: C.petrol900, line: 2.6 * u, gap: 1.6 * u});
+    // Suerte muy pequeña frente a la finca: anillo de realce alrededor de la suerte (no es un punto de toma).
+    if (own.length) { const pts = own.map(P), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), sz = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      if (sz < 14 * u) { ctx.beginPath(); ctx.arc((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, sz / 2 + 9 * u, 0, Math.PI * 2); ctx.strokeStyle = '#F4C542'; ctx.lineWidth = 3 * u; ctx.stroke(); ctx.strokeStyle = C.petrol900; ctx.lineWidth = 1.2 * u; ctx.stroke(); } }
     if (gc.point) {
       const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
       if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }

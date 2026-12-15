@@ -1,0 +1,177 @@
+{
+ "results": [
+  [
+   "PASS",
+   "Iconografía: ilustrada y compacta sin repetidos, una por categoría y tipo, y render en Canvas"
+  ],
+  [
+   "PASS",
+   "movil360 · Registrar: 20 categorías ilustradas, familias sin huecos ni tarjetas huérfanas estiradas"
+  ],
+  [
+   "PASS",
+   "movil360 · Mapa Pansaco: contorno de hacienda, suerte elegida visible sobre la ficha y leyenda"
+  ],
+  [
+   "PASS",
+   "movil360 · Mapa: GPS verificable y aproximado diferenciados; sin coordenadas no se dibujan (nunca centroides)"
+  ],
+  [
+   "PASS",
+   "movil360 · Mapa de otra hacienda: encabezado y contorno propios"
+  ],
+  [
+   "PASS",
+   "movil360 · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa"
+  ],
+  [
+   "PASS",
+   "movil360 · Galería: etapa, suerte y fecha, GPS / GPS aprox. y antes/después solo con el par real"
+  ],
+  [
+   "PASS",
+   "movil360 · Visor: navegación entre fotos e identificación de la etapa"
+  ],
+  [
+   "PASS",
+   "movil360 · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias"
+  ],
+  [
+   "PASS",
+   "movil390 · Registrar: 20 categorías ilustradas, familias sin huecos ni tarjetas huérfanas estiradas"
+  ],
+  [
+   "PASS",
+   "movil390 · Mapa Pansaco: contorno de hacienda, suerte elegida visible sobre la ficha y leyenda"
+  ],
+  [
+   "PASS",
+   "movil390 · Mapa: GPS verificable y aproximado diferenciados; sin coordenadas no se dibujan (nunca centroides)"
+  ],
+  [
+   "PASS",
+   "movil390 · Mapa de otra hacienda: encabezado y contorno propios"
+  ],
+  [
+   "PASS",
+   "movil390 · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa"
+  ],
+  [
+   "PASS",
+   "movil390 · Galería: etapa, suerte y fecha, GPS / GPS aprox. y antes/después solo con el par real"
+  ],
+  [
+   "PASS",
+   "movil390 · Visor: navegación entre fotos e identificación de la etapa"
+  ],
+  [
+   "PASS",
+   "movil390 · Etiquetas: vertical/horizontal, con y sin minimapa (15–22 %), GPS aproximado rotulado y original intacto"
+  ],
+  [
+   "PASS",
+   "movil390 · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias"
+  ],
+  [
+   "PASS",
+   "movil412 · Registrar: 20 categorías ilustradas, familias sin huecos ni tarjetas huérfanas estiradas"
+  ],
+  [
+   "PASS",
+   "movil412 · Mapa Pansaco: contorno de hacienda, suerte elegida visible sobre la ficha y leyenda"
+  ],
+  [
+   "PASS",
+   "movil412 · Mapa: GPS verificable y aproximado diferenciados; sin coordenadas no se dibujan (nunca centroides)"
+  ],
+  [
+   "PASS",
+   "movil412 · Mapa de otra hacienda: encabezado y contorno propios"
+  ],
+  [
+   "PASS",
+   "movil412 · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa"
+  ],
+  [
+   "PASS",
+   "movil412 · Galería: etapa, suerte y fecha, GPS / GPS aprox. y antes/después solo con el par real"
+  ],
+  [
+   "PASS",
+   "movil412 · Visor: navegación entre fotos e identificación de la etapa"
+  ],
+  [
+   "PASS",
+   "movil412 · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias"
+  ],
+  [
+   "PASS",
+   "tableta768 · Registrar: 20 categorías ilustradas, familias sin huecos ni tarjetas huérfanas estiradas"
+  ],
+  [
+   "PASS",
+   "tableta768 · Mapa Pansaco: contorno de hacienda, suerte elegida visible sobre la ficha y leyenda"
+  ],
+  [
+   "PASS",
+   "tableta768 · Mapa: GPS verificable y aproximado diferenciados; sin coordenadas no se dibujan (nunca centroides)"
+  ],
+  [
+   "PASS",
+   "tableta768 · Mapa de otra hacienda: encabezado y contorno propios"
+  ],
+  [
+   "PASS",
+   "tableta768 · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa"
+  ],
+  [
+   "PASS",
+   "tableta768 · Galería: etapa, suerte y fecha, GPS / GPS aprox. y antes/después solo con el par real"
+  ],
+  [
+   "PASS",
+   "tableta768 · Visor: navegación entre fotos e identificación de la etapa"
+  ],
+  [
+   "PASS",
+   "tableta768 · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias"
+  ],
+  [
+   "PASS",
+   "pc1536 · Registrar: 20 categorías ilustradas, familias sin huecos ni tarjetas huérfanas estiradas"
+  ],
+  [
+   "PASS",
+   "pc1536 · Mapa Pansaco: contorno de hacienda, suerte elegida visible sobre la ficha y leyenda"
+  ],
+  [
+   "PASS",
+   "pc1536 · Mapa: GPS verificable y aproximado diferenciados; sin coordenadas no se dibujan (nunca centroides)"
+  ],
+  [
+   "PASS",
+   "pc1536 · Mapa de otra hacienda: encabezado y contorno propios"
+  ],
+  [
+   "PASS",
+   "pc1536 · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa"
+  ],
+  [
+   "PASS",
+   "pc1536 · Galería: etapa, suerte y fecha, GPS / GPS aprox. y antes/después solo con el par real"
+  ],
+  [
+   "PASS",
+   "pc1536 · Visor: navegación entre fotos e identificación de la etapa"
+  ],
+  [
+   "PASS",
+   "pc1536 · Etiquetas: vertical/horizontal, con y sin minimapa (15–22 %), GPS aproximado rotulado y original intacto"
+  ],
+  [
+   "PASS",
+   "pc1536 · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias"
+  ]
+ ],
+ "errors": []
+}

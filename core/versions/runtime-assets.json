@@ -1,6 +1,6 @@
 {
   "appVersion": "1.7.3",
-  "releaseId": "1.7.3-43a4ddcc4678ff26",
+  "releaseId": "1.7.3-82137ec16a0a2e77",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -168,7 +168,7 @@
     "modules/visitas/js/geo.js": "c1450bedd26b67d6a59ef15e3e36792a9e52a6781f17625f8739b5d15f0d7bf1",
     "modules/visitas/js/icons.js": "67e29163a952606861716c6dc00a9d13f8510a6470d375db28c3c047f301a4d6",
     "modules/visitas/js/label-model.js": "87c9aac32a541f72542916576a56e787e53aa4f4a3f9072aaba09142f8a0c754",
-    "modules/visitas/js/labels.js": "6f327d094a340f2f140881b77afa05d4912a3db71dd8dc87d6696cf9e84a1f27",
+    "modules/visitas/js/labels.js": "08c5a7437f38cf9346ecd9aeb2ce0ec3ab5a6a3102aaeeb1d1c2c7dd631b7e63",
     "modules/visitas/js/maestro.js": "917484db223c6c5a289a2b4862ecba049eee7f3cea02328fc9560fa1bf1dc2fb",
     "modules/visitas/js/model.js": "40ac9b25cfd20d2e0d448d75147b66abc4aefe2beaee0fde3649f181254f64f7",
     "modules/visitas/js/photos.js": "6c1e915279a048c2bc1fa0ba50945e2a784a36c6391aa25d3721a882ffad26a0",

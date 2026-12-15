@@ -56,10 +56,26 @@ export function phenologyHtml(record, at, corrected = null) {
 export const stageOptions = (current) => STAGES.map(s => `<option ${s === current ? 'selected' : ''}>${s}</option>`).join('');
 
 /* ---------- Galería ---------- */
+/** UX03 · Etapa de la evidencia: inicial (hallazgo, visita o rápida), seguimiento o verificación. */
+export const photoStage = p => p.followupId ? (p.role === 'verificacion' ? 'verificacion' : 'seguimiento') : 'inicial';
+const STAGE_LABEL = {inicial: 'Inicial', seguimiento: 'Seguimiento', verificacion: 'Verificación'};
+/** UX03 · Estado de ubicación: GPS verificable, aproximado o sin GPS (nunca se presenta un centroide como GPS). */
+export const photoGps = p => { const g = p.location; return !g || g.source === 'none' || !Number.isFinite(g.lat) ? 'none' : g.approximate ? 'aprox' : 'gps'; };
+/** Fecha corta para miniaturas: sin año cuando es el año en curso. */
+const shortDate = iso => { const d = fdate(iso); return d && d.endsWith('-' + new Date().getFullYear()) ? d.slice(0, -5) : d; };
+/** UX03 · Miniatura identificable: etapa, suerte y fecha, estado GPS, respaldo y disponibilidad del original. */
+export function photoTile(p, {i = 0, href = null} = {}) {
+  const st = photoStage(p), gp = photoGps(p), lot = p.lotKey ? 'S. ' + String(p.lotKey).split('|')[1] : p.producer ? 'Finca' : 'Sin identificar';
+  const when = p.takenAt || p.addedAt, img = p.thumb || p.blob ? `<img alt="" loading="lazy" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>';
+  const orig = !p.blob && p.thumb ? '<i class="is-warn">Solo miniatura</i>' : '';
+  const body = `${img}<span class="vc-ph__stage" data-stage="${st}">${STAGE_LABEL[st]}</span>
+    <span class="vc-ph__id"><b>${esc(lot)}</b> · ${esc(shortDate(when))}</span>
+    <span class="vc-ph__tag">${gp === 'gps' ? '<i>GPS</i>' : gp === 'aprox' ? '<i class="is-warn">GPS aprox.</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}${orig}</span>`;
+  const label = `${STAGE_LABEL[st]} · ${lot} · ${fdate(when)}`;
+  return href ? `<a class="vc-ph" href="${href}" aria-label="Evidencia ${esc(label)}">${body}</a>` : `<button class="vc-ph" type="button" data-photo="${esc(p.id)}" data-i="${i}" aria-label="Ver foto ${i + 1}: ${esc(label)}">${body}</button>`;
+}
 export function galleryHtml(photos, {add = null} = {}) {
-  const tiles = photos.map((p, i) => `<button class="vc-ph" type="button" data-photo="${esc(p.id)}" data-i="${i}" aria-label="Ver foto ${i + 1}">
-    ${p.thumb || p.blob ? `<img alt="" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>'}
-    <span class="vc-ph__tag">${p.location?.source && p.location.source !== 'none' ? '<i>GPS</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}</span></button>`).join('');
+  const tiles = photos.map((p, i) => photoTile(p, {i})).join('');
   const adders = add ? `<label class="vc-ph-add" data-capture>${icon('camera')}Tomar foto<input type="file" accept="image/*" capture="environment" data-camera></label>
     <label class="vc-ph-add">${icon('image')}Galería<input type="file" accept="image/*" multiple data-gallery></label>` : '';
   return `<div class="vc-gallery">${tiles}${adders}</div>`;
@@ -122,7 +138,8 @@ export function openViewer(photos, start, ctx) {
     onLabel: label,
     onDownload: async (p, mode) => { if (!p.blob) return; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
     onShare: async (p, mode) => { if (!p.blob) return; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
-    describe: p => [fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], p.caption].filter(Boolean).map(esc).join(' · '),
+    describe: p => [[(p.producer || ctx.visit?.producer)?.name, p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), 'Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(),
+      fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], !p.blob ? 'Original no disponible en este dispositivo' : '', p.caption].filter(Boolean).map(esc).join(' · '),
     variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
   });
 }

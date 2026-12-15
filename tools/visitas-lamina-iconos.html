@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Visitas · Lámina de iconografía agronómica (UX03)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 13px/1.35 Inter, "Segoe UI", system-ui, sans-serif; color: #0B1720; background: #E5EBEE; }
+  header { background: #0F2A33; color: #fff; padding: 18px 24px; } header h1 { margin: 0; font-size: 20px; } header p { margin: 4px 0 0; color: #C9DCE3; }
+  main { padding: 16px 24px 32px; }
+  h2 { margin: 20px 0 8px; font-size: 15px; color: #1B4D5C; text-transform: uppercase; letter-spacing: .04em; }
+  table { border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #D5DEE4; border-radius: 12px; overflow: hidden; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #EEF2F4; text-align: center; vertical-align: middle; }
+  th { background: #F4F7F9; font-size: 11px; color: #475569; text-transform: uppercase; letter-spacing: .03em; }
+  td.name { text-align: left; font-weight: 700; white-space: nowrap; } td.name small { display: block; font-weight: 500; color: #64748B; }
+  .old { color: #475569; opacity: .9; } .cmp { color: var(--c); } .ill { display: inline-block; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--s); color: var(--c); }
+  td.sep { border-left: 2px solid #D5DEE4; }
+  canvas { vertical-align: middle; }
+</style></head>
+<body>
+<header><h1>Iconografía agronómica CASUR · Visitas UX03</h1><p>Anterior (trazo genérico) frente a la nueva colección: variante compacta (24) e ilustrada (64), validadas a 24, 32, 48 y 64 px y en canvas (etiquetas y exportaciones).</p></header>
+<main id="m"></main>
+<script type="module">
+import {icon, LEGACY_ICON_PATHS} from '../modules/visitas/js/icons.js';
+import {agroIllustration, AGRO_ICON_NAMES} from '../modules/visitas/js/agro-icons.js';
+import {CATEGORIES, FAMILIES, familyOf} from '../modules/visitas/js/catalog.js';
+import {drawIcon} from '../modules/visitas/js/labels.js';
+const legacy = n => `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${LEGACY_ICON_PATHS[n] || ''}</svg>`;
+const KINDS = [['hallazgo', 'Hallazgo de campo', 'malezas'], ['visita', 'Visita formal', 'calendar'], ['solicitud', 'Solicitud', 'clipboard'], ['recomendacion', 'Recomendación', 'check'], ['compromiso', 'Compromiso', 'flag'], ['reserva', 'Reserva SIAGRI', 'archive'], ['entrega', 'Entrega', 'download'], ['evidencia', 'Evidencia de campo', 'camera']];
+const groups = Object.entries(FAMILIES).map(([k, f]) => ({title: f.label, color: f.color, soft: f.soft, rows: f.ids.map(id => { const c = CATEGORIES.find(x => x.id === id); return [id, c.label, id]; })}));
+groups.push({title: 'Operaciones, trámites y evidencias', color: '#1B4D5C', soft: '#E3EEF1', rows: KINDS});
+const sz = (n, s, cls) => `<span class="${cls}" style="display:inline-block;width:${s}px;height:${s}px">${n}</span>`;
+let html = '';
+for (const g of groups) {
+  html += `<h2 style="color:${g.color}">${g.title}</h2><table><tr><th style="text-align:left">Concepto</th><th>Anterior</th><th class="sep">Compacta 24</th><th>32</th><th>48</th><th>En chip</th><th class="sep">Ilustrada 24</th><th>32</th><th>48</th><th>64</th><th class="sep">Canvas (export.)</th></tr>`;
+  for (const [id, label, old] of g.rows) {
+    const c = icon(id).replace('class="ic "', 'width="100%" height="100%"');
+    html += `<tr style="--c:${g.color};--s:${g.soft}"><td class="name">${label}<small>${id}</small></td><td class="old">${legacy(old)}</td>
+      <td class="sep cmp">${sz(c, 24, '')}</td><td class="cmp">${sz(c, 32, '')}</td><td class="cmp">${sz(c, 48, '')}</td><td><span class="chip">${sz(c, 24, '')}</span></td>
+      <td class="sep">${[24, 32, 48, 64].map((s, i) => (i ? '</td><td>' : '') + sz(agroIllustration(id).replace('<svg ', '<svg width="100%" height="100%" '), s, 'ill')).join('')}</td>
+      <td class="sep"><canvas data-cv="${id}" data-c="${g.color}" width="168" height="56"></canvas></td></tr>`;
+  }
+  html += '</table>';
+}
+document.getElementById('m').innerHTML = html;
+for (const cv of document.querySelectorAll('[data-cv]')) {
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#0F2A33'; ctx.fillRect(0, 0, 168, 56);
+  drawIcon(ctx, cv.dataset.cv, 10, 8, 40, '#C9DCE3', 1.9);
+  drawIcon(ctx, cv.dataset.cv, 62, 14, 28, cv.dataset.c, 2);
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(100, 0, 68, 56); drawIcon(ctx, cv.dataset.cv, 112, 6, 44, cv.dataset.c, 1.9);
+}
+document.body.dataset.ready = '1';
+</script>
+</body></html>

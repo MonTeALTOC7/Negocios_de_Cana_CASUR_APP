@@ -84,7 +84,7 @@ export async function viewRequestNew(params) {
     ${agroContextHtml({producer, records: sel, at: today(), scope: sel.length ? 'suertes' : 'finca'})}
     <p class="vc-muted vc-small">Registrá lo que pide el productor. Recibir una solicitud no te obliga a darle seguimiento.${fixed ? ` Origen: ${finding ? 'hallazgo ' + esc(category(finding.category).label) : attention ? 'atención del ' + fdate(attention.attendedAt || attention.createdAt) : 'visita del ' + fdate(visit.startedAt)}.` : ''}</p>
     ${recs.length ? `<section class="vc-fsec"><h3 class="vc-fsec__t">${icon('layers')}Suertes</h3>${lotPicker(recs, ctx.lotKeys)}</section>` : ''}
-    <section class="vc-fsec" data-fsec="conceptos"><h3 class="vc-fsec__t">${icon('clipboard')}Conceptos solicitados <span class="vc-count" data-items-n>1</span></h3>
+    <section class="vc-fsec" data-fsec="conceptos"><h3 class="vc-fsec__t">${icon('solicitud')}Conceptos solicitados <span class="vc-count" data-items-n>1</span></h3>
       <p class="vc-muted vc-small">Cada concepto lleva su propia cantidad y unidad; no se suman unidades distintas.</p>
       <div class="vc-stack" data-items>${itemRow(0, preType)}</div>
       <button class="vc-btn vc-btn--soft vc-btn--block" type="button" data-add-item>${icon('plus')}Agregar otro concepto</button></section>

@@ -924,3 +924,105 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
   .vc-head__right { gap: 4px; }
   .vc-gpschip { padding: 0 6px; }
 }
+
+/* =====================================================================================================
+   UX03 · Iconografía agronómica, mapas y evidencias. Misma identidad Petróleo CASUR (UX01–UX02).
+   ===================================================================================================== */
+.vc-agroill { display: block; width: 100%; height: 100%; }
+/* Acciones principales con ilustración: marco claro y uniforme, la ilustración es la protagonista. */
+.vc-quick__ill, .vc-op__ill { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--act, var(--p7)) 9%, #fff); border: 1px solid color-mix(in srgb, var(--act, var(--p7)) 18%, #fff); }
+.vc-quick__a--primary .vc-quick__ill, .vc-op[data-op="evidencia"] .vc-op__ill { background: #F2F7F9; border-color: rgba(255,255,255,.6); }
+.vc-op .vc-op__ill { width: 48px; height: 48px; }
+@media (max-width: 559px) { .vc-op .vc-op__ill { width: 42px; height: 42px; } }
+
+/* Catálogo de hallazgos: las familias crecen en proporción a su número de categorías y las tarjetas
+   llenan cada fila (la última fila se reparte el ancho): sin huecos internos ni alturas desiguales. */
+.vc-families { --tile: 96px; display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; grid-template-columns: none; }
+.vc-family { flex: var(--n, 3) 1 calc(var(--n, 3) * (var(--tile) + 6px) + 10px); max-width: 100%; min-width: 0; padding: 8px; gap: 6px; display: flex; flex-direction: column; }
+.vc-family__t { padding-left: 2px; }
+.vc-family { container-type: inline-size; }
+/* Columnas por familia que dividen exacto su número de categorías: 8 → 3·3·2 (la última fila se reparte)
+   / 4×2 / 8; 4 → 2×2 / 4; 3 → 3; 2 → 2. Nunca queda una tarjeta huérfana estirada. */
+.vc-family__chips { display: grid; gap: 6px; flex: 1; align-content: start; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vc-family[data-n="2"] .vc-family__chips, .vc-family[data-n="4"] .vc-family__chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vc-family[data-n="8"] .vc-family__chips { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.vc-family[data-n="8"] .vc-catchip { grid-column: span 2; }
+.vc-family[data-n="8"] .vc-catchip:nth-child(n+7) { grid-column: span 3; }
+@container (min-width: 430px) {
+  .vc-family[data-n="4"] .vc-family__chips, .vc-family[data-n="8"] .vc-family__chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vc-family[data-n="8"] .vc-catchip, .vc-family[data-n="8"] .vc-catchip:nth-child(n+7) { grid-column: auto; }
+}
+@container (min-width: 860px) { .vc-family[data-n="8"] .vc-family__chips { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.vc-catchip { min-width: 0;
+  min-height: 108px; padding: 8px 6px 9px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
+  border-radius: 12px; background: var(--fam-soft); border: 1.5px solid color-mix(in srgb, var(--fam) 24%, #fff); color: var(--p9); text-align: center; line-height: 1.15; font-size: .82rem; font-weight: 700; }
+.vc-catchip__ill { width: 54px; height: 54px; flex: none; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,.75); }
+.vc-catchip__l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: none; word-break: normal; }
+.vc-catchip:hover { border-color: var(--fam); }
+.vc-catchip[aria-pressed="true"] { background: var(--fam); border-color: var(--fam); color: #fff; }
+.vc-catchip[aria-pressed="true"] .vc-catchip__ill { background: #fff; }
+@media (max-width: 380px) { .vc-families { --tile: 88px; } .vc-catchip { font-size: .78rem; } }
+@media (min-width: 720px) { .vc-families { --tile: 112px; } .vc-catchip { min-height: 118px; } .vc-catchip__ill { width: 60px; height: 60px; } }
+
+/* Mapa UX03: leyenda en dos filas (color + marcas), evidencias georreferenciadas y ficha compacta en móvil. */
+.vc-map-legend { flex-direction: column; align-items: flex-end; gap: 3px; }
+.vc-map-legend__row { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: flex-end; }
+.vc-map-legend i.vc-lg-edge { width: 16px; height: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px #0B1F26; vertical-align: 2px; }
+.vc-map-legend i.vc-lg-sel { background: #FFD84D; box-shadow: 0 0 0 1.5px #0B1F26; }
+.vc-map-legend i.vc-lg-gps { border-radius: 50%; background: #0F5C6E; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #0F5C6E; }
+.vc-map-legend i.vc-lg-aprox { border-radius: 50%; background: #fff; border: 2px dashed #B7791F; }
+.vc-map-legend i.vc-lg-me { border-radius: 50%; background: #1A73E8; box-shadow: 0 0 0 2px #fff; }
+.vc-evpin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; background: #0F5C6E; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.vc-evpin svg { width: 15px; height: 15px; }
+.vc-evpin--hallazgo { background: #B7791F; } .vc-evpin--hallazgo.is-done { background: #2E7D5B; }
+.vc-evpin.is-aprox { background: #fff; color: #7A4E0B; border: 2px dashed #B7791F; }
+.vc-evclu { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #0F5C6E; color: #fff; font-weight: 800; font-size: .86rem; border: 3px solid rgba(255,255,255,.92); box-shadow: 0 0 0 4px rgba(15,92,110,.35), 0 1px 6px rgba(0,0,0,.4); cursor: pointer; }
+.vc-evclu.is-aprox { background: #fff; color: #7A4E0B; border: 3px dashed #B7791F; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.vc-mapcard__ev { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0 0; font-size: .8rem; color: var(--ink-2); }
+.vc-mapcard__ev svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--p7); }
+.vc-mapcard__agro { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.vc-mapcard__agro > summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--p7); padding: 4px 0 8px; }
+.vc-mapcard__agro > summary::-webkit-details-marker { display: none; }
+.vc-mapcard__agro > summary svg { width: 16px; height: 16px; transform: rotate(90deg); transition: transform .15s; }
+.vc-mapcard__agro[open] > summary svg { transform: rotate(-90deg); }
+@media (max-width: 1023px) {
+  .vc-map-card { max-height: 50%; padding: 12px 12px 10px; }
+  .vc-map-card .vc-card__head h2 { font-size: 1.05rem; }
+  .vc-map-card .vc-map-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+  .vc-map-card .vc-map-actions .vc-btn { min-height: 38px; font-size: .8rem; padding: 0 6px; }
+}
+.vc-farmedge { position: absolute; pointer-events: none; }
+
+/* Galerías UX03: rejilla adaptable, etapa de la evidencia, suerte y fecha, GPS y original. */
+.vc-gallery { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+@media (min-width: 640px) { .vc-gallery { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } }
+.vc-ph::after { content: ''; position: absolute; inset: auto 0 0 0; height: 58%; background: linear-gradient(to top, rgba(8,24,30,.82), rgba(8,24,30,0)); pointer-events: none; }
+.vc-ph:has(.vc-ph__missing)::after { display: none; }
+.vc-ph__stage { position: absolute; z-index: 1; left: 5px; top: 5px; font-size: .6rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.92); color: var(--p8, #143A46); }
+.vc-ph__stage[data-stage="seguimiento"] { background: #FDF0D5; color: #7A4E0B; }
+.vc-ph__stage[data-stage="verificacion"] { background: #DDF3E8; color: #1E6B47; }
+.vc-ph__id { position: absolute; z-index: 1; left: 6px; right: 6px; bottom: 24px; color: #fff; font-size: .68rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.vc-ph__id b { font-weight: 800; }
+.vc-ph__tag { z-index: 1; flex-wrap: wrap; }
+.vc-ph__tag i.is-warn { background: rgba(183,121,31,.92); }
+.vc-ph:has(.vc-ph__missing) .vc-ph__id { color: var(--ink-2); }
+
+/* Selector de suertes UX03: búsqueda, marcar visibles / limpiar, resumen y lista compacta con desplazamiento propio. */
+.vc-lotbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
+.vc-lotbar .vc-search { flex: 1 1 220px; margin: 0; }
+.vc-lotbar__acts { display: flex; gap: 6px; }
+.vc-lotsum { margin: 4px 0 6px; }
+.vc-lotpicks { max-height: min(52vh, 460px); overflow: auto; overscroll-behavior: contain; padding: 2px; border-radius: 12px; }
+.vc-lotpick { min-height: 46px; padding: 5px 8px; gap: 8px; position: relative; }
+.vc-lotpick[hidden] { display: none; }
+.vc-lotpick__d { flex: 1; }
+.vc-lotpick__st { flex: none; font-size: .64rem; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #EEF2F4; color: var(--ink-2); }
+.vc-lotpick__st[data-st="Molienda"] { background: #E3F2E6; color: #23633A; }
+.vc-lotpick__st[data-st="Semilla"] { background: #EFE7F8; color: #5B3D8C; }
+.vc-lotpick__st[data-st="Sin Caña"] { background: #F1F5F9; color: #64748B; }
+.vc-lotpicks { grid-auto-rows: max-content; align-content: start; }
+.vc-lotpick__d { display: grid; gap: 1px; font-size: .74rem; line-height: 1.25; }
+.vc-lotpick__d > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-lotpick__d > span:first-child { color: var(--ink-1, #1F2D33); font-weight: 700; }
+/* Escritorio amplio: más ancho útil para formularios y listas (las vistas de lectura conservan su medida). */
+@media (min-width: 1280px) { .vc-main:not(.vc-main--map):not(.vc-main--home) { max-width: 1120px; } }

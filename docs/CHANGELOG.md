@@ -2,7 +2,50 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.2 · Visitas de Campo 1.8.0 (candidata, sin publicar)
+## App Maestra 1.7.3 · Visitas de Campo 1.9.0 (candidata, sin publicar)
+
+- **Visitas 1.9.0 (MINOR; presentación): iconografía agronómica, mapas y evidencias UX03.** Ver
+  `docs/VISITAS_UX03_ICONOGRAFIA_GIS.md`.
+  - **Iconografía agronómica CASUR** (`modules/visitas/js/agro-icons.js`):
+    - colección SVG propia, local y sin licencias;
+    - dos variantes compatibles: ilustrada (64×64, tarjetas, categorías y acciones principales) y compacta (24×24, listas,
+      mapa, etiquetas e informes);
+    - una figura distinta para cada una de las 20 categorías y para hallazgo, visita, evidencia, solicitud,
+      recomendación, compromiso, reserva y entrega;
+    - render en Canvas (`paintSvg`, `drawIllustration`) para etiquetas y exportaciones.
+  - **Catálogo de hallazgos:** cada familia usa columnas que dividen su número de categorías (8 → 3·3·2 / 4×2 / 8;
+    4 → 2×2 / 4). Sin huecos internos, alturas desiguales ni tarjetas huérfanas estiradas. Identificadores sin cambios.
+  - **Mapa:**
+    - contorno de la hacienda enfocada;
+    - la suerte elegida, con borde oscuro y amarillo, queda visible junto a la ficha;
+    - en el encabezado, «Cód. finca»;
+    - leyenda de color y marcas;
+    - capa opcional de hallazgos y fotos que distingue GPS verificable de GPS aproximado y agrupa los puntos cercanos;
+    - los registros sin coordenadas no se dibujan: se cuentan en la ficha;
+    - en móvil, ficha compacta con los datos agronómicos plegables.
+  - **Etiqueta fotográfica:**
+    - minimapa de la finca completa con la suerte resaltada en amarillo;
+    - se conservan las variantes compacta, técnica y sin mapa;
+    - se conserva el 15–22 % de ancho;
+    - el original y su SHA-256 no se tocan.
+  - **Galerías:**
+    - cada miniatura indica la etapa (inicial, seguimiento o verificación), la suerte y la fecha, el GPS o GPS
+      aproximado, el respaldo y si solo queda la miniatura;
+    - el visor identifica finca, suerte y etapa;
+    - el antes/después solo aparece con el par real hallazgo–seguimiento.
+  - **Selector de suertes:**
+    - búsqueda por número, variedad o estado;
+    - «Marcar visibles» y «Limpiar»;
+    - estado productivo del Maestro;
+    - resumen de las suertes elegidas;
+    - lista con desplazamiento propio;
+    - «Finca completa» explícita, con la misma semántica.
+  - **Escritorio:** formularios con más ancho útil (≥ 1280 px).
+  - Sin cambios en modelos, IndexedDB, sincronización, borradores, recuperación fotográfica, SQL, Supabase, Worker,
+    Maestro Central, aforo ni otros módulos.
+  - App Maestra 1.7.3 (PATCH): solo la actualización coordinada del manifiesto offline.
+
+## App Maestra 1.7.2 · Visitas de Campo 1.8.0 (publicada: PR #81, `main` `8f2b7a1`)
 
 - **Visitas 1.8.0 (MINOR; presentación y organización): formularios y operaciones de campo UX02.**
   - **Registrar:** distingue evidencia rápida, hallazgo, visita formal, solicitud, atención y seguimiento, cada uno con

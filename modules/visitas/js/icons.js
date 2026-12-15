@@ -1,4 +1,6 @@
-/* Iconografía propia de Visitas (SVG de trazo 24×24, sin emojis). */
+/* Iconografía propia de Visitas (SVG de trazo 24×24, sin emojis). Las categorías agronómicas y los trámites usan la
+   colección agronómica CASUR (agro-icons.js, UX03); aquí quedan los iconos convencionales de navegación y acción. */
+import {compactMarkup, AGRO_ICON_NAMES} from './agro-icons.js';
 const P = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
   map: '<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
@@ -65,8 +67,11 @@ const P = {
   seguimiento: '<rect x="5" y="4.5" width="13" height="16" rx="2"/><path d="M9 4.5V3h5v1.5"/><path d="m8.5 13 2 2 4-4.5"/><path d="M20.5 15a4.5 4.5 0 0 1-3.5 4.5M17 19.5l1.2 1.3M17 19.5l1.5-.9"/>',
   otros: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
 };
+/** Iconos anteriores a UX03 (solo para la lámina comparativa y diagnóstico). */
+export const LEGACY_ICON_PATHS = Object.freeze({...P});
+const PATHS = {...P}; for (const n of AGRO_ICON_NAMES) PATHS[n] = compactMarkup(n);
 export function icon(name, cls = '') {
-  return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name] || P.otros}</svg>`;
+  return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[name] || PATHS.otros}</svg>`;
 }
-/** Trazos crudos para dibujar el icono en canvas (etiquetas). */
-export const iconPaths = P;
+/** Trazos crudos para dibujar el icono en canvas (etiquetas): mismas formas que en pantalla. */
+export const iconPaths = PATHS;

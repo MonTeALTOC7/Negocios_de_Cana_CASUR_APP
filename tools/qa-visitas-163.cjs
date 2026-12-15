@@ -145,7 +145,7 @@ async function seed() {
       await go('#/mapa?finca=993'); await page.waitForFunction(() => window.CASUR_VISITAS_MAP?.visible() > 0, null, {timeout: 60000});
       for (let i = 0; i < 6 && !(await page.evaluate(() => window.CASUR_VISITAS_MAP.head())); i++) { await page.evaluate(() => document.querySelector('.leaflet-control-zoom-in').click()); await page.waitForTimeout(700); }
       const head = await page.evaluate(() => window.CASUR_VISITAS_MAP.head()), texts = await page.evaluate(() => window.CASUR_VISITAS_MAP.labelTexts());
-      assert.match(head || '', /Pansaco · Hacienda 993/i);
+      assert.match(head || '', /Pansaco · Cód\. finca 993/i);
       assert.ok(texts.length > 3, `etiquetas: ${texts.length}`);
       assert.ok(texts.filter(t => /^S\. \d+$/.test(t)).length >= Math.ceil(texts.length / 2), JSON.stringify(texts));
       assert.ok(!texts.some(t => /PANSACO/.test(t)), 'sin el nombre repetido en cada polígono');

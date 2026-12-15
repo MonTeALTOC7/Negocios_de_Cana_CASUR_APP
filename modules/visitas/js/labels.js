@@ -7,6 +7,7 @@
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
    Los campos vacíos se omiten; la severidad solo aparece si el técnico la evaluó; las coordenadas solo si son verificables. */
 import {iconPaths} from './icons.js';
+import {illustratedMarkup} from './agro-icons.js';
 import {civilParts} from './dates.js';
 import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from './catalog.js';
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
@@ -49,19 +50,37 @@ export function wrap(ctx, text, maxW) {
   }
   return out;
 }
-/** Dibuja un icono del set propio (trazo) escalado a `size` px. */
-export function drawIcon(ctx, name, x, y, size, color, width = 1.9) {
-  const svg = iconPaths[name] || iconPaths.otros;
-  ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+/** Pinta en canvas un SVG del set propio (sintaxis restringida: path/circle/ellipse/rect con fill, stroke,
+    stroke-width, stroke-dasharray y opacity). `currentColor` toma `color`. Sin imágenes externas: sirve offline y
+    no contamina el canvas de las exportaciones. */
+function paintSvg(ctx, svg, {x, y, size, box, color, width, fill: defFill, stroke: defStroke}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size / box, size / box); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const col = v => v === 'currentColor' ? color : v;
   for (const m of svg.matchAll(/<(path|circle|rect|ellipse)\s([^>]*)\/>/g)) {
     const a = Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(x => [x[1], x[2]])), p = new Path2D();
     if (m[1] === 'path') p.addPath(new Path2D(a.d));
     else if (m[1] === 'circle') p.arc(+a.cx, +a.cy, +a.r, 0, Math.PI * 2);
     else if (m[1] === 'ellipse') p.ellipse(+a.cx, +a.cy, +a.rx, +a.ry, 0, 0, Math.PI * 2);
     else { if (p.roundRect) p.roundRect(+a.x, +a.y, +a.width, +a.height, +(a.rx || 0)); else p.rect(+a.x, +a.y, +a.width, +a.height); }
-    ctx.stroke(p);
+    const fill = col(a.fill ?? defFill), stroke = col(a.stroke ?? defStroke);
+    ctx.globalAlpha = a.opacity !== undefined ? +a.opacity : 1;
+    if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(p); }
+    if (stroke && stroke !== 'none') {
+      ctx.strokeStyle = stroke; ctx.lineWidth = a['stroke-width'] !== undefined ? +a['stroke-width'] : width;
+      ctx.setLineDash(a['stroke-dasharray'] ? a['stroke-dasharray'].split(/[\s,]+/).map(Number) : []); ctx.stroke(p);
+    }
   }
   ctx.restore();
+}
+/** Dibuja un icono compacto del set propio (24×24, trazo `color`) escalado a `size` px. */
+export function drawIcon(ctx, name, x, y, size, color, width = 1.9) {
+  paintSvg(ctx, iconPaths[name] || iconPaths.otros, {x, y, size, box: 24, color, width, fill: 'none', stroke: 'currentColor'});
+}
+/** Dibuja la variante ilustrada (64×64, colores propios) de un concepto agronómico; si no existe, la compacta. */
+export function drawIllustration(ctx, name, x, y, size, color = '#1B4D5C') {
+  const svg = illustratedMarkup(name);
+  if (!svg) return drawIcon(ctx, name, x, y, size, color);
+  paintSvg(ctx, svg, {x, y, size, box: 64, color, width: 1.6, fill: 'none', stroke: 'none'});
 }
 const toBlob = (canvas, type = 'image/jpeg', q = 0.92) => new Promise(r => canvas.toBlob(r, type, q));
 
@@ -86,6 +105,15 @@ async function labelFeatures(lots, ms = 2500) {
     return await Promise.race([featuresFor(lots).catch(() => []), new Promise(r => setTimeout(() => r([]), ms))]);
   } catch { return []; }
 }
+/** Códigos de todas las suertes de la finca según el Maestro vigente (solo lectura, sin bloquear la etiqueta). */
+async function farmLotCodes(farmCode, ms = 1500) {
+  if (!farmCode) return [];
+  try {
+    const {maestro} = await import('./maestro.js');
+    const m = await Promise.race([maestro(), new Promise(r => setTimeout(() => r(null), ms))]);
+    return m?.reader ? m.reader.lotsOf(String(farmCode)).map(r => r.identity?.lotCode).filter(Boolean) : [];
+  } catch { return []; }
+}
 const LT = {bg: '#0F2A33', bg2: '#143A46', text: '#FFFFFF', soft: '#C9DCE3', mute: '#93AFB9', ok: '#9FE0C2', warn: '#F4C542'};
 
 export async function labeledPhoto({photo, visit = null, finding = null, record = null, author = '', variant = null, features = null}) {
@@ -100,7 +128,7 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol500, soft: C.petrol50};
   // Geometrías: solo si la variante lleva mapa y hay suerte identificada. La suerte es el foco; el resto, contexto.
   const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
-  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit}));
+  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)}));
   const focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
   const gc = gpsCase(photo.location, focus), withMap = variant !== 'sinmapa' && (focus.length > 0 || (feats.length > 0 && !!gc.point));
   const id = labelIdentity({producer, record, lotKey}), when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
@@ -150,11 +178,16 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
 function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
   const r = 10 * u, groups = byLot(features), focus = groups.get(focusId) || [];
   ctx.save(); ctx.fillStyle = '#E9F1F4'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
-  const fit = coordsOf(focus.length ? focus : features); if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
-  const P = projector(fit, {x, y, w, h, pad: 12 * u, zoom: 0.86});
+  // UX03: encuadre de la finca completa (todas sus suertes); la suerte asociada va resaltada en amarillo.
+  const own = coordsOf(focus), fit = features.length ? coordsOf(features) : own;
+  if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
+  const P = projector(fit, {x, y, w, h, pad: 10 * u, zoom: 0.94});
   if (P) {
     for (const [lotId, group] of groups) if (lotId !== focusId) drawUnion(ctx, group, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.25)', stroke: '#A3B1BF', line: 1 * u, gap: 1.2 * u});
-    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(47,126,151,0.45)', stroke: C.petrol800, line: 2.4 * u, gap: 1.6 * u});
+    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(244,197,66,0.9)', stroke: C.petrol900, line: 2.6 * u, gap: 1.6 * u});
+    // Suerte muy pequeña frente a la finca: anillo de realce alrededor de la suerte (no es un punto de toma).
+    if (own.length) { const pts = own.map(P), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), sz = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      if (sz < 14 * u) { ctx.beginPath(); ctx.arc((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, sz / 2 + 9 * u, 0, Math.PI * 2); ctx.strokeStyle = '#F4C542'; ctx.lineWidth = 3 * u; ctx.stroke(); ctx.strokeStyle = C.petrol900; ctx.lineWidth = 1.2 * u; ctx.stroke(); } }
     if (gc.point) {
       const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
       if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }

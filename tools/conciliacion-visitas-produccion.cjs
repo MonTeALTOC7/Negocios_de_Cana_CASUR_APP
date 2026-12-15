@@ -29,20 +29,20 @@ const TOL = 0.005;
     const baseAgeDate = r => { const corte = parseISO(r && r.fUltCte), siembra = parseISO(r && r.fSiembra), fallback = parseISO(r && r.fBase); if (corte && siembra) return siembra.getTime() > corte.getTime() ? siembra : corte; return siembra || corte || fallback || null; };
     const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
     const ageMonths = r => { if (r && r.renovacion && !r.fSiembra) return 0; const b = baseAgeDate(r); if (!b) return null; const ms = today() - b; if (ms < 0) return 0; return ms / 86400000 / 30.4375; };
-    const cls = t => { const k = String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-      return ({gravedad: 'riego', goteo: 'riego', aspersion: 'riego', miniaspersion: 'riego', pivote: 'riego', secano: 'secano', ventana: 'ventana'})[k] || 'no identificado'; };
     return C.producers.map(p => {
       const rows = p.details || [], parts = rows.map(r => ({r, x: OI.participation(r)}));
       const s = A.summary(rows), age = A.currentAgeSummary(rows, ageMonths);
       let tn = 0, td = 0; for (const r of rows) { const a = Number(r.area), t = Number(r.tch); if (a > 0 && Number.isFinite(t) && r.tch !== null) { tn += a * t; td += a; } }
-      const bySys = {riego: 0, secano: 0, ventana: 0, 'no identificado': 0}, byType = {};
-      for (const {r, x} of parts) if (x.activeArea > 0) { bySys[cls(r.tipoRiego)] += x.activeArea; byType[r.tipoRiego || 'Sin dato'] = (byType[r.tipoRiego || 'Sin dato'] || 0) + x.activeArea; }
+      // Sistema productivo: campos OFICIALES del productor en Producción (casur-enhancements.js / build-official-data.mjs),
+      // sin clasificar nada aquí. El desglose por tipo de riego es solo informativo y se compara aparte.
+      const bySys = {riego: p.areaRiego, secano: p.areaSecano, 'no identificado': p.areaSinDatoRiego}, byType = {};
+      for (const {r, x} of parts) if (x.activeArea > 0) byType[r.tipoRiego || 'Sin dato'] = (byType[r.tipoRiego || 'Sin dato'] || 0) + x.activeArea;
       return {code: String(p.code), name: p.name,
         activeArea: parts.reduce((t, {x}) => t + (x.activeArea || 0), 0), displayedArea: p.area, millingArea: s.millingArea,
         tchPrev: {value: p.tch, numerator: tn, denominator: td},
         tchEst: {value: s.estimateTch, numerator: s.estimateTons, denominator: s.estimateArea, pendingArea: s.pendingMillingArea, state: s.estimateState},
         age: {value: age.months, numerator: age.numerator, denominator: age.validArea, base: age.activeArea, coverage: age.coveragePct, reason: age.reason},
-        areaBySystem: bySys, areaByType: byType,
+        areaBySystem: bySys, areaByType: byType, riegoDom: p.riegoDom,
         lots: rows.length, activeLots: s.activeLots, seedLots: s.seedLots, seedArea: s.seedArea, inactiveLots: s.inactiveLots, absentLots: s.absentLots,
         dataVersion: C.meta.dataVersion};
     });
@@ -52,12 +52,16 @@ const TOL = 0.005;
   // ---- Selección de fincas por sus datos (no por nombre) ----
   const by = c => official.find(o => o.code === c);
   const sys = o => Object.entries(o.areaBySystem).filter(([k, v]) => v > 1e-7 && k !== 'no identificado').map(([k]) => k);
+  // Sistema productivo esperado, derivado solo de las áreas oficiales de Producción.
+  const officialSystem = o => { const r = o.areaBySystem.riego > 1e-7, s = o.areaBySystem.secano > 1e-7; return r && s ? 'mixto' : r ? 'riego' : s ? 'secano' : 'no identificado'; };
+  const types = o => Object.keys(o.areaByType).filter(t => t !== 'Sin dato');
   const pick = (label, test) => { const o = official.filter(test).sort((a, b) => a.code.localeCompare(b.code, 'es', {numeric: true}))[0]; return o ? {label, code: o.code} : {label, code: null}; };
   const cases = [
     {label: 'Pansaco', code: '993'},
     pick('Secano', o => sys(o).length === 1 && sys(o)[0] === 'secano'),
     pick('Mixta (riego y secano)', o => sys(o).includes('riego') && sys(o).includes('secano')),
-    pick('Con Ventana', o => sys(o).includes('ventana')),
+    {label: 'Ventana (Amayo)', code: '7'},
+    pick('Riego con Ventana y otro tipo', o => types(o).includes('Ventana') && types(o).length > 1),
     pick('Semilla activa', o => o.seedLots > 0),
     pick('Suertes inactivas', o => o.inactiveLots > 0),
     pick('Estimado o edad incompletos', o => o.tchEst.pendingArea > 1e-7 || (o.age.coverage !== null && o.age.coverage < 100 - 1e-9)),
@@ -73,7 +77,7 @@ const TOL = 0.005;
     const {reader} = await maestro(), version = {...reader.version(), generatedAt: reader.view?.generatedAt || null};
     return codes.map(code => { const recs = reader.lotsOf(code), a = D.agronomicSummary(recs, {at, version}), sd = D.farmSystemDetail(recs);
       return {code, dataVersion: version.dataVersion, activeArea: a.activeArea, millingArea: a.millingArea, tchPrev: a.tchPrev, tchEst: a.tchEst, age: a.age,
-        areaBySystem: a.areaBySystem, system: sd.system, systemComplete: sd.complete, lots: a.lots, activeLots: a.activeLots, inactiveLots: a.inactiveLots}; });
+        areaBySystem: a.areaBySystem, areaByType: a.areaByType, system: sd.system, systemComplete: sd.complete, lots: a.lots, activeLots: a.activeLots, inactiveLots: a.inactiveLots}; });
   }, {codes, at: `${DAY}T18:00:00.000Z`});
 
   // ---- Comparación ----
@@ -83,6 +87,8 @@ const TOL = 0.005;
     // dos y no hay diferencia de cálculo, solo de representación del numerador vacío.
     if (noBase && a === null && b === 0) return {key, produccion: a, visitas: b, ok: true, note: 'sin estimado utilizable: N/D en Producción, 0 t en Visitas'};
     return {key, produccion: a, visitas: b, ok: a === null && b === null || (a !== null && b !== null && Math.abs(a - b) <= TOL)}; };
+  const canon = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+  const fmtTypes = m => Object.entries(m || {}).filter(([, a]) => a > 1e-7).map(([t, a]) => [canon(t) || 'sindato', Math.round(a * 100) / 100]).sort().map(([t, a]) => `${t} ${a}`).join(', ');
   const evaluate = c => {
     if (!c.code) return {...c, missing: true};
     const o = by(c.code), v = visitas.find(x => x.code === c.code);
@@ -98,10 +104,14 @@ const TOL = 0.005;
       cmp(o.age.value, v.age.value, 'Edad ponderada (meses)'),
       cmp(o.age.numerator, v.age.numerator, 'Edad · numerador (ha·mes)'),
       cmp(o.age.denominator, v.age.denominator, 'Edad · área con edad válida (ha)'),
-      cmp(o.areaBySystem.riego, v.areaBySystem.riego, 'Área de riego (ha)'),
-      cmp(o.areaBySystem.secano, v.areaBySystem.secano, 'Área de secano (ha)'),
-      cmp(o.areaBySystem.ventana, v.areaBySystem.ventana, 'Área de ventana (ha)'),
-      cmp(o.areaBySystem['no identificado'], v.areaBySystem['no identificado'], 'Área sin sistema identificado (ha)'),
+      cmp(o.areaBySystem.riego, v.areaBySystem.riego, 'Área de riego (ha) · areaRiego'),
+      cmp(o.areaBySystem.secano, v.areaBySystem.secano, 'Área de secano (ha) · areaSecano'),
+      cmp(o.areaBySystem['no identificado'], v.areaBySystem['no identificado'], 'Área sin dato de riego (ha) · areaSinDatoRiego'),
+      cmp(o.activeArea, o.areaBySystem.riego + o.areaBySystem.secano + o.areaBySystem['no identificado'], 'Producción: riego + secano + sin dato = área vigente'),
+      cmp(v.activeArea, Object.values(v.areaBySystem).reduce((t, x) => t + x, 0), 'Visitas: riego + secano + no identificado = área vigente'),
+      {key: 'Sistema productivo (Producción por áreas oficiales / Visitas)', produccion: officialSystem(o), visitas: v.system, ok: officialSystem(o) === v.system},
+      {key: 'Desglose por tipo de riego (informativo)', produccion: fmtTypes(o.areaByType), visitas: fmtTypes(v.areaByType),
+        ok: fmtTypes(o.areaByType) === fmtTypes(v.areaByType)},
     ];
     return {...c, name: o.name, sameGeneration: o.dataVersion === v.dataVersion, dataVersion: v.dataVersion, produccion: o, visitas: v, checks};
   };
@@ -111,10 +121,10 @@ const TOL = 0.005;
   const result = {generatedFor: DAY, timezone: 'America/Managua', dataVersion: gen, tolerance: TOL, allFarms, cases: rows, errors};
   fs.mkdirSync(out, {recursive: true});
   fs.writeFileSync(path.join(out, 'conciliacion-produccion.json'), JSON.stringify(result, null, 1));
-  const f = v => v === null ? 'N/D' : Number(v).toLocaleString('en-US', {maximumFractionDigits: 4});
-  const md = [`# Conciliación Visitas ↔ Producción (${DAY}, generación ${gen})`, '', `Todas las fincas: ${allFarms.matching} de ${allFarms.farms} coinciden en los 15 indicadores (tolerancia ${TOL}).${allFarms.mismatches.length ? ' Diferencias: ' + allFarms.mismatches.map(m => `${m.code} (${m.failed.map(c => c.key).join(', ')})`).join('; ') : ''}`, '',
+  const f = v => v === null ? 'N/D' : typeof v === 'string' ? (v || '—') : Number(v).toLocaleString('en-US', {maximumFractionDigits: 4});
+  const md = [`# Conciliación Visitas ↔ Producción (${DAY}, generación ${gen})`, '', `Todas las fincas: ${allFarms.matching} de ${allFarms.farms} coinciden en los ${rows.find(r => r.checks)?.checks.length || 0} controles (tolerancia ${TOL}).`, '', 'El sistema productivo se valida contra los campos oficiales del productor en Producción (`areaRiego`, `areaSecano`, `areaSinDatoRiego`), sin reclasificar los tipos en esta herramienta; el sistema esperado se deriva solo de esas áreas (riego y secano → mixto). El desglose por tipo de riego es informativo y se compara aparte.', `${allFarms.mismatches.length ? ' Diferencias: ' + allFarms.mismatches.map(m => `${m.code} (${m.failed.map(c => c.key).join(', ')})`).join('; ') : ''}`, '',
     ...rows.flatMap(r => r.missing ? [`## ${r.label}`, '', 'No existe en esta generación ninguna finca con esa condición.', ''] : [
-      `## ${r.label} · ${r.name} (${r.code})`, '', `Misma generación: ${r.sameGeneration ? 'sí' : 'NO'} · suertes ${r.produccion.lots} · activas ${r.produccion.activeLots} · semilla ${r.produccion.seedLots} · inactivas ${r.produccion.inactiveLots} · tipos de riego: ${Object.entries(r.produccion.areaByType).map(([k, v]) => `${k} ${f(v)} ha`).join(', ')}`, '',
+      `## ${r.label} · ${r.name} (${r.code})`, '', `Misma generación: ${r.sameGeneration ? 'sí' : 'NO'} · suertes ${r.produccion.lots} · activas ${r.produccion.activeLots} · semilla ${r.produccion.seedLots} · inactivas ${r.produccion.inactiveLots} · riego dominante (Producción): ${r.produccion.riegoDom || '—'} · tipos de riego: ${Object.entries(r.produccion.areaByType).map(([k, v]) => `${k} ${f(v)} ha`).join(', ')}`, '',
       '| Indicador | Producción | Visitas | Coincide |', '|---|---:|---:|:---:|', ...r.checks.map(c => `| ${c.key} | ${f(c.produccion)} | ${f(c.visitas)} | ${c.ok ? 'sí' + (c.note ? ' (' + c.note + ')' : '') : '**no**'} |`), '']),
     errors.length ? '## Errores de página\n\n' + errors.map(e => '- ' + e).join('\n') : ''].join('\n');
   fs.writeFileSync(path.join(out, 'conciliacion-produccion.md'), md);

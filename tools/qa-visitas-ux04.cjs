@@ -264,7 +264,7 @@ async function seed() {
     });
 
     // ---------- PDF reales (carta) ----------
-    if (!NO_PDF && w === WIDTHS[WIDTHS.length - 1]) await check('PDF carta: expediente largo de Pansaco, solicitud con entregas parciales, gestión del período y visita (color y grises)', async () => {
+    if (!NO_PDF && w === WIDTHS[WIDTHS.length - 1]) await check('PDF carta: expediente largo de Pansaco, solicitud con entregas parciales, gestión del período y visita (color y grises); sin páginas de solo encabezado o pie', async () => {
       const pdfs = [['expediente-pansaco', '#/informe/productor/993?p=todo'], ['solicitud-entregas-parciales', '#/informe/solicitud/' + ids.sol], ['gestion-periodo', `#/informe/periodo/${from}_${ids.today}`], ['visita-historica', '#/informe/visita/' + ids.old], ['visita-pansaco', '#/informe/visita/' + ids.visit]];
       for (const [name, hash] of pdfs) {
         await go(hash, 2500); await page.emulateMedia({media: 'print'});
@@ -274,6 +274,20 @@ async function seed() {
       await go('#/informe/productor/993?p=todo', 2000); await page.click('[data-opt="color"][data-val="gris"]'); await page.waitForTimeout(400);
       await page.emulateMedia({media: 'print'}); await page.pdf({path: path.join(out, 'pdf-expediente-pansaco-grises.pdf'), format: 'Letter', printBackground: true, preferCSSPageSize: true}); await page.emulateMedia({media: 'screen'});
       await page.click('[data-opt="color"][data-val="color"]');
+      // UX04-R1 · ninguna página sin contenido sustantivo (solo encabezado o pie institucional, o vacía).
+      const {checkPdf} = require('./pdf-substance.cjs'), report = [];
+      for (const name of [...pdfs.map(p => p[0]), 'expediente-pansaco-grises']) {
+        const r = checkPdf(path.join(out, `pdf-${name}.pdf`)); report.push({name, pages: r.pages, empty: r.empty, detail: r.detail.map(d => ({page: d.page, chars: d.chars, images: d.images}))});
+        assert.deepEqual(r.empty, [], `pdf-${name}: páginas sin contenido sustantivo ${r.empty.join(', ')}`);
+      }
+      // Distribución: la visita histórica de prueba (una suerte, un hallazgo) cabe en una página carta; las páginas finales
+      // con muy poco contenido se informan para revisión visual.
+      assert.equal(report.find(r => r.name === 'visita-historica').pages, 1, 'visita histórica breve en una sola página');
+      for (const r of report) { const last = r.detail[r.detail.length - 1]; if (r.pages > 1 && last.chars < 200 && !last.images) console.log(`  aviso · pdf-${r.name}: última página con poco contenido (${last.chars} caracteres)`); }
+      // El modo grises no rasteriza: cada página conserva texto seleccionable.
+      const gray = report.find(r => r.name === 'expediente-pansaco-grises');
+      assert.ok(gray.detail.every(d => d.chars >= 40), 'el PDF en grises conserva texto vectorial en cada página');
+      fs.writeFileSync(path.join(out, 'pdf-paginas.json'), JSON.stringify(report, null, 1));
     });
     await ctx.close();
   }

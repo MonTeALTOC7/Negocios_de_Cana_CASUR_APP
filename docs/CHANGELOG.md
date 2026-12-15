@@ -6,6 +6,15 @@ Formato: [versión] — fecha · resumen.
 
 - **Visitas 1.10.0 (MINOR; lectura e informes): expediente técnico e informes gerenciales UX04.** Ver
   `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md`.
+  - **UX04-R1 (exactitud y calidad documental):**
+    - sistema productivo con el catálogo oficial (riego, secano, ventana, no identificado), solo con el área vigente,
+      sin depender del orden de las suertes y con la procedencia declarada (histórica o Maestro vigente);
+    - TCH Z25/26 incluye el TCH 0 registrado, como Producción; conciliación de las 100 fincas con Producción
+      (`tools/conciliacion-visitas-produccion.cjs`): 100/100;
+    - saldos de insumos por solicitud: el excedente o la cantidad no determinada de una solicitud no ocultan el pendiente
+      de otra; «Última atención» (visita o atención) separada de «Último registro»;
+    - paginación PDF sin páginas de solo pie (visita histórica en 1 página), grises vectoriales y la prueba de páginas
+      sin contenido (`tools/pdf-substance.cjs`).
   - **Indicadores** (`modules/visitas/js/dossier-metrics.js`, módulo puro):
     - agronómicos del Maestro vigente con los criterios oficiales del Cronológico: área vigente, TCH Z25/26, TCH
       estimado Z26/27 y edad ponderada por área válida, con denominador y cobertura; edad N/D con cobertura parcial;

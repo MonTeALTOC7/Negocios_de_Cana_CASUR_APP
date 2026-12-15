@@ -154,3 +154,112 @@ test('alcance del período: productor, suerte, sistema, categoría, tipo y estad
   const v = D.scopeFilter(d, {estado: 'vencidos'}, {day: DAY}); assert.deepEqual(v.followups.map(x => x.id), ['c1']); assert.equal(v.photos.length, 0, 'las evidencias no tienen estado');
   assert.deepEqual(D.scopeFilter(d, {estado: 'cerrados'}).findings.map(x => x.id), ['h2']);
 });
+
+/* ---------- UX04-R1 ---------- */
+test('R1 · catálogo oficial de riego: solo los tipos del Maestro son riego; desconocido o vacío → no identificado; Ventana propia', () => {
+  for (const t of ['Gravedad', 'Goteo', 'Aspersion', 'Aspersión', 'Mini-Aspersion', 'MINI ASPERSION', 'Pivote']) assert.equal(D.irrigationClass(t), 'riego', t);
+  assert.equal(D.irrigationClass('Secano'), 'secano');
+  assert.equal(D.irrigationClass('Ventana'), 'ventana', 'Ventana no se reclasifica como riego');
+  for (const t of ['Bombeo', 'Riego', 'Sin dato', 'N/D', '—', '', null, undefined]) assert.equal(D.irrigationClass(t), 'no identificado', String(t));
+});
+
+test('R1 · sistema de la finca solo con área vigente: una suerte inactiva de secano no la vuelve mixta', () => {
+  const recs = [lot(1), lot(2), lot(3, {attributes: {irrigationType: 'Secano'}, state: {participatesCurrentArea: false}}), lot(4, {attributes: {irrigationType: 'Secano'}, state: {presence: 'absent'}})];
+  const d = D.farmSystemDetail(recs);
+  assert.equal(d.system, 'riego'); assert.equal(d.complete, true); assert.equal(d.activeLots, 2);
+  const s = D.agronomicSummary(recs);
+  assert.equal(s.system, 'riego'); assert.equal(s.areaBySystem.secano, 0, 'las inactivas no suman área de secano'); assert.equal(s.inactiveLots, 1);
+  assert.equal(D.farmSystem([lot(1, {state: {participatesCurrentArea: false}})]), 'no identificado', 'sin área vigente');
+  // Desconocido junto a riego: la finca es riego, pero no completa; nunca se suma el desconocido al riego.
+  const u = D.agronomicSummary([lot(1), lot(2, {attributes: {irrigationType: 'Bombeo', area: 5}})]);
+  assert.equal(u.system, 'riego'); assert.equal(u.systemComplete, false); assert.equal(u.areaBySystem.riego, 10); assert.equal(u.areaBySystem['no identificado'], 5);
+  const v = D.agronomicSummary([lot(1), lot(2, {attributes: {irrigationType: 'Ventana'}})]);
+  assert.equal(v.system, 'mixto'); assert.equal(v.areaBySystem.ventana, 10);
+  const sum = s => Object.values(s.areaBySystem).reduce((a, b) => a + b, 0);
+  assert.equal(sum(u), u.activeArea, 'riego + secano + ventana + no identificado = área vigente');
+});
+
+test('R1 · sistema de un registro con varias suertes: todas cuentan y el orden no cambia el resultado', () => {
+  const cur = new Map([lot(1), lot(2, {attributes: {irrigationType: 'Secano'}}), lot(3)].map(r => [r.key, r]));
+  const opts = {currentOf: k => cur.get(k), farmLotsOf: () => [...cur.values()]};
+  const a = D.recordSystem({lotKeys: ['993|1', '993|2']}, opts), b = D.recordSystem({lotKeys: ['993|2', '993|1']}, opts);
+  assert.equal(a.system, 'mixto'); assert.deepEqual(a, b, 'independiente del orden de selección');
+  assert.equal(D.recordSystem({lotKeys: ['993|1', '993|3']}, opts).system, 'riego');
+  assert.equal(D.recordSystem({lotKeys: ['993|9']}, opts).system, 'no identificado', 'suerte inexistente: no identificado');
+  assert.equal(D.recordSystem({producerCode: '993'}, opts).system, 'mixto', 'finca completa: área vigente de la finca');
+  assert.equal(D.recordSystem({producerCode: '993'}, opts).source, 'vigente');
+});
+
+test('R1 · registros históricos: prioriza el dato registrado y declara cuando usa el Maestro vigente', () => {
+  const cur = new Map([lot(1, {attributes: {irrigationType: 'Gravedad'}})].map(r => [r.key, r]));
+  const opts = {currentOf: k => cur.get(k)};
+  const hist = {lotKey: '993|1', record: {key: '993|1', attributes: {irrigationType: 'Secano'}}};
+  assert.deepEqual([D.recordSystem(hist, opts).system, D.recordSystem(hist, opts).source], ['secano', 'historico'], 'el dato histórico prevalece sobre el vigente');
+  const noHist = {lotKey: '993|1'};
+  assert.deepEqual([D.recordSystem(noHist, opts).system, D.recordSystem(noHist, opts).source], ['riego', 'vigente']);
+  // Visita con instantánea: sus suertes salen de la instantánea.
+  const visit = {lotKeys: ['993|1'], masterSnapshot: {records: [{key: '993|1', attributes: {irrigationType: 'Secano', area: 10}, state: {participatesCurrentArea: true}}]}};
+  assert.equal(D.recordSystem(visit, opts).source, 'historico'); assert.equal(D.recordSystem(visit, opts).system, 'secano');
+  // Situación agronómica: declara la procedencia.
+  const sit = D.agronomicSituation([{id: 'h', category: 'malezas', lotKey: '993|1', observedAt: '2026-12-01T10:00:00Z', status: 'Registrado'}], [], {recordOf: k => cur.get(k)});
+  assert.equal(sit[0].system, 'riego'); assert.equal(sit[0].systemSource, 'vigente');
+});
+
+test('R1 · TCH zafra anterior con el criterio oficial: un TCH 0 entra al denominador; sin dato no', () => {
+  const s = D.agronomicSummary([lot(1, {executed: {tch: 90}}), lot(2, {executed: {tch: 0}}), lot(3, {executed: {tch: null}})]);
+  assert.equal(s.tchPrev.denominator, 20, '0 es dato (Producción: «cero no equivale a vacío»)');
+  assert.equal(s.tchPrev.value, 45); assert.equal(s.tchPrev.coverage, 20 / 30);
+});
+
+const req = (id, items, reservations = []) => ({id, kind: 'solicitud', state: 'Solicitada', producerCode: '993', createdAt: '2026-12-01T10:00:00Z', items, reservations});
+const res = (id, items, deliveries = [], o = {}) => ({id, number: id, date: '2026-12-02', createdAt: '2026-12-02T10:00:00Z', items, deliveries: deliveries.map((d, i) => ({id: id + 'd' + i, date: '2026-12-03', items: d})), ...o});
+test('R1 · consolidado: el excedente de una solicitud NO compensa el pendiente de otra del mismo insumo y unidad', () => {
+  const s = D.supplyByConcept([
+    req('A', [{name: 'Urea', quantity: 20, unit: 'qq'}], [res('RA', [{name: 'Urea', quantity: 30, unit: 'qq'}], [[{name: 'Urea', quantity: 30, unit: 'qq'}]])]),
+    req('B', [{name: 'Urea', quantity: 20, unit: 'qq'}]),
+  ]);
+  const u = s.find(x => x.unit === 'qq');
+  assert.equal(u.requested, 40); assert.equal(u.reserved, 30); assert.equal(u.delivered, 30);
+  assert.equal(u.toReserve, 20, 'B sigue con 20 qq por reservar (antes: max(0, 40 − 30) = 10)');
+  assert.equal(u.balance, 20, 'saldo = 0 de A + 20 de B');
+  assert.equal(u.excessReserved, 10); assert.equal(u.excessDelivered, 10);
+  assert.match(D.supplyNote(u), /reservado por encima/);
+});
+
+test('R1 · consolidado: una solicitud sin cantidad determinada no oculta el saldo de otra', () => {
+  const s = D.supplyByConcept([
+    req('A', [{name: 'Urea', unit: 'qq'}], [res('RA', [{name: 'Urea', quantity: 15, unit: 'qq'}], [[{name: 'Urea', quantity: 15, unit: 'qq'}]])]),
+    req('B', [{name: 'Urea', quantity: 10, unit: 'qq'}]),
+  ]);
+  const u = s.find(x => x.unit === 'qq');
+  assert.equal(u.requested, 10); assert.equal(u.toReserve, 10); assert.equal(u.balance, 10, 'lo entregado a A no descuenta de B');
+  assert.deepEqual(u.undetermined, ['A']); assert.match(D.supplyNote(u), /sin cantidad determinada/);
+  const only = D.supplyByConcept([req('A', [{name: 'Urea', unit: 'qq'}])]).find(x => x.unit === 'qq');
+  assert.equal(only.toReserve, null); assert.equal(only.balance, null, 'sin cantidad determinada el saldo no se calcula');
+});
+
+test('R1 · consolidado: reservas anuladas no suman; entregas parciales de varias solicitudes por solicitud', () => {
+  const s = D.supplyByConcept([
+    req('A', [{name: 'Urea', quantity: 20, unit: 'qq'}], [res('RA', [{name: 'Urea', quantity: 20, unit: 'qq'}], [[{name: 'Urea', quantity: 6, unit: 'qq'}], [{name: 'Urea', quantity: 4, unit: 'qq'}]]),
+      res('RX', [{name: 'Urea', quantity: 20, unit: 'qq'}], [], {annulledAt: '2026-12-04T10:00:00Z'})]),
+    req('B', [{name: 'Urea', quantity: 5, unit: 'qq'}, {name: 'Urea', quantity: 50, unit: 'kg'}], [res('RB', [{name: 'Urea', quantity: 5, unit: 'qq'}], [[{name: 'Urea', quantity: 5, unit: 'qq'}]])]),
+  ]);
+  const qq = s.find(x => x.unit === 'qq'), kg = s.find(x => x.unit === 'kg');
+  assert.deepEqual([qq.requested, qq.reserved, qq.delivered, qq.toReserve, qq.toDeliver, qq.balance], [25, 25, 15, 0, 10, 10]);
+  assert.deepEqual(qq.byRequest.map(x => [x.id, x.toDeliver, x.balance]), [['A', 10, 10], ['B', 0, 0]]);
+  assert.deepEqual([kg.requested, kg.reserved, kg.balance], [50, 0, 50], 'kg en su propia fila');
+});
+
+test('R1 · «Última atención» solo por atención efectiva; fotos, hallazgos y actualizaciones son «Último registro»', () => {
+  const a = D.activitySummary({
+    visits: [{id: 'v', startedAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-14T10:00:00Z'}],
+    findings: [{id: 'h', observedAt: '2026-12-05T10:00:00Z'}],
+    followups: [{id: 'at', kind: 'atencion', attendedAt: '2026-12-03T10:00:00Z', createdAt: '2026-12-03T11:00:00Z'}, {id: 's', kind: 'solicitud', createdAt: '2026-12-06T10:00:00Z'}],
+    photos: [{id: 'p', takenAt: '2026-12-10T10:00:00Z'}],
+  }, {kindLabel: k => k});
+  assert.equal(a.lastAttention.at, '2026-12-03T10:00:00Z'); assert.equal(a.lastAttention.kind, 'Atención al productor');
+  assert.equal(a.lastRecord.at, '2026-12-10T10:00:00Z', 'la foto es el último registro, no una atención'); assert.equal(a.lastRecord.kind, 'Evidencia');
+  assert.equal(a.records, 5);
+  const none = D.activitySummary({photos: [{id: 'p', takenAt: '2026-12-10T10:00:00Z'}]});
+  assert.equal(none.lastAttention, null); assert.equal(none.lastRecord.kind, 'Evidencia');
+});

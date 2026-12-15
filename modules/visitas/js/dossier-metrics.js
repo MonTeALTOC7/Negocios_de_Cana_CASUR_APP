@@ -6,7 +6,8 @@
      (docs/CRONOLOGICO_PARTICIPACION_OPERATIVA.md y docs/QA_PR45_KPI_GENERALES.md):
        Área vigente        = Σ área de las suertes que participan del área activa (state.participatesCurrentArea).
        TCH estimado        = Σ(área × TCH utilizable) / Σ(área de molienda con estimado utilizable).
-       TCH zafra anterior  = Σ(área activa × TCH ejecutado > 0) / Σ(área activa con TCH ejecutado > 0).
+       TCH zafra anterior  = Σ(área activa × TCH ejecutado) / Σ(área activa con TCH ejecutado registrado, incluido 0).
+     Conciliado con Producción en las 100 fincas (tools/conciliacion-visitas-produccion.cjs).
        Edad ponderada      = Σ(área activa × edad válida) / Σ(área activa con edad válida); con cobertura parcial
                              el valor no se presenta como total (N/D) y se informa la cobertura.
      Nunca promedios simples, nunca rendimientos inventados ni extrapolados.
@@ -17,24 +18,61 @@ import {stateOf, isFinal, familyOf} from './catalog.js';
 import * as R from './rules.js';
 import {cropCycle} from './agro.js';
 import {civilDate, civilAddDays} from './dates.js';
+import {snapshotRecordOf, snapshotRecords} from './snapshot.js';
 
 const fin = v => Number.isFinite(v) ? v : null;
 const DAYS_PER_MONTH = 30.4375;   // misma duración mensual del Cronológico
 const round = (n, d = 2) => n === null ? null : Math.round(n * 10 ** d) / 10 ** d;
 
 /* ---------- Sistema productivo ---------- */
-/** Riego / secano / no identificado de una suerte, según el tipo de riego del Maestro (Secano → secano; cualquier
- *  método de riego → riego). Una finca con ambos es «mixto». */
-export function irrigationClass(type) {
-  const t = String(type ?? '').trim().toLowerCase();
-  if (!t) return 'no identificado';
-  return t === 'secano' ? 'secano' : 'riego';
+/* Catálogo oficial de tipos de riego del Maestro (docs/MAESTRO_UX14_ZONA.md y MAESTRO_REFINAMIENTO_CIERRE.md): Riego =
+   Gravedad, Goteo, Aspersión, Mini-Aspersión y Pivote; Secano; Ventana se conserva tal como viene en la fuente, sin
+   reclasificar. Un valor ausente o desconocido NUNCA se clasifica como riego: queda «no identificado». */
+export const IRRIGATION_CATALOG = Object.freeze({
+  gravedad: 'riego', goteo: 'riego', aspersion: 'riego', miniaspersion: 'riego', pivote: 'riego',
+  secano: 'secano', ventana: 'ventana',
+});
+const catalogKey = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+/** Clase de una suerte según su tipo de riego: riego / secano / ventana / no identificado. */
+export function irrigationClass(type) { return IRRIGATION_CATALOG[catalogKey(type)] || 'no identificado'; }
+export const SYSTEM_CLASSES = ['riego', 'secano', 'ventana', 'no identificado'];
+export const SYSTEM_LABEL = {riego: 'Riego', secano: 'Secano', ventana: 'Ventana', mixto: 'Mixto', 'no identificado': 'No identificado'};
+/** Combina clases sin depender del orden: dos o más clases identificadas → «mixto»; una sola → esa clase; ninguna →
+ *  «no identificado». `complete` indica si todas las suertes evaluadas tienen clase identificada. */
+export function combineSystems(classes) {
+  const list = [...classes], known = [...new Set(list.filter(c => c && c !== 'no identificado'))].sort();
+  return {system: known.length > 1 ? 'mixto' : known[0] || 'no identificado', classes: known, complete: list.length > 0 && list.every(c => c && c !== 'no identificado')};
 }
-export const SYSTEM_LABEL = {riego: 'Riego', secano: 'Secano', mixto: 'Mixto', 'no identificado': 'No identificado'};
-export function farmSystem(records) {
-  const set = new Set(records.filter(r => r?.state?.presence !== 'absent').map(r => irrigationClass(r.attributes?.irrigationType)).filter(c => c !== 'no identificado'));
-  return set.size > 1 ? 'mixto' : set.size ? [...set][0] : 'no identificado';
+const isActive = r => !!r?.state?.participatesCurrentArea && fin(r?.attributes?.area) > 0;
+/** Sistema productivo de una finca: SOLO con el área vigente (suertes que participan del área activa); las inactivas o
+ *  ausentes no lo determinan. Sin área vigente → «no identificado». */
+export function farmSystemDetail(records) {
+  const active = (records || []).filter(r => r?.state?.presence !== 'absent' && isActive(r));
+  const c = combineSystems(active.map(r => irrigationClass(r.attributes?.irrigationType)));
+  const unidentifiedArea = active.filter(r => irrigationClass(r.attributes?.irrigationType) === 'no identificado').reduce((t, r) => t + r.attributes.area, 0);
+  return {...c, activeLots: active.length, unidentifiedArea, reason: active.length ? null : 'Sin área vigente'};
 }
+export const farmSystem = records => farmSystemDetail(records).system;
+/** Sistema de un registro (visita, hallazgo, seguimiento, foto) evaluando TODAS sus suertes. Prioriza el dato histórico
+ *  guardado en el propio registro (instantánea de la visita o ficha de la suerte al registrar); solo si falta usa el
+ *  Maestro vigente y lo declara (`source: 'vigente'`). `currentOf(key)`: registro vigente; `farmLotsOf(code)`: suertes
+ *  vigentes de la finca (registros de finca completa). */
+export function recordSystem(r, {currentOf = () => null, farmLotsOf = () => []} = {}) {
+  if (!r) return {system: 'no identificado', source: null, complete: false};
+  const keys = [...new Set(r.lotKeys?.length ? r.lotKeys : r.lotKey ? [r.lotKey] : [])];
+  const histOf = k => (r.record?.key === k ? r.record : null) || (r.masterSnapshot ? snapshotRecordOf(r.masterSnapshot, k) : null) || (keys.length === 1 && r.record && !r.record.key ? r.record : null);
+  if (keys.length) {
+    const sources = new Set(), classes = keys.map(k => { const h = histOf(k), rec = h || currentOf(k); sources.add(h ? 'historico' : rec ? 'vigente' : 'sin-dato'); return irrigationClass(rec?.attributes?.irrigationType); });
+    const known = [...sources].filter(x => x !== 'sin-dato');
+    return {...combineSystems(classes), source: known.length > 1 ? 'mixta' : known[0] || null};
+  }
+  const code = r.producer?.code ?? r.producerCode ?? null;
+  const hist = r.masterSnapshot ? snapshotRecords(r.masterSnapshot) : [];
+  if (hist.some(isActive)) return {...farmSystemDetail(hist), source: 'historico'};
+  if (!code) return {system: 'no identificado', source: null, complete: false};
+  return {...farmSystemDetail(farmLotsOf(code)), source: 'vigente'};
+}
+export const SOURCE_LABEL = {historico: 'dato registrado', vigente: 'Maestro vigente', mixta: 'dato registrado y Maestro vigente'};
 
 /* ---------- Indicadores agronómicos (Maestro vigente) ---------- */
 const activeArea = r => r?.state?.participatesCurrentArea && fin(r.attributes?.area) > 0 ? r.attributes.area : 0;
@@ -53,14 +91,18 @@ export function agronomicSummary(records, {at = new Date().toISOString(), versio
   const milling = present.filter(r => millingArea(r) > 0), millArea = milling.reduce((s, r) => s + millingArea(r), 0);
   const est = weighted(milling.map(r => ({w: millingArea(r), v: r.estimate?.status === 'usable' && fin(r.estimate?.tch) > 0 ? r.estimate.tch : null})), millArea);
   const prevTch = r => fin(r.layers?.executed?.tch ?? r.executed?.tch);
-  const prev = weighted(active.map(r => ({w: activeArea(r), v: prevTch(r) > 0 ? prevTch(r) : null})), area);
+  // Criterio oficial del Cronológico (TCH anterior de finca y global): un TCH ejecutado 0 ES un dato y entra al
+  // denominador («cero no equivale a vacío»); solo se excluyen las suertes sin TCH registrado.
+  const prev = weighted(active.map(r => ({w: activeArea(r), v: prevTch(r) !== null && prevTch(r) >= 0 ? prevTch(r) : null})), area);
   const age = weighted(active.map(r => { const c = cropCycle(r, at); return {w: activeArea(r), v: c ? c.ageDays / DAYS_PER_MONTH : null}; }), area);
-  const bySystem = {riego: 0, secano: 0, 'no identificado': 0}, lotsBySystem = {riego: 0, secano: 0, 'no identificado': 0};
+  // Área y suertes por clase: SOLO área vigente (las inactivas no suman). Riego + secano + ventana + no identificado = área vigente.
+  const bySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0])), lotsBySystem = Object.fromEntries(SYSTEM_CLASSES.map(c => [c, 0]));
   for (const r of active) { const c = irrigationClass(r.attributes?.irrigationType); bySystem[c] += activeArea(r); lotsBySystem[c]++; }
+  const sysDetail = farmSystemDetail(present);
   const executedSeason = present.map(r => r.layers?.executed?.season ?? r.executed?.season).find(Boolean) || version.executedSeason || null;
   const estimateSeason = present.map(r => r.estimate?.season).find(Boolean) || version.estimateSeason || null;
   return {
-    lots: present.length, activeLots: active.length, activeArea: area, millingArea: millArea, system: farmSystem(present),
+    lots: present.length, activeLots: active.length, inactiveLots: present.length - active.length, activeArea: area, millingArea: millArea, system: sysDetail.system, systemComplete: sysDetail.complete,
     areaBySystem: bySystem, lotsBySystem,
     tchPrev: {...prev, season: executedSeason},
     tchEst: {...est, season: estimateSeason, pendingArea: Math.max(0, millArea - est.denominator), aforoDate: version.aforoDate || null},
@@ -119,16 +161,15 @@ export function gestionKpis({visits = [], findings = [], followups = [], photos 
 /* ---------- Situación agronómica ---------- */
 /** Hallazgos por familia y categoría. `recordOf(key)`: registro del Maestro de la suerte (para el sistema productivo
  *  cuando el hallazgo no guardó su instantánea). `farmSys`: sistema de la finca (hallazgos de finca completa). */
-export function agronomicSituation(findings, followups = [], {recordOf = () => null, farmSys = 'no identificado'} = {}) {
+export function agronomicSituation(findings, followups = [], {recordOf = () => null, farmLotsOf = null, farmSys = 'no identificado'} = {}) {
   const byCat = new Map();
   for (const f of findings.filter(x => !x.deletedAt)) {
-    const o = byCat.get(f.category) || {category: f.category, family: familyOf(f.category), findings: [], lots: new Set(), finca: 0, dates: new Set(), severities: {}, last: '', systems: new Set(), open: 0};
+    const o = byCat.get(f.category) || {category: f.category, family: familyOf(f.category), findings: [], lots: new Set(), finca: 0, dates: new Set(), severities: {}, last: '', systems: new Set(), sources: new Set(), open: 0};
     o.findings.push(f); o.dates.add(civilDate(f.observedAt || ''));
-    if (f.lotKey) {
-      o.lots.add(f.lotKey);
-      const rec = f.record || recordOf(f.lotKey);
-      o.systems.add(irrigationClass(rec?.attributes?.irrigationType));
-    } else { o.finca++; o.systems.add(farmSys); }
+    // Sistema: dato registrado en el hallazgo primero; Maestro vigente solo si falta (se declara la procedencia).
+    const rs = f.lotKey || f.lotKeys?.length || farmLotsOf ? recordSystem(f, {currentOf: recordOf, farmLotsOf: farmLotsOf || (() => [])}) : {system: farmSys, source: 'vigente'};
+    if (f.lotKey) o.lots.add(f.lotKey); else o.finca++;
+    o.systems.add(rs.system); if (rs.source) o.sources.add(rs.source);
     if (f.severity?.source === 'tecnico' && f.severity.value) o.severities[f.severity.value] = (o.severities[f.severity.value] || 0) + 1;
     if (String(f.observedAt) > o.last) o.last = f.observedAt;
     if (!isFinal('hallazgo', f.status)) o.open++;
@@ -138,10 +179,10 @@ export function agronomicSituation(findings, followups = [], {recordOf = () => n
     const ids = new Set(o.findings.map(f => f.id));
     const recs = followups.filter(x => x.kind === 'recomendacion' && ids.has(x.findingId) && !x.removedFromVisit && !x.deletedAt);
     const recStates = recs.reduce((a, r) => { const s = stateOf('recomendacion', r.state); a[s] = (a[s] || 0) + 1; return a; }, {});
-    const systems = [...o.systems].filter(s => s !== 'no identificado');
+    const systems = [...o.systems].flatMap(x => x === 'mixto' ? ['riego', 'secano'] : [x]).filter(x => x !== 'no identificado');
     return {category: o.category, family: o.family, count: o.findings.length, ids: [...ids], lots: [...o.lots].sort(), fincaCompleta: o.finca,
       recurrence: o.dates.size, last: o.last, severities: o.severities, open: o.open,
-      system: systems.length > 1 ? 'mixto' : systems[0] || 'no identificado', recommendations: recs.length, recStates};
+      system: new Set(systems).size > 1 || o.systems.has('mixto') ? 'mixto' : systems[0] || 'no identificado', systemSource: o.sources.size > 1 ? 'mixta' : [...o.sources][0] || null, recommendations: recs.length, recStates};
   }).sort((a, b) => b.count - a.count || String(b.last).localeCompare(String(a.last)));
 }
 
@@ -187,17 +228,42 @@ export function filterEvents(events, {lot = '', type = '', category = '', period
 }
 
 /* ---------- Solicitudes y abastecimiento ---------- */
-/** Consolidado por concepto y unidad de varias solicitudes (unidades distintas NUNCA se suman). */
+/** Consolidado por concepto y unidad de varias solicitudes. Los saldos se calculan POR SOLICITUD (R.requestSupply, que
+ *  ya excluye reservas anuladas y nunca suma unidades distintas) y después se suman: el excedente de una solicitud o lo
+ *  reservado/entregado de una solicitud sin cantidad determinada NUNCA compensa el pendiente de otra.
+ *  - requested: Σ de las solicitudes con cantidad determinada (null si ninguna la tiene).
+ *  - toReserve / balance: Σ de los saldos por solicitud con cantidad determinada.
+ *  - toDeliver: Σ de lo reservado y aún no entregado, por solicitud.
+ *  - excessReserved / excessDelivered: Σ de lo que superó lo solicitado en cada solicitud (se informa, no compensa).
+ *  - undetermined: solicitudes de ese concepto y unidad sin cantidad determinada (su saldo no se puede calcular). */
 export function supplyByConcept(requests) {
   const m = new Map();
   for (const s of requests.filter(x => x.kind === 'solicitud' && !x.deletedAt && !x.removedFromVisit)) for (const t of R.requestSupply(s)) {
-    const o = m.get(t.key) || {key: t.key, name: t.name, unit: t.unit, requested: null, reserved: 0, delivered: 0, requests: new Set()};
-    if (t.requested !== null) o.requested = (o.requested || 0) + t.requested;
-    o.reserved += t.reserved; o.delivered += t.delivered; o.requests.add(s.id); m.set(t.key, o);
+    const o = m.get(t.key) || {key: t.key, name: t.name, unit: t.unit, requested: null, reserved: 0, delivered: 0, toReserve: 0, toDeliver: 0, balance: 0,
+      excessReserved: 0, excessDelivered: 0, undetermined: [], requests: [], byRequest: []};
+    o.reserved += t.reserved; o.delivered += t.delivered; o.toDeliver += t.toDeliver;
+    if (t.requested === null) o.undetermined.push(s.id);
+    else {
+      o.requested = (o.requested || 0) + t.requested; o.toReserve += t.toReserve; o.balance += t.balance;
+      o.excessReserved += Math.max(0, t.reserved - t.requested); o.excessDelivered += Math.max(0, t.delivered - t.requested);
+    }
+    if (!o.requests.includes(s.id)) o.requests.push(s.id);
+    o.byRequest.push({id: s.id, requested: t.requested, reserved: t.reserved, delivered: t.delivered, toReserve: t.toReserve, toDeliver: t.toDeliver, balance: t.balance});
+    m.set(t.key, o);
   }
-  return [...m.values()].map(o => ({...o, requests: [...o.requests], requested: o.requested === null ? null : round(o.requested, 3), reserved: round(o.reserved, 3), delivered: round(o.delivered, 3),
-    toReserve: o.requested === null ? null : round(Math.max(0, o.requested - o.reserved), 3), toDeliver: round(Math.max(0, o.reserved - o.delivered), 3),
-    balance: o.requested === null ? null : round(Math.max(0, o.requested - o.delivered), 3)})).sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
+  const r3 = n => round(n, 3);
+  return [...m.values()].map(o => {
+    const determined = o.byRequest.some(x => x.requested !== null);
+    return {...o, requested: o.requested === null ? null : r3(o.requested), reserved: r3(o.reserved), delivered: r3(o.delivered), toDeliver: r3(o.toDeliver),
+      toReserve: determined ? r3(o.toReserve) : null, balance: determined ? r3(o.balance) : null, excessReserved: r3(o.excessReserved), excessDelivered: r3(o.excessDelivered)};
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.unit.localeCompare(b.unit));
+}
+/** Aclaración de una fila del consolidado: solicitudes sin cantidad determinada y excedentes (no compensan saldos). */
+export function supplyNote(t, fmt = n => String(n)) {
+  const u = t.unit ? ' ' + t.unit : '';
+  return [t.undetermined?.length ? `${t.undetermined.length} solicitud${t.undetermined.length > 1 ? 'es' : ''} sin cantidad determinada (saldo no calculable)` : '',
+    t.excessReserved > 0 ? `reservado por encima de lo solicitado: ${fmt(t.excessReserved)}${u}` : '',
+    t.excessDelivered > 0 ? `entregado por encima de lo solicitado: ${fmt(t.excessDelivered)}${u}` : ''].filter(Boolean).join(' · ');
 }
 /** Separación de estados de gestión: cada cosa es un dato propio, nada se deduce de otra. */
 export function managementStates(followups) {
@@ -219,6 +285,22 @@ export function managementStates(followups) {
 /** Estado de gestión de una hacienda en este teléfono. Distingue «sin registros disponibles» (no hay datos locales
  *  legibles) de «sin atención registrada» (hay datos, pero ninguno de esta hacienda). Un dato ausente NO es
  *  incumplimiento. */
+/** Actividad de una hacienda. «Última atención» = SOLO atención efectiva al productor: visita formal (fecha de inicio)
+ *  o atención registrada (fecha de atención). «Último registro» = cualquier registro (hallazgo, solicitud, compromiso,
+ *  recomendación, evidencia), por su fecha de ocurrencia. Nunca se usa la fecha de actualización de un registro ni la
+ *  de una fotografía como fecha de atención. */
+export const ATTENTION_KINDS = {visita: 'Visita formal', atencion: 'Atención al productor'};
+export function activitySummary({visits = [], findings = [], followups = [], photos = []} = {}, {kindLabel = k => k} = {}) {
+  let attention = null, record = null, n = 0;
+  const seen = (at, kind, effective) => { if (!at) return; n++; const x = {at, kind};
+    if (!record || String(at) > String(record.at)) record = x; if (effective && (!attention || String(at) > String(attention.at))) attention = x; };
+  for (const v of visits) if (!v.deletedAt) seen(v.startedAt, ATTENTION_KINDS.visita, true);
+  for (const f of findings) if (!f.deletedAt) seen(f.observedAt, f.visitId ? 'Hallazgo en visita' : 'Hallazgo de campo', false);
+  for (const f of followups) if (!f.deletedAt && !f.removedFromVisit) seen(f.kind === 'atencion' ? f.attendedAt || f.createdAt : f.createdAt, f.kind === 'atencion' ? ATTENTION_KINDS.atencion : kindLabel(f.kind), f.kind === 'atencion');
+  for (const p of photos) if (!p.deletedAt) seen(p.takenAt || p.addedAt, 'Evidencia', false);
+  return {records: n, lastAttention: attention, lastRecord: record};
+}
+
 export function producerStatus(stats, {available = true} = {}) {
   if (!available) return {key: 'sin-datos', label: 'Sin registros disponibles'};
   if (!stats || !stats.records) return {key: 'sin-atencion', label: 'Sin atención registrada'};

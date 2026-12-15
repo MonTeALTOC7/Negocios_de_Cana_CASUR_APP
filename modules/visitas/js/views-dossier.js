@@ -59,13 +59,14 @@ export async function viewProducers(params) {
   let reader; try { ({reader} = await maestro()); } catch (e) { mount(errorCard('El Maestro no está disponible todavía', e)); return; }
   const data = await M.everything().catch(e => ({error: e, visits: [], findings: [], photos: [], followups: []}));
   const available = !data.error, stats = new Map();
-  const st = c => { let o = stats.get(c); if (!o) stats.set(c, o = {records: 0, last: '', lastKind: '', pending: 0, overdue: 0}); return o; };
-  const touch = (code, at, kind) => { if (!code) return; const o = st(code); o.records++; if (String(at) > o.last) { o.last = at; o.lastKind = kind; } };
-  const duty = (code, r) => { if (!code) return; if (R.isRealPending(r)) st(code).pending++; if (M.isOverdue(r)) st(code).overdue++; };
-  for (const v of data.visits) { touch(v.producer?.code, v.startedAt, 'Visita formal'); duty(v.producer?.code, v); }
-  for (const f of data.findings) { touch(codeOf(f), f.observedAt, f.visitId ? 'Hallazgo en visita' : 'Hallazgo de campo'); duty(codeOf(f), f); }
-  for (const f of data.followups) { touch(codeOf(f), f.kind === 'atencion' ? f.attendedAt || f.createdAt : f.createdAt, (KIND[f.kind] || {}).label || 'Registro'); duty(codeOf(f), f); }
-  for (const p of data.photos) touch(codeOf(p), when(p), 'Evidencia');
+  // Por hacienda: actividad (última atención efectiva ≠ último registro) y obligaciones vigentes.
+  const by = new Map(), bucket = c => { let o = by.get(c); if (!o) by.set(c, o = {visits: [], findings: [], followups: [], photos: [], pending: 0, overdue: 0}); return o; };
+  const duty = (o, r) => { if (R.isRealPending(r)) o.pending++; if (M.isOverdue(r)) o.overdue++; };
+  for (const v of data.visits) if (v.producer?.code) { const o = bucket(v.producer.code); o.visits.push(v); duty(o, v); }
+  for (const f of data.findings) if (codeOf(f)) { const o = bucket(codeOf(f)); o.findings.push(f); duty(o, f); }
+  for (const f of data.followups) if (codeOf(f)) { const o = bucket(codeOf(f)); o.followups.push(f); duty(o, f); }
+  for (const p of data.photos) if (codeOf(p)) bucket(codeOf(p)).photos.push(p);
+  for (const [c, o] of by) { const a = D.activitySummary(o, {kindLabel: k => (KIND[k] || {}).label || 'Registro'}); stats.set(c, {records: a.records, lastAttention: a.lastAttention, lastRecord: a.lastRecord, last: a.lastRecord?.at || '', pending: o.pending, overdue: o.overdue}); }
   // Resumen agronómico por hacienda (Maestro, solo lectura).
   const summary = new Map(reader.farms().map(f => {
     const lots = reader.lotsOf(f.code), present = lots.filter(r => r.state.presence !== 'absent');
@@ -105,7 +106,7 @@ export async function viewProducers(params) {
       <span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda sin nombre')}</span>
         <span class="vc-item__sub">${esc([`Cód. ${f.code}`, s.zones.join(', '), plural(s.lots, 'suerte'), s.active ? fha(s.active) + ' vigentes' : '', s.system !== 'no identificado' ? D.SYSTEM_LABEL[s.system] : ''].filter(Boolean).join(' · '))}</span>
         <span class="vc-prod__tags">${s.tenures.map(t => `<span class="vc-tag vc-tag--${t === 'Compra Venta' ? 'cv' : t === 'Arriendo' ? 'ca' : t === 'Propio' ? 'pr' : 'na'}">${esc(t)}</span>`).join('')}${s.variety ? `<span class="vc-tag">${esc(s.variety)}</span>` : ''}</span>
-        ${o?.records ? `<span class="vc-prod__last" data-last>Última atención ${fdate(o.last)} · ${esc(o.lastKind)} · ${plural(o.records, 'registro')}</span>` : ''}</span>
+        ${o?.records ? `<span class="vc-prod__last" data-last>${o.lastAttention ? `Última atención ${fdate(o.lastAttention.at)} · ${esc(o.lastAttention.kind)}` : 'Sin atención registrada'}${o.lastRecord && o.lastRecord.at !== o.lastAttention?.at ? ` · Último registro ${fdate(o.lastRecord.at)} · ${esc(o.lastRecord.kind)}` : ''} · ${plural(o.records, 'registro')}</span>` : ''}</span>
       <span class="vc-item__side"><span class="vc-chip ${STATUS_CHIP[status.key] || ''}" data-status="${status.key}">${esc(status.label)}</span>${icon('chevron')}</span></a>`;
   };
   const render = () => {
@@ -148,6 +149,7 @@ function agroStrip(agro) {
     ${k('age', 'Edad ponderada', ag.value === null ? 'N/D' : `${fnum(ag.value, 1)} meses`, ag.partialValue, ag.value !== null ? `por área activa (${pct(ag.coverage)})` : ag.partialValue === null ? 'sin fechas de siembra o corte' : `cobertura incompleta: ${fha(ag.denominator)} de ${fha(ag.base)} (${pct(ag.coverage)})`)}
     ${k('riego', 'Área de riego', fha(agro.areaBySystem.riego), agro.areaBySystem.riego, plural(agro.lotsBySystem.riego, 'suerte'))}
     ${k('secano', 'Área de secano', fha(agro.areaBySystem.secano), agro.areaBySystem.secano, plural(agro.lotsBySystem.secano, 'suerte'))}
+    ${agro.areaBySystem.ventana > 0 ? k('ventana', 'Área de ventana', fha(agro.areaBySystem.ventana), agro.areaBySystem.ventana, plural(agro.lotsBySystem.ventana, 'suerte')) : ''}
     ${agro.areaBySystem['no identificado'] > 0 ? k('sinSistema', 'Sin sistema identificado', fha(agro.areaBySystem['no identificado']), agro.areaBySystem['no identificado'], plural(agro.lotsBySystem['no identificado'], 'suerte')) : ''}</dl>
   <p class="vc-muted vc-small" data-agro-note>Datos del Maestro vigente: generación ${esc(agro.dataVersion || '—')}${agro.generatedAt ? ` del ${fdate(agro.generatedAt)}` : ''} · TCH estimado del aforo ${fdate(agro.aforoDate)} · ponderaciones por área válida, sin promedios simples ni valores extrapolados.</p>`;
 }
@@ -173,7 +175,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   const agro = D.agronomicSummary(records, {version: {...reader.version(), generatedAt: reader.view?.generatedAt || null}}), farmSys = D.farmSystem(records);
   // «Sin cierre» es información agronómica, no una obligación. Pendientes reales: compromisos y seguimientos activados.
   const openF = findings.filter(f => !isFinal('hallazgo', f.status)), agendaItems = R.agenda({findings, followups, visits}), overdue = agendaItems.filter(a => a.overdue);
-  const lastAt = [...visits.map(v => v.startedAt), ...findings.map(f => f.observedAt), ...followups.map(f => f.attendedAt || f.createdAt), ...photos.map(when)].sort(byDate)[0];
+  const act = D.activitySummary({visits, findings, followups, photos}, {kindLabel: k => (KIND[k] || {}).label || 'Registro'}), lastAt = act.lastAttention?.at, lastRec = act.lastRecord;
   const requests = followups.filter(f => f.kind === 'solicitud' && !f.removedFromVisit);
   const byId = new Map([...visits, ...findings, ...followups, ...photos].map(x => [x.id, x]));
   let tab = params.get('tab') || 'resumen', period = D.periodRange(params.get('p') || 'todo', {from: params.get('desde') || '', to: params.get('hasta') || ''}), kpiSel = '', tl = {lot: '', type: '', category: ''}, lf = {q: '', state: '', sys: '', find: false, cut: '', sort: 'lot'};
@@ -181,7 +183,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   const el = mount(`<section class="vc-card vc-dossier">
       <div class="vc-dossier__id"><span class="vc-avatar vc-avatar--lg">${esc(initials(farm.name))}</span><div style="min-width:0"><p class="vc-eyebrow">Expediente técnico</p><h1>${esc(farm.name)}</h1>
         <p class="vc-muted">${esc([`Cód. ${farm.code}`, [...new Set(records.map(r => r.farm.zone))].join(', '), [...new Set(records.map(tenureOf))].join(' / '), farmSys !== 'no identificado' ? D.SYSTEM_LABEL[farmSys] : ''].filter(Boolean).join(' · '))}</p></div></div>
-      <p class="vc-dossier__state">${lastAt ? `Última atención ${fdate(lastAt)} (${relTime(lastAt)})` : 'Sin atención registrada en este teléfono'} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'hallazgo sin cierre', 'hallazgos sin cierre')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'seguimiento vencido', 'seguimientos vencidos')}</strong>` : ''}</p>
+      <p class="vc-dossier__state">${lastAt ? `Última atención ${fdate(lastAt)} (${relTime(lastAt)}, ${esc(act.lastAttention.kind.toLowerCase())})` : 'Sin atención registrada en este teléfono'}${lastRec && lastRec.at !== lastAt ? ` · Último registro ${fdate(lastRec.at)} (${esc(lastRec.kind.toLowerCase())})` : ''} · ${plural(visits.length, 'visita formal', 'visitas formales')} · ${plural(findings.filter(f => !f.visitId).length, 'hallazgo de campo', 'hallazgos de campo')}${openF.length ? ` · ${plural(openF.length, 'hallazgo sin cierre', 'hallazgos sin cierre')}` : ''}${overdue.length ? ` · <strong class="vc-err">${plural(overdue.length, 'seguimiento vencido', 'seguimientos vencidos')}</strong>` : ''}</p>
       <div class="vc-dossier__acts"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-reg>${icon('hallazgo')}Hallazgo</button><a class="vc-btn vc-btn--sm" href="#/nueva?finca=${esc(farm.code)}">${icon('calendar')}Visita formal</a>
         <a class="vc-btn vc-btn--sm" href="#/mapa?finca=${esc(farm.code)}">${icon('map')}Mapa</a><a class="vc-btn vc-btn--sm" href="#/informe/productor/${esc(farm.code)}" data-dossier-report>${icon('report')}Informe</a></div>
       ${agroStrip(agro)}</section>
@@ -214,7 +216,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
       const states = [...new Set(records.map(r => r.state.operationalState).filter(Boolean))].sort();
       return `<section class="vc-card"><div class="vc-toolbar vc-toolbar--wrap"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Suerte, código o variedad" data-lq value="${esc(lf.q)}"></label>
           <select class="vc-input vc-input--pill" data-lstate aria-label="Estado productivo"><option value="">Todo estado</option>${states.map(s => `<option ${s === lf.state ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-          <select class="vc-input vc-input--pill" data-lsys aria-label="Sistema"><option value="">Riego y secano</option>${['riego', 'secano', 'no identificado'].map(s => `<option value="${s}" ${s === lf.sys ? 'selected' : ''}>${D.SYSTEM_LABEL[s]}</option>`).join('')}</select>
+          <select class="vc-input vc-input--pill" data-lsys aria-label="Sistema"><option value="">Riego y secano</option>${['riego', 'secano', 'ventana', 'no identificado'].map(s => `<option value="${s}" ${s === lf.sys ? 'selected' : ''}>${D.SYSTEM_LABEL[s]}</option>`).join('')}</select>
           <select class="vc-input vc-input--pill" data-lcut aria-label="Corte"><option value="">Planta y soca</option>${[['planta', 'Planta'], ['soca', 'Soca']].map(([v, l]) => `<option value="${v}" ${v === lf.cut ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <select class="vc-input vc-input--pill" data-lsort aria-label="Ordenar"><option value="lot">Orden: n.º de suerte</option>${LOT_SORTS.map(([v, l]) => `<option value="${v}" ${v === lf.sort ? 'selected' : ''}>Orden: ${l}</option>`).join('')}</select>
           <label class="vc-check"><input type="checkbox" data-lfind ${lf.find ? 'checked' : ''}><span>Con hallazgos</span></label><span class="vc-muted vc-small" data-lcount></span></div>
@@ -290,8 +292,8 @@ function requestsHtml(requests) {
   const sup = D.supplyByConcept(requests);
   return `<section class="vc-card"><div class="vc-card__head"><h2>${icon('clipboard')}Solicitado, reservado y entregado</h2><span class="vc-muted vc-small">por concepto y unidad</span></div>
       <div class="vc-tablewrap"><table class="vc-table" data-supply><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar</th><th>Saldo</th><th>Solicitudes</th></tr></thead><tbody>
-      ${sup.map(t => `<tr data-supply-unit="${esc(t.unit)}"><td>${esc(t.name || '—')}</td><td>${q(t.requested, t.unit)}</td><td>${q(t.reserved, t.unit)}</td><td>${q(t.delivered, t.unit)}</td><td>${q(t.toReserve, t.unit)}</td><td>${q(t.toDeliver, t.unit)}</td><td>${q(t.balance, t.unit)}</td><td>${t.requests.length}</td></tr>`).join('')}</tbody></table></div>
-      <p class="vc-muted vc-small">Las unidades distintas quedan en filas distintas. Las reservas anuladas no suman. Una entrega no implica ejecución agronómica: esa se registra en la recomendación o en el hallazgo.</p></section>
+      ${sup.map(t => `<tr data-supply-unit="${esc(t.unit)}"><td>${esc(t.name || '—')}${D.supplyNote(t) ? `<br><span class="vc-muted vc-small" data-supply-note>${esc(D.supplyNote(t, n => fnum(n, 3)))}</span>` : ''}</td><td>${q(t.requested, t.unit)}</td><td>${q(t.reserved, t.unit)}</td><td>${q(t.delivered, t.unit)}</td><td>${q(t.toReserve, t.unit)}</td><td>${q(t.toDeliver, t.unit)}</td><td>${q(t.balance, t.unit)}</td><td>${t.requests.length}</td></tr>`).join('')}</tbody></table></div>
+      <p class="vc-muted vc-small">Los saldos se calculan por solicitud y luego se suman: el excedente de una solicitud no compensa el pendiente de otra. Las unidades distintas quedan en filas distintas. Las reservas anuladas no suman. Una entrega no implica ejecución agronómica: esa se registra en la recomendación o en el hallazgo.</p></section>
     ${[...requests].sort((a, b) => byDate(a.createdAt, b.createdAt)).map(f => { const res = R.reservationsOf(f);
       return `<section class="vc-card vc-reqcard"><div class="vc-list">${followupRow(f)}</div><p class="vc-muted vc-small">${esc(stateOf('solicitud', f.state))} · registrada ${fdate(f.createdAt)}${R.requiredDateOf(f) ? ' · requerida por el productor ' + fdate(R.requiredDateOf(f)) : ''} · <span data-docs="${esc(f.id)}">soportes…</span></p>
         ${res.length ? `<div class="vc-tablewrap"><table class="vc-table vc-table--sm"><thead><tr><th>Reserva</th><th>Fecha</th><th>Estado</th><th>Concepto</th><th>Reservado</th><th>Entregado</th><th>Pendiente</th></tr></thead><tbody>${res.flatMap(r => R.reservationTotals(r, f).map((t, i) => `<tr><td>${i ? '' : esc(r.number)}</td><td>${i ? '' : fdate(r.date)}</td><td>${i ? '' : esc(R.reservationState(r, f))}</td><td>${esc(t.name)}</td><td>${q(t.reserved, t.unit)}</td><td>${q(t.delivered, t.unit)}</td><td>${r.annulledAt ? '—' : q(t.pending, t.unit)}</td></tr>`)).join('')}</tbody></table></div>

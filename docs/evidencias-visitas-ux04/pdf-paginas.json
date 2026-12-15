@@ -1,0 +1,149 @@
+[
+ {
+  "name": "expediente-pansaco",
+  "pages": 7,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1102,
+    "images": 0
+   },
+   {
+    "page": 2,
+    "chars": 1055,
+    "images": 0
+   },
+   {
+    "page": 3,
+    "chars": 2012,
+    "images": 0
+   },
+   {
+    "page": 4,
+    "chars": 1602,
+    "images": 2
+   },
+   {
+    "page": 5,
+    "chars": 2589,
+    "images": 0
+   },
+   {
+    "page": 6,
+    "chars": 1379,
+    "images": 1
+   },
+   {
+    "page": 7,
+    "chars": 1836,
+    "images": 0
+   }
+  ]
+ },
+ {
+  "name": "solicitud-entregas-parciales",
+  "pages": 1,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1386,
+    "images": 0
+   }
+  ]
+ },
+ {
+  "name": "gestion-periodo",
+  "pages": 3,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1408,
+    "images": 0
+   },
+   {
+    "page": 2,
+    "chars": 1491,
+    "images": 0
+   },
+   {
+    "page": 3,
+    "chars": 177,
+    "images": 0
+   }
+  ]
+ },
+ {
+  "name": "visita-historica",
+  "pages": 1,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 880,
+    "images": 0
+   }
+  ]
+ },
+ {
+  "name": "visita-pansaco",
+  "pages": 2,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1046,
+    "images": 0
+   },
+   {
+    "page": 2,
+    "chars": 1134,
+    "images": 2
+   }
+  ]
+ },
+ {
+  "name": "expediente-pansaco-grises",
+  "pages": 7,
+  "empty": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1102,
+    "images": 0
+   },
+   {
+    "page": 2,
+    "chars": 962,
+    "images": 1
+   },
+   {
+    "page": 3,
+    "chars": 2012,
+    "images": 0
+   },
+   {
+    "page": 4,
+    "chars": 1602,
+    "images": 2
+   },
+   {
+    "page": 5,
+    "chars": 2589,
+    "images": 0
+   },
+   {
+    "page": 6,
+    "chars": 1379,
+    "images": 1
+   },
+   {
+    "page": 7,
+    "chars": 1836,
+    "images": 0
+   }
+  ]
+ }
+]

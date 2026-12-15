@@ -396,20 +396,26 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
     // Gestión del período (UX04): filtros de alcance en la ruta (?zona=&productor=&suerte=&sistema=&categoria=&tipo=&estado=).
     const r0 = range(), pr = {from: isDate(r0.from) ? r0.from : weekAgo, to: isDate(r0.to) ? r0.to : todayIso}, PF = ['zona', 'productor', 'suerte', 'sistema', 'categoria', 'tipo', 'estado'], pf = Object.fromEntries(PF.map(k => [k, params.get(k) || '']));
     const {reader} = await maestro(), sysCache = new Map();
-    const farmSys = c => { if (!sysCache.has(c)) sysCache.set(c, DM.farmSystem(reader.lotsOf(c))); return sysCache.get(c); };
+    const lotsCache = c => { if (!sysCache.has(c)) sysCache.set(c, reader.lotsOf(c)); return sysCache.get(c); };
     const codeOf = r => r.producer?.code ?? r.producerCode ?? null;
-    const systemOf = r => { const k = r.lotKeys?.length ? r.lotKeys[0] : r.lotKey || (r.scope !== 'finca' && r.lotKeys?.[0]); const rec = k ? reader.byKey(k) : null; return rec ? DM.irrigationClass(rec.attributes?.irrigationType) : codeOf(r) ? farmSys(codeOf(r)) : 'no identificado'; };
+    // Sistema del registro con TODAS sus suertes (independiente del orden), priorizando su dato histórico; la procedencia
+    // (dato registrado o Maestro vigente) se cuenta y se declara en el informe.
+    const sysOf = new Map(), systemDetail = r => { if (!sysOf.has(r.id ?? r)) sysOf.set(r.id ?? r, DM.recordSystem(r, {currentOf: k => reader.byKey(k), farmLotsOf: lotsCache})); return sysOf.get(r.id ?? r); };
+    const systemOf = r => systemDetail(r).system;
+    const sysNote = sc => { const recs = [...sc.visits, ...sc.findings, ...sc.followups, ...sc.photos], n = k => recs.filter(r => systemDetail(r).source === k).length;
+      const parts = [n('historico') && `${n('historico')} con el dato registrado`, n('vigente') && `${n('vigente')} con el Maestro vigente (sin dato histórico)`, n('mixta') && `${n('mixta')} con ambos`].filter(Boolean);
+      return `Sistema ${DM.SYSTEM_LABEL[pf.sistema]}${parts.length ? ' (' + parts.join(', ') + ')' : ''}`; };
     const zoneOf = r => r.producer?.zone || (codeOf(r) ? reader.farm(codeOf(r))?.zone || reader.lotsOf(codeOf(r))[0]?.farm?.zone : null) || null;
     const producersAll = [...new Map([...data.visits, ...data.findings, ...data.followups, ...data.photos].map(r => [codeOf(r), r]).filter(([c]) => c)).keys()].map(c => [c, reader.farm(c)?.name || 'Hacienda ' + c]).sort((a, b) => a[1].localeCompare(b[1]));
     let opts = {};
     recompute = () => {
       const scoped = DM.scopeFilter(data, pf, {systemOf, zoneOf}), inRange = d => civilDate(d || '') >= pr.from && civilDate(d || '') <= pr.to;
-      const applied = [pf.zona && 'Zona ' + pf.zona, pf.productor && (reader.farm(pf.productor)?.name || pf.productor), pf.suerte && 'Suerte ' + lotNum(pf.suerte), pf.sistema && DM.SYSTEM_LABEL[pf.sistema], pf.categoria && category(pf.categoria).label, pf.tipo && DM.SCOPE_TYPES[pf.tipo], pf.estado && DM.SCOPE_STATES[pf.estado] + ' (al día de consulta' + (pf.estado ? '; sin evidencias' : '') + ')'].filter(Boolean);
+      const applied = [pf.zona && 'Zona ' + pf.zona, pf.productor && (reader.farm(pf.productor)?.name || pf.productor), pf.suerte && 'Suerte ' + lotNum(pf.suerte), pf.sistema && sysNote(scoped), pf.categoria && category(pf.categoria).label, pf.tipo && DM.SCOPE_TYPES[pf.tipo], pf.estado && DM.SCOPE_STATES[pf.estado] + ' (al día de consulta' + (pf.estado ? '; sin evidencias' : '') + ')'].filter(Boolean);
       input = {from: pr.from, to: pr.to, all: scoped, applied, byTechnician: kind === 'tecnico', visits: scoped.visits.filter(v => inRange(v.startedAt)), findings: scoped.findings.filter(f => inRange(f.observedAt)), photos: scoped.photos.filter(p => inRange(p.takenAt || p.addedAt)),
         followups: scoped.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at)))};
       const lotsOpts = pf.productor ? reader.lotsOf(pf.productor).filter(r => r.state.presence !== 'absent').map(r => [r.key, 'Suerte ' + r.identity.lot]) : [];
       opts = {zona: [...new Set([...data.visits, ...data.findings, ...data.followups].map(zoneOf).filter(Boolean))].sort().map(z => [z, z]), productor: producersAll, suerte: lotsOpts,
-        sistema: ['riego', 'secano', 'mixto', 'no identificado'].map(k => [k, DM.SYSTEM_LABEL[k]]), categoria: [...new Set(data.findings.map(f => f.category))].map(c => [c, category(c).label]).sort((a, b) => a[1].localeCompare(b[1])),
+        sistema: ['riego', 'secano', 'ventana', 'mixto', 'no identificado'].map(k => [k, DM.SYSTEM_LABEL[k]]), categoria: [...new Set(data.findings.map(f => f.category))].map(c => [c, category(c).label]).sort((a, b) => a[1].localeCompare(b[1])),
         tipo: Object.entries(DM.SCOPE_TYPES), estado: Object.entries(DM.SCOPE_STATES)};
       const q = new URLSearchParams(PF.filter(k => pf[k]).map(k => [k, pf[k]])).toString();
       history.replaceState(null, '', `#/informe/${kind === 'tecnico' ? 'tecnico' : 'periodo'}/${pr.from}_${pr.to}${q ? '?' + q : ''}`);

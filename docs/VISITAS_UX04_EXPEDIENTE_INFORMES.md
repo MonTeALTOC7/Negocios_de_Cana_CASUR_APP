@@ -41,10 +41,10 @@ muestra su denominador y su cobertura.
 |-----------|---------|----------------------|----------|
 | Área vigente | Σ área de las suertes con `state.participatesCurrentArea` | n.º de suertes activas | — |
 | Suertes | Suertes presentes en el Maestro (`presence ≠ absent`) | activas / totales | — |
-| TCH zafra anterior (Z25/26) | Σ(área activa × TCH ejecutado > 0) / Σ área activa con TCH ejecutado > 0 | ha con dato y cobertura sobre el área activa | «Sin TCH registrado» |
+| TCH zafra anterior (Z25/26) | Σ(área activa × TCH ejecutado ≥ 0) / Σ área activa con TCH registrado. Un TCH 0 registrado entra en numerador y denominador («cero no equivale a vacío», mismo criterio que `producer.tch` en Producción); solo se excluye el vacío. | ha con dato y cobertura sobre el área activa | «Sin TCH registrado» |
 | TCH estimado (Z26/27) | Σ(área de molienda × TCH `estimate.status = usable` > 0) / Σ área de molienda utilizable | ha utilizables y ha pendientes de estimado | «Sin estimado utilizable» |
 | Edad ponderada | Σ(área activa × edad en meses de 30,4375 días) / Σ área activa con edad válida | cobertura | Con cobertura parcial muestra **N/D** y el valor parcial aparte; nunca lo presenta como total. |
-| Riego / secano | Área activa por clase: «Secano» → secano; Gravedad, Goteo, Aspersión, Ventana, Pivote y Mini-aspersión → riego. Si hay ambas clases, la finca es **mixta**; si falta el tipo, **no identificado**. | ha y n.º de suertes por clase | «No identificado» |
+| Sistema productivo | Área **activa** por clase según el catálogo oficial del Maestro (`IRRIGATION_CATALOG`): Gravedad, Goteo, Aspersión, Mini-Aspersión y Pivote → riego; Secano → secano; Ventana → ventana (categoría propia, no se reclasifica). Cualquier otro valor o vacío → **no identificado**, nunca riego. Las suertes inactivas no deciden el sistema. Con más de una clase conocida, la finca es **mixta**. | ha y n.º de suertes por clase | «No identificado» |
 
 **Fechas distintas:** la nota del expediente separa la **generación** del Maestro (por ejemplo `2026.11.22-aforo.1102`,
 generada el 22-Nov-2026) del **aforo** del 12-Oct-2026, que origina el TCH estimado.
@@ -102,6 +102,10 @@ suerte.
 - **Insumos** (`supplyByConcept`): agrupa por concepto **y unidad**: solicitado, reservado, entregado, por reservar, por
   entregar y saldo. Nunca suma unidades distintas; por ejemplo, Urea 20 qq y Urea 50 kg quedan en filas separadas. Se
   conservan las entregas parciales y los documentos.
+  - **UX04-R1:** los pendientes se calculan **por solicitud** (`requestSupply`) y luego se suman. El excedente de una
+    solicitud (reservado o entregado de más) se informa aparte y **no compensa** el saldo de otra. Una solicitud sin
+    cantidad determinada no anula el saldo de las demás: se listan sus identificadores y el saldo mostrado cubre solo las
+    determinadas. Las reservas anuladas no cuentan.
 - **Estados de gestión** (`managementStates`), cada uno por separado:
   - recomendación emitida, ejecutada y verificada;
   - solicitud gestionada;
@@ -123,7 +127,9 @@ suerte.
   - hacienda y «Cód. X»;
   - zona;
   - sistema productivo;
-  - última atención, con su tipo;
+  - última atención, con su tipo: solo **visitas formales** y **atenciones al productor**;
+  - «Último registro» cuando la actividad más reciente es otra (hallazgo, seguimiento o fotografía). Una foto o una
+    actualización nunca se presenta como fecha de atención efectiva (UX04-R1);
   - un chip de situación.
 - **Código compartido:** si productor y finca comparten código, se muestra una sola vez.
 - **Ausencia de registros:**
@@ -271,9 +277,14 @@ secciones pertinentes.
   - los encabezados se repiten en cada página (`thead`);
   - las filas no se parten;
   - en escritorio, de 700 px en adelante, las tablas ocupan el ancho completo.
-- **Fotos:** tienen una altura máxima, sin recorte ni deformación, verticales y horizontales.
+- **Fotos:** tienen una altura máxima (55 mm), sin recorte ni deformación, verticales y horizontales. En los hallazgos,
+  la leyenda va junto a la imagen y caben dos por fila, en lugar de una imagen por fila con dos tercios vacíos.
+- **Distribución (UX04-R1):** los títulos quedan unidos a su contenido, las filas no se parten y el pie institucional
+  nunca queda solo en una página. El mapa del informe de visita se limita a 105 mm. La letra no se redujo.
 - **Hallazgos largos:** pueden continuar en la página siguiente, para evitar páginas vacías.
-- **Grises:** el informe se lee en escala de grises, porque los estados también se distinguen por texto.
+- **Grises:** el informe se lee en escala de grises, porque los estados también se distinguen por texto. Desde UX04-R1
+  la versión en grises es **vectorial** (colores de texto, bordes y fondos en grises; solo fotos y mapa con filtro):
+  conserva el texto seleccionable y pesa 543 KB en lugar de 3,6 MB rasterizados.
 - **Sin servicios:** el PDF se genera con «Imprimir» del navegador, sin servicios remotos ni pagos.
 - **Alcance:** el Excel y el GeoJSON se conservan y declaran su alcance.
 
@@ -294,7 +305,8 @@ secciones pertinentes.
 
 ### 7.2 Resultados
 
-- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 14 pruebas. Cubren:
+- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 23 pruebas (14 de UX04 y 9 de R1) y
+  `tests/visitas-pdf-substance.test.mjs` 5. Cubren:
   - ponderación, área pendiente, edad parcial y suertes inactivas;
   - paridad de 7 días, 30 días y todo;
   - situación agronómica, eventos e insumos (qq, kg y ha);
@@ -308,11 +320,14 @@ secciones pertinentes.
 
 | PDF | Páginas | Revisión visual |
 |-----|---------|-----------------|
-| Expediente largo de Pansaco | 8 (carta) | Encabezados de tabla repetidos, sin páginas vacías, fotos sin recorte. Versión en grises legible (`pag-pdf-expediente-pansaco-grises-*.jpg`). |
+| Expediente largo de Pansaco | 7 (carta) | Encabezados de tabla repetidos, sin páginas vacías, fotos sin recorte. Versión en grises legible (`pag-pdf-expediente-pansaco-grises-*.jpg`). |
 | Solicitud con entregas parciales | 1 | Unidades separadas y saldo por unidad. |
 | Gestión del período | 3 | Filtros declarados; pendientes al día de consulta separados de la actividad. |
-| Visita histórica | 2 | Integridad histórica: histórico frente a vigente. |
-| Visita de Pansaco | 3 | Mapa con puntos numerados y miniatura identificada. |
+| Visita histórica | 1 | Integridad histórica: histórico frente a vigente. Antes de R1, la página 2 contenía solo el pie. |
+| Visita de Pansaco | 2 | Mapa con puntos numerados y miniatura identificada; fotos de hallazgo con leyenda al lado. |
+
+Cada página de cada PDF (incluido el de grises) pasa por `tools/pdf-substance.cjs`; el detalle está en
+`docs/evidencias-visitas-ux04/pdf-paginas.json`.
 
 ### 7.4 Capturas
 
@@ -329,11 +344,91 @@ En `docs/evidencias-visitas-ux04/capturas/`:
   almacenamiento no se cambió.
 - **Fotos sin original en el teléfono:** el informe usa la miniatura y lo indica; no descarga originales remotos.
 - **Edad ponderada:** con cobertura parcial se muestra N/D. El valor parcial queda disponible con su cobertura.
-- **Fotos grandes en grises:** al imprimir en escala de grises con muchas fotos, el tamaño del PDF depende del
-  navegador.
+- **Última página de Gestión del período:** con los datos de prueba, la página 3 lleva solo la tabla de compromisos
+  vigentes (3 filas, 177 caracteres). Es contenido sustantivo; la herramienta lo marca como aviso, no como fallo, y no se
+  redujo la letra para forzarla en la página 2.
+- **Estimados o edades incompletos:** en la generación `2026.11.22-aforo.1102` ninguna finca tiene estimado o edad
+  incompletos; ese caso solo está cubierto por las pruebas unitarias.
 - **Impresión:** la paginación final depende del motor de impresión del navegador. Se validó en Chromium.
 
 ## 9. Versionado
 
 - **Visitas 1.10.0 (MINOR):** nuevas capacidades de lectura y de informe, sin cambio de modelo.
 - **App Maestra 1.7.4 (PATCH):** solo cambia el manifiesto offline.
+
+## 10. UX04-R1 — Exactitud y calidad documental
+
+Correcciones sobre la revisión del SHA `572182c`. Las versiones candidatas no cambian: Visitas 1.10.0 y App Maestra
+1.7.4. No se modificaron Producción, el Maestro, el aforo, los modelos persistentes, la sincronización ni otros módulos.
+
+### 10.1 Paginación PDF
+
+- **Visita histórica:** la página 2 contenía solo el pie institucional. Ahora el pie no puede quedar solo
+  (`break-before: avoid`) y es más compacto; el mapa de visita se limita a 105 mm. Queda en **1 página**.
+- **Informes extensos:** los títulos quedan unidos a su contenido, las filas no se parten y las fotos de hallazgo llevan
+  la leyenda al lado. El expediente baja de 8 a 7 páginas y la visita de Pansaco de 3 a 2. La letra no se redujo.
+- **Prueba de páginas sin contenido** (`tools/pdf-substance.cjs` y `tests/visitas-pdf-substance.test.mjs`):
+  - descarta las líneas institucionales: «Negocios de Caña · CASUR», «Consulta: …», «Página n de m» y los números
+    sueltos;
+  - una página es sustantiva si conserva al menos 40 caracteres o una imagen de al menos 1 pulgada² impresa (el logo
+    no cuenta);
+  - la QA UX04 falla si cualquier página de cualquier PDF, incluido el de grises, no es sustantiva, y avisa cuando la
+    última página tiene poco contenido.
+
+### 10.2 Sistema productivo
+
+- **Catálogo oficial** (`IRRIGATION_CATALOG`, `irrigationClass`): riego, secano, ventana o **no identificado**. Antes,
+  cualquier texto distinto de «Secano» se tomaba como riego.
+- **Finca** (`farmSystemDetail`): solo cuentan las suertes con área vigente. Una suerte inactiva no vuelve mixta a una
+  finca. Una finca sin área vigente queda como no identificada y se indica el motivo.
+- **Varias suertes** (`recordSystem`): se evalúan todas las suertes del registro. El resultado es riego, secano, ventana,
+  mixto o no identificado, y no depende del orden de selección.
+- **Procedencia:** primero el dato histórico registrado en el hallazgo o en la instantánea de la visita. Si no existe, se
+  usa el Maestro vigente y se declara: «con el dato registrado», «con el Maestro vigente (sin dato histórico)» o mixta.
+  En Gestión del período, la línea de filtros dice cuántos registros se clasificaron de cada forma.
+
+### 10.3 Conciliación con Producción
+
+Herramienta: `tools/conciliacion-visitas-produccion.cjs`. Calcula los valores oficiales con las mismas funciones de
+Producción (`CASUR_CRONO_PARTICIPATION.summary`, `currentAgeSummary`, `producer.tch`). Usa la misma generación del
+Maestro y la misma fecha de consulta (15-Dic-2026, America/Managua) que Visitas, y compara 15 indicadores con tolerancia
+0,005. Resultado en `docs/evidencias-visitas-ux04/conciliacion-produccion.md` y `.json`.
+
+| Caso | Finca | Resultado |
+|------|-------|-----------|
+| Pansaco | 993 | 15/15 |
+| Secano | NORMA LUICIA CASTRO JIMENEZ (24) | 15/15 |
+| Mixta (riego y secano) | Ochomogo (1) | 15/15 |
+| Con Ventana | Amayo (7) | 15/15 |
+| Semilla activa | Ochomogo (1) | 15/15 |
+| Suertes inactivas | La Pradera (9) | 15/15 |
+| Estimado o edad incompletos | — | No existe en la generación vigente |
+| **Todas las fincas** | 100 | **100/100** |
+
+Indicadores: área vigente, área de molienda, TCH Z25/26 y TCH estimado Z26/27 con numerador y denominador, edad
+ponderada con numerador y área con edad válida, y área de riego, secano, ventana y sin sistema.
+
+**Diferencias encontradas y su tratamiento:**
+
+- **TCH Z25/26 con TCH 0** (fincas 38 y 6): Visitas excluía las suertes con TCH 0 registrado; Producción las incluye.
+  Se alineó Visitas al criterio oficial («cero no equivale a vacío»). Antes: 93/100. Después: 100/100.
+- **Numerador del estimado sin base** (5 fincas): sin área utilizable, Producción informa el numerador como N/D y Visitas como 0 t. Ambos
+  significan «sin estimado utilizable» con denominador 0. La herramienta los trata como equivalentes y lo anota. No es
+  una diferencia de cálculo.
+
+### 10.4 Solicitudes y actividad
+
+- **Solicitudes** (`supplyByConcept`): los saldos se calculan por solicitud y se suman. Un excedente o una cantidad no
+  determinada no ocultan el saldo pendiente de otra solicitud (ver 2.4). Hay pruebas con varias solicitudes del mismo
+  insumo y unidad, reservas anuladas y entregas parciales.
+- **«Última atención» y «Último registro»** (`activitySummary`): «Última atención» solo considera visitas formales y
+  atenciones al productor. La actividad más reciente de cualquier tipo, incluidas fotos y actualizaciones, se muestra
+  como «Último registro».
+
+### 10.5 Validación R1
+
+- **Pruebas unitarias:** 308/308 (`node --test tests/*.test.mjs`).
+- **QA UX04:** 50/50 controles en 390, 768 y 1536, PDF y JavaScript. Capturas y PDF regenerados en
+  `docs/evidencias-visitas-ux04/`.
+- **Regresiones y Release Gate:** detalle en la descripción del PR.
+

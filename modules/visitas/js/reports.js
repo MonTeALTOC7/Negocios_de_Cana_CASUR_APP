@@ -56,7 +56,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
   const lotTable = lots.length ? `<h2>Suertes visitadas · dato registrado en la visita</h2><table><thead><tr><th>Suerte</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Estado</th></tr></thead><tbody>
     ${lots.map(r => { const c = agroCard(r, visit.startedAt); return row(esc(r.identity.lot), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), esc(c.state || '—')); }).join('')}</tbody></table>` : '';
   const general = Object.entries(visit.general || {}).filter(([k, v]) => v && k !== 'notes');
-  return `<article class="${E.docClass(O)}">${header('Informe de visita formal', [`${visit.producer?.name || 'Sin productor'} · Hacienda ${visit.producer?.code || '—'}`, [visit.producer?.zone, `${fdate(visit.startedAt)} ${ftime(visit.startedAt)}`, visit.author?.name ? `Técnico: ${visit.author.name}` : ''].filter(Boolean).join(' · ')])}
+  return `<article class="${E.docClass(O)}" data-doc="visita">${header('Informe de visita formal', [`${visit.producer?.name || 'Sin productor'} · Hacienda ${visit.producer?.code || '—'}`, [visit.producer?.zone, `${fdate(visit.startedAt)} ${ftime(visit.startedAt)}`, visit.author?.name ? `Técnico: ${visit.author.name}` : ''].filter(Boolean).join(' · ')])}
     ${O.map && features.length ? E.farmMapSvg(features, {highlight: hl, labels, points: mapPoints({findings, photos})}) : ''}
     ${lotTable}
     ${histHtml(visit, lots, current, currentVersion)}
@@ -131,7 +131,7 @@ function agroBlock(a) {
     ${cell('TCH ' + (zl(a.tchPrev.season) || 'zafra anterior'), a.tchPrev.value === null ? 'N/D' : fnum(a.tchPrev.value, 1), a.tchPrev.value === null ? '' : `sobre ${fnum(a.tchPrev.denominator)} ha (${pctTxt(a.tchPrev.coverage)})`)}
     ${cell('TCH estimado ' + zl(a.tchEst.season), a.tchEst.value === null ? 'N/D' : fnum(a.tchEst.value, 1), a.tchEst.value === null ? '' : `sobre ${fnum(a.tchEst.denominator)} ha de molienda (${pctTxt(a.tchEst.coverage)})${a.tchEst.pendingArea > 1e-7 ? ` · ${fnum(a.tchEst.pendingArea)} ha pendientes` : ''}`)}
     ${cell('Edad ponderada', a.age.value === null ? 'N/D' : fnum(a.age.value, 1) + ' meses', a.age.value !== null ? `por área activa (${pctTxt(a.age.coverage)})` : a.age.partialValue === null ? 'sin fechas' : `cobertura incompleta (${pctTxt(a.age.coverage)})`)}
-    ${cell('Riego', fnum(a.areaBySystem.riego) + ' ha', a.lotsBySystem.riego + ' suertes')}${cell('Secano', fnum(a.areaBySystem.secano) + ' ha', a.lotsBySystem.secano + ' suertes')}</dl>
+    ${cell('Riego', fnum(a.areaBySystem.riego) + ' ha', a.lotsBySystem.riego + ' suertes')}${cell('Secano', fnum(a.areaBySystem.secano) + ' ha', a.lotsBySystem.secano + ' suertes')}${a.areaBySystem.ventana > 0 ? cell('Ventana', fnum(a.areaBySystem.ventana) + ' ha', a.lotsBySystem.ventana + ' suertes') : ''}${a.areaBySystem['no identificado'] > 0 ? cell('Sin sistema identificado', fnum(a.areaBySystem['no identificado']) + ' ha', a.lotsBySystem['no identificado'] + ' suertes') : ''}</dl>
     <p class="vc-report__note">Maestro vigente: generación ${esc(a.dataVersion || '—')}${a.generatedAt ? ` del ${fdate(a.generatedAt)}` : ''} · TCH estimado del aforo ${fdate(a.aforoDate)}. TCH y edad ponderados por área válida, con su denominador; sin promedios simples ni valores extrapolados.</p>`;
 }
 function situationTable(sit) {
@@ -144,8 +144,8 @@ function situationTable(sit) {
 function supplyTable(requests) {
   const sup = D.supplyByConcept(requests); if (!sup.length) return '';
   const q = (n, u) => n === null || n === undefined ? '—' : `${fnum(n, 3)} ${u || ''}`.trim();
-  return `<h2>Solicitudes y entregas</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar</th><th>Saldo</th></tr></thead><tbody>${sup.map(t => row(esc(t.name || '—'), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit), q(t.toReserve, t.unit), q(t.toDeliver, t.unit), q(t.balance, t.unit))).join('')}</tbody></table>
-    <p class="vc-report__note">Unidades distintas en filas distintas; las reservas anuladas no suman. Una entrega no implica ejecución agronómica.</p>`;
+  return `<h2>Solicitudes y entregas</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar</th><th>Saldo</th></tr></thead><tbody>${sup.map(t => row(esc(t.name || '—') + (D.supplyNote(t) ? `<br><small>${esc(D.supplyNote(t, n => fnum(n, 3)))}</small>` : ''), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit), q(t.toReserve, t.unit), q(t.toDeliver, t.unit), q(t.balance, t.unit))).join('')}</tbody></table>
+    <p class="vc-report__note">Saldos calculados por solicitud y luego sumados: el excedente de una solicitud no compensa el pendiente de otra. Unidades distintas en filas distintas; las reservas anuladas no suman. Una entrega no implica ejecución agronómica.</p>`;
 }
 const EV_LABEL = ev => ({visita: 'Visita formal', hallazgo: 'Hallazgo · ' + category(ev.category).label, reserva: 'Reserva SIAGRI ' + (ev.number || ''), entrega: 'Entrega · ' + (ev.number || ''), seguimiento: 'Seguimiento', evidencia: `${ev.count} evidencia${ev.count === 1 ? '' : 's'}`})[ev.type] || D.EVENT_TYPES[ev.type] || ev.type;
 

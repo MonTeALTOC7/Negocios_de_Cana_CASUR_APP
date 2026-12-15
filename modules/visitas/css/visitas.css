@@ -543,8 +543,12 @@ body[aria-busy="true"] { cursor: progress; }
 .lg-pt { width: 15px; height: 15px; border-radius: 50%; background: #B42318; color: #fff; font: 800 9px/15px system-ui, sans-serif; text-align: center; font-style: normal; display: inline-block; }
 .vc-report__points, .vc-report__chrono { font-size: 11px; }
 .vc-report__points td:first-child { width: 36px; }
-.vc-report--gris { filter: grayscale(1); }
-.vc-report--gris .vc-report__photos img { filter: grayscale(1); }
+/* Escala de grises SIN rasterizar (UX04-R1): un filtro sobre todo el documento convertía cada página en imagen (texto no
+   seleccionable, PDF pesado). El texto, las tablas y los bordes pasan a grises vectoriales; solo las fotos y el mapa
+   llevan filtro. Los estados siguen distinguiéndose por texto y grosor, no por color. */
+.vc-report--gris *:not(svg):not(svg *):not(img) { color: #1a1a1a !important; border-color: #8c8c8c !important; }
+.vc-report--gris th, .vc-report--gris :is(.vc-chip, .vc-tag, mark) { background-color: #ececec !important; }
+.vc-report--gris :is(img, svg) { filter: grayscale(1); }
 .vc-report h2 { break-after: avoid; page-break-after: avoid; }
 .vc-report thead { display: table-header-group; }
 .vc-report tr, .vc-report__kpis div, .vc-report__rec { break-inside: avoid; page-break-inside: avoid; }
@@ -1072,8 +1076,20 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-report [data-doc="expediente"] h2:first-of-type { margin-top: 8px; }
 @media print {
   .vc-report__finding { break-inside: auto; page-break-inside: auto; }
-  .vc-report__photos img { max-height: 70mm; }
-  .vc-report__map svg { max-height: 150mm; }
+  /* UX04-R1 · distribución: fotos y mapa más contenidos (no la letra), títulos unidos a su contenido, filas enteras y
+     pie institucional nunca solo en una página. */
+  .vc-report__photos img { max-height: 55mm; }
+  .vc-report__map svg { max-height: 120mm; }
+  .vc-report h2, .vc-report h3 { break-after: avoid; page-break-after: avoid; }
+  .vc-report tr { break-inside: avoid; page-break-inside: avoid; }
+  .vc-report__foot { break-before: avoid; page-break-before: avoid; break-inside: avoid; margin-top: 6px; padding-top: 3px; font-size: 9.5px; }
+  .vc-report h2 { margin: 12px 0 6px; }
+  .vc-report[data-doc="visita"] .vc-report__map svg { max-height: 105mm; }
+  .vc-report > :last-child { margin-bottom: 0; }
+  /* Fotos de un hallazgo: leyenda al lado de la imagen y dos por fila, en vez de una imagen por fila con dos tercios vacíos. */
+  .vc-report__finding .vc-report__photos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+  .vc-report__finding .vc-report__photos figure { display: grid; grid-template-columns: 50mm minmax(0, 1fr); gap: 6px; align-items: start; }
+  .vc-report__finding .vc-report__photos figcaption { margin-top: 0; }
   .vc-report table { font-size: 10.5px; }
   .vc-report th, .vc-report td { padding: 3px 5px; }
   .vc-report__evidence img { max-height: 175mm; }

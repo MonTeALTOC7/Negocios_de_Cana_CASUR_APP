@@ -109,7 +109,7 @@ async function seed() {
       assert.match(t, /Riego/);
       await noOverflow('catálogo');
     });
-    await check(`${label} · Catálogo: secano, sin atención registrada y filtros de situación`, async () => {
+    await check(`${label} · Catálogo: secano, sin atención registrada (por última atención, no por registros) y filtros de situación`, async () => {
       await go('#/productores'); await page.selectOption('select[data-system]', 'secano'); await page.waitForTimeout(300);
       const sys = await page.locator('[data-prod-row]').evaluateAll(n => n.map(x => x.dataset.sys)); assert.ok(sys.length > 0 && sys.every(x => x === 'secano' || x === 'mixto'), 'filtro secano: ' + sys.slice(0, 5));
       await page.selectOption('select[data-system]', ''); await page.fill('[data-q]', ids.none); await page.waitForTimeout(300);
@@ -118,6 +118,15 @@ async function seed() {
       assert.deepEqual(await page.locator('[data-prod-row]').evaluateAll(n => n.map(x => x.dataset.prodRow)), ['993']);
       await page.selectOption('select[data-situation]', 'con-registros'); await page.waitForTimeout(300);
       const codes = await page.locator('[data-prod-row]').evaluateAll(n => n.map(x => x.dataset.prodRow)); assert.ok(codes.includes('993') && codes.includes(ids.secFarm) && !codes.includes(ids.none));
+      // UX04-R3 · «sin atención» = sin visita formal ni atención al productor: la finca de secano (solo un hallazgo de
+      // campo) y el productor sin registros entran; Pansaco (visita formal) no.
+      await page.selectOption('select[data-situation]', 'sin-atencion'); await page.waitForTimeout(300);
+      await page.fill('[data-q]', ids.secFarm); await page.waitForTimeout(300);
+      assert.equal(await page.locator(`[data-prod-row="${ids.secFarm}"]`).count(), 1, 'hallazgo solo: sin atención');
+      assert.match(await page.locator(`[data-prod-row="${ids.secFarm}"] [data-last]`).innerText(), /Sin atención registrada · Último registro/);
+      await page.fill('[data-q]', '993'); await page.waitForTimeout(300);
+      assert.equal(await page.locator('[data-prod-row="993"]').count(), 0, 'Pansaco tiene visita formal');
+      await page.fill('[data-q]', ''); await page.selectOption('select[data-situation]', ''); await page.waitForTimeout(200);
     });
 
     // ---------- Expediente ----------

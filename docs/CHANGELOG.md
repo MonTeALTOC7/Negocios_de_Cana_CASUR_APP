@@ -19,6 +19,9 @@ Formato: [versión] — fecha · resumen.
     (riego, secano, mixto, no identificado) con cobertura y desglose por tipo aparte; conciliación independiente contra
     `areaRiego`, `areaSecano` y `areaSinDatoRiego` (100/100); Gestión del período en 2 páginas y detector de última página
     visualmente subutilizada.
+  - **UX04-R3:** el filtro y el chip «Sin atención registrada» usan la última atención efectiva (visita formal o atención
+    al productor), no la existencia de registros; los datos locales ilegibles se informan como «sin registros
+    disponibles» y no como ausencia de atención.
   - **Indicadores** (`modules/visitas/js/dossier-metrics.js`, módulo puro):
     - agronómicos del Maestro vigente con los criterios oficiales del Cronológico: área vigente, TCH Z25/26, TCH
       estimado Z26/27 y edad ponderada por área válida, con denominador y cobertura; edad N/D con cobertura parcial;

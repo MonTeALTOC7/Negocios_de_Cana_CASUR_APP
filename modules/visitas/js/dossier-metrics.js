@@ -323,12 +323,29 @@ export function activitySummary({visits = [], findings = [], followups = [], pho
   return {records: n, lastAttention: attention, lastRecord: record};
 }
 
+/** Estado de gestión de una hacienda en el catálogo. `stats`: {records, lastAttention, pending, overdue} con
+ *  `lastAttention` de `activitySummary`. UX04-R3: «Sin atención registrada» se decide por `lastAttention` (visita
+ *  formal o atención al productor), no por la existencia de registros: una foto, un hallazgo o una solicitud sueltos no
+ *  son atención. Si los datos locales no se pudieron leer (`available: false`) el estado es «Sin registros disponibles»
+ *  y nunca se afirma ausencia de atención. Los vencidos y pendientes reales tienen prioridad. */
 export function producerStatus(stats, {available = true} = {}) {
   if (!available) return {key: 'sin-datos', label: 'Sin registros disponibles'};
-  if (!stats || !stats.records) return {key: 'sin-atencion', label: 'Sin atención registrada'};
-  if (stats.overdue) return {key: 'vencido', label: `${stats.overdue} vencido${stats.overdue > 1 ? 's' : ''}`};
-  if (stats.pending) return {key: 'pendiente', label: `${stats.pending} pendiente${stats.pending > 1 ? 's' : ''}`};
+  if (stats?.overdue) return {key: 'vencido', label: `${stats.overdue} vencido${stats.overdue > 1 ? 's' : ''}`};
+  if (stats?.pending) return {key: 'pendiente', label: `${stats.pending} pendiente${stats.pending > 1 ? 's' : ''}`};
+  if (!stats?.lastAttention) return {key: 'sin-atencion', label: 'Sin atención registrada'};
   return {key: 'al-dia', label: 'Sin pendientes'};
+}
+/** Filtro de situación del catálogo (UX04-R3). Con datos locales ilegibles ninguna situación se puede afirmar: el
+ *  filtro no devuelve haciendas (en particular, no las presenta como «sin atención»). */
+export const SITUATION_KEYS = ['con-registros', 'sin-atencion', 'pendientes', 'vencidos'];
+export function matchesSituation(stats, situation, {available = true} = {}) {
+  if (!situation) return true;
+  if (!available) return false;
+  if (situation === 'con-registros') return !!stats?.records;
+  if (situation === 'sin-atencion') return !stats?.lastAttention;
+  if (situation === 'pendientes') return !!stats?.pending;
+  if (situation === 'vencidos') return !!stats?.overdue;
+  return true;
 }
 
 /* ---------- Integridad histórica ---------- */

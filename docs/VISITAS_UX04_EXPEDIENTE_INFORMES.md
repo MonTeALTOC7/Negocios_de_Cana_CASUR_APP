@@ -133,6 +133,9 @@ suerte.
   - un chip de situación.
 - **Código compartido:** si productor y finca comparten código, se muestra una sola vez.
 - **Ausencia de registros:**
+  - «Sin atención registrada» (filtro y chip) se decide por la **última atención efectiva** (`lastAttention` de
+    `activitySummary`: visita formal o atención al productor), no por la existencia de registros. Una foto, un hallazgo
+    o una solicitud sueltos no son atención (UX04-R3);
   - «Sin atención registrada» no indica incumplimiento;
   - «Sin datos disponibles» significa que el Maestro aún no cargó;
   - el dato faltante no es incumplimiento.
@@ -305,7 +308,7 @@ secciones pertinentes.
 
 ### 7.2 Resultados
 
-- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 30 pruebas (14 de UX04, 9 de R1 y 7 de R2) y
+- **Pruebas unitarias:** `tests/visitas-ux04-metrics.test.mjs` tiene 36 pruebas (14 de UX04, 9 de R1, 7 de R2 y 6 de R3) y
   `tests/visitas-pdf-substance.test.mjs` 7. Cubren:
   - ponderación, área pendiente, edad parcial y suertes inactivas;
   - paridad de 7 días, 30 días y todo;
@@ -503,4 +506,28 @@ discrepancia en el área sin dato.
     que no hay falsos positivos por mapas o fotos;
   - la QA UX04 ahora **falla** ante una última página subutilizada (antes solo avisaba);
   - pruebas en `tests/visitas-pdf-substance.test.mjs`.
+
+## 12. UX04-R3 — Filtro «Sin atención registrada»
+
+- **Problema:** en `views-dossier.js` el filtro `sin-atencion` del catálogo evaluaba `records`, la cantidad de
+  registros de cualquier tipo. Una hacienda con solo una foto, un hallazgo de campo o una solicitud suelta quedaba
+  fuera del filtro, como si hubiera sido atendida. Además, si los datos locales no se podían leer, todas las haciendas
+  aparecían como «sin atención».
+- **Corrección** (`dossier-metrics.js`):
+  - `matchesSituation(stats, situation, {available})` decide el filtro. «Sin atención» = sin `lastAttention`, la última
+    visita formal o atención al productor según `activitySummary`. «Con registros» sigue contando cualquier registro.
+  - `producerStatus` usa el mismo criterio para el chip: los vencidos y pendientes reales tienen prioridad; luego, sin
+    `lastAttention`, «Sin atención registrada»; con atención, «Sin pendientes».
+- **Datos locales inaccesibles ≠ ausencia de atención:** con un error de lectura el estado es «Sin registros
+  disponibles». Ningún filtro de situación devuelve haciendas, y el contador explica que no se puede determinar la
+  situación («no significa “sin atención”»). Sin filtro de situación, el catálogo se sigue mostrando.
+- **Texto:** la nota del catálogo aclara que una foto, un hallazgo o una solicitud sueltos no cuentan como atención.
+- **Pruebas:**
+  - unitarias (`tests/visitas-ux04-metrics.test.mjs`, R3): fotografía sola, hallazgo solo y solicitud suelta (sin
+    atención), visita formal (atención; una foto posterior no cambia la fecha de atención), atención registrada, error
+    de lectura local, y pendientes con prioridad en el chip;
+  - QA UX04: la finca de secano, con solo un hallazgo de campo, aparece en «Sin atención registrada» con su «Último
+    registro», y Pansaco, que tiene visita formal, no aparece.
+- El error de lectura local se cubre con pruebas unitarias de la función pura. La QA no simula un IndexedDB
+  ilegible, para no tocar la persistencia.
 

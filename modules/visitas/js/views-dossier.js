@@ -86,7 +86,7 @@ export async function viewProducers(params) {
       ${sel('data-situation', 'Situación de gestión', SITUATIONS, situation)}</div>
     ${data.error ? `<p class="vc-note vc-note--err" style="margin-top:8px">${icon('alert')}<span>No se pudieron leer los registros de este teléfono (${esc(data.error.message)}): el catálogo se muestra sin ellos y la situación queda «sin registros disponibles».</span></p>` : ''}
     <p class="vc-muted vc-small" data-count style="margin-top:8px"></p><div class="vc-list" data-list></div><div data-more></div>
-    <p class="vc-muted vc-small" style="margin-top:8px">«Sin atención registrada» significa que este teléfono no tiene registros de esa hacienda; no indica incumplimiento.</p></section>`);
+    <p class="vc-muted vc-small" style="margin-top:8px">«Sin atención registrada» significa que este teléfono no tiene visitas formales ni atenciones al productor de esa hacienda: una foto, un hallazgo o una solicitud sueltos no cuentan como atención. No indica incumplimiento.</p></section>`);
   const list = () => {
     let farms = q ? searchFarms(reader, q, 500) : reader.farms();
     if (['Compra Venta', 'Arriendo', 'Propio'].includes(filter)) farms = farms.filter(f => summary.get(f.code).tenures.includes(filter));
@@ -94,10 +94,9 @@ export async function viewProducers(params) {
     if (filter === 'pendientes') farms = farms.filter(f => stats.get(f.code)?.pending).sort((a, b) => (stats.get(b.code).overdue - stats.get(a.code).overdue) || (stats.get(b.code).pending - stats.get(a.code).pending));
     if (zone) farms = farms.filter(f => summary.get(f.code).zones.includes(zone));
     if (system) farms = farms.filter(f => summary.get(f.code).system === system);
-    if (situation === 'con-registros') farms = farms.filter(f => stats.get(f.code)?.records);
-    if (situation === 'sin-atencion') farms = farms.filter(f => !stats.get(f.code)?.records);
-    if (situation === 'pendientes') farms = farms.filter(f => stats.get(f.code)?.pending);
-    if (situation === 'vencidos') farms = farms.filter(f => stats.get(f.code)?.overdue);
+    // UX04-R3: «sin atención» por última atención efectiva (activitySummary), no por registros; con datos locales
+    // ilegibles no se afirma ninguna situación.
+    if (situation) farms = farms.filter(f => D.matchesSituation(stats.get(f.code), situation, {available}));
     return farms;
   };
   const row = f => {
@@ -111,7 +110,7 @@ export async function viewProducers(params) {
   };
   const render = () => {
     const farms = list(), page = farms.slice(0, shown);
-    $('[data-count]', el).textContent = farms.length ? `Mostrando ${page.length} de ${farms.length} haciendas` : '';
+    $('[data-count]', el).textContent = farms.length ? `Mostrando ${page.length} de ${farms.length} haciendas` : situation && !available ? 'No se puede determinar la situación de gestión: los registros de este teléfono no se pudieron leer (no significa «sin atención»).' : '';
     $('[data-list]', el).innerHTML = page.map(row).join('') || `<p class="vc-empty">${filter === 'atendidos' || situation === 'con-registros' ? 'Todavía no hay registros de ningún productor en este teléfono.' : filter === 'pendientes' || situation === 'pendientes' ? 'Ningún productor tiene pendientes abiertos.' : 'Sin coincidencias en el Maestro.'}</p>`;
     $('[data-more]', el).innerHTML = farms.length > shown ? `<button class="vc-btn vc-btn--block" type="button" data-page>Mostrar ${Math.min(PAGE, farms.length - shown)} más (quedan ${farms.length - shown})</button>` : '';
   };

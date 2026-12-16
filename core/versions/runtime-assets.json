@@ -1,6 +1,6 @@
 {
   "appVersion": "1.7.4",
-  "releaseId": "1.7.4-77b2684839e3ccef",
+  "releaseId": "1.7.4-9c4f1753fdee5aa6",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -164,7 +164,7 @@
     "modules/visitas/js/components.js": "1ae3588e87653ba62eb85f81506b9c240e539ade88f93be2e6099d0495d21ad2",
     "modules/visitas/js/dates.js": "57ef4a23b2e567299e292aee500b3c4ff2f341efcd5b9494578f393f75eae5da",
     "modules/visitas/js/documents.js": "60c0b0be7b176d4fcce09a19bd99f670dcd977f9fe568112f9ab42cca7af7884",
-    "modules/visitas/js/dossier-metrics.js": "cd3768ea78756771ab7a7773aa08c68c812367b795d460951f98693e45cabed7",
+    "modules/visitas/js/dossier-metrics.js": "8cac369ac9a32ffae752e2ef7361fc370dff2a1dcd698e7fd50aacd47414f7f7",
     "modules/visitas/js/geo-draw.js": "2f291da5511bc6e570e9a7a627898d7134b7c8308a3a561b90819baa909866a3",
     "modules/visitas/js/geo.js": "c1450bedd26b67d6a59ef15e3e36792a9e52a6781f17625f8739b5d15f0d7bf1",
     "modules/visitas/js/icons.js": "67e29163a952606861716c6dc00a9d13f8510a6470d375db28c3c047f301a4d6",
@@ -182,7 +182,7 @@
     "modules/visitas/js/store.js": "01058d00896bc191cc91d598da14e021f8146da65a6267265f5cbd82d1658142",
     "modules/visitas/js/sync.js": "a1b1ae4ebbe6ec31af8724259e05fb04acf2bee2737cb53ab3bdce7062e23c48",
     "modules/visitas/js/ui.js": "fc96ad994d63c766c15ea3bbad5822d449ad731cfeb2837e7f95fe820dc81038",
-    "modules/visitas/js/views-dossier.js": "410f040c5c81bb875c41505d0c9ea5f96b9941e28b0c146280e1f653706a00ef",
+    "modules/visitas/js/views-dossier.js": "314f8e4b2e4806f7f5d70f523869faca2f0f098e6b67fc8eec2185caead9e3cb",
     "modules/visitas/js/views-main.js": "9eb14a969b8452df2d7dc3fe79e083c5405094102a6f2764bb48a9462b99711e",
     "modules/visitas/js/views-map.js": "1b4fb024be4aa6f04855a129328a4f788c515786e055c2f454e709ec296edacb",
     "modules/visitas/js/views-more.js": "64da36d58baa0f43e0174f42adabc32fca63c998ac9a9d4d9f20f7b87028aedd",

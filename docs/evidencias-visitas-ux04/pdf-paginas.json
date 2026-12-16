@@ -1,0 +1,170 @@
+[
+ {
+  "name": "expediente-pansaco",
+  "pages": 7,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1117,
+    "images": 0,
+    "fill": 0.6
+   },
+   {
+    "page": 2,
+    "chars": 1148,
+    "images": 0,
+    "fill": 0.95
+   },
+   {
+    "page": 3,
+    "chars": 2247,
+    "images": 0,
+    "fill": 0.97
+   },
+   {
+    "page": 4,
+    "chars": 1874,
+    "images": 2,
+    "fill": 0.96
+   },
+   {
+    "page": 5,
+    "chars": 2765,
+    "images": 0,
+    "fill": 0.97
+   },
+   {
+    "page": 6,
+    "chars": 1746,
+    "images": 1,
+    "fill": 0.97
+   },
+   {
+    "page": 7,
+    "chars": 784,
+    "images": 0,
+    "fill": 0.37
+   }
+  ]
+ },
+ {
+  "name": "solicitud-entregas-parciales",
+  "pages": 1,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1386,
+    "images": 0,
+    "fill": 0.83
+   }
+  ]
+ },
+ {
+  "name": "gestion-periodo",
+  "pages": 2,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1581,
+    "images": 0,
+    "fill": 0.97
+   },
+   {
+    "page": 2,
+    "chars": 1507,
+    "images": 0,
+    "fill": 0.69
+   }
+  ]
+ },
+ {
+  "name": "visita-historica",
+  "pages": 1,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 880,
+    "images": 0,
+    "fill": 0.96
+   }
+  ]
+ },
+ {
+  "name": "visita-pansaco",
+  "pages": 2,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1046,
+    "images": 0,
+    "fill": 0.92
+   },
+   {
+    "page": 2,
+    "chars": 1134,
+    "images": 2,
+    "fill": 0.83
+   }
+  ]
+ },
+ {
+  "name": "expediente-pansaco-grises",
+  "pages": 7,
+  "empty": [],
+  "underused": [],
+  "detail": [
+   {
+    "page": 1,
+    "chars": 1117,
+    "images": 0,
+    "fill": 0.6
+   },
+   {
+    "page": 2,
+    "chars": 1055,
+    "images": 1,
+    "fill": 0.96
+   },
+   {
+    "page": 3,
+    "chars": 2247,
+    "images": 0,
+    "fill": 0.99
+   },
+   {
+    "page": 4,
+    "chars": 1874,
+    "images": 2,
+    "fill": 0.96
+   },
+   {
+    "page": 5,
+    "chars": 2765,
+    "images": 0,
+    "fill": 0.98
+   },
+   {
+    "page": 6,
+    "chars": 1746,
+    "images": 1,
+    "fill": 0.98
+   },
+   {
+    "page": 7,
+    "chars": 784,
+    "images": 0,
+    "fill": 0.37
+   }
+  ]
+ }
+]

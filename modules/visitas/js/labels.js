@@ -191,7 +191,10 @@ function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
     if (gc.point) {
       const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
       if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(px, py, 6 * u, 0, Math.PI * 2); ctx.fillStyle = out ? '#B7791F' : '#B42318'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff'; ctx.stroke();
+      // UX04: halo oscuro + aro blanco + núcleo: el punto se distingue sobre el amarillo de la suerte y sobre el gris.
+      ctx.beginPath(); ctx.arc(px, py, 8.6 * u, 0, Math.PI * 2); ctx.fillStyle = C.petrol900; ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, 7 * u, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, 5.2 * u, 0, Math.PI * 2); ctx.fillStyle = out ? '#B7791F' : '#B42318'; ctx.fill();
     }
   }
   northArrow(ctx, x + w - 13 * u, y + 9 * u, 14 * u, C.petrol900);
@@ -208,7 +211,7 @@ function drawMiniMap(ctx, x, y, w, h, {features = [], focusId = null, point = nu
   if (P) {
     for (const [id, g] of groups) if (g !== focus) drawUnion(ctx, g, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.18)', stroke: '#94A3B8', line: 1.2, gap: 1.4});
     if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(47,126,151,0.35)', stroke: C.petrol800, line: 3, gap: 1.6});
-    if (point) { const [px, py] = P([point.lon, point.lat]); ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fillStyle = '#B42318'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+    if (point) { const [px, py] = P([point.lon, point.lat]); ctx.beginPath(); ctx.arc(px, py, 12.5, 0, Math.PI * 2); ctx.fillStyle = C.petrol900; ctx.fill(); ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI * 2); ctx.fillStyle = '#B42318'; ctx.fill(); }
     northArrow(ctx, x + w - 18, y + 12, 18, C.petrol900);
   }
   ctx.restore();

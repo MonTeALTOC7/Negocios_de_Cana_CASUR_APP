@@ -2,7 +2,7 @@
    Norma editorial CASUR (docs/ESTANDAR_EDITORIAL_INFORMES.md): encabezado uniforme, fechas dd-MMM-aaaa, mapas
    vectoriales sobre fondo claro, sin textos metodológicos, versiones internas, campos vacíos ni valores inventados. */
 import {esc, fdate, ftime, fnum, blobUrl} from './ui.js';
-import {category, filledDetails, KIND, requestType, stateOf, isFinal} from './catalog.js';
+import {category, filledDetails, KIND, requestType, stateOf, isFinal, FAMILIES} from './catalog.js';
 import * as R from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel, backupStateOf} from './photos.js';
@@ -12,6 +12,7 @@ import {civilDate} from './dates.js';
 import {snapshotRecords, snapshotRecordOf} from './snapshot.js';
 import * as E from './report-engine.js';
 import {docType, docStatus, DOC_MODES} from './documents.js';
+import * as D from './dossier-metrics.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
 let O = E.DEFAULT_OPTIONS;
 export function renderReport(build, data, opts) { const prev = O; O = E.normalizeOptions(opts); try { return build(data); } finally { O = prev; } }
@@ -41,23 +42,24 @@ function mapPoints({findings = [], photos = [], records = []}) {
 function photoGrid(list, extra = () => '', o = O) {
   if (!list.length || !o.photos) return '';
   const sorted = [...list].sort((a, b) => (a.takenAt || a.addedAt).localeCompare(b.takenAt || b.addedAt));
-  return `<div class="vc-report__photos">${sorted.map((p, i) => `<figure><img src="${blobUrl(p.blob || p.thumb)}" alt="Evidencia ${i + 1}"><figcaption><strong>${i + 1}</strong> · ${[fdate(p.takenAt || p.addedAt) + ' ' + ftime(p.takenAt || p.addedAt), placeText(p.location).text, extra(p), p.caption].filter(Boolean).map(esc).join(' · ')}</figcaption></figure>`).join('')}</div>`;
+  return `<div class="vc-report__photos">${sorted.map((p, i) => `<figure${p.blob ? '' : ' class="is-thumb"'}><img src="${blobUrl(p.blob || p.thumb)}" alt="Evidencia ${i + 1}"><figcaption><strong>${i + 1}</strong> · ${[fdate(p.takenAt || p.addedAt) + ' ' + ftime(p.takenAt || p.addedAt), placeText(p.location).text, extra(p), p.caption, p.blob ? '' : 'Se muestra la miniatura: el original no está en este teléfono'].filter(Boolean).map(esc).join(' · ')}</figcaption></figure>`).join('')}</div>`;
 }
 
 /** Informe de visita (vista previa e impresión). data: {visit, findings, followups, photos, features}. */
-export function visitReportHtml({visit, findings, followups, photos, features = []}) {
+export function visitReportHtml({visit, findings, followups, photos, features = [], current = null, currentVersion = ''}) {
   const recs = snapshotRecords(visit.masterSnapshot), visited = visit.scope === 'finca' ? recs : recs.filter(r => visit.lotKeys.includes(r.key));
   const used = new Set([...visited.map(r => r.key), ...findings.map(f => f.lotKey).filter(Boolean)]);
   const lots = recs.filter(r => used.has(r.key));
   const hl = new Set(lots.map(r => r.identity.lotCode)), labels = new Map(lots.map(r => [r.identity.lotCode, r.identity.lot]));
   const fusBy = k => followups.filter(f => f.kind === k && !f.removedFromVisit);
-  const row = (...c) => `<tr>${c.map(v => `<td>${v}</td>`).join('')}</tr>`;
-  const lotTable = lots.length ? `<h2>Suertes visitadas</h2><table><thead><tr><th>Suerte</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Estado</th></tr></thead><tbody>
+  const row = (...c) => `<tr>${c.map(td).join('')}</tr>`;
+  const lotTable = lots.length ? `<h2>Suertes visitadas · dato registrado en la visita</h2><table><thead><tr><th>Suerte</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Estado</th></tr></thead><tbody>
     ${lots.map(r => { const c = agroCard(r, visit.startedAt); return row(esc(r.identity.lot), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), esc(c.state || '—')); }).join('')}</tbody></table>` : '';
   const general = Object.entries(visit.general || {}).filter(([k, v]) => v && k !== 'notes');
-  return `<article class="${E.docClass(O)}">${header('Informe de visita formal', [`${visit.producer?.name || 'Sin productor'} · Hacienda ${visit.producer?.code || '—'}`, [visit.producer?.zone, `${fdate(visit.startedAt)} ${ftime(visit.startedAt)}`, visit.author?.name ? `Técnico: ${visit.author.name}` : ''].filter(Boolean).join(' · ')])}
+  return `<article class="${E.docClass(O)}" data-doc="visita">${header('Informe de visita formal', [`${visit.producer?.name || 'Sin productor'} · Hacienda ${visit.producer?.code || '—'}`, [visit.producer?.zone, `${fdate(visit.startedAt)} ${ftime(visit.startedAt)}`, visit.author?.name ? `Técnico: ${visit.author.name}` : ''].filter(Boolean).join(' · ')])}
     ${O.map && features.length ? E.farmMapSvg(features, {highlight: hl, labels, points: mapPoints({findings, photos})}) : ''}
     ${lotTable}
+    ${histHtml(visit, lots, current, currentVersion)}
     ${visit.general?.notes ? `<h2>Observación general</h2><p>${esc(visit.general.notes)}</p>` : ''}
     ${general.length ? `<p>${general.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</p>` : ''}
     ${findings.length ? `<h2>Hallazgos</h2>${[...findings].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => {
@@ -77,7 +79,19 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
     ${footer()}</article>`;
 }
 
-const row = (...c) => `<tr>${c.map(v => `<td>${v}</td>`).join('')}</tr>`;
+/* Una fecha («11-Dic-2026», con o sin hora) no se parte en dos líneas: duplicaba la altura de las filas impresas. */
+const td = v => `<td${/^\d{1,2}-[A-Za-zÁÉÍÓÚáéíóú]{3}-\d{4}( \d{1,2}:\d{2})?$/.test(String(v)) ? ' class="vc-nw"' : ''}>${v}</td>`;
+const row = (...c) => `<tr>${c.map(td).join('')}</tr>`;
+/** Integridad histórica: el dato registrado en la visita (instantánea) y el del Maestro vigente, ambos visibles; nunca
+    se reemplaza uno por otro ni se reconstruye un historial que no existe. */
+function histHtml(visit, lots, current, currentVersion) {
+  const q = D.snapshotQuality(visit), cur = current || new Map();
+  const fmt = (k, v) => v === null || v === undefined || v === '' ? '—' : k === 'area' ? fnum(v) + ' ha' : /Date$/.test(k) ? fdate(v) : esc(v);
+  const diffs = lots.flatMap(r => D.historicalDiff(r, cur.get(r.key)).map(d => ({r, d})));
+  return `<h2>Integridad histórica</h2><p class="vc-report__note" data-snap-quality="${q.key}">Instantánea del Maestro ${esc(q.dataVersion || '—')}${q.takenAt ? ' tomada el ' + fdate(q.takenAt) : ''} · ${esc(q.label)}.${cur.size ? ` El Maestro vigente (${esc(currentVersion || '—')}) se muestra aparte y no reemplaza el dato de la visita.` : ''}</p>
+    ${diffs.length ? `<table data-hist><thead><tr><th>Suerte</th><th>Dato</th><th>Histórico (visita)</th><th>Vigente (Maestro actual)</th></tr></thead><tbody>${diffs.map(({r, d}) => row(esc(r.identity.lot), esc(d.label), fmt(d.field, d.historical), fmt(d.field, d.current))).join('')}</tbody></table>`
+      : cur.size && lots.length ? '<p class="vc-report__note">El dato registrado coincide con el Maestro vigente en variedad, área, riego, corte y fechas de las suertes visitadas.</p>' : ''}`;
+}
 const origin = x => x.visitId ? 'Visita formal' : 'Hallazgo de campo';
 const pname = x => x.producer?.name || x.producerName || 'Sin identificar';
 function findingBlock(f, followups, photos) {
@@ -101,45 +115,93 @@ export function findingReportHtml({finding: f, visit = null, followups, photos, 
     ${footer()}</article>`;
 }
 
-/** Expediente técnico del productor: visitas formales y registros independientes. */
-export function producerReportHtml({farm, records, visits, findings, followups, photos = [], features = []}) {
-  const byCat = Object.entries(findings.reduce((a, f) => (a[f.category] = (a[f.category] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1]);
-  const lastAt = key => [...visits.filter(v => v.scope === 'finca' || v.lotKeys.includes(key)).map(v => v.startedAt), ...findings.filter(f => f.lotKey === key).map(f => f.observedAt)].sort().pop();
-  const field = findings.filter(f => !f.visitId);
-  return `<article class="${E.docClass(O)}">${header('Expediente técnico del productor', [`${farm.name} · Hacienda ${farm.code}`, `${farm.zone || ''} · ${visits.length} visitas formales · ${field.length} hallazgos de campo · ${photos.length} evidencias`])}
-    ${O.map && features.length ? E.farmMapSvg(features, {highlight: new Set([...findings.map(f => f.record?.identity?.lotCode), ...photos.map(p => p.record?.identity?.lotCode)].filter(Boolean)), labels: new Map(records.map(r => [r.identity.lotCode, r.identity.lot])), points: mapPoints({findings, photos})}) : ''}
-    <h2>Suertes</h2><table><thead><tr><th>Suerte</th><th>Código</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Último registro</th><th>Sin cierre</th></tr></thead><tbody>
-      ${records.map(r => { const c = agroCard(r, new Date().toISOString()), lv = lastAt(r.key), open = findings.filter(f => f.lotKey === r.key && !isFinal('hallazgo', f.status)).length;
-        return row(esc(r.identity.lot), esc(r.identity.lotCode), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), lv ? fdate(lv) : '—', open || '—'); }).join('')}</tbody></table>
-    ${byCat.length ? `<h2>Problemas registrados</h2><table><thead><tr><th>Categoría</th><th>Hallazgos</th><th>Suertes</th></tr></thead><tbody>${byCat.map(([c, n]) => row(esc(category(c).label), n, esc([...new Set(findings.filter(f => f.category === c).map(f => lotNum(f.lotKey) || 'Finca'))].join(', ')))).join('')}</tbody></table>` : ''}
-    ${findings.length ? `<h2>Hallazgos</h2>${[...findings].sort((a, b) => b.observedAt.localeCompare(a.observedAt)).map(f => findingBlock(f, followups, photos)).join('')}` : ''}
-    ${followups.length ? `<h2>Recomendaciones, solicitudes y compromisos</h2><table><thead><tr><th>Tipo</th><th>Detalle</th><th>Origen</th><th>Emitido</th><th>Seguimiento / fecha</th><th>Estado</th></tr></thead><tbody>${followups.map(f => row(KIND[f.kind].label, esc(f.text || '—'), f.visitId ? 'Visita formal' : 'Campo', fdate(f.createdAt), dueCell(f), st(f))).join('')}</tbody></table>` : ''}
-    ${visits.length ? `<h2>Visitas formales</h2><table><thead><tr><th>Fecha</th><th>Suertes</th><th>Hallazgos</th><th>Técnico</th></tr></thead><tbody>${visits.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map(v => row(fdate(v.startedAt), esc(v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(lotNum).join(', ') || '—'), findings.filter(f => f.visitId === v.id).length, esc(v.author?.name || '—'))).join('')}</tbody></table>` : ''}
-    ${(() => { const ev = [...visits.map(v => ({at: v.startedAt, label: 'Visita de campo', text: v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(k => 'Suerte ' + lotNum(k)).join(', '), by: v.author?.name || ''})),
-      ...findings.map(f => ({at: f.observedAt, label: 'Hallazgo · ' + category(f.category).label, text: f.lotKey ? 'Suerte ' + lotNum(f.lotKey) : 'Finca completa', by: f.author || ''})),
-      ...followups.map(x => ({at: x.attendedAt || x.createdAt, label: KIND[x.kind]?.label || 'Registro', text: x.text || '', note: stateOf(x.kind, x.state)}))];
-      return ev.length ? `<h2>Cronología</h2>${E.chronologyTable(ev, {order: O.chrono})}` : ''; })()}
+/* ---------- Bloques compartidos UX04: indicadores con sus atributos de paridad ---------- */
+const pctTxt = c => c === null || c === undefined ? '—' : fnum(c * 100, 1) + ' %';
+const zl = s => s ? 'Z' + s : '';
+const periodText = p => p.kind === 'todo' ? 'Todo el historial' : `Del ${fdate(p.from)} al ${fdate(p.to)}`;
+const KPI_PERIOD = [['visits', 'Visitas formales'], ['attentions', 'Atenciones'], ['findings', 'Hallazgos'], ['evidences', 'Evidencias'], ['recommendations', 'Recomendaciones emitidas'], ['executed', 'Recomendaciones ejecutadas'], ['verified', 'Recomendaciones verificadas'], ['requests', 'Solicitudes'], ['commitments', 'Compromisos acordados'], ['followupsScheduled', 'Seguimientos programados']];
+const KPI_NOW = [['overdue', 'Vencidos reales'], ['obligations', 'Compromisos y seguimientos vigentes'], ['openFindings', 'Hallazgos sin cierre (informativo)']];
+function gestionBlock(g, title = 'Gestión técnica del período') {
+  const cell = ([k, l]) => `<div data-kpi-report="${k}" data-n="${g[k].n}"><dt>${esc(l)}</dt><dd>${g[k].n}</dd></div>`;
+  return `<h2>${esc(title)}</h2><dl class="vc-report__kpis">${KPI_PERIOD.map(cell).join('')}</dl>
+    <h2>Pendientes al día de consulta</h2><dl class="vc-report__kpis">${KPI_NOW.map(cell).join('')}</dl>
+    <p class="vc-report__note">Actividad registrada en el período: cada registro cuenta una vez en su tipo. Los pendientes se calculan al día de consulta; el historial no permite reconstruir con certeza el estado de una fecha pasada. Ningún indicador de actividad técnica mide productividad agrícola.</p>`;
+}
+function agroBlock(a) {
+  const cell = (l, v, n = '') => `<div><dt>${esc(l)}</dt><dd>${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`;
+  return `<h2>Datos del Maestro vigente</h2><dl class="vc-report__kpis vc-report__kpis--agro">${cell('Área vigente', fnum(a.activeArea) + ' ha', a.activeLots + ' suertes activas')}${cell('Suertes', a.lots, 'presentes')}
+    ${cell('TCH ' + (zl(a.tchPrev.season) || 'zafra anterior'), a.tchPrev.value === null ? 'N/D' : fnum(a.tchPrev.value, 1), a.tchPrev.value === null ? '' : `sobre ${fnum(a.tchPrev.denominator)} ha (${pctTxt(a.tchPrev.coverage)})`)}
+    ${cell('TCH estimado ' + zl(a.tchEst.season), a.tchEst.value === null ? 'N/D' : fnum(a.tchEst.value, 1), a.tchEst.value === null ? '' : `sobre ${fnum(a.tchEst.denominator)} ha de molienda (${pctTxt(a.tchEst.coverage)})${a.tchEst.pendingArea > 1e-7 ? ` · ${fnum(a.tchEst.pendingArea)} ha pendientes` : ''}`)}
+    ${cell('Edad ponderada', a.age.value === null ? 'N/D' : fnum(a.age.value, 1) + ' meses', a.age.value !== null ? `por área activa (${pctTxt(a.age.coverage)})` : a.age.partialValue === null ? 'sin fechas' : `cobertura incompleta (${pctTxt(a.age.coverage)})`)}
+    ${cell('Riego', fnum(a.areaBySystem.riego) + ' ha', [a.lotsBySystem.riego + ' suertes', D.typeBreakdown(a.areaByType, v => fnum(v) + ' ha')].filter(Boolean).join(' · '))}${cell('Secano', fnum(a.areaBySystem.secano) + ' ha', a.lotsBySystem.secano + ' suertes')}${a.areaBySystem['no identificado'] > 0 ? cell('Sin sistema identificado', fnum(a.areaBySystem['no identificado']) + ' ha', a.lotsBySystem['no identificado'] + ' suertes') : ''}</dl>
+    <p class="vc-report__note">Maestro vigente: generación ${esc(a.dataVersion || '—')}${a.generatedAt ? ` del ${fdate(a.generatedAt)}` : ''} · TCH estimado del aforo ${fdate(a.aforoDate)}. TCH y edad ponderados por área válida, con su denominador; sin promedios simples ni valores extrapolados.</p>`;
+}
+function situationTable(sit) {
+  if (!sit.length) return '';
+  const sev = o => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(' · ') || '—';
+  return `<h2>Situación agronómica</h2><table class="vc-sit"><thead><tr><th>Familia · categoría</th><th>Hallazgos</th><th>Fechas distintas</th><th>Suertes</th><th>Finca completa</th><th>Severidad registrada</th><th>Última</th><th>Recomendaciones</th><th>Sistema</th></tr></thead><tbody>
+    ${sit.map(x => row(esc(`${FAMILIES[x.family]?.label || ''} · ${category(x.category).label}`), x.count, x.recurrence, esc(x.lots.map(lotNum).join(', ') || '—'), x.fincaCompleta || '—', esc(sev(x.severities)), fdate(x.last), x.recommendations ? `${x.recommendations} · ${esc(Object.entries(x.recStates).map(([a, n]) => `${a} ${n}`).join(', '))}` : '—', esc(D.SYSTEM_LABEL[x.system]))).join('')}</tbody></table>
+    <p class="vc-report__note">Conteos de registros del técnico: no miden extensión del daño ni efecto en el rendimiento. Los hallazgos de finca completa no se atribuyen a cada suerte.</p>`;
+}
+function supplyTable(requests) {
+  const sup = D.supplyByConcept(requests); if (!sup.length) return '';
+  const q = (n, u) => n === null || n === undefined ? '—' : `${fnum(n, 3)} ${u || ''}`.trim();
+  return `<h2>Solicitudes y entregas</h2><table><thead><tr><th>Concepto</th><th>Solicitado</th><th>Reservado</th><th>Entregado</th><th>Por reservar</th><th>Por entregar</th><th>Saldo</th></tr></thead><tbody>${sup.map(t => row(esc(t.name || '—') + (D.supplyNote(t) ? `<br><small>${esc(D.supplyNote(t, n => fnum(n, 3)))}</small>` : ''), q(t.requested, t.unit), q(t.reserved, t.unit), q(t.delivered, t.unit), q(t.toReserve, t.unit), q(t.toDeliver, t.unit), q(t.balance, t.unit))).join('')}</tbody></table>
+    <p class="vc-report__note">Saldos calculados por solicitud y luego sumados: el excedente de una solicitud no compensa el pendiente de otra. Unidades distintas en filas distintas; las reservas anuladas no suman. Una entrega no implica ejecución agronómica.</p>`;
+}
+const EV_LABEL = ev => ({visita: 'Visita formal', hallazgo: 'Hallazgo · ' + category(ev.category).label, reserva: 'Reserva SIAGRI ' + (ev.number || ''), entrega: 'Entrega · ' + (ev.number || ''), seguimiento: 'Seguimiento', evidencia: `${ev.count} evidencia${ev.count === 1 ? '' : 's'}`})[ev.type] || D.EVENT_TYPES[ev.type] || ev.type;
+
+/** Expediente técnico del productor (UX04): Maestro vigente, gestión del período, situación agronómica, suertes,
+    hallazgos, seguimiento, solicitudes, visitas y cronología integral. Resumido: sin detalle de hallazgos, evidencias
+    ni cronología. Los indicadores son los mismos de la pantalla del expediente (dossier-metrics.js). */
+export function producerReportHtml({farm, records, version = {}, visits, findings, followups, photos = [], features = [], period = D.periodRange('todo')}) {
+  const full = O.detail !== 'resumido', inP = iso => { const d = civilDate(iso || ''); return !!d && d >= (period.from || '') && d <= period.to; };
+  const agro = D.agronomicSummary(records, {version}), g = D.gestionKpis({visits, findings, followups, photos}, period), farmSys = D.farmSystem(records), recBy = new Map(records.map(r => [r.key, r]));
+  const V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));
+  const FU = followups.filter(f => !f.removedFromVisit && (inP(f.attendedAt || f.createdAt) || R.isRealPending(f)));
+  const lastAt = key => [...visits.filter(v => v.scope === 'finca' || (v.lotKeys || []).includes(key)).map(v => v.startedAt), ...findings.filter(f => f.lotKey === key).map(f => f.observedAt)].sort().pop();
+  const tenure = [...new Set(records.map(r => r.farm?.tenure).filter(Boolean))].join(' / ');
+  const lotsShown = full ? records : records.filter(r => H.some(f => f.lotKey === r.key));
+  const ev = full && O.chrono ? D.filterEvents(D.integralEvents({visits, findings, followups, photos}), {period}) : [];
+  return `<article class="${E.docClass(O)}" data-doc="expediente">${header('Expediente técnico del productor', [`${farm.name} · Cód. ${farm.code}`, [farm.zone, tenure, D.systemText(D.farmSystemDetail(records), v => fnum(v) + ' ha'), 'Período: ' + periodText(period), full ? 'Detallado' : 'Resumido'].filter(Boolean).join(' · ')])}
+    ${agroBlock(agro)}
+    ${gestionBlock(g)}
+    ${O.map && features.length ? E.farmMapSvg(features, {highlight: new Set([...H.map(f => recBy.get(f.lotKey)?.identity?.lotCode || f.record?.identity?.lotCode), ...P.map(p => recBy.get(p.lotKey)?.identity?.lotCode)].filter(Boolean)), labels: new Map(records.map(r => [r.identity.lotCode, r.identity.lot])), points: mapPoints({findings: H, photos: P})}) : ''}
+    ${situationTable(D.agronomicSituation(H, followups, {recordOf: k => recBy.get(k), farmSys}))}
+    ${lotsShown.length ? `<h2>Suertes${full ? '' : ' con hallazgos en el período'}</h2><table><thead><tr><th>Suerte</th><th>Estado</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>TCH ${zl(agro.tchPrev.season)}</th><th>TCH est. ${zl(agro.tchEst.season)}</th><th>Hallazgos</th><th>Último registro</th></tr></thead><tbody>
+      ${lotsShown.map(r => { const c = agroCard(r, new Date().toISOString()), lv = lastAt(r.key), n = H.filter(f => f.lotKey === r.key).length;
+        return row(esc(r.identity.lot), esc(r.state?.operationalState || '—'), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), c.tchPrev ? fnum(c.tchPrev, 1) : '—', c.tchEst ? fnum(c.tchEst, 1) : '—', n || '—', lv ? fdate(lv) : '—'); }).join('')}</tbody></table>
+      <p class="vc-report__note">Datos del Maestro vigente; los datos registrados en cada visita se conservan en el informe de esa visita.</p>` : ''}
+    ${full && H.length ? `<h2>Hallazgos del período</h2>${[...H].sort((a, b) => b.observedAt.localeCompare(a.observedAt)).map(f => findingBlock(f, followups, photos)).join('')}` : ''}
+    ${FU.length ? `<h2>Recomendaciones, solicitudes, compromisos y atenciones</h2><table><thead><tr><th>Tipo</th><th>Detalle</th><th>Alcance</th><th>Emitido</th><th>Seguimiento / fecha</th><th>Estado</th></tr></thead><tbody>${[...FU].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(f => row(KIND[f.kind].label, esc(f.text || '—'), esc(R.scopeLabel(f, lotNum)), fdate(f.attendedAt || f.createdAt), f.kind === 'atencion' ? esc(f.medium || '—') : dueCell(f), f.kind === 'atencion' ? '—' : st(f))).join('')}</tbody></table>` : ''}
+    ${supplyTable(followups.filter(f => f.kind === 'solicitud' && (inP(f.createdAt) || R.reservationsOf(f).length)))}
+    ${V.length ? `<h2>Visitas formales</h2><table><thead><tr><th>Fecha</th><th>Suertes</th><th>Hallazgos</th><th>Técnico</th></tr></thead><tbody>${[...V].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map(v => row(fdate(v.startedAt), esc(v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(lotNum).join(', ') || '—'), findings.filter(f => f.visitId === v.id).length, esc(v.author?.name || '—'))).join('')}</tbody></table>` : ''}
+    ${full && O.photos && P.length ? (() => { const own = P.filter(p => (p.thumb || p.blob) && !p.findingId).slice(-12); return own.length ? `<h2>Evidencias del período (sin hallazgo asociado)</h2>${photoGrid(own)}${P.filter(p => !p.findingId).length > own.length ? `<p class="vc-report__note">Se muestran las 12 más recientes; las demás están en el informe de evidencias.</p>` : ''}` : ''; })() : ''}
+    ${ev.length ? `<h2>Cronología integral</h2>${E.chronologyTable(ev.map(e => ({at: e.at, label: EV_LABEL(e), text: [e.finca ? 'Finca completa' : e.lots.map(k => 'Suerte ' + lotNum(k)).join(', '), e.state ? '→ ' + e.state : '', e.note || ''].filter(Boolean).join(' · '), by: e.by || ''})), {order: O.chrono})}` : ''}
     ${footer()}</article>`;
 }
 
-/** Gestión de un período: visitas formales, hallazgos de campo, evidencias y seguimiento; opcionalmente por técnico. */
-export function periodReportHtml({from, to, visits, findings, followups, photos = [], byTechnician = false}) {
-  const field = findings.filter(f => !f.visitId), producers = new Set([...visits.map(v => v.producer.code), ...findings.map(f => f.producer?.code), ...photos.map(p => p.producer?.code)].filter(Boolean));
+/** Gestión del período (UX04): filtros de alcance, actividad del período y pendientes al día de consulta. `all`: los
+    registros del alcance (sin recortar por fecha) para los indicadores; las tablas usan lo del período. */
+export function periodReportHtml({from, to, visits, findings, followups, photos = [], byTechnician = false, all = null, applied = []}) {
+  const period = D.periodRange('rango', {from, to}), scope = all || {visits, findings, followups, photos};
+  const field = findings.filter(f => !f.visitId), K = R.indicators(scope, {from, to});
   const byCat = Object.entries(findings.reduce((a, f) => (a[f.category] = (a[f.category] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1]);
-  const pend = [...followups, ...findings].filter(R.isRealPending);
+  const pend = [...scope.followups, ...scope.findings, ...scope.visits].filter(R.isRealPending);
   const tech = () => { const m = new Map(), add = (who, k) => { const key = who || 'Sin técnico indicado'; const o = m.get(key) || {visitas: 0, campo: 0, visita: 0, seguimientos: 0}; o[k]++; m.set(key, o); };
     visits.forEach(v => add(v.author?.name, 'visitas')); findings.forEach(f => add(f.author, f.visitId ? 'visita' : 'campo'));
     followups.forEach(f => (f.history || []).slice(1).filter(h => civilDate(h.at) >= from && civilDate(h.at) <= to).forEach(h => add(h.by, 'seguimientos')));
-    return `<h2>Gestión por técnico</h2><table><thead><tr><th>Técnico</th><th>Visitas formales</th><th>Hallazgos en visitas</th><th>Hallazgos de campo</th><th>Seguimientos registrados</th></tr></thead><tbody>${[...m].map(([k, o]) => row(esc(k), o.visitas, o.visita, o.campo, o.seguimientos)).join('')}</tbody></table>`; };
-  return `<article class="${E.docClass(O)}">${header(byTechnician ? 'Gestión por técnico' : 'Gestión del período', [`Del ${fdate(from)} al ${fdate(to)}`, `${visits.length} visitas formales · ${field.length} hallazgos de campo · ${photos.length} evidencias · ${producers.size} productores atendidos`])}
-    ${(() => { const K = R.indicators({visits, findings, followups, photos}, {from, to}); const cell = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
-      return `<h2>Indicadores del período</h2><dl class="vc-report__kpis">${cell('Visitas de campo', K.fieldVisits)}${cell('Atenciones por otros medios', K.attentionsOther)}${cell('Atenciones en campo', K.attentionsField)}${cell('Productores', K.producers)}${cell('Suertes', K.lots)}${cell('Hallazgos', K.findings)}${cell('Evidencias', K.evidences)}${cell('Recomendaciones emitidas', K.recommendations)}${cell('Solicitudes recibidas', K.requestsReceived)}${cell('Solicitudes gestionadas', K.requestsManaged)}${cell('Reservas documentadas', K.reservations)}${cell('Seguimientos programados', K.followupsScheduled)}${cell('Seguimientos realizados', K.followupsDone)}${cell('Compromisos y seguimientos vigentes', K.realPending)}</dl>
-        <p class="vc-report__note">Cada registro se cuenta una sola vez en su tipo: una atención por teléfono no es una visita de campo y una solicitud asociada a una atención sigue siendo una solicitud.</p>`; })()}
+    return `<h2>Gestión por técnico</h2><table><thead><tr><th>Técnico</th><th>Visitas formales</th><th>Hallazgos en visitas</th><th>Hallazgos de campo</th><th>Seguimientos registrados</th></tr></thead><tbody>${[...m].map(([k, o]) => row(esc(k), o.visitas, o.visita, o.campo, o.seguimientos)).join('')}</tbody></table>
+      <p class="vc-report__note">Actividad técnica registrada; no es una medida de productividad agrícola ni una clasificación de productores.</p>`; };
+  return `<article class="${E.docClass(O)}" data-doc="periodo">${header(byTechnician ? 'Gestión por técnico' : 'Gestión del período', [`Del ${fdate(from)} al ${fdate(to)}`, applied.length ? 'Filtros: ' + applied.join(' · ') : 'Sin filtros: todos los registros de este teléfono', `${K.producers} productores atendidos · ${K.lots} suertes con registros en el período`])}
+    ${gestionBlock(D.gestionKpis(scope, period), 'Indicadores del período · actividad registrada')}
     ${byTechnician ? tech() : ''}
-    ${byCat.length ? `<h2>Hallazgos por categoría</h2><table><thead><tr><th>Categoría</th><th>En visitas formales</th><th>De campo</th></tr></thead><tbody>${byCat.map(([c]) => row(esc(category(c).label), findings.filter(f => f.category === c && f.visitId).length, findings.filter(f => f.category === c && !f.visitId).length)).join('')}</tbody></table>` : ''}
-    ${visits.length ? `<h2>Visitas formales</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suertes</th><th>Hallazgos</th><th>Técnico</th></tr></thead><tbody>${visits.sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map(v => row(fdate(v.startedAt), esc(v.producer.name), esc(v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(lotNum).join(', ')), findings.filter(f => f.visitId === v.id).length, esc(v.author?.name || '—'))).join('')}</tbody></table>` : ''}
-    ${field.length ? `<h2>Hallazgos de campo (sin visita formal)</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suerte</th><th>Categoría</th><th>Estado</th><th>Técnico</th></tr></thead><tbody>${field.sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => row(fdate(f.observedAt), esc(pname(f)), esc(lotNum(f.lotKey) || 'Finca'), esc(category(f.category).label), esc(stateOf('hallazgo', f.status)), esc(f.author || '—'))).join('')}</tbody></table>` : ''}
-    ${pend.length ? `<h2>Seguimientos programados y compromisos</h2><table><thead><tr><th>Tipo</th><th>Productor</th><th>Detalle</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>${pend.map(f => row(f.kind ? KIND[f.kind].label : 'Hallazgo', esc(pname(f)), esc(f.text || (f.kind ? '—' : category(f.category).label)), dueCell(f), f.kind ? st(f) : esc(isOverdue(f) ? 'Vencido' : stateOf('hallazgo', f.status)))).join('')}</tbody></table>` : ''}
+    ${situationTable(D.agronomicSituation(findings, scope.followups))}
+    ${byCat.length ? `<h2>Hallazgos por categoría y origen</h2><table><thead><tr><th>Categoría</th><th>En visitas formales</th><th>De campo</th></tr></thead><tbody>${byCat.map(([c]) => row(esc(category(c).label), findings.filter(f => f.category === c && f.visitId).length, findings.filter(f => f.category === c && !f.visitId).length)).join('')}</tbody></table>` : ''}
+    ${visits.length ? `<h2>Visitas formales</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suertes</th><th>Hallazgos</th><th>Técnico</th></tr></thead><tbody>${[...visits].sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map(v => row(fdate(v.startedAt), esc(v.producer.name), esc(v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(lotNum).join(', ')), findings.filter(f => f.visitId === v.id).length, esc(v.author?.name || '—'))).join('')}</tbody></table>` : ''}
+    ${field.length ? `<h2>Hallazgos de campo (sin visita formal)</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suerte</th><th>Categoría</th><th>Estado</th><th>Técnico</th></tr></thead><tbody>${[...field].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => row(fdate(f.observedAt), esc(pname(f)), esc(lotNum(f.lotKey) || 'Finca'), esc(category(f.category).label), esc(stateOf('hallazgo', f.status)), esc(f.author || '—'))).join('')}</tbody></table>` : ''}
+    ${supplyTable(scope.followups.filter(f => f.kind === 'solicitud' && civilDate(f.createdAt) >= from && civilDate(f.createdAt) <= to))}
+    ${pend.length ? `<h2>Compromisos y seguimientos vigentes al día de consulta</h2><table><thead><tr><th>Tipo</th><th>Productor</th><th>Detalle</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>${pend.map(f => row(f.kind ? KIND[f.kind].label : f.masterSnapshot ? 'Visita' : 'Hallazgo', esc(pname(f)), esc(f.text || (f.kind ? '—' : f.category ? category(f.category).label : '—')), dueCell(f), f.kind ? st(f) : esc(isOverdue(f) ? 'Vencido' : f.category ? stateOf('hallazgo', f.status) : 'Programado'))).join('')}</tbody></table>` : ''}
     ${footer()}</article>`;
 }
 /** Agenda: SOLO compromisos explícitos y seguimientos activados por el usuario. Modos: todos, vencidos, del período

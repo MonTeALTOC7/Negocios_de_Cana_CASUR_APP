@@ -48,9 +48,9 @@ export function evidenceCascade(photos, filters = {}, {topicOf = () => ({id: NON
   return {filters: f, options, photos: pool, applied};
 }
 
-export const DEFAULT_OPTIONS = {color: 'color', chrono: 'asc', photos: true, map: true};
+export const DEFAULT_OPTIONS = {color: 'color', chrono: 'asc', photos: true, map: true, detail: 'detallado'};
 export function normalizeOptions(o = {}) {
-  return {color: o.color === 'gris' ? 'gris' : 'color', chrono: o.chrono === 'desc' ? 'desc' : 'asc', photos: o.photos !== false, map: o.map !== false};
+  return {color: o.color === 'gris' ? 'gris' : 'color', chrono: o.chrono === 'desc' ? 'desc' : 'asc', photos: o.photos !== false, map: o.map !== false, detail: o.detail === 'resumido' ? 'resumido' : 'detallado'};
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);

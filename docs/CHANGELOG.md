@@ -2,7 +2,63 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.3 · Visitas de Campo 1.9.0 (candidata, sin publicar)
+## App Maestra 1.7.4 · Visitas de Campo 1.10.0 (candidata, sin publicar)
+
+- **Visitas 1.10.0 (MINOR; lectura e informes): expediente técnico e informes gerenciales UX04.** Ver
+  `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md`.
+  - **UX04-R1 (exactitud y calidad documental):**
+    - sistema productivo con el catálogo oficial (riego, secano, ventana, no identificado), solo con el área vigente,
+      sin depender del orden de las suertes y con la procedencia declarada (histórica o Maestro vigente);
+    - TCH Z25/26 incluye el TCH 0 registrado, como Producción; conciliación de las 100 fincas con Producción
+      (`tools/conciliacion-visitas-produccion.cjs`): 100/100;
+    - saldos de insumos por solicitud: el excedente o la cantidad no determinada de una solicitud no ocultan el pendiente
+      de otra; «Última atención» (visita o atención) separada de «Último registro»;
+    - paginación PDF sin páginas de solo pie (visita histórica en 1 página), grises vectoriales y la prueba de páginas
+      sin contenido (`tools/pdf-substance.cjs`).
+  - **UX04-R2:** Ventana es riego (Amayo: 31,64 ha de riego, como en Producción); sistema productivo por área vigente
+    (riego, secano, mixto, no identificado) con cobertura y desglose por tipo aparte; conciliación independiente contra
+    `areaRiego`, `areaSecano` y `areaSinDatoRiego` (100/100); Gestión del período en 2 páginas y detector de última página
+    visualmente subutilizada.
+  - **UX04-R3:** el filtro y el chip «Sin atención registrada» usan la última atención efectiva (visita formal o atención
+    al productor), no la existencia de registros; los datos locales ilegibles se informan como «sin registros
+    disponibles» y no como ausencia de atención.
+  - **Indicadores** (`modules/visitas/js/dossier-metrics.js`, módulo puro):
+    - agronómicos del Maestro vigente con los criterios oficiales del Cronológico: área vigente, TCH Z25/26, TCH
+      estimado Z26/27 y edad ponderada por área válida, con denominador y cobertura; edad N/D con cobertura parcial;
+    - gestión del período sobre `R.indicators`, con la lista de registros de cada indicador (paridad
+      pantalla = informe = exportación);
+    - situación agronómica por conteos y fechas distintas, sin porcentajes ni pérdidas.
+  - **Catálogo de productores:**
+    - filtros por sistema productivo y situación de gestión;
+    - última atención;
+    - código sin duplicar productor y finca;
+    - «sin atención registrada» y «sin datos disponibles» por separado, sin presentarlos como incumplimiento.
+  - **Expediente:**
+    - encabezado con código y sistema;
+    - indicadores agronómicos;
+    - gestión por período (7 d, 30 d, rango, todo), donde cada indicador abre su detalle;
+    - pendientes al día de consulta;
+    - situación agronómica;
+    - suertes con búsqueda, filtros y orden;
+    - cronología integral filtrable (reservas, entregas, verificaciones);
+    - estados de gestión separados;
+    - pestaña nueva **Solicitudes**, con insumos por concepto y unidad, entregas parciales y documentos.
+  - **Centro de informes:**
+    - grupos técnicos, gerenciales, gestión y solicitudes, y evidencias;
+    - el período pasa a cada informe;
+    - sin rutas eliminadas.
+  - **Informes:**
+    - expediente resumido o detallado (`report-engine`, opción `detail`);
+    - gestión del período con filtros de zona, productor, suerte, sistema, categoría, tipo y estado;
+    - en la visita, **integridad histórica**: dato histórico frente a vigente y calidad de la instantánea;
+    - miniatura identificada cuando falta el original.
+  - **Impresión:** carta con márgenes, encabezados de tabla repetidos, fotos sin recorte y lectura en grises.
+  - **Minimapa:** punto GPS con halo y anillo, que contrasta con la suerte.
+  - Sin cambios en modelos, IndexedDB, sincronización, borradores, recuperación fotográfica, SQL, Supabase, Worker,
+    Maestro Central, aforo ni otros módulos.
+- **App Maestra 1.7.4 (PATCH):** solo el manifiesto offline de Visitas.
+
+## App Maestra 1.7.3 · Visitas de Campo 1.9.0 (publicada: PR #82, `main` `0370956`, Pages 49441245134)
 
 - **Visitas 1.9.0 (MINOR; presentación): iconografía agronómica, mapas y evidencias UX03.** Ver
   `docs/VISITAS_UX03_ICONOGRAFIA_GIS.md`.

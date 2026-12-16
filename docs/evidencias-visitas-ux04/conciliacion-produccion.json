@@ -1,0 +1,1506 @@
+{
+ "generatedFor": "2026-12-15",
+ "timezone": "America/Managua",
+ "dataVersion": "2026.11.22-aforo.1102",
+ "tolerance": 0.005,
+ "allFarms": {
+  "farms": 100,
+  "matching": 100,
+  "mismatches": []
+ },
+ "cases": [
+  {
+   "label": "Pansaco",
+   "code": "993",
+   "name": "Pansaco",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "993",
+    "name": "Pansaco",
+    "activeArea": 368.44000000000005,
+    "displayedArea": 368.44,
+    "millingArea": 359.3,
+    "tchPrev": {
+     "value": 66.23,
+     "numerator": 24402.724729999998,
+     "denominator": 368.44000000000005
+    },
+    "tchEst": {
+     "value": 48.57,
+     "numerator": 17452.08,
+     "denominator": 359.3,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 11.231480439087536,
+     "numerator": 4138.126652977412,
+     "denominator": 368.44000000000005,
+     "base": 368.44000000000005,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 368.44,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 368.44000000000005
+    },
+    "riegoDom": "Gravedad",
+    "lots": 49,
+    "activeLots": 42,
+    "seedLots": 2,
+    "seedArea": 9.14,
+    "inactiveLots": 7,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "993",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 368.44000000000005,
+    "millingArea": 359.30000000000007,
+    "tchPrev": {
+     "value": 66.23256087829768,
+     "numerator": 24402.724729999998,
+     "denominator": 368.44000000000005,
+     "base": 368.44000000000005,
+     "lots": 42,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 48.57244642360144,
+     "numerator": 17452.08,
+     "denominator": 359.30000000000007,
+     "base": 359.30000000000007,
+     "lots": 40,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 11.231480439087536,
+     "numerator": 4138.126652977412,
+     "denominator": 368.44000000000005,
+     "base": 368.44000000000005,
+     "lots": 42,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 11.231480439087536
+    },
+    "areaBySystem": {
+     "riego": 368.44000000000005,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 368.44000000000005
+    },
+    "system": "riego",
+    "systemComplete": true,
+    "lots": 49,
+    "activeLots": 42,
+    "inactiveLots": 7
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 359.3,
+     "visitas": 359.30000000000007,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 66.23,
+     "visitas": 66.23,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 24402.724729999998,
+     "visitas": 24402.724729999998,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 48.57,
+     "visitas": 48.57,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 17452.08,
+     "visitas": 17452.08,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 359.3,
+     "visitas": 359.30000000000007,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 11.231480439087536,
+     "visitas": 11.231480439087536,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 4138.126652977412,
+     "visitas": 4138.126652977412,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 368.44,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 368.44000000000005,
+     "visitas": 368.44000000000005,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "gravedad 368.44",
+     "visitas": "gravedad 368.44",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Secano",
+   "code": "24",
+   "name": "NORMA LUICIA CASTRO JIMENEZ",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "24",
+    "name": "NORMA LUICIA CASTRO JIMENEZ",
+    "activeArea": 8.2,
+    "displayedArea": 8.2,
+    "millingArea": 8.2,
+    "tchPrev": {
+     "value": 61.9,
+     "numerator": 507.60976000000005,
+     "denominator": 8.2
+    },
+    "tchEst": {
+     "value": 50,
+     "numerator": 410,
+     "denominator": 8.2,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 11.66925426954475,
+     "numerator": 95.68788501026694,
+     "denominator": 8.2,
+     "base": 8.2,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 0,
+     "secano": 8.2,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Secano": 8.2
+    },
+    "riegoDom": "Secano",
+    "lots": 2,
+    "activeLots": 2,
+    "seedLots": 0,
+    "seedArea": 0,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "24",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 8.2,
+    "millingArea": 8.2,
+    "tchPrev": {
+     "value": 61.9036292682927,
+     "numerator": 507.60976000000005,
+     "denominator": 8.2,
+     "base": 8.2,
+     "lots": 2,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 50.00000000000001,
+     "numerator": 410,
+     "denominator": 8.2,
+     "base": 8.2,
+     "lots": 2,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 11.66925426954475,
+     "numerator": 95.68788501026694,
+     "denominator": 8.2,
+     "base": 8.2,
+     "lots": 2,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 11.66925426954475
+    },
+    "areaBySystem": {
+     "riego": 0,
+     "secano": 8.2,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Secano": 8.2
+    },
+    "system": "secano",
+    "systemComplete": true,
+    "lots": 2,
+    "activeLots": 2,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 61.9,
+     "visitas": 61.9,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 507.60976000000005,
+     "visitas": 507.60976000000005,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 50,
+     "visitas": 50,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 410,
+     "visitas": 410,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 11.66925426954475,
+     "visitas": 11.66925426954475,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 95.68788501026694,
+     "visitas": 95.68788501026694,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 8.2,
+     "visitas": 8.2,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "secano",
+     "visitas": "secano",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "secano 8.2",
+     "visitas": "secano 8.2",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Mixta (riego y secano)",
+   "code": "1",
+   "name": "Ochomogo",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "1",
+    "name": "Ochomogo",
+    "activeArea": 279.6500000000001,
+    "displayedArea": 279.65,
+    "millingArea": 237.11,
+    "tchPrev": {
+     "value": 56.09,
+     "numerator": 15684.5049,
+     "denominator": 279.6500000000001
+    },
+    "tchEst": {
+     "value": 69.95,
+     "numerator": 16585.4,
+     "denominator": 237.11,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 9.199128126937781,
+     "numerator": 2572.5361806981514,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 142.28,
+     "secano": 137.37,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
+    },
+    "riegoDom": "Secano",
+    "lots": 20,
+    "activeLots": 20,
+    "seedLots": 2,
+    "seedArea": 42.54,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "1",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 279.6500000000001,
+    "millingArea": 237.11,
+    "tchPrev": {
+     "value": 56.08619667441443,
+     "numerator": 15684.5049,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "lots": 20,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 69.94812534266796,
+     "numerator": 16585.4,
+     "denominator": 237.11,
+     "base": 237.11,
+     "lots": 18,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 9.199128126937781,
+     "numerator": 2572.5361806981514,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "lots": 20,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 9.199128126937781
+    },
+    "areaBySystem": {
+     "riego": 142.28,
+     "secano": 137.37,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
+    },
+    "system": "mixto",
+    "systemComplete": true,
+    "lots": 20,
+    "activeLots": 20,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 237.11,
+     "visitas": 237.11,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 56.09,
+     "visitas": 56.09,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 15684.5049,
+     "visitas": 15684.5049,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 69.95,
+     "visitas": 69.95,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 16585.4,
+     "visitas": 16585.4,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 237.11,
+     "visitas": 237.11,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 9.199128126937781,
+     "visitas": 9.199128126937781,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 2572.5361806981514,
+     "visitas": 2572.5361806981514,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 142.28,
+     "visitas": 142.28,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 137.37,
+     "visitas": 137.37,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "mixto",
+     "visitas": "mixto",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "visitas": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Ventana (Amayo)",
+   "code": "7",
+   "name": "Amayo",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "7",
+    "name": "Amayo",
+    "activeArea": 31.64,
+    "displayedArea": 31.64,
+    "millingArea": 31.64,
+    "tchPrev": {
+     "value": 50.98,
+     "numerator": 1613.08585,
+     "denominator": 31.64
+    },
+    "tchEst": {
+     "value": 75.63,
+     "numerator": 2392.85,
+     "denominator": 31.64,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 7.55982212623015,
+     "numerator": 239.19277207392196,
+     "denominator": 31.64,
+     "base": 31.64,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 31.64,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 31.64
+    },
+    "riegoDom": "Ventana",
+    "lots": 5,
+    "activeLots": 5,
+    "seedLots": 0,
+    "seedArea": 0,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "7",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 31.64,
+    "millingArea": 31.64,
+    "tchPrev": {
+     "value": 50.982485777496834,
+     "numerator": 1613.08585,
+     "denominator": 31.64,
+     "base": 31.64,
+     "lots": 5,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 75.62737041719342,
+     "numerator": 2392.85,
+     "denominator": 31.64,
+     "base": 31.64,
+     "lots": 5,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 7.55982212623015,
+     "numerator": 239.19277207392196,
+     "denominator": 31.64,
+     "base": 31.64,
+     "lots": 5,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 7.55982212623015
+    },
+    "areaBySystem": {
+     "riego": 31.64,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 31.64
+    },
+    "system": "riego",
+    "systemComplete": true,
+    "lots": 5,
+    "activeLots": 5,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 50.98,
+     "visitas": 50.98,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 1613.08585,
+     "visitas": 1613.08585,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 75.63,
+     "visitas": 75.63,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 2392.85,
+     "visitas": 2392.85,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 7.55982212623015,
+     "visitas": 7.55982212623015,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 239.19277207392196,
+     "visitas": 239.19277207392196,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 31.64,
+     "visitas": 31.64,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "ventana 31.64",
+     "visitas": "ventana 31.64",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Riego con Ventana y otro tipo",
+   "code": "15",
+   "name": "San Fernandito",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "15",
+    "name": "San Fernandito",
+    "activeArea": 75.10000000000001,
+    "displayedArea": 75.1,
+    "millingArea": 71.66,
+    "tchPrev": {
+     "value": 89.1,
+     "numerator": 6691.1253799999995,
+     "denominator": 75.10000000000001
+    },
+    "tchEst": {
+     "value": 77.4,
+     "numerator": 5546.75,
+     "denominator": 71.66,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 9.481370493004535,
+     "numerator": 712.0509240246407,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 75.1,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 56.15,
+     "Goteo": 18.950000000000003
+    },
+    "riegoDom": "Ventana",
+    "lots": 9,
+    "activeLots": 9,
+    "seedLots": 1,
+    "seedArea": 3.44,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "15",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 75.10000000000001,
+    "millingArea": 71.66000000000001,
+    "tchPrev": {
+     "value": 89.0962101198402,
+     "numerator": 6691.1253799999995,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "lots": 9,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 77.40371197320681,
+     "numerator": 5546.750000000001,
+     "denominator": 71.66000000000001,
+     "base": 71.66000000000001,
+     "lots": 8,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 9.481370493004535,
+     "numerator": 712.0509240246407,
+     "denominator": 75.10000000000001,
+     "base": 75.10000000000001,
+     "lots": 9,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 9.481370493004535
+    },
+    "areaBySystem": {
+     "riego": 75.10000000000001,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Ventana": 56.15,
+     "Goteo": 18.950000000000003
+    },
+    "system": "riego",
+    "systemComplete": true,
+    "lots": 9,
+    "activeLots": 9,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 71.66,
+     "visitas": 71.66000000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 89.1,
+     "visitas": 89.1,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 6691.1253799999995,
+     "visitas": 6691.1253799999995,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 77.4,
+     "visitas": 77.4,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 5546.75,
+     "visitas": 5546.750000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 71.66,
+     "visitas": 71.66000000000001,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 9.481370493004535,
+     "visitas": 9.481370493004535,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 712.0509240246407,
+     "visitas": 712.0509240246407,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 75.1,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 75.10000000000001,
+     "visitas": 75.1,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 75.10000000000001,
+     "visitas": 75.10000000000001,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 18.95, ventana 56.15",
+     "visitas": "goteo 18.95, ventana 56.15",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Semilla activa",
+   "code": "1",
+   "name": "Ochomogo",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "1",
+    "name": "Ochomogo",
+    "activeArea": 279.6500000000001,
+    "displayedArea": 279.65,
+    "millingArea": 237.11,
+    "tchPrev": {
+     "value": 56.09,
+     "numerator": 15684.5049,
+     "denominator": 279.6500000000001
+    },
+    "tchEst": {
+     "value": 69.95,
+     "numerator": 16585.4,
+     "denominator": 237.11,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 9.199128126937781,
+     "numerator": 2572.5361806981514,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 142.28,
+     "secano": 137.37,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
+    },
+    "riegoDom": "Secano",
+    "lots": 20,
+    "activeLots": 20,
+    "seedLots": 2,
+    "seedArea": 42.54,
+    "inactiveLots": 0,
+    "absentLots": 0,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "1",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 279.6500000000001,
+    "millingArea": 237.11,
+    "tchPrev": {
+     "value": 56.08619667441443,
+     "numerator": 15684.5049,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "lots": 20,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 69.94812534266796,
+     "numerator": 16585.4,
+     "denominator": 237.11,
+     "base": 237.11,
+     "lots": 18,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 9.199128126937781,
+     "numerator": 2572.5361806981514,
+     "denominator": 279.6500000000001,
+     "base": 279.6500000000001,
+     "lots": 20,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 9.199128126937781
+    },
+    "areaBySystem": {
+     "riego": 142.28,
+     "secano": 137.37,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Goteo": 125.97,
+     "Gravedad": 16.31,
+     "Secano": 137.37
+    },
+    "system": "mixto",
+    "systemComplete": true,
+    "lots": 20,
+    "activeLots": 20,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 237.11,
+     "visitas": 237.11,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 56.09,
+     "visitas": 56.09,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 15684.5049,
+     "visitas": 15684.5049,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 69.95,
+     "visitas": 69.95,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 16585.4,
+     "visitas": 16585.4,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 237.11,
+     "visitas": 237.11,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 9.199128126937781,
+     "visitas": 9.199128126937781,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 2572.5361806981514,
+     "visitas": 2572.5361806981514,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 279.6500000000001,
+     "visitas": 279.6500000000001,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 142.28,
+     "visitas": 142.28,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 137.37,
+     "visitas": 137.37,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 279.6500000000001,
+     "visitas": 279.65,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "mixto",
+     "visitas": "mixto",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "visitas": "goteo 125.97, gravedad 16.31, secano 137.37",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Suertes inactivas",
+   "code": "9",
+   "name": "La Pradera",
+   "sameGeneration": true,
+   "dataVersion": "2026.11.22-aforo.1102",
+   "produccion": {
+    "code": "9",
+    "name": "La Pradera",
+    "activeArea": 44.19,
+    "displayedArea": 44.19,
+    "millingArea": 35.1,
+    "tchPrev": {
+     "value": 33.64,
+     "numerator": 1486.65073,
+     "denominator": 44.19
+    },
+    "tchEst": {
+     "value": 53.81,
+     "numerator": 1888.85,
+     "denominator": 35.1,
+     "pendingArea": 0,
+     "state": "applied"
+    },
+    "age": {
+     "value": 9.256106610757262,
+     "numerator": 409.0273511293634,
+     "denominator": 44.19,
+     "base": 44.19,
+     "coverage": 100,
+     "reason": null
+    },
+    "areaBySystem": {
+     "riego": 44.19,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 44.19
+    },
+    "riegoDom": "Gravedad",
+    "lots": 5,
+    "activeLots": 4,
+    "seedLots": 1,
+    "seedArea": 9.09,
+    "inactiveLots": 1,
+    "absentLots": 1,
+    "dataVersion": "2026.11.22-aforo.1102"
+   },
+   "visitas": {
+    "code": "9",
+    "dataVersion": "2026.11.22-aforo.1102",
+    "activeArea": 44.19,
+    "millingArea": 35.1,
+    "tchPrev": {
+     "value": 33.64224326770763,
+     "numerator": 1486.65073,
+     "denominator": 44.19,
+     "base": 44.19,
+     "lots": 4,
+     "coverage": 1,
+     "complete": true,
+     "season": "25/26"
+    },
+    "tchEst": {
+     "value": 53.81339031339031,
+     "numerator": 1888.85,
+     "denominator": 35.1,
+     "base": 35.1,
+     "lots": 3,
+     "coverage": 1,
+     "complete": true,
+     "season": "26/27",
+     "pendingArea": 0,
+     "aforoDate": "2026-10-12"
+    },
+    "age": {
+     "value": 9.256106610757262,
+     "numerator": 409.0273511293634,
+     "denominator": 44.19,
+     "base": 44.19,
+     "lots": 4,
+     "coverage": 1,
+     "complete": true,
+     "partialValue": 9.256106610757262
+    },
+    "areaBySystem": {
+     "riego": 44.19,
+     "secano": 0,
+     "no identificado": 0
+    },
+    "areaByType": {
+     "Gravedad": 44.19
+    },
+    "system": "riego",
+    "systemComplete": true,
+    "lots": 4,
+    "activeLots": 4,
+    "inactiveLots": 0
+   },
+   "checks": [
+    {
+     "key": "Área vigente (ha)",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Área de molienda (ha)",
+     "produccion": 35.1,
+     "visitas": 35.1,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 (redondeo oficial a 2 decimales)",
+     "produccion": 33.64,
+     "visitas": 33.64,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · numerador (ha·t/ha)",
+     "produccion": 1486.65073,
+     "visitas": 1486.65073,
+     "ok": true
+    },
+    {
+     "key": "TCH Z25/26 · denominador (ha)",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado Z26/27 (redondeo oficial)",
+     "produccion": 53.81,
+     "visitas": 53.81,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · numerador (t)",
+     "produccion": 1888.85,
+     "visitas": 1888.85,
+     "ok": true
+    },
+    {
+     "key": "TCH estimado · denominador (ha)",
+     "produccion": 35.1,
+     "visitas": 35.1,
+     "ok": true
+    },
+    {
+     "key": "Edad ponderada (meses)",
+     "produccion": 9.256106610757262,
+     "visitas": 9.256106610757262,
+     "ok": true
+    },
+    {
+     "key": "Edad · numerador (ha·mes)",
+     "produccion": 409.0273511293634,
+     "visitas": 409.0273511293634,
+     "ok": true
+    },
+    {
+     "key": "Edad · área con edad válida (ha)",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Área de riego (ha) · areaRiego",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Área de secano (ha) · areaSecano",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Área sin dato de riego (ha) · areaSinDatoRiego",
+     "produccion": 0,
+     "visitas": 0,
+     "ok": true
+    },
+    {
+     "key": "Producción: riego + secano + sin dato = área vigente",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Visitas: riego + secano + no identificado = área vigente",
+     "produccion": 44.19,
+     "visitas": 44.19,
+     "ok": true
+    },
+    {
+     "key": "Sistema productivo (Producción por áreas oficiales / Visitas)",
+     "produccion": "riego",
+     "visitas": "riego",
+     "ok": true
+    },
+    {
+     "key": "Desglose por tipo de riego (informativo)",
+     "produccion": "gravedad 44.19",
+     "visitas": "gravedad 44.19",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "Estimado o edad incompletos",
+   "code": null,
+   "missing": true
+  }
+ ],
+ "errors": []
+}

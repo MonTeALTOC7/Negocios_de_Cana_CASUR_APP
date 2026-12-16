@@ -3,7 +3,9 @@
 - **Versión propuesta:** Visitas de Campo **1.9.0** (MINOR) y App Maestra **1.7.3** (PATCH, solo el manifiesto
   offline).
 - **Base:** `main` `8f2b7a1` (App Maestra 1.7.2, Visitas 1.8.0, publicada mediante el PR #81).
-- **Rama:** `claude/visitas-ux03-iconografia-gis`. Sin merge, que queda sujeto a autorización.
+- **Rama:** `claude/visitas-ux03-iconografia-gis`.
+- **Estado:** publicada mediante el PR #82 (squash autorizado sobre `aac5268`). `main`
+  `0370956f47d2f9610e1d671f226ccf81872764a5`, Pages 49441245134; producción sirve App Maestra 1.7.3 y Visitas 1.9.0.
 - **Alcance:** solo presentación.
   - No cambia: modelos de datos, IndexedDB, sincronización, protección de borradores, recuperación fotográfica, SQL,
     Supabase, Worker, Maestro Central, aforo del 12-Oct-2026, Control de Tarjetas ni otros módulos.

@@ -21,6 +21,7 @@ import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml
 import {normalizeOptions, evidenceCascade, EVIDENCE_LEVELS} from './report-engine.js';
 import {labeledPhoto, labelVariant} from './labels.js';
 import * as D from './documents.js';
+import * as DM from './dossier-metrics.js';
 import {mount, view, chooseTarget, lotNum, retroNote, refresh, paintSync, showFollowupSheet} from './views-main.js';
 
 /* ---------- Visitas ---------- */
@@ -267,25 +268,40 @@ function expRecent(data) {
   }
   return [...m.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 6);
 }
-const expRow = f => `<a class="vc-item" href="#/informe/productor/${esc(f.code)}" data-exp="${esc(f.code)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda ' + f.code)}</span><span class="vc-item__sub">Hacienda ${esc(f.code)}${f.zone ? ' · ' + esc(f.zone) : ''}</span></span>${icon('chevron')}</a>`;
+const expRow = f => `<a class="vc-item" href="#/informe/productor/${esc(f.code)}" data-exp="${esc(f.code)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(f.name || 'Hacienda ' + f.code)}</span><span class="vc-item__sub">Cód. ${esc(f.code)}${f.zone ? ' · ' + esc(f.zone) : ''}</span></span>${icon('chevron')}</a>`;
 
 export async function viewReports() {
   const data = await M.everything(), today = civilToday(), weekAgo = civilAddDays(today, -6);
-  const el = mount(`<section class="vc-card vc-form"><div class="vc-card__head"><h2>${icon('report')}Informes y exportaciones</h2></div>
-    <div class="vc-grid2"><label class="vc-field"><span>Desde</span><input type="date" data-from value="${weekAgo}"></label><label class="vc-field"><span>Hasta</span><input type="date" data-to value="${today}"></label></div>
-    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-rep="periodo">${icon('report')}Gestión del período</button><button class="vc-btn" type="button" data-rep="tecnico">${icon('users')}Por técnico</button><button class="vc-btn" type="button" data-rep="evidencias">${icon('evidence')}Evidencias</button><a class="vc-btn" href="#/informe/pendientes/todo" data-rep="pendientes">${icon('flag')}Agenda de seguimiento</a></div>
-    <p class="vc-label" style="margin-top:8px">Exportar todos los registros</p>
-    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-xlsx>${icon('download')}Excel</button><button class="vc-btn" type="button" data-geo>${icon('pin')}GeoJSON</button><a class="vc-btn" href="#/datos">${icon('archive')}Respaldo ZIP</a></div>
-    <p class="vc-muted vc-small">Los informes individuales (visita, hallazgo, evidencia, atención, solicitud y ficha de seguimiento) se generan desde la ficha de cada registro. Los informes distinguen visitas formales de hallazgos de campo.</p></section>
-    <section class="vc-card" data-exp-card><div class="vc-card__head"><h2>${icon('users')}Expediente técnico del productor</h2></div>
+  const recent = (list, at, n = 5) => [...list].sort((a, b) => String(at(b)).localeCompare(String(at(a)))).slice(0, n);
+  const link = (href, ic, title, sub, attr = '') => `<a class="vc-item" href="${href}" ${attr}><span class="vc-item__ic">${icon(ic)}</span><span class="vc-item__body"><span class="vc-item__title">${esc(title)}</span><span class="vc-item__sub">${esc(sub)}</span></span>${icon('chevron')}</a>`;
+  const sols = recent(data.followups.filter(f => f.kind === 'solicitud' && !f.removedFromVisit), f => f.createdAt), atts = recent(data.followups.filter(f => f.kind === 'atencion' && !f.removedFromVisit), f => f.attendedAt || f.createdAt);
+  const el = mount(`<section class="vc-card vc-pagehead"><div class="vc-card__head"><div><h1>Centro de informes</h1><p class="vc-muted">Informes técnicos, gerenciales, de gestión y de evidencias. Imprimí o guardá en PDF desde la vista previa.</p></div></div>
+      <div class="vc-grid2"><label class="vc-field"><span>Desde</span><input type="date" data-from value="${weekAgo}"></label><label class="vc-field"><span>Hasta</span><input type="date" data-to value="${today}"></label></div>
+      <p class="vc-muted vc-small">El período aplica a la gestión del período, a la gestión por técnico y a las evidencias fotográficas.</p></section>
+    <div class="vc-reportgroups">
+    <section class="vc-card vc-repgroup" data-rep-group="tecnicos" data-exp-card><div class="vc-card__head"><h2>${icon('clipboard')}Informes técnicos</h2></div><p class="vc-muted vc-small">Expediente técnico del productor, informe de visita formal e informe de hallazgo.</p>
+      <p class="vc-label">Expediente técnico del productor</p>
       <label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, finca o código de suerte" data-exp-q></label>
-      <div class="vc-list" data-exp-list style="margin-top:8px">${expRecent(data).map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'}</div></section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales recientes</h2></div><div class="vc-list">${data.visits.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 6).map(v => `<a class="vc-item" href="#/informe/visita/${esc(v.id)}"><span class="vc-item__ic">${icon('report')}</span><span class="vc-item__body"><span class="vc-item__title">${esc(v.producer.name)}</span><span class="vc-item__sub">${fdate(v.startedAt)}</span></span>${icon('chevron')}</a>`).join('') || '<p class="vc-empty">Sin visitas formales.</p>'}</div></section>
-    <section class="vc-card"><div class="vc-card__head"><h2>${icon('hallazgo')}Hallazgos de campo recientes</h2></div><div class="vc-list">${data.findings.filter(f => !f.visitId).sort((a, b) => b.observedAt.localeCompare(a.observedAt)).slice(0, 6).map(f => `<a class="vc-item" href="#/informe/hallazgo/${esc(f.id)}"><span class="vc-item__ic">${icon(category(f.category).icon)}</span><span class="vc-item__body"><span class="vc-item__title">${esc(category(f.category).label)} · ${esc(f.producer?.name || 'Por identificar')}</span><span class="vc-item__sub">${fdate(f.observedAt)}</span></span>${icon('chevron')}</a>`).join('') || '<p class="vc-empty">Sin hallazgos de campo.</p>'}</div></section>`);
-  const expList = $('[data-exp-list]', el), recent = expRecent(data);
+      <div class="vc-list" data-exp-list style="margin-top:8px">${expRecent(data).map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'}</div>
+      <p class="vc-label" style="margin-top:10px">Visitas formales recientes</p><div class="vc-list">${recent(data.visits, v => v.startedAt, 4).map(v => link(`#/informe/visita/${esc(v.id)}`, 'calendar', v.producer.name, 'Informe de visita · ' + fdate(v.startedAt))).join('') || '<p class="vc-empty">Sin visitas formales.</p>'}</div>
+      <p class="vc-label" style="margin-top:10px">Hallazgos de campo recientes</p><div class="vc-list">${recent(data.findings.filter(f => !f.visitId), f => f.observedAt, 4).map(f => link(`#/informe/hallazgo/${esc(f.id)}`, category(f.category).icon, `${category(f.category).label} · ${f.producer?.name || 'Por identificar'}`, 'Informe de hallazgo · ' + fdate(f.observedAt))).join('') || '<p class="vc-empty">Sin hallazgos de campo.</p>'}</div></section>
+    <section class="vc-card vc-repgroup" data-rep-group="gerenciales"><div class="vc-card__head"><h2>${icon('gestion')}Informes gerenciales</h2></div><p class="vc-muted vc-small">Actividad del período y pendientes al día de consulta, con filtros por zona, productor, suerte, sistema, categoría, tipo y estado.</p>
+      <div class="vc-replinks"><button class="vc-btn vc-btn--primary" type="button" data-rep="periodo">${icon('report')}Gestión del período</button><button class="vc-btn" type="button" data-rep="tecnico">${icon('users')}Gestión por técnico</button></div></section>
+    <section class="vc-card vc-repgroup" data-rep-group="gestion"><div class="vc-card__head"><h2>${icon('flag')}Gestión y solicitudes</h2></div><p class="vc-muted vc-small">Agenda de compromisos y seguimientos activados; informes de atención y de solicitud (reservas y entregas parciales).</p>
+      <div class="vc-replinks"><a class="vc-btn" href="#/informe/pendientes/todo" data-rep="pendientes">${icon('flag')}Agenda de seguimiento</a></div>
+      <p class="vc-label" style="margin-top:10px">Solicitudes recientes</p><div class="vc-list">${sols.map(f => link(`#/informe/solicitud/${esc(f.id)}`, 'clipboard', f.text || 'Solicitud', `${f.producerName || 'General'} · ${stateOf('solicitud', f.state)} · ${fdate(f.createdAt)}`)).join('') || '<p class="vc-empty">Sin solicitudes.</p>'}</div>
+      <p class="vc-label" style="margin-top:10px">Atenciones recientes</p><div class="vc-list">${atts.map(f => link(`#/informe/atencion/${esc(f.id)}`, 'atencion', f.text || 'Atención', `${f.producerName || 'General (sin finca)'} · ${f.medium || 'Medio no indicado'} · ${fdate(f.attendedAt || f.createdAt)}`)).join('') || '<p class="vc-empty">Sin atenciones.</p>'}</div></section>
+    <section class="vc-card vc-repgroup" data-rep-group="evidencias"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias y exportaciones</h2></div><p class="vc-muted vc-small">Evidencias fotográficas del período con filtros en cascada; exportación de todos los registros.</p>
+      <div class="vc-replinks"><button class="vc-btn" type="button" data-rep="evidencias">${icon('evidence')}Evidencias fotográficas</button></div>
+      <p class="vc-label" style="margin-top:10px">Exportar todos los registros</p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-xlsx>${icon('download')}Excel</button><button class="vc-btn" type="button" data-geo>${icon('pin')}GeoJSON</button><a class="vc-btn" href="#/datos">${icon('archive')}Respaldo ZIP</a></div>
+      <p class="vc-muted vc-small">Excel y GeoJSON incluyen todos los registros de este teléfono (no aplican filtros).</p></section>
+    </div>
+    <p class="vc-muted vc-small">Los productos individuales se generan desde la ficha de cada registro: informe de visita, hallazgo, evidencia de campo, atención, solicitud y ficha de seguimiento.</p>`, 'vc-main--wide');
+  const expList = $('[data-exp-list]', el), recentExp = expRecent(data);
   $('[data-exp-q]', el).addEventListener('input', async e => {
     const q = e.target.value.trim();
-    if (!q) { expList.innerHTML = recent.map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'; return; }
+    if (!q) { expList.innerHTML = recentExp.map(expRow).join('') || '<p class="vc-empty">Escribí un nombre, un código de hacienda o de suerte.</p>'; return; }
     const {reader} = await maestro(), found = searchFarms(reader, q, 12).map(f => ({code: f.code, name: f.name, zone: f.zone}));
     if (e.target.value.trim() !== q) return;   // llegó otra búsqueda
     expList.innerHTML = found.map(expRow).join('') || '<p class="vc-empty">Sin coincidencias en el Maestro.</p>';
@@ -305,7 +321,9 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
   if (kind === 'visita') {
     const visit = data.visits.find(v => v.id === arg); if (!visit) throw Error('Visita no encontrada');
     const features = await featuresFor(snapshotLotCodes(visit.masterSnapshot)).catch(() => []);
-    build = visitReportHtml; input = {visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features};
+    // Integridad histórica: el Maestro vigente se muestra APARTE de la instantánea de la visita (nunca la reemplaza).
+    const cur = await maestro().then(({reader}) => ({reader, map: new Map(snapshotRecords(visit.masterSnapshot).map(r => [r.key, reader.byKey(r.key)]).filter(([, r]) => r))})).catch(() => null);
+    build = visitReportHtml; input = {visit, findings: data.findings.filter(f => f.visitId === arg), followups: data.followups.filter(f => f.visitId === arg), photos: data.photos.filter(p => p.visitId === arg || data.findings.some(f => f.visitId === arg && f.id === p.findingId)), features, current: cur?.map || null, currentVersion: cur?.reader.version().dataVersion || ''};
     title = `Visita_${safeName(visit.producer.name)}_${fdate(visit.startedAt)}`;
   } else if (kind === 'hallazgo') {
     const finding = data.findings.find(f => f.id === arg); if (!finding) throw Error('Hallazgo no encontrado');
@@ -319,7 +337,15 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
     const {reader} = await maestro(), farm = reader.farm(arg); if (!farm) throw Error('Productor no encontrado en el Maestro');
     const own = x => (x.producer?.code ?? x.producerCode) === farm.code, records = reader.lotsOf(farm.code).filter(r => r.state.presence !== 'absent');
     const features = await featuresFor(records.map(r => r.identity.lotCode)).catch(() => []);
-    build = producerReportHtml; input = {farm, records, visits: data.visits.filter(v => v.producer.code === farm.code), findings: data.findings.filter(own), followups: data.followups.filter(own), photos: data.photos.filter(own), features};
+    // Período del expediente (mismo criterio y mismos indicadores que la pantalla): ?p=7d|30d|todo|rango&desde&hasta.
+    const ep = {kind: params.get('p') || 'todo', from: params.get('desde') || '', to: params.get('hasta') || ''};
+    const base = {farm: {...farm, zone: [...new Set(records.map(r => r.farm.zone).filter(Boolean))].join(', ') || farm.zone}, records, version: {...reader.version(), generatedAt: reader.view?.generatedAt || null}, visits: data.visits.filter(v => v.producer.code === farm.code), findings: data.findings.filter(own), followups: data.followups.filter(own), photos: data.photos.filter(own), features};
+    recompute = () => { input = {...base, period: DM.periodRange(ep.kind, {from: ep.from, to: ep.to})}; const q = new URLSearchParams({p: input.period.kind}); if (input.period.kind === 'rango') { q.set('desde', input.period.from); q.set('hasta', input.period.to); } history.replaceState(null, '', `#/informe/productor/${farm.code}?${q}`); };
+    extraBar = () => `<div class="vc-report-filters vc-no-print" data-exp-period><div class="vc-seg vc-seg--wrap" role="group" aria-label="Período">${Object.entries(DM.PERIODS).map(([k, l]) => `<button type="button" data-ep="${k}" aria-pressed="${input.period.kind === k}">${esc(l)}</button>`).join('')}</div>
+      ${input.period.kind === 'rango' ? `<label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-epd="from" value="${input.period.from}"></label><label class="vc-field vc-field--inline"><span>Hasta</span><input type="date" class="vc-input vc-input--pill" data-epd="to" value="${input.period.to}"></label>` : ''}</div>`;
+    extraBar.change = e => { const k = e.target.dataset.epd; if (!k || !isDate(e.target.value)) return false; ep[k] = e.target.value; ep.kind = 'rango'; return true; };
+    extraBar.click = e => { const b = e.target.closest('[data-ep]'); if (!b) return false; ep.kind = b.dataset.ep; if (ep.kind === 'rango' && !(isDate(ep.from) && isDate(ep.to))) { ep.from = civilAddDays(todayIso, -29); ep.to = todayIso; } return true; };
+    recompute(); build = producerReportHtml;
     title = `Expediente_${safeName(farm.name)}_${fileDate()}`;
   } else if (kind === 'pendientes') {
     // Modo y período en la ruta: pendientes/MODO_DESDE_HASTA (la ruta anterior «pendientes/todo» sigue funcionando).
@@ -367,13 +393,44 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
     if (kind === 'atencion') { build = attentionReportHtml; input = {attention: f, derived: data.followups.filter(x => x.attentionId === f.id && !x.removedFromVisit), visit, finding, photos, documents}; title = `Atencion_${safeName(f.producerName || 'general')}_${fdate(f.attendedAt || f.createdAt)}`; }
     else { build = requestReportHtml; input = {request: f, attention: f.attentionId ? data.followups.find(x => x.id === f.attentionId) || null : null, visit, finding, photos, documents}; title = `Solicitud_${safeName(f.producerName || 'general')}_${fdate(f.createdAt)}`; }
   } else {
-    const {from, to, inRange} = range();
-    build = periodReportHtml; input = {from, to, visits: data.visits.filter(v => inRange(v.startedAt)), findings: data.findings.filter(f => inRange(f.observedAt)), photos: data.photos.filter(p => inRange(p.takenAt || p.addedAt)),
-      followups: data.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at))), byTechnician: kind === 'tecnico'};
-    title = `${kind === 'tecnico' ? 'Gestion_por_tecnico' : 'Gestion'}_${fdate(from)}_${fdate(to)}`;
+    // Gestión del período (UX04): filtros de alcance en la ruta (?zona=&productor=&suerte=&sistema=&categoria=&tipo=&estado=).
+    const r0 = range(), pr = {from: isDate(r0.from) ? r0.from : weekAgo, to: isDate(r0.to) ? r0.to : todayIso}, PF = ['zona', 'productor', 'suerte', 'sistema', 'categoria', 'tipo', 'estado'], pf = Object.fromEntries(PF.map(k => [k, params.get(k) || '']));
+    const {reader} = await maestro(), sysCache = new Map();
+    const lotsCache = c => { if (!sysCache.has(c)) sysCache.set(c, reader.lotsOf(c)); return sysCache.get(c); };
+    const codeOf = r => r.producer?.code ?? r.producerCode ?? null;
+    // Sistema del registro con TODAS sus suertes (independiente del orden), priorizando su dato histórico; la procedencia
+    // (dato registrado o Maestro vigente) se cuenta y se declara en el informe.
+    const sysOf = new Map(), systemDetail = r => { if (!sysOf.has(r.id ?? r)) sysOf.set(r.id ?? r, DM.recordSystem(r, {currentOf: k => reader.byKey(k), farmLotsOf: lotsCache})); return sysOf.get(r.id ?? r); };
+    const systemOf = r => systemDetail(r).system;
+    const sysNote = sc => { const recs = [...sc.visits, ...sc.findings, ...sc.followups, ...sc.photos], n = k => recs.filter(r => systemDetail(r).source === k).length;
+      const parts = [n('historico') && `${n('historico')} con el dato registrado`, n('vigente') && `${n('vigente')} con el Maestro vigente (sin dato histórico)`, n('mixta') && `${n('mixta')} con ambos`].filter(Boolean);
+      return `Sistema ${DM.SYSTEM_LABEL[pf.sistema]}${parts.length ? ' (' + parts.join(', ') + ')' : ''}`; };
+    const zoneOf = r => r.producer?.zone || (codeOf(r) ? reader.farm(codeOf(r))?.zone || reader.lotsOf(codeOf(r))[0]?.farm?.zone : null) || null;
+    const producersAll = [...new Map([...data.visits, ...data.findings, ...data.followups, ...data.photos].map(r => [codeOf(r), r]).filter(([c]) => c)).keys()].map(c => [c, reader.farm(c)?.name || 'Hacienda ' + c]).sort((a, b) => a[1].localeCompare(b[1]));
+    let opts = {};
+    recompute = () => {
+      const scoped = DM.scopeFilter(data, pf, {systemOf, zoneOf}), inRange = d => civilDate(d || '') >= pr.from && civilDate(d || '') <= pr.to;
+      const applied = [pf.zona && 'Zona ' + pf.zona, pf.productor && (reader.farm(pf.productor)?.name || pf.productor), pf.suerte && 'Suerte ' + lotNum(pf.suerte), pf.sistema && sysNote(scoped), pf.categoria && category(pf.categoria).label, pf.tipo && DM.SCOPE_TYPES[pf.tipo], pf.estado && DM.SCOPE_STATES[pf.estado] + ' (al día de consulta' + (pf.estado ? '; sin evidencias' : '') + ')'].filter(Boolean);
+      input = {from: pr.from, to: pr.to, all: scoped, applied, byTechnician: kind === 'tecnico', visits: scoped.visits.filter(v => inRange(v.startedAt)), findings: scoped.findings.filter(f => inRange(f.observedAt)), photos: scoped.photos.filter(p => inRange(p.takenAt || p.addedAt)),
+        followups: scoped.followups.filter(f => inRange(f.createdAt) || R.isRealPending(f) || (f.history || []).some(h => inRange(h.at)) || (f.followup?.history || []).some(h => inRange(h.at)))};
+      const lotsOpts = pf.productor ? reader.lotsOf(pf.productor).filter(r => r.state.presence !== 'absent').map(r => [r.key, 'Suerte ' + r.identity.lot]) : [];
+      opts = {zona: [...new Set([...data.visits, ...data.findings, ...data.followups].map(zoneOf).filter(Boolean))].sort().map(z => [z, z]), productor: producersAll, suerte: lotsOpts,
+        sistema: ['riego', 'secano', 'mixto', 'no identificado'].map(k => [k, DM.SYSTEM_LABEL[k]]), categoria: [...new Set(data.findings.map(f => f.category))].map(c => [c, category(c).label]).sort((a, b) => a[1].localeCompare(b[1])),
+        tipo: Object.entries(DM.SCOPE_TYPES), estado: Object.entries(DM.SCOPE_STATES)};
+      const q = new URLSearchParams(PF.filter(k => pf[k]).map(k => [k, pf[k]])).toString();
+      history.replaceState(null, '', `#/informe/${kind === 'tecnico' ? 'tecnico' : 'periodo'}/${pr.from}_${pr.to}${q ? '?' + q : ''}`);
+    };
+    const ALL = {zona: 'Todas las zonas', productor: 'Todos los productores', suerte: 'Todas las suertes', sistema: 'Riego y secano', categoria: 'Todas las categorías', tipo: 'Todos los tipos', estado: 'Todo estado'};
+    extraBar = () => `<div class="vc-report-filters vc-no-print" data-pfilters><label class="vc-field vc-field--inline"><span>Desde</span><input type="date" class="vc-input vc-input--pill" data-pfd="from" value="${pr.from}"></label><label class="vc-field vc-field--inline"><span>Hasta</span><input type="date" class="vc-input vc-input--pill" data-pfd="to" value="${pr.to}"></label>
+      ${PF.map(k => `<select class="vc-input vc-input--pill" data-pf="${k}" aria-label="${ALL[k]}" ${k === 'suerte' && !pf.productor ? 'disabled title="Elegí un productor"' : ''}><option value="">${ALL[k]}</option>${opts[k].map(([v, t]) => `<option value="${esc(v)}" ${pf[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`).join('')}
+      ${PF.some(k => pf[k]) ? '<button class="vc-btn vc-btn--sm" type="button" data-pf-clear>Quitar filtros</button>' : ''}</div>`;
+    extraBar.change = e => { const d = e.target.dataset.pfd; if (d) { if (!isDate(e.target.value)) return false; pr[d] = e.target.value; return true; } const k = e.target.dataset.pf; if (!k) return false; pf[k] = e.target.value; if (k === 'productor') pf.suerte = ''; return true; };
+    extraBar.click = e => { if (!e.target.closest('[data-pf-clear]')) return false; for (const k of PF) pf[k] = ''; return true; };
+    recompute(); build = periodReportHtml;
+    title = `${kind === 'tecnico' ? 'Gestion_por_tecnico' : 'Gestion'}_${fdate(pr.from)}_${fdate(pr.to)}`;
   }
   const seg = (name, items, cur) => `<div class="vc-seg" role="group" aria-label="${esc(name)}">${items.map(([v, l]) => `<button type="button" data-opt="${esc(name)}" data-val="${v}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
-  const toolbar = o => `<div class="vc-report-opts vc-no-print" data-opts>${seg('color', [['color', 'Color'], ['gris', 'Escala de grises']], o.color)}${seg('chrono', [['asc', 'Cronología ↑'], ['desc', 'Cronología ↓']], o.chrono)}${seg('photos', [['true', 'Con fotos'], ['false', 'Sin fotos']], o.photos)}${seg('map', [['true', 'Con mapa'], ['false', 'Sin mapa']], o.map)}</div>`;
+  const toolbar = o => `<div class="vc-report-opts vc-no-print" data-opts>${seg('color', [['color', 'Color'], ['gris', 'Escala de grises']], o.color)}${seg('chrono', [['asc', 'Cronología ↑'], ['desc', 'Cronología ↓']], o.chrono)}${seg('photos', [['true', 'Con fotos'], ['false', 'Sin fotos']], o.photos)}${seg('map', [['true', 'Con mapa'], ['false', 'Sin mapa']], o.map)}${kind === 'productor' ? seg('detail', [['detallado', 'Detallado'], ['resumido', 'Resumido']], o.detail) : ''}</div>`;
   const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div><div data-toolbar></div><div class="vc-report-wrap" data-report></div>`);
   const paint = () => { const o = reportOptions(); $('[data-toolbar]', el).innerHTML = toolbar(o) + (extraBar ? extraBar() : ''); $('[data-report]', el).innerHTML = renderReport(build, input, o); };
   if (extraBar) el.addEventListener('change', e => { if (extraBar.change(e)) { recompute(); paint(); } });

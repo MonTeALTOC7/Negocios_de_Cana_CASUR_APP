@@ -5,6 +5,8 @@
 
 Destino: proyecto Supabase compartido `fbatjsbdybliradxjhdm` (Free, `ca-central-1`), Worker `casur-visitas-14-qa` y bucket
 `casur-visitas-originales-desarrollo`. **Solo desarrollo y datos sintéticos.** Sin merge, sin producción.
+
+> **Estado vigente (19-Dic-2026):** este Worker y este bucket **operan en producción** desde la puesta en operación de la Zafra 2026/2027 (`docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`). Los nombres `…-14-qa` y `…-desarrollo` son históricos. Esta guía describe la entrega original de 1.4.x. **No** se debe volver a cargar `environment = desarrollo` ni `ENVIRONMENT=desarrollo` en estos servicios; solo corresponde en una recuperación autorizada.
 Quien despliega debe trabajar con el SHA exacto del commit de la PR #79 que se le entregue y verificar el hash del
 Worker (paso 9) antes de publicarlo. Las pruebas del repositorio usan una pila local y **no certifican** el comportamiento
 en Supabase y Cloudflare reales: la aceptación real es la lista de la sección 4.

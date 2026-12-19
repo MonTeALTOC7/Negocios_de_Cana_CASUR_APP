@@ -58,6 +58,8 @@ La guía vigente, con el orden de aplicación, la verificación, la reversión y
 
 ## Aprovisionamiento del entorno de DESARROLLO
 
+> **Despliegue vigente (19-Dic-2026):** Visitas opera en **producción** sobre el Supabase compartido `fbatjsbdybliradxjhdm`, el Worker `casur-visitas-14-qa` y el bucket `casur-visitas-originales-desarrollo`. Los nombres son históricos. Esta sección solo sirve para montar un entorno de desarrollo **nuevo y aislado**. Estado y continuidad: `docs/VISITAS_CONTINUIDAD.md`.
+
 Requiere las autorizaciones 1 a 5 de la documentación. **Nunca** se usa el Supabase de Riego e Inventario.
 
 ### 1. Supabase

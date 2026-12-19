@@ -4,25 +4,37 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
+Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
+
+<details><summary>Historial de este encabezado</summary>
+
 Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técnico e informes gerenciales, lectura e informes sin cambio de modelo; rama `claude/visitas-ux04-expediente-informes`, ver `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md`) · App Maestra 1.7.4 (candidata, sin publicar) · Visitas 1.9.0 publicada (UX03, PR #82, `main` `0370956f47d2f9610e1d671f226ccf81872764a5`, Pages 49441245134, App Maestra 1.7.3) · Anterior: 15-Dic-2026 · Visitas **1.9.0** candidata (UX03: iconografía agronómica, mapas y evidencias, solo presentación; rama `claude/visitas-ux03-iconografia-gis`, ver `docs/VISITAS_UX03_ICONOGRAFIA_GIS.md`) · App Maestra 1.7.3 (candidata, sin publicar) · Visitas 1.8.0 publicada (UX02, PR #81, `main` `8f2b7a1`, App Maestra 1.7.2) · Anterior: 14-Dic-2026 · Visitas **1.8.0** candidata (UX02: formularios y operaciones de campo, solo presentación y organización; rama `claude/visitas-ux02-operaciones`, ver `docs/VISITAS_UX02_OPERACIONES.md`) · Visitas 1.7.0 publicada (UX01, `main` `8f8e856`, PR #80, App Maestra 1.7.1) · App Maestra 1.7.2 (candidata, sin publicar) · Anterior: Visitas **1.7.0** candidata (UX01: rediseño visual empresarial de Inicio, Gestión y navegación, solo presentación; rama `claude/visitas-ux01-dashboard`, ver `docs/VISITAS_UX01_REDISENO.md`; en `main`: 1.6.6) · Visitas 1.6.6 (integrada en `main` `cfe8f4e`; 1.6.6: borrador protegido del formulario Configuración de Datos y sesión mostrada registrada en cada pintado; 1.6.5 rechazada por Work (pérdida intermitente); 1.6.4: migración SQL `20261215000100` aplicada por Work en QA, P1 cerrado; 1.6.3: correcciones operativas sobre 1.6.2 `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
+
+</details>
 
 ## 1. Estado actual
 
-> **Alcance vigente (13-Dic-2026):** uso personal de un solo usuario operativo; ruta a la preview y lo que queda fuera
-> de alcance en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
+> **Estado operativo vigente (19-Dic-2026):** Visitas opera en **producción** para la Zafra 2026/2027, con un único
+> usuario operativo, la cuenta personal del propietario. Lo que queda fuera de alcance figura en
+> `docs/VISITAS_RUTA_USO_PERSONAL.md`.
+>
+> **Único pendiente:** la aceptación funcional del **primer registro real** y su sincronización (§6).
 
 | Aspecto | Estado |
 |---------|--------|
-| Rama de trabajo | `claude/maestro-central-visitas` (PR #79). Sin merge, sin producción |
-| Base de producción | `main`, sin cambios de Visitas 1.x publicados |
-| Supabase / Worker / R2 | En QA, operados por Work. Proyecto prohibido: `control-tarjetas-demo` |
-| Worker QA | `casur-visitas-14-qa` (URL en el cuerpo del PR #79) |
-| Preview | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
+| Producción (PWA) | `main` `92211c8`: App Maestra 1.7.4 · Visitas 1.10.0, publicada el 16-Dic-2026 |
+| Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
+| Supabase | Proyecto compartido `fbatjsbdybliradxjhdm`, esquemas `visitas` y `visitas_api`. Verificación de puesta en producción: 15/15. Lo comparten Riego e Inventario. Proyecto prohibido: `control-tarjetas-demo` |
+| Worker | **`casur-visitas-14-qa`**: el nombre es histórico, pero **opera en producción** (`ENVIRONMENT=produccion`, `ACCEPT_DOCUMENTS=0`). No se renombra, porque cambiaría la URL configurada en los equipos. |
+| R2 | Bucket **`casur-visitas-originales-desarrollo`**: el nombre es histórico, pero es el **bucket de producción**. Los 176 originales de prueba se eliminaron. Se conservan 3 objetos ajenos a Visitas. Base de almacenamiento: 94.297 bytes. |
+| Datos | Puesta en cero el 19-Dic-2026: se retiraron 70 registros de prueba. Los 8 perfiles sintéticos quedaron desactivados (no borrados). Único administrador activo: la cuenta personal del propietario. La PC y el teléfono fueron retirados y no hay registros ficticios posteriores. Se conservaron la auditoría, los contadores mensuales y la secuencia de cambios. |
+| Respaldo de la etapa de pruebas | Externo y cifrado; lo conserva el propietario hasta la aceptación definitiva. Las credenciales temporales (token de R2) están revocadas. |
+| Preview (solo para revisar candidatas; producción se publica en GitHub Pages desde `main`) | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
 | Presupuesto | US$0 mensuales. No contratar planes de pago |
-| QA (según Work) | Respaldo real y restauración aislada hechos; **r3 aplicada** (no se modifica retroactivamente); propuesta **20261211000100 aplicada** (`record_has_file` verificada); Worker **1.5.5** desplegado (`casur-visitas-14-qa`) y aprobado salvo C12 y la parte de F13 que depende de ella (antes: 1.5.4, versión `c16ab826-df5a-42f8-bb13-190b086f189e`). Huella de respaldo y restauración 31/31. `RECONCILE_DEFAULT_LIMIT=5`. Conservados: 11 registros, 24 archivos, 4 perfiles; 0 asociaciones no verificables |
-| Protección documental (F0-R1, 1.6.1) | Candidata **sin desplegar** (ni en preview) hasta una nueva auditoría independiente. 1.6.0 (`4444fc3`) fue rechazada por Codex; 1.6.1 corrige V-P1-01…V-P2-01: evidencia íntegra por instantánea ZIP, retirada con reautenticación y autorización de 5 minutos, época de sesión, cuarentena. Ver `docs/VISITAS_V161_F0R1.md`. Retorno compatible: 1.6.0 (v5); nunca 1.5.x |
-| Soportes documentales sincronizados | **No activos.** `ACCEPT_DOCUMENTS` sin activar en QA; cliente con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ver `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
-| Seguridad de archivos (fotos) | Vulnerabilidad preexistente **cerrada en QA** con la r3 y el Worker 1.5.3. Ver `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md` |
+| Backend aplicado (verificado por Work antes de la puesta en producción) | Respaldo real y restauración aislada hechos; **r3 aplicada** (no se modifica retroactivamente); propuesta **20261211000100 aplicada** (`record_has_file` verificada); Worker **1.5.5** desplegado (`casur-visitas-14-qa`) y aprobado salvo C12 y la parte de F13 que depende de ella (antes: 1.5.4, versión `c16ab826-df5a-42f8-bb13-190b086f189e`). Huella de respaldo y restauración 31/31. `RECONCILE_DEFAULT_LIMIT=5`. |
+| Protección documental (F0-R1, 1.6.1) | **Publicada**: incluida en `main` desde 1.6.6. Cubre evidencia íntegra por instantánea ZIP, retirada con reautenticación y autorización de 5 minutos, época de sesión y cuarentena. Ver `docs/VISITAS_V161_F0R1.md` |
+| Soportes documentales sincronizados | **No activos.** `ACCEPT_DOCUMENTS=0` en el Worker de producción; cliente con `DOC_SYNC.enabled = false` y `documents` fuera de `SYNC_STORES`. Ver `docs/VISITAS_V152_HOTFIX_DOCUMENTAL.md` |
+| Seguridad de archivos (fotos) | Vulnerabilidad preexistente **cerrada** con la r3 y el Worker 1.5.3, vigentes en producción. Ver `docs/VISITAS_V153_SEGURIDAD_ARCHIVOS.md` |
 | CPU de carga (Workers Free) | Work midió 1.5.4 en QA: carga nueva 3 ms P50 / ≤ 5 ms máx (1–5 MB, JPEG y PNG); reintento por `PUT` directo hasta 14 ms a 5 MB; prueba de alterado OK. Worker 1.5.5 en QA: `registro-existente` 6–8 ms (1–5 MB); primer PDF de un aislamiento nuevo 11 ms (resto ≤ 6 ms); deduplicación PNG 5 MB 13 ms. Worker **1.5.6** candidato: cabecera `X-Visitas-Aislamiento` y medición `arranque` para separar frío y primer uso; deduplicación de 5 MB diagnosticada, con alternativa documentada. **Cumplimiento Free no certificado** (P99 no estimable). Ver `docs/VISITAS_V156_CPU_CONCILIACION.md` |
 
 ## 2. Roles
@@ -116,20 +128,21 @@ Ejecútalo tras cualquier cambio en JS o CSS de un módulo.
 bash tools/release-gate-local.sh origin/main
 ```
 
-## 6. Pendientes que dependen de terceros
+## 6. Pendientes
 
-| Pendiente | Responsable | Guía |
-|-----------|-------------|------|
-| Desplegar el Worker 1.5.6 en QA y medir el primer PDF con el protocolo progresivo (`medir-carga-qa.mjs arranque`, dos ventanas) | Work, con autorización | `infra/visitas/DOCUMENTOS_WORK.md` §4.4, `infra/visitas/CPU_WORKER_WORK.md` §3.9 |
-| C12 determinista con el arnés QA aparte (`lote3`, `lote5`, `mixto`, `suma`, `tamano`) y completar F13; retirar el arnés al terminar | Work, con autorización | `infra/visitas/CPU_WORKER_WORK.md` §3.10 |
-| Frecuencia de la deduplicación ≥ 3 MB (`flujo-existente`) y decisión sobre la verificación delegada en R2 | Work mide; responsable decide, con Claude | `infra/visitas/CPU_WORKER_WORK.md` §3.11 |
-| Cerrar las sesiones de las cuentas sintéticas (nunca la cuenta personal) | Work | `infra/visitas/CPU_WORKER_WORK.md` §3.12 |
-| Pruebas reales F1–F14 (fotos), C1–C6 (carga) y D1–D13 (documentos con `ACCEPT_DOCUMENTS=1`, solo cuando se autorice) | Work, con autorización | `infra/visitas/DOCUMENTOS_WORK.md` §4.2–5 |
-| Revisar las asociaciones históricas no verificables (`admin_unverified_files`) sin borrar nada | Work y responsable | `infra/visitas/DOCUMENTOS_WORK.md` §1.2 |
-| Puertas documentales: backend (D1–D13 en ventana acotada), rendimiento PDF, cliente y liberación, por separado | Work / responsable / Claude | `infra/visitas/DOCUMENTOS_WORK.md` §7 |
-| Pruebas en teléfonos reales: cámara, GPS, carpeta local e impresión | Work y técnicos | `docs/VISITAS_V15_EVOLUCION.md` §15 |
-| Actualizar el preview del PR #79 | Claude, con autorización | Rama `preview-deploy/**` |
-| Merge y publicación | Responsable del proyecto | Release Gate en CI |
+**Único pendiente vigente:** la aceptación funcional del primer registro real y su sincronización.
+
+| Pendiente | Responsable | Criterio de aceptación |
+|-----------|-------------|------------------------|
+| **Primer registro operativo real**: un hallazgo con foto, capturado sin conexión y sincronizado al recuperarla | Propietario | El registro aparece en la PC y el teléfono con su foto. En Supabase queda con `environment = produccion`. No hay franja de desarrollo. |
+| Aceptación definitiva | Propietario | Tras la aceptación, y con autorización, se elimina el respaldo temporal de la etapa de pruebas (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) |
+
+**Fuera del alcance vigente.** No son pendientes; se retoman solo con una nueva autorización:
+
+- sincronización documental (`ACCEPT_DOCUMENTS`, D1–D13);
+- mediciones del Worker 1.5.6 (primer PDF, C12, deduplicación ≥ 3 MB);
+- revisión de asociaciones históricas (sin objeto tras la puesta en cero);
+- UX05.
 
 ## 7. Historial de versiones de Visitas
 
@@ -148,7 +161,8 @@ bash tools/release-gate-local.sh origin/main
 | 1.5.6 (Worker, sin SQL) | Diagnóstico del primer PDF (cabecera `X-Visitas-Aislamiento`, modo `arranque`), diagnóstico de la deduplicación de 5 MB con alternativa documentada, C12 determinista con arnés QA aparte, cierre de sesiones sintéticas | `docs/VISITAS_V156_CPU_CONCILIACION.md` |
 | 1.6.0 · F0 | Protección y recuperación documental: barrera estricta, cierre de sesión ≠ retirada, propiedad e aislamiento, carpeta por usuario, ZIP esquema 4, indicadores verificados, IndexedDB v5 (rechazada por la validación de Codex) | `docs/VISITAS_V16_DISENO_DOCUMENTAL.md` |
 | 1.9.0 · UX03 | Iconografía agronómica (ilustrada y compacta, también en Canvas), catálogo equilibrado, mapa con contorno de hacienda y evidencias GPS agrupadas, etiquetas con finca completa, galerías por etapa, selector de suertes. Publicada (PR #82, `main` `0370956`, Pages 49441245134) | `docs/VISITAS_UX03_ICONOGRAFIA_GIS.md` |
-| 1.10.0 · UX04 | Expediente técnico (indicadores agronómicos ponderados del Maestro, gestión por período con detalle, situación agronómica, cronología integral, pestaña Solicitudes), catálogo con situación de gestión, centro de informes por propósito, gestión del período filtrable, integridad histórica en la visita, impresión carta. Candidata | `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md` |
+| Operación · 19-Dic-2026 | Puesta en producción Zafra 2026/2027 sin cambio de versión: limpieza integral de los datos de prueba, `ENVIRONMENT=produccion`, perfiles sintéticos desactivados (PR #84) | `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md` |
+| 1.10.0 · UX04 | Expediente técnico (indicadores agronómicos ponderados del Maestro, gestión por período con detalle, situación agronómica, cronología integral, pestaña Solicitudes), catálogo con situación de gestión, centro de informes por propósito, gestión del período filtrable, integridad histórica en la visita, impresión carta. Publicada (PR #83, `main` `92211c8`, 16-Dic-2026) | `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md` |
 | 1.8.0 · UX02 | Formularios y operaciones de campo. Publicada: PR #81, `main` `8f2b7a1`, App Maestra 1.7.2 | `docs/VISITAS_UX02_OPERACIONES.md` |
 | 1.6.6 | Protección explícita de las ediciones no guardadas de Configuración (borrador en memoria de la pestaña, independiente del DOM, por identidad y sesión) y corrección de la causa de la pérdida intermitente de 1.6.5 | `docs/VISITAS_V166_EDICIONES_NO_GUARDADAS.md` |
 | 1.6.5 | Datos absorbe los cambios ordinarios de otra pestaña sin reconstruirse: no se pierde lo que se escribe (valor, foco, cursor); sesión, identidad y bloqueo siguen reconstruyendo | `docs/VISITAS_V165_EDICION_PESTANAS.md` |

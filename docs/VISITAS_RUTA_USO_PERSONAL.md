@@ -28,7 +28,7 @@ Detalle: `docs/VISITAS_V163_CORRECCIONES.md`.
 | 7 | Documentos y comprobantes | Lista **en el equipo** (copia, carpeta local, respaldo ZIP). No viajan entre PC y teléfono salvo por ZIP |
 | 8 | Expediente productor / finca / suerte | Listo |
 | 9 | Reportería técnica y gerencial | Lista (informes, agenda, impresión/PDF) |
-| 10 | Sincronización PC ↔ teléfono | Lista para registros y fotos (Worker QA). Documentos: no (ver § 3) |
+| 10 | Sincronización PC ↔ teléfono | Lista para registros y fotos (Worker `casur-visitas-14-qa`, en **producción** desde el 19-Dic-2026). Documentos: no (ver § 3) |
 | 11 | Offline | Listo (PWA, IndexedDB, cola) |
 | 12 | Facilidad de uso | Aceptable; un punto a mejorar (§ 2, acción 2) |
 
@@ -54,14 +54,12 @@ todo** → copiar el ZIP → **Restaurar** (mismo usuario, se fusiona sin duplic
 
 La sincronización documental automática (F1–F3) queda **fuera de alcance** mientras este método sea práctico. Si no
 lo es, la siguiente etapa es solo F2 mínima (subir y bajar comprobantes), que requiere activar `ACCEPT_DOCUMENTS` en el
-Worker QA (Work) y `DOC_SYNC.enabled` en el cliente, con sus pruebas D1–D13.
+Worker (Work, con autorización) y `DOC_SYNC.enabled` en el cliente, con sus pruebas D1–D13.
 
 ## 4. Decisiones que te corresponden
 
 1. **Autorizar la acción 1** (preview 1.6.1).
-2. **Entorno:** el Worker y Supabase QA (US$0) marcan los registros como «pruebas». Para uso personal real, la opción más
-   simple es usar ese mismo backend como el tuyo (sin servicios nuevos); pasarlo a «producción» es una decisión de
-   configuración que hace Work, no código.
+2. **Entorno:** ~~el Worker y Supabase QA marcan los registros como «pruebas»~~. **Resuelto el 19-Dic-2026:** el mismo backend (US$0, sin servicios nuevos) pasó a **producción**, con los datos de prueba retirados. Ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
 3. **Merge a `main`** cuando la prueba de campo sea satisfactoria.
 
 ## 5. Fuera de alcance (se suspende, se conserva lo hecho)

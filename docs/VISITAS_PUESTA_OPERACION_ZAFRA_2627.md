@@ -4,9 +4,25 @@
 
 - **Decisión definitiva del propietario:** *todo lo existente hasta la congelación es de prueba*. Se parte de cero, sin fecha de corte y sin archivo permanente en Supabase ni en R2.
 - **Producción:** sigue en App Maestra **1.7.4** · Visitas **1.10.0**. La PWA no cambia.
-- **Autorizado (fase preparatoria):** la congelación, el inventario (paso 2) y el respaldo externo temporal (paso 3).
-- **Sin autorizar todavía:** todo paso destructivo (5, 6, 8 y la eliminación del respaldo). **No se ejecutó ninguna operación destructiva.**
+- **Estado: ejecutada el 19-Dic-2026** (§0). Las secciones siguientes documentan el plan tal como se aprobó y se ejecutó.
 - **Guía exacta para ChatGPT Work:** [`infra/visitas/operacion/GUIA_WORK.md`](../infra/visitas/operacion/GUIA_WORK.md).
+
+## 0. Resultado de la ejecución (19-Dic-2026) · **TRANSICIÓN COMPLETADA**
+
+Codex local la ejecutó el 19-Dic-2026 con esta revisión (3.1, commit `8a00471`).
+
+| Ámbito | Resultado |
+|---|---|
+| Supabase | En **producción**; verificación final 15/15 |
+| Worker `casur-visitas-14-qa` | `ENVIRONMENT=produccion`, `ACCEPT_DOCUMENTS=0`. **Nombre histórico, opera en producción.** |
+| Registros | 70 registros de prueba retirados |
+| R2 | 176 originales de prueba eliminados. 3 objetos ajenos conservados (no se eliminan). Base de almacenamiento: **94.297 bytes** |
+| Perfiles | 8 sintéticos desactivados (no borrados). Único administrador activo: la cuenta personal del propietario |
+| Credenciales temporales | Revocadas |
+| Respaldo | Externo y **cifrado**, conservado hasta la aceptación definitiva |
+| Equipos | PC y teléfono retirados. Sin registros ficticios posteriores |
+
+**Único pendiente:** la aceptación funcional del **primer registro real** y su sincronización (paso 11). Después viene la aceptación definitiva (paso 12), que con autorización incluye eliminar el respaldo.
 
 ## 1. Respuesta a las observaciones de auditoría
 

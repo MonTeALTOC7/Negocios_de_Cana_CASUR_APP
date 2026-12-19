@@ -1,5 +1,7 @@
 # Guía para ChatGPT Work · Limpieza integral y puesta en operación (Zafra 2026/2027) · Revisión 3.1
 
+> **Ejecutada el 19-Dic-2026** (resultados en §0 del plan). Quedan pendientes el paso 11 (primer registro real) y el paso 12 (aceptación definitiva y, con autorización, eliminación del respaldo cifrado). La guía se conserva como referencia y para la recuperación.
+
 El plan, las respuestas a la auditoría y el tratamiento de fallos están en [`docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`](../../../docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md).
 
 ## Estado de las autorizaciones

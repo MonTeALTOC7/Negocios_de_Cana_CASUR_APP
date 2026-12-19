@@ -2,7 +2,17 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.4 · Visitas de Campo 1.10.0 (candidata, sin publicar)
+## Operación · 19-Dic-2026 · Visitas en producción (Zafra 2026/2027) · sin cambio de versión
+
+- Puesta en producción del backend de Visitas, sin cambios de código ni de versión (PR #84). Ver
+  `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
+  - **Entorno y Worker:** Supabase en producción (verificación 15/15). El Worker `casur-visitas-14-qa` opera en producción (nombre histórico) con `ENVIRONMENT=produccion` y `ACCEPT_DOCUMENTS=0`.
+  - **Datos retirados:** 70 registros de prueba y 176 originales de prueba en R2. Se conservaron 3 objetos ajenos. Base de almacenamiento: 94.297 bytes.
+  - **Perfiles:** 8 perfiles sintéticos desactivados. Queda un único administrador activo.
+  - **Seguridad y respaldo:** credenciales temporales revocadas; respaldo externo cifrado conservado hasta la aceptación definitiva.
+  - **Pendiente:** la aceptación funcional del primer registro real y su sincronización.
+
+## App Maestra 1.7.4 · Visitas de Campo 1.10.0 (publicada el 16-Dic-2026, PR #83)
 
 - **Visitas 1.10.0 (MINOR; lectura e informes): expediente técnico e informes gerenciales UX04.** Ver
   `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md`.

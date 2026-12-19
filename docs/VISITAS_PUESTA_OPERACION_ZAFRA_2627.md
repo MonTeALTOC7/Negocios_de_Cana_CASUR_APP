@@ -1,154 +1,110 @@
-# Visitas · Puesta en operación Zafra 2026/2027
+# Visitas · Puesta en operación oficial Zafra 2026/2027 · Limpieza integral
 
-Fecha: 19-Dic-2026. Producción: App Maestra **1.7.4** · Visitas **1.10.0** (sin cambios: este plan no toca la PWA).
-Estado: **PLAN para autorizar. No se ejecutó ninguna eliminación ni cambio en Supabase, R2, Worker ni equipos.**
-Guía operativa para ChatGPT Work: [`infra/visitas/operacion/GUIA_WORK.md`](../infra/visitas/operacion/GUIA_WORK.md).
+**Revisión 2 (19-Dic-2026).** Aplica la decisión definitiva del propietario: *todo lo existente hasta la congelación es de prueba*.
 
-## 1. Diagnóstico
+- Esta revisión reemplaza el plan anterior, que preveía una fecha de corte y un archivo permanente en Supabase.
+- Producción sigue en App Maestra **1.7.4** · Visitas **1.10.0**. La PWA no cambia.
+- **Estado: listo para ejecutar con prioridad.** Todavía no se ejecutó ninguna operación destructiva.
+- Guía exacta para ChatGPT Work: [`infra/visitas/operacion/GUIA_WORK.md`](../infra/visitas/operacion/GUIA_WORK.md).
 
-Hoy hay **un solo backend**, el de QA, que ya funciona para el propietario:
+## 1. Decisiones del propietario y cómo se cumplen
 
-- **Supabase:** el proyecto compartido `fbatjsbdybliradxjhdm`, con los esquemas `visitas` y `visitas_api`. Además tiene aplicadas la propuesta documental r3 y la 20261211.
-- **Worker:** `casur-visitas-14-qa`. ChatGPT Work ya corrigió el CORS para el origen de producción.
-- **Bucket R2:** `casur-visitas-originales-desarrollo`, privado.
-
-Ese backend está configurado como entorno **«desarrollo»**. Por eso la app muestra la franja «Entorno de DESARROLLO · registros de prueba, no operativos».
-
-La app ya tiene los mecanismos de separación que se necesitan. **No hace falta cambiar código:**
-
-| Mecanismo existente | Qué garantiza |
+| Decisión | Cómo se cumple |
 |---|---|
-| `visitas.settings.environment` y la columna `environment` de cada registro (la sella el servidor) | Separa lo de prueba de lo operativo. `visitas_api.push` **rechaza** cambios que vengan de otro entorno. |
-| Identidad del equipo = usuario + entorno + servidor | Un equipo con datos de «desarrollo» no puede mezclarlos con una sesión de «producción». Devuelve OTHER_OWNER. |
-| «Retirar datos del equipo» (F0-R1) | Limpia el equipo solo si todo está confirmado en el servidor o cubierto por un ZIP comprobado. No existe borrado forzado. |
-| Respaldo ZIP v4 y huella más `pg_dump` (DOCUMENTOS_WORK §2) | Permiten respaldos verificables en el equipo y en el servidor. |
-| Franja de entorno (`app.js`) | Se oculta **solo** cuando el servidor informa `produccion`. Ocultarla no requiere tocar código. |
+| Retirar el 100 % de los registros de prueba | `03_limpieza.sql` retira **todos** los registros, activos y eliminados lógicamente. No hay fecha de corte. |
+| Eliminar las fotos de prueba de R2, comprobando que son de Visitas | `r2-lote.mjs` toca solo las claves `originales/<2>/<sha256>` que escribe el Worker de Visitas y que figuran en la exportación (originales registrados y reservas). Antes de eliminar cada objeto exige que su copia local esté verificada por SHA-256. Los objetos ajenos al manifiesto no se tocan. |
+| Limpiar los documentos y archivos locales de prueba | En cada equipo, con «Retirar datos del equipo». Eso borra registros, fotos, miniaturas, documentos, respaldos locales, cola, confirmaciones, sesión y cursor. |
+| Desactivar los perfiles sintéticos y mantener activa la cuenta personal | `active = false`: los perfiles no se borran y Auth no se toca. La limpieza **exige** que al final quede activo solo el perfil personal. |
+| Formalizar producción y quitar la advertencia legítimamente | `visitas.settings.environment = 'produccion'` y la variable `ENVIRONMENT` del Worker. La app oculta la franja solo cuando el servidor informa `produccion`. No se cambia código. |
+| Conservar la infraestructura y US$0 | No se crean ni se borran proyectos, buckets, Workers ni servicios. |
+| Respaldo externo temporal, íntegro, verificado y recuperable | Paso 3 (ver §3). Se elimina **solo** tras la aceptación definitiva y con autorización. |
 
-**Lo que falta resolver:**
+## 2. Qué se limpia y qué se preserva
 
-1. **`pull` no filtra por entorno.** Un equipo que entra de nuevo descarga todo lo que esté en `visitas.records`. Por eso los registros de prueba deben salir de la tabla viva; basta con cambiar el entorno para que no vuelvan a subir, pero no para que dejen de bajar.
-2. **Los datos de prueba siguen en cada equipo.** Están en IndexedDB y en la cola. Cada equipo debe retirarlos con el flujo existente.
-3. **El orden es obligatorio.**
-   - Los equipos se retiran **antes** de cambiar el entorno del servidor.
-   - Después del cambio, la reautenticación con la identidad «desarrollo» ya no es posible, y un equipo que no se retiró queda bloqueado.
+| Ámbito | Se limpia | Se preserva |
+|---|---|---|
+| Supabase · `visitas` | Todo `records` (incluidas las eliminaciones lógicas), `blob_grants`, `blobs` y `quota_reservations`. Los perfiles sintéticos pasan a inactivos. | La estructura (esquemas, funciones, RLS) y `catalog_*` (Maestro). El perfil personal y sus asignaciones. `settings` (secreto y topes). **`ops_usage`**, que son los contadores reales de operaciones R2 del mes. **`audit`**, con una constancia añadida. **`change_seq`**, que no se reinicia. |
+| Supabase · Auth | — | Todo, incluidas la cuenta personal y las cuentas de otras aplicaciones del proyecto compartido |
+| R2 | Los objetos del manifiesto: originales de fotos y copias de prueba | El bucket y cualquier objeto fuera del manifiesto |
+| Worker | — | Código, secretos, CORS (`ALLOWED_ORIGINS`) y `ACCEPT_DOCUMENTS` desactivado. Solo cambia `ENVIRONMENT`. |
+| Cada equipo · IndexedDB `casur-visitas` | Registros, fotos, miniaturas, documentos, respaldos locales, cola, conflictos, confirmaciones, sesión, cursor y bloqueo | `deviceId` y las preferencias (mapa, GPS, favoritos) |
+| Cada equipo · fuera de Visitas | — | Los datos de los demás módulos, el Maestro, los catálogos, las geometrías, el aforo, los históricos y el Service Worker, que mantiene el funcionamiento offline |
 
-## 2. Inventario
+**Cálculo del almacenamiento, sin falsear el consumo:**
 
-Cifras de referencia de Work al 15-Dic: 11 registros, 24 archivos y 4 perfiles. **Deben actualizarse** con el paso 1 de la guía de Work. No las inventé ni las verifiqué hoy: no tengo acceso a QA.
+1. **Durante la transición.** Mientras los objetos sigan en R2 (entre los pasos 5 y 7), la base de bytes los incluye, porque siguen ocupando espacio.
+2. **Al terminar.** Una vez eliminados, `04_base_r2.sql` fija la base en lo que **mide el panel de R2**, descontando los originales operativos si ya hubiera alguno.
+3. **Contadores mensuales.** Los de operaciones (`ops_usage`) no se tocan.
 
-### 2.1 Servidor (Supabase, esquema `visitas`)
+## 3. Respaldo externo temporal
 
-| Objeto | Contenido | Clase | Destino en la transición |
+Se guarda **fuera** de Supabase y R2: en el equipo de Work y, en una copia, en el almacenamiento personal del propietario.
+
+| Pieza | Herramienta | Verificación |
+|---|---|---|
+| Volcado completo de `visitas` y `visitas_api` | `pg_dump` (DOCUMENTOS_WORK §2) | Restauración aislada con huella idéntica (`verificar-respaldo.mjs`). Es **secreto**, porque incluye `blob_secret`. |
+| Exportación dirigida | `02_exportar.sql` produce `exportacion.json` con registros, originales, posesiones, reservas, perfiles, base de bytes y huella MD5 | La limpieza exige que el estado coincida exactamente con ella (conteos, MD5 y última secuencia) |
+| Objetos de R2 | `r2-lote.mjs respaldar` y `verificar` | Cada archivo se verifica por SHA-256 y tamaño, y se guarda un informe JSON |
+| Cada equipo | «Exportar todo» en la app, más «Comprobar» | Instantánea ZIP v4 verificada; la retirada la exige |
+
+## 4. Orden de ejecución (obligatorio)
+
+| Paso | Quién | Acción | Si falla |
 |---|---|---|---|
-| `records` (visits, findings, followups, photos) | Registros. Incluye las **eliminaciones lógicas** (`deleted = true`). | Prueba u operativo, según el corte | Los de prueba se **mueven** a `visitas_archivo.records` (copia íntegra con MD5). Los operativos se quedan y se reclasifican. |
-| `change_seq` | Número de cambio; los cursores de los equipos dependen de él | Configuración | **No se reinicia** |
-| `blobs`, `blob_grants`, `quota_reservations`, `ops_usage` | Originales registrados, posesiones, reservas y uso mensual | Configuración y cuota | **No se tocan.** Así se mantiene veraz la cuota de R2 y la reversión es posible. |
-| `audit` | Bitácora | Trazabilidad | Se conserva y se agrega la constancia de la transición |
-| `settings` | `environment`, `blob_secret`, `r2_baseline_bytes`, topes | Configuración | Solo cambia `environment` de `desarrollo` a `produccion` |
-| `profiles`, `assignments` | Perfil personal (admin) y perfiles sintéticos | Configuración | Personal: intacto. Sintéticos: **se desactivan** (`active = false`), no se borran. |
-| `catalog_haciendas`, `catalog_suertes` | Catálogo del Maestro | Oficial | **No se tocan** |
-| `auth.users` (proyecto compartido) | Cuentas | Cuenta personal y otras apps | **No se tocan** |
+| 0 | Propietario | Autoriza. **Congelación:** desde aquí no se registra nada. | — |
+| 1 | Propietario | En cada equipo: «Sincronizar ahora» hasta tener 0 pendientes, 0 errores y 0 conflictos; descartar formularios abiertos; «Recuperar todos» en la cuarentena. | No seguir. El servidor no cambió nada. |
+| 2 | Work | `01_inventario.sql`, de solo lectura. Elegir `admin_id` y los perfiles sintéticos. | — |
+| 3 | Work y propietario | Respaldo (§3). En los equipos, el ZIP comprobado. | Sin respaldo verificado no se continúa. |
+| 4 | Propietario | En cada equipo: **Retirar datos del equipo**. | Si un equipo no puede retirarse, ver §5. **No pasar al paso 5.** |
+| 5 | Work | `03_limpieza.sql`: una transacción que se detiene sin cambios si algo difiere de la exportación. | Nada cambió. Repetir desde el paso 2 si la congelación se rompió. |
+| 6 | Work | `ENVIRONMENT=produccion` en el Worker y comprobar `/health`. | Sin riesgo para los datos: la app toma el entorno de la base. Reintentar. |
+| 7 | Work | `r2-lote.mjs eliminar --autorizado`. | Fallo parcial: repetir la orden, que es idempotente. Los objetos huérfanos no los usa ningún registro y siguen contados en la base transitoria. |
+| 8 | Work | `04_base_r2.sql` con los bytes que muestra el panel de R2. | Repetir con la medición corregida. |
+| 9 | Work y propietario | `05_verificacion.sql` (todo en `t`), `/health`, huella y panel de R2. En cada equipo: iniciar sesión; la app arranca **vacía** y **sin franja**. | Informar. No crear registros de validación. |
+| 10 | Propietario | **Primer registro operativo personal.** Validación real: un hallazgo con foto sin conexión, luego con conexión; aparece en la PC; Work confirma `environment = produccion`. | — |
+| 11 | Propietario | Aceptación definitiva. Con autorización, Work elimina el respaldo temporal y el propietario borra sus ZIP. | — |
 
-### 2.2 Cloudflare
+## 5. Fallos parciales entre Supabase, R2 y equipos
 
-| Objeto | Clase | Destino |
+| Situación | Efecto | Tratamiento |
 |---|---|---|
-| Objetos de R2 (`originales/xx/sha256`), incluidos los de prueba de conectividad | Prueba y operativos | **No se borra ningún objeto ni el bucket.** Los de prueba quedan como archivo, sin registro vivo que los use. |
-| Worker: código, secretos, `ALLOWED_ORIGINS` (CORS), `ACCEPT_DOCUMENTS` (desactivado) | Configuración | Sin cambios |
-| Variable `ENVIRONMENT` del Worker | Configuración | Pasa a `produccion`, para que `/health` y los metadatos de R2 coincidan con la base |
+| Un equipo no llega a 0 pendientes o no se retira | Ninguno en el servidor | Resolver los conflictos («usar la del servidor») y repetir. No limpiar Supabase mientras quede un equipo sin retirar. |
+| Un equipo tiene documentos de otra identidad (una cuenta sintética usada en ese equipo) | Esos documentos impiden el nuevo ingreso | Detectarlo en el paso 1. Antes de desactivar ese perfil, se entra con esa identidad y se retira. Si no es posible, ver la fila siguiente. |
+| Aparece después un equipo olvidado con datos viejos | No puede subirlos: el servidor rechaza el entorno anterior, su perfil sintético está inactivo y su identidad ya no coincide (OTHER_OWNER). Sus datos quedan solo en ese equipo. | Exportar el ZIP y, con autorización del propietario, borrar los datos del sitio en ese navegador. Ojo: eso borra también los datos locales de otros módulos de ese navegador. Opcional, con autorización: Work cierra todas las sesiones de la cuenta personal. |
+| La limpieza de Supabase falla | Transacción revertida: nada cambió | Corregir y repetir desde el paso 2 |
+| Supabase quedó limpio pero R2 a medias | Objetos huérfanos sin registros; la cuota sigue siendo correcta | Repetir `eliminar` |
+| Se eliminó en R2 algo que hacía falta | — | `r2-lote.mjs restaurar` desde el respaldo verificado |
+| Hay que deshacer todo | — | 1) `r2-lote.mjs restaurar`. 2) `06_recuperacion.sql` (registros idénticos, con un número de cambio nuevo). 3) `ENVIRONMENT=desarrollo`. 4) Los equipos vuelven a entrar. Se detiene si ya hay registros operativos. Último recurso: el `pg_dump`. |
 
-### 2.3 Cada equipo (teléfono y PC)
+## 6. Pruebas automatizadas
 
-| Ubicación | Contenido | Destino |
-|---|---|---|
-| IndexedDB `casur-visitas`: visits, findings, followups, photos | Registros y fotos de prueba | Respaldo ZIP y después **Retirar datos del equipo** |
-| documents, backups | Soportes documentales (solo locales) y respaldos | Los propios se retiran si un ZIP comprobado los cubre. Los de cuarentena se **conservan** y bloquean el nuevo ingreso, así que antes se usa «Recuperar todos». |
-| outbox, syncState | Cola de envío y confirmaciones | Debe quedar en 0 pendientes. La retirada la vacía. |
-| settings: sesión y cursor `since`, `deviceOwner`, `docReplay`, `localLock`, `lastSync*` | Identidad y cursores | Los borra la retirada |
-| settings: `deviceId` y preferencias (mapa, GPS, favoritos) | Configuración del equipo | Se conservan |
-| localStorage `casur-visitas-pendiente:*` | Formularios sin guardar | Deben quedar en 0: bloquean la retirada |
-| Fuera de la app: ZIP exportados y carpeta de documentos | Archivos del propietario | No se tocan; son el respaldo |
-| Datos de otros módulos, Maestro Central y catálogos | Oficiales | No se tocan |
+El archivo es `infra/visitas/tests/operacion-zafra.test.mjs`. Ejecuta `psql` real sobre PostgreSQL 16 y 17, con migraciones y propuestas como en QA, y un R2 simulado. Resultado: **8/8 en las dos versiones**.
 
-## 3. Estrategia recomendada
+1. El inventario y la exportación no cambian nada, y la exportación no contiene secretos ni correos.
+2. El respaldo de R2 se verifica por SHA-256, es idempotente, detecta y repara una copia dañada, y solo acepta el bucket de Visitas.
+3. La limpieza se detiene sin cambios si la congelación se rompe, si quedaría otro perfil activo o si se marca el perfil personal como sintético.
+4. Tras la limpieza:
+   - todo queda en cero, incluidas posesiones y reservas;
+   - los contadores mensuales y la auditoría (más la constancia) se conservan;
+   - la secuencia no se reinicia y los perfiles no se borran;
+   - `me()` informa `produccion` y la base de bytes transitoria es honesta;
+   - un cambio con el entorno anterior se **rechaza**;
+   - un perfil sintético ya no puede escribir;
+   - un equipo nuevo no recibe nada;
+   - la limpieza no puede repetirse.
+5. R2:
+   - la eliminación exige `--autorizado`;
+   - un fallo parcial se resuelve con un reintento;
+   - el objeto ajeno queda intacto.
+6. La base de bytes definitiva queda bien calculada y la verificación final da todo en `t`.
+7. La recuperación:
+   - se niega si ya hay registros operativos;
+   - restaura R2 y Supabase de forma idéntica: perfiles, reservas y entorno incluidos;
+   - los equipos vuelven a recibir los registros.
 
-**Opción A (recomendada): formalizar el mismo backend como entorno operativo personal.**
+## 7. Riesgos residuales
 
-- Cuesta US$0, sin servicios nuevos.
-- Conserva la autenticación, la cuenta personal, el CORS, el catálogo y toda la configuración que ya funciona.
-- Los datos de prueba se **archivan**: no se destruyen.
-
-| Opción | Ventaja | Por qué no se recomienda |
-|---|---|---|
-| B. Proyecto Supabase, bucket y Worker nuevos | Separación física total | Hay que repetir migraciones, propuestas, secretos, CORS y catálogo. El plan Free limita la cantidad de proyectos, y el nuevo se pausa por inactividad igual que el actual. Hay más puntos de falla el día del corte. |
-| C. Solo filtrar por entorno en el SQL de `pull` | No mueve datos | Cambia el código del servidor y deja los datos de prueba vivos. Una edición de un id antiguo devolvería datos de prueba como «conflicto». |
-
-**Corte:** es el instante desde el que todo lo registrado es operativo. La propuesta es **19-Dic-2026 00:00 de Managua = `2026-12-19T06:00:00Z`**, a confirmar.
-
-- La «fecha efectiva» de un registro es la más antigua entre su llegada al servidor y su creación en el equipo.
-- Lo capturado sin conexión antes del corte es de prueba, aunque se haya enviado después.
-- El inventario lista todo, registro por registro, para que el propietario confirme. Los casos puntuales se corrigen con `conservar` y `archivar`.
-
-**Si hoy se registran operaciones reales antes de terminar la transición:** se registran con normalidad, después del corte, y se sincronizan.
-
-- Quedan clasificadas como operativas y no se archivan.
-- Tras la retirada y el nuevo ingreso, el equipo las vuelve a descargar con sus fotos.
-- La única regla: **no hacer pruebas después del corte.**
-
-## 4. Procedimiento de transición
-
-Cada fase termina en un punto de control.
-
-| Fase | Quién | Qué | Reversible |
-|---|---|---|---|
-| **0. Autorización** | Propietario | Confirma el corte, la lista de equipos, los perfiles sintéticos que se desactivan y si algún documento local de prueba debe conservarse. Autoriza las fases 4 y 5. | — |
-| **1. Inventario** | Work (servidor), propietario (equipos) | `01_inventario.sql`, de solo lectura. En cada equipo, en «Datos»: anotar registros, fotos, documentos, cuarentena, respaldos, cola y formularios. El propietario revisa la lista F y confirma `a_archivar`. | No cambia nada |
-| **2. Respaldo** | Work y propietario | Servidor: `pg_dump` de `visitas` y `visitas_api`, huella y restauración aislada verificada (`verificar-respaldo.mjs`); conteo de objetos y bytes de R2. Equipos: «Exportar todo» y comprobar el ZIP. Guardar copias en dos lugares. | No cambia nada |
-| **3. Congelamiento** | Propietario | No registrar nada desde aquí hasta la fase 6 (alrededor de 1 hora). | — |
-| **4. Retiro en equipos** | Propietario | En cada equipo: «Sincronizar ahora» hasta 0 pendientes, 0 errores y 0 conflictos; «Recuperar todos» en la cuarentena; ZIP comprobado; **Retirar datos del equipo**. | Sí: con el ZIP («Restaurar respaldo») o volviendo a entrar en «desarrollo» antes de la fase 5 |
-| **5. Transición del servidor** | Work | `02_transicion.sql` en **una transacción**. Se detiene sin cambiar nada si el conteo no coincide con el inventario. Después, variable `ENVIRONMENT=produccion` del Worker. | Sí: `03_reversion.sql` |
-| **6. Verificación** | Work y propietario | `04_verificacion.sql` (todo `ok = true`) y `/health` con `produccion`. En cada equipo: iniciar sesión, la app arranca **vacía** y **sin franja**. Luego el primer registro real con foto, sin conexión y después con conexión; aparece en la PC; Work confirma `environment = produccion`. | — |
-| **7. Operación** | Propietario | Se inicia el registro real de la zafra. Respaldo semanal (§6). | — |
-
-## 5. Mecanismo de reversión
-
-| Momento | Cómo se revierte |
-|---|---|
-| Antes de la fase 5 | El servidor no cambió. En el equipo: volver a iniciar sesión (descarga lo del servidor) o «Restaurar respaldo» con el ZIP. |
-| Después de la fase 5 | `03_reversion.sql`. Devuelve los registros archivados **idénticos**, con un número de cambio nuevo para que los equipos los reciban; reactiva los perfiles y, con `restaurar_entorno=si`, vuelve a `desarrollo`. Work también restaura `ENVIRONMENT`. El archivo se conserva. Los equipos que ya entraron en «producción» deben retirarse antes de volver a «desarrollo». |
-| Pérdida grave de la base | Restaurar el `pg_dump` (DOCUMENTOS_WORK §2). Pisa lo registrado después, así que requiere una autorización específica. |
-
-El ensayo en aislamiento es `infra/visitas/tests/operacion-zafra.test.mjs`. Corre `psql` real sobre PostgreSQL 16 y 17, con migraciones y propuestas, y pasa 6/6. Cubre:
-
-- el inventario no cambia nada;
-- con un conteo distinto, la transición se detiene sin cambios;
-- la transición archiva incluidas las eliminaciones lógicas, sin tocar originales, posesiones ni catálogo, y no reinicia la secuencia;
-- `me()` informa `produccion`;
-- un cambio sellado «desarrollo» se **rechaza**;
-- un equipo nuevo descarga solo lo operativo;
-- los perfiles sintéticos quedan sin acceso y el archivo es inaccesible por la API;
-- no se puede aplicar dos veces;
-- la reversión devuelve los 6 registros idénticos.
-
-## 6. Riesgos residuales y recomendaciones
-
-- **Equipo olvidado con sesión «desarrollo»:**
-  - no puede volver a subir datos de prueba, porque el servidor los rechaza;
-  - pero sí descarga los operativos y seguirá mostrando la franja de desarrollo.
-  - Hay que retirarlo. Si ya no puede, por haberse hecho fuera de orden, el único recurso es que el propietario borre los datos del sitio en el navegador, después de exportar el ZIP. No hay botón de borrado forzado.
-  - Opcional, con autorización: Work cierra todas las sesiones de la cuenta personal en Auth.
-- **Clasificación por fecha:** un reloj de equipo mal ajustado puede clasificar mal un registro. Por eso existe la revisión de la lista F.
-- **Supabase Free:**
-  - no ofrece respaldos descargables automáticos;
-  - pausa el proyecto tras una semana sin actividad.
-  - Recomendación: un `pg_dump` semanal (Work) y un ZIP semanal desde el teléfono.
-- **Nombres heredados:** `casur-visitas-14-qa` y `…-originales-desarrollo` quedan como están. Es solo estético: el entorno lo define `visitas.settings`.
-- **Sin sincronización documental remota:** los soportes siguen siendo solo locales y pasan entre PC y teléfono por ZIP.
-
-## 7. Confirmaciones que necesito del propietario
-
-1. **Corte:** ¿el 19-Dic-2026 00:00 de Managua? ¿Ya registró algo real hoy?
-2. **Equipos:** ¿cuáles usaron la app? (teléfono, PC, otros navegadores)
-3. **Sintéticos:** ¿desactivar todos los perfiles sintéticos y dejar activo solo el personal?
-4. **Documentos locales:** ¿alguno de prueba debe conservarse? Si es así, se guarda en el ZIP y se vuelve a adjuntar después.
-5. **Autorizaciones:** fase 4 (retiro en equipos) y fase 5 (transición del servidor).
+- **Ejecución real.** Las pruebas no certifican Supabase y Cloudflare reales; las órdenes de Wrangler (`r2 object get|delete|put --remote`) se ensayaron contra un simulador. Por eso el respaldo se verifica antes de eliminar, cada eliminación se comprueba después y todo es repetible.
+- **Supabase Free.** No ofrece respaldos descargables automáticos y pausa el proyecto tras una semana sin uso. Recomendación: un `pg_dump` semanal y un ZIP semanal.
+- **Nombres heredados.** `casur-visitas-14-qa` y `…-originales-desarrollo` quedan como están. Es solo estético.
+- **Soportes documentales.** Siguen siendo solo locales. La sincronización documental remota sigue desactivada.

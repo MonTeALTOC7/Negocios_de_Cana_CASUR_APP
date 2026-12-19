@@ -1,8 +1,8 @@
--- PASO 5b: base de bytes DEFINITIVA, después de eliminar en R2 (paso 5) los objetos de prueba.
--- bytes_bucket = bytes que muestra el panel de R2 para el bucket después de la eliminación (objetos ajenos al
--- manifiesto que se hayan conservado, p. ej. pruebas de conectividad anteriores a Visitas). Ejecutar ANTES del primer
--- registro operativo; si ya hay originales operativos, se descuentan para no contarlos dos veces.
---   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v bytes_bucket=N -f infra/visitas/operacion/04_base_r2.sql
+-- PASO 9: base de bytes DEFINITIVA, después de eliminar en R2 (paso 8) los objetos de prueba.
+-- bytes_bucket = «bytes_restantes» del informe de inventario de R2 posterior a la eliminación (r2-lote.mjs inventario),
+-- contrastado con el panel de R2: objetos que quedan en el bucket (huérfanos inventariados y ajenos, que NO se eliminan
+-- automáticamente). Ejecutar ANTES del primer registro operativo; si ya hubiera originales operativos, se descuentan.
+--   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v bytes_bucket=N -f infra/visitas/operacion/05_base_r2.sql
 \set ON_ERROR_STOP on
 \pset footer off
 begin;
@@ -11,7 +11,7 @@ create temp table param on commit drop as select :'bytes_bucket'::bigint as byte
 do $$
 declare v bigint := (select bytes from param) - coalesce((select sum(size) from visitas.blobs), 0);
 begin
-  if (select value from visitas.settings where key = 'environment') <> 'produccion' then raise exception 'Primero la limpieza (paso 4).'; end if;
+  if (select value from visitas.settings where key = 'environment') <> 'produccion' then raise exception 'Primero la limpieza (paso 6).'; end if;
   if not exists (select 1 from visitas.audit where action = 'limpieza-puesta-en-operacion') then raise exception 'No consta la limpieza.'; end if;
   if v < 0 then raise exception 'bytes_bucket es menor que los originales registrados: revisar la medición.'; end if;
   update visitas.settings set value = v::text where key = 'r2_baseline_bytes';

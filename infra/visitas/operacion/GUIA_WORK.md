@@ -1,8 +1,15 @@
-# Guía para ChatGPT Work · Limpieza integral y puesta en operación (Zafra 2026/2027)
+# Guía para ChatGPT Work · Limpieza integral y puesta en operación (Zafra 2026/2027) · Revisión 3
 
-Plan, decisiones y tratamiento de fallos: [`docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`](../../../docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md).
+El plan, las respuestas a la auditoría y el tratamiento de fallos están en [`docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`](../../../docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md).
 
-**Cada paso destructivo (5, 7 y la eliminación del respaldo) requiere la autorización expresa del propietario.** Los pasos 2, 3 y 9 son de solo lectura.
+## Estado de las autorizaciones
+
+| Pasos | Tipo | Estado |
+|---|---|---|
+| 2 y 3 | Inventario y respaldo, de solo lectura | **Autorizados** |
+| 5, 6 y 8 | Destructivos | Requieren una **autorización expresa nueva** del propietario |
+| Eliminación del respaldo | Destructivo | Requiere una **autorización expresa nueva** del propietario |
+| 7, 9, 10 y 11 | Siguen a los destructivos | Se ejecutan solo después de ellos |
 
 ## Prohibido
 
@@ -13,105 +20,164 @@ Plan, decisiones y tratamiento de fallos: [`docs/VISITAS_PUESTA_OPERACION_ZAFRA_
 - Activar `ACCEPT_DOCUMENTS`.
 - Reiniciar `change_seq` u `ops_usage`.
 - Crear registros de validación.
-- Publicar secretos, cadenas de conexión o correos.
+- **Borrar objetos huérfanos o ajenos de R2.** Solo se informan.
+- Publicar secretos, cadenas de conexión, tokens o correos.
 
 ## Requisitos
 
-- **`psql` 17 o superior**, con la conexión directa del proyecto `fbatjsbdybliradxjhdm` en la variable `VISITAS_QA_DB_URL`.
-- **Node 22.**
-- **Wrangler** autenticado en la cuenta de Cloudflare de Visitas.
-- **Repositorio:** rama `claude/visitas-puesta-operacion-zafra`; ejecutá todo desde la raíz.
-- **Carpeta de respaldo `$R`.** Debe estar fuera del repositorio, en tu equipo. Después se copia al almacenamiento del propietario.
-- **Bucket `$B`:** `casur-visitas-originales-desarrollo`. La herramienta rechaza cualquier otro.
+### Herramientas
 
-## Paso 2 · Inventario (después de que el propietario confirme la congelación y 0 pendientes en todos sus equipos)
+- **`psql` 17 o superior**, con la conexión directa del proyecto `fbatjsbdybliradxjhdm` en `VISITAS_QA_DB_URL`.
+- **Node 22.**
+- **AWS CLI v2** (gratuita). Se usa la API S3 de R2 porque Wrangler no lista objetos ni lee metadatos.
+
+### Token de API de R2
+
+Crealo en el panel de Cloudflare: R2, «Manage R2 API Tokens».
+
+- **Permiso:** «Object Read & Write», **solo** sobre el bucket `casur-visitas-originales-desarrollo`.
+- **Duración:** temporal. Se **revoca** en el paso 12 o si el proceso se abandona.
+- **Dónde guardarlo:** nunca en el repositorio, en un informe ni en el chat. Solo en variables de la terminal:
+
+```bash
+export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… R2_ENDPOINT=https://<id de cuenta>.r2.cloudflarestorage.com
+```
+
+### Repositorio y carpetas
+
+- **Repositorio:** rama `claude/visitas-puesta-operacion-zafra`. Ejecutá todo desde la raíz.
+- **`$R`:** carpeta de respaldo, fuera del repositorio.
+- **`$B`:** `casur-visitas-originales-desarrollo`. La herramienta rechaza cualquier otro bucket.
+
+### Vencimiento JWT
+
+Anotá el **vencimiento JWT** del proyecto, en segundos: Supabase, Authentication, Sessions o JWT expiry. Por defecto es 3600. Es `jwt_exp_segundos`.
+
+## Paso 2 · Inventario (autorizado; después de la congelación y con 0 pendientes en los equipos)
 
 ```bash
 psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -f infra/visitas/operacion/01_inventario.sql > "$R/inventario.txt"
 ```
 
-- Entregá `inventario.txt` al propietario. No contiene correos ni secretos.
-- **Sección B:** anotá el `user_id` del perfil personal (`admin_id`) y la lista de **todos** los demás perfiles activos o inactivos (`sinteticos`). Confirmá la lista con el propietario.
+Qué revisar:
 
-## Paso 3 · Respaldo externo temporal (solo lectura)
+- **Sección B:** `admin_id` (el perfil personal), los **demás** perfiles (`sinteticos`) y la columna `sesiones_auth`. Confirmá la lista con el propietario.
+- **Sección G:** las huellas SHA-256, que son solo informativas en este paso.
 
-1. **Volcado:** `pg_dump` y huella según `infra/visitas/DOCUMENTOS_WORK.md` §2. Verificá con `PG_VERSION=17 node infra/visitas/tools/verificar-respaldo.mjs`, que debe responder «Restauración verificada». El volcado es **secreto**.
-2. **Exportación dirigida:**
+## Paso 3 · Respaldo externo temporal (autorizado; solo lectura)
+
+1. **Volcado.** Hacé el `pg_dump` y su huella según `infra/visitas/DOCUMENTOS_WORK.md` §2. Verificalo con:
+   ```bash
+   PG_VERSION=17 node infra/visitas/tools/verificar-respaldo.mjs
+   ```
+   Debe responder «Restauración verificada». El volcado es **secreto**.
+2. **Exportación con huellas.**
    ```bash
    psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v salida="$R/exportacion.json" -f infra/visitas/operacion/02_exportar.sql
    ```
    ```bash
-   node infra/visitas/operacion/r2-lote.mjs parametros "$R/exportacion.json"
+   node infra/visitas/operacion/r2-lote.mjs parametros "$R/exportacion.json" > "$R/parametros.txt"
    ```
-   La segunda orden imprime los parámetros `-v …` del paso 5 y el tamaño del manifiesto.
-3. **Objetos de R2:**
+   `parametros.txt` contiene los `-v huellas=… -v seq_congelacion=…` del paso 6 y el SHA-256 de `exportacion.json`.
+3. **Inventario de R2 «antes».** Cubre todo el bucket y clasifica manifiesto, huérfanos y ajenos.
+   ```bash
+   node infra/visitas/operacion/r2-lote.mjs inventario "$R/exportacion.json" "$R" --bucket "$B" --nombre antes
+   ```
+4. **Objetos y metadatos.**
    ```bash
    node infra/visitas/operacion/r2-lote.mjs respaldar "$R/exportacion.json" "$R" --bucket "$B"
    ```
    ```bash
    node infra/visitas/operacion/r2-lote.mjs verificar "$R/exportacion.json" "$R"
    ```
-   - Las dos deben terminar con código 0, sin «con problema».
-   - Una reserva `ausente-en-r2` es normal: corresponde a una carga incompleta.
-   - Si algo falla, repetí `respaldar`: solo vuelve a descargar lo que falte.
-4. **Panel de R2:** anotá la cantidad de objetos y los bytes del bucket (medición «antes»).
-5. **Copia:** copiá `$R` (volcado, `exportacion.json`, `objetos/` e informes) al almacenamiento del propietario.
+   - Las dos órdenes deben terminar con código 0.
+   - Una reserva `ausente-en-r2` es normal: corresponde a una carga que no terminó.
+   - Si algo falla, repetí `respaldar`. Es idempotente.
+5. **Copia.** Copiá `$R` completo al almacenamiento del propietario.
 
-## Paso 5 · Limpieza de Supabase
+Informá los huérfanos que aparezcan en `inventario-r2-antes.json`. **No los borres.**
 
-Antes de empezar, el propietario confirma que **todos** sus equipos completaron «Retirar datos del equipo».
+## Paso 5 · Cierre de sesiones (requiere autorización; después del paso 4 en todos los equipos)
 
 ```bash
-psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 <parámetros impresos en el paso 3> -v admin_id='<uuid personal>' -v sinteticos='<uuid>,<uuid>,…' -f infra/visitas/operacion/03_limpieza.sql
+psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -f infra/visitas/operacion/03_cerrar_sesiones.sql
 ```
 
-- Es una sola transacción.
-- Si responde «congelación rota», «Quedaría activo un perfil…» u otro error, **no cambió nada**. Avisá y volvé al paso 2.
+- Cierra las sesiones de todos los usuarios de Visitas, incluida la cuenta personal. La cuenta no cambia.
+- Esas cuentas también quedan desconectadas en otras aplicaciones del mismo proyecto.
+- **Esperá `jwt_exp_segundos` + 120 s** antes del paso 6. La limpieza lo comprueba y, si es antes, responde cuánto falta.
+- Durante la espera, nadie inicia sesión en Visitas.
 
-## Paso 6 · Worker
+## Paso 6 · Limpieza de Supabase (requiere autorización)
 
-En el panel de Cloudflare, en Workers, `casur-visitas-14-qa`, Settings, Variables:
+```bash
+psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 <los -v de parametros.txt> -v admin_id='<uuid personal>' -v sinteticos='<uuid>,<uuid>,…' -v jwt_exp_segundos=<N> -f infra/visitas/operacion/04_limpieza.sql
+```
 
-- Cambiá `ENVIRONMENT` a `produccion`.
-- No toques nada más.
+Es una sola transacción. Si responde con un error, **no cambió nada**:
+
+| Error | Qué hacer |
+|---|---|
+| «El contenido difiere de la exportación aprobada» o «congelación rota» | Volvé al paso 2: nuevo inventario y nueva exportación |
+| «Esperar a que venzan los tokens: faltan N s» | Esperá el tiempo indicado y repetí |
+| «Hay N sesiones abiertas…» | Alguien inició sesión. Repetí el paso 5 y la espera. |
+| «Quedaría activo un perfil distinto del personal» | Completá `sinteticos` con el propietario |
+
+Guardá el bloque «Resultado».
+
+## Paso 7 · Worker
+
+En el panel de Cloudflare: Workers, `casur-visitas-14-qa`, Settings, Variables.
+
+- Cambiá `ENVIRONMENT` a `produccion`. Nada más.
 - Comprobá que `GET /health` responde `"environment":"produccion"`.
 
-## Paso 7 · Eliminación en R2
+## Paso 8 · Eliminación en R2 (requiere autorización)
 
 ```bash
 node infra/visitas/operacion/r2-lote.mjs eliminar "$R/exportacion.json" "$R" --bucket "$B" --autorizado
 ```
 
-- **Cómo trabaja la herramienta:**
-  - elimina solo lo que tiene una copia verificada;
-  - después de cada eliminación comprueba que el objeto ya no existe;
-  - escribe `informe-eliminacion.json`.
-- **Si informa pendientes:** repetí la orden; es idempotente.
-- **Medición «después»:** anotá en el panel de R2 los objetos y bytes restantes; deben ser solo los ajenos al manifiesto. Si quedan objetos `originales/…` que no están en el manifiesto, **no los borres**: informalos.
+- Elimina solo los objetos con copia y metadatos verificados, y después comprueba que ya no existen.
+- Termina con el inventario `inventario-r2-despues-de-eliminar.json`.
+- Si informa pendientes, repetí la orden. Es idempotente.
+- Los huérfanos y los ajenos **se informan, no se borran**.
 
-## Paso 8 · Base de bytes definitiva
+## Paso 9 · Base de bytes definitiva
 
-```bash
-psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v bytes_bucket=<bytes del panel después> -f infra/visitas/operacion/04_base_r2.sql
-```
-
-## Paso 9 · Verificación (solo lectura)
+Usá `bytes_restantes` del inventario posterior y contrastalo con el panel de R2:
 
 ```bash
-psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v admin_id='<uuid personal>' -f infra/visitas/operacion/05_verificacion.sql
+psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v bytes_bucket=<bytes_restantes> -f infra/visitas/operacion/05_base_r2.sql
 ```
 
-- Todas las filas deben decir `t`.
-- Repetí la huella: `records` debe ser null, `blobs` 0, y `catalogo` igual a la anterior.
-- No crees registros.
+## Paso 10 · Verificación (solo lectura)
 
-Después del **primer registro operativo del propietario**, confirmá:
+```bash
+psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v admin_id='<uuid personal>' -f infra/visitas/operacion/06_verificacion.sql
+```
+
+```bash
+node infra/visitas/operacion/r2-lote.mjs inventario "$R/exportacion.json" "$R" --bucket "$B" --nombre control
+```
+
+Qué esperar:
+
+- **Verificación:** todas las filas en `t`, con las huellas en cero.
+- **Inventario de control:** 0 objetos del manifiesto. Cualquier huérfano nuevo se informa.
+- **No crees registros.**
+
+Después del **primer registro operativo** del propietario, confirmá:
 
 ```sql
 select store, environment, count(*) from visitas.records group by 1, 2;
 ```
 
-Todo debe estar en `produccion`.
+Todo debe estar en `produccion`. Para un inventario de control posterior, exportá los originales vigentes y pasalos con `--vigentes`:
+
+```bash
+psql "$VISITAS_QA_DB_URL" -X -At -c "select coalesce(json_agg(sha256), '[]') from visitas.blobs" > "$R/vigentes.json"
+```
 
 ## Recuperación (solo con autorización, y solo si todavía no hay registros operativos)
 
@@ -120,27 +186,38 @@ node infra/visitas/operacion/r2-lote.mjs restaurar "$R/exportacion.json" "$R" --
 ```
 
 ```bash
-psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v entrada="$R/exportacion.json" -v admin_id='<uuid personal>' -v restaurar_entorno=si -f infra/visitas/operacion/06_recuperacion.sql
+psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v entrada="$R/exportacion.json" -v admin_id='<uuid personal>' -v restaurar_entorno=si -f infra/visitas/operacion/07_recuperacion.sql
 ```
 
-Después, volvé `ENVIRONMENT` a `desarrollo` en el Worker. El último recurso es restaurar el `pg_dump`.
+- `restaurar` verifica cada objeto descargándolo y comparando el SHA-256 y los metadatos.
+- La recuperación exige huellas idénticas a las de la exportación.
+- Después, volvé `ENVIRONMENT` a `desarrollo` en el Worker.
+- Último recurso: el `pg_dump`.
 
 ## Informe para el propietario
 
-Entregá, por paso:
+Sin secretos, tokens, cadenas de conexión ni correos.
 
-- el inventario;
-- la huella y la verificación del volcado;
-- la salida de `parametros`;
-- los informes de `respaldar`, `verificar` y `eliminar`;
-- las mediciones de R2 antes y después;
-- el «Resultado» de la limpieza;
-- el estado de los bytes;
-- la verificación final;
-- el `/health`.
+- `inventario.txt`
+- La verificación del volcado
+- `parametros.txt`, con las huellas y el SHA-256 de la exportación
+- `inventario-r2-antes.json`
+- Los informes de `respaldar` y `verificar`
+- La salida del cierre de sesiones y la hora en que se ejecutó
+- El «Resultado» de la limpieza
+- El `/health`
+- El informe de eliminación y `inventario-r2-despues-de-eliminar.json`
+- El estado de los bytes
+- La verificación final
+- `inventario-r2-control.json`
+- La lista de huérfanos, si los hay
 
-Sin secretos, cadenas de conexión ni correos.
+## Paso 12 · Cierre
 
-## Eliminación del respaldo temporal
+Solo tras la aceptación definitiva y con autorización expresa:
 
-Solo tras la aceptación definitiva del propietario y con su autorización expresa: borrá `$R` de tu equipo y confirmá. El propietario borra su copia y los ZIP de sus equipos.
+1. Borrá `$R` de tu equipo.
+2. **Revocá el token de API de R2.**
+3. Confirmá ambas cosas al propietario.
+
+El propietario borra su copia y los ZIP de sus equipos.

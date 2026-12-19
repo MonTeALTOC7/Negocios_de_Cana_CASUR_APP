@@ -1,19 +1,21 @@
--- PASO 2a: EXPORTACIÓN externa de todo lo que la limpieza retirará (solo lectura). Es la base de la RECUPERACIÓN
--- dirigida (06_recuperacion.sql) y del manifiesto de R2 (r2-lote.mjs). No incluye blob_secret ni correos.
+-- PASO 3b: EXPORTACIÓN externa de todo lo que la limpieza retirará (solo lectura). Base de la RECUPERACIÓN dirigida
+-- (07_recuperacion.sql) y del manifiesto de R2 (r2-lote.mjs). Incluye las huellas SHA-256 del contenido completo
+-- (_huellas.sql) que la limpieza exigirá idénticas. No incluye blob_secret ni correos.
 -- Complementa, no reemplaza, el pg_dump verificado (DOCUMENTOS_WORK §2).
---   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v salida=/ruta/respaldo/exportacion.json -f infra/visitas/operacion/02_exportar.sql
+--   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v salida="$R/exportacion.json" -f infra/visitas/operacion/02_exportar.sql
 \set ON_ERROR_STOP on
-begin transaction read only;
+begin transaction isolation level repeatable read read only;   -- una sola instantánea para huellas y datos
+\ir _huellas.sql
 \pset format unaligned
 \pset tuples_only on
 \o :salida
 select jsonb_build_object(
-  'formato', 'casur-visitas-exportacion-1', 'generado', now(), 'servidor', current_setting('server_version'),
+  'formato', 'casur-visitas-exportacion-2', 'generado', now(), 'servidor', current_setting('server_version'),
   'entorno', (select value from visitas.settings where key = 'environment'),
   'r2_baseline_bytes', (select value from visitas.settings where key = 'r2_baseline_bytes'),
   'change_seq', (select last_value from visitas.change_seq),
   'seq_congelacion', coalesce((select max(seq) from visitas.records), 0),
-  'registros_md5', (select md5(coalesce(string_agg(store || ':' || id || ':' || rev || ':' || md5(data::text), ',' order by store, id), '')) from visitas.records),
+  'huellas', :'huellas_actuales'::jsonb,
   'records', coalesce((select jsonb_agg(jsonb_build_object('store', store, 'id', id, 'rev', rev, 'data', data, 'owner_id', owner_id, 'environment', environment,
       'deleted', deleted, 'device_id', device_id, 'seq', seq, 'created_at', created_at, 'updated_at', updated_at) order by seq) from visitas.records), '[]'),
   'blobs', coalesce((select jsonb_agg(jsonb_build_object('sha256', sha256, 'size', size, 'content_type', content_type, 'uploaded_by', uploaded_by, 'uploaded_at', uploaded_at) order by sha256) from visitas.blobs), '[]'),

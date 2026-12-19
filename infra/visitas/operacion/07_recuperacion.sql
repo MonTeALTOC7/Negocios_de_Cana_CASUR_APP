@@ -1,10 +1,10 @@
--- RECUPERACIÓN dirigida desde la exportación del paso 2a (solo con autorización expresa). Devuelve registros
--- (idénticos, con número de cambio NUEVO para que los equipos los reciban), originales registrados, posesiones,
--- reservas, estado de perfiles, base de bytes y, con restaurar_entorno=si, el entorno «desarrollo».
--- ANTES: restaurar los objetos de R2 con «node r2-lote.mjs restaurar» (si no, las fotos quedan sin original).
--- Se detiene si ya hay registros operativos (no mezcla pruebas con operación). Fallback total: pg_dump (DOCUMENTOS_WORK §2).
---   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v entrada=/ruta/respaldo/exportacion.json -v admin_id=<uuid> \
---     -v restaurar_entorno=si -f infra/visitas/operacion/06_recuperacion.sql
+-- RECUPERACIÓN dirigida desde la exportación del paso 3b (solo con autorización expresa). Devuelve registros (idénticos,
+-- con número de cambio NUEVO para que los equipos los reciban), originales, posesiones, reservas, estado de perfiles,
+-- base de bytes y, con restaurar_entorno=si, el entorno «desarrollo». Al final exige huellas SHA-256 IDÉNTICAS a las de
+-- la exportación. ANTES: «r2-lote.mjs restaurar» (objetos + metadatos, verificados por descarga y SHA-256).
+-- Se detiene si ya hay registros (no mezcla pruebas con operación). Fallback total: pg_dump (DOCUMENTOS_WORK §2).
+--   psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -v entrada="$R/exportacion.json" -v admin_id=<uuid> \
+--     -v restaurar_entorno=si -f infra/visitas/operacion/07_recuperacion.sql
 \set ON_ERROR_STOP on
 \pset footer off
 \set datos `cat :'entrada'`
@@ -18,9 +18,9 @@ do $$
 declare p record;
 begin
   select * into p from param;
-  if p.j ->> 'formato' is distinct from 'casur-visitas-exportacion-1' then raise exception 'El archivo no es una exportación válida.'; end if;
+  if p.j ->> 'formato' is distinct from 'casur-visitas-exportacion-2' then raise exception 'El archivo no es una exportación válida (formato 2).'; end if;
   if exists (select 1 from visitas.records) then raise exception 'Ya hay registros (operativos): la recuperación no los mezcla con pruebas. Decidir con el propietario.'; end if;
-  if exists (select 1 from visitas.blobs b where b.sha256 in (select x ->> 'sha256' from jsonb_array_elements(p.j -> 'blobs') x)) then raise exception 'Algún original ya está registrado.'; end if;
+  if exists (select 1 from visitas.blobs) or exists (select 1 from visitas.quota_reservations) then raise exception 'Ya hay originales o reservas vigentes: revisar antes de recuperar.'; end if;
   if not exists (select 1 from visitas.profiles where user_id = p.admin_id and role = 'admin' and active) then raise exception 'admin_id no es un administrador activo.'; end if;
 end $$;
 
@@ -45,12 +45,15 @@ insert into visitas.audit (user_id, action, detail)
 select admin_id, 'recuperacion-exportacion', jsonb_build_object('registros', jsonb_array_length(j -> 'records'), 'originales', jsonb_array_length(j -> 'blobs'),
   'entorno', (select value from visitas.settings where key = 'environment')) from param;
 
+\ir _huellas.sql
+create temp table recuperado on commit drop as select :'huellas_actuales'::jsonb as h;
 do $$
+declare v_act jsonb := (select h from recuperado); v_exp jsonb := (select j -> 'huellas' from param);
 begin
-  if (select md5(coalesce(string_agg(store || ':' || id || ':' || rev || ':' || md5(data::text), ',' order by store, id), '')) from visitas.records)
-     is distinct from (select j ->> 'registros_md5' from param) then raise exception 'Los registros recuperados no son idénticos a la exportación.'; end if;
+  if v_act <> v_exp then raise exception 'Lo recuperado no es idéntico a la exportación (huellas SHA-256: % / %).', v_act, v_exp; end if;
 end $$;
 \echo '== Resultado'
 select (select count(*) from visitas.records) as registros, (select count(*) from visitas.blobs) as originales,
-       (select value from visitas.settings where key = 'environment') as entorno, (select count(*) from visitas.profiles where active) as perfiles_activos;
+       (select value from visitas.settings where key = 'environment') as entorno, (select count(*) from visitas.profiles where active) as perfiles_activos,
+       :'huellas_actuales'::jsonb as huellas;
 commit;

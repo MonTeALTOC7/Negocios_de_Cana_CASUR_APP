@@ -60,7 +60,15 @@ function s3(op, args) {
   const r = spawnSync(cmd, [...pre, 's3api', op, ...args, '--endpoint-url', process.env.R2_ENDPOINT, '--region', 'auto', '--output', 'json'], {encoding: 'utf8', maxBuffer: 256 << 20});
   const out = (r.stdout || '') + (r.stderr || '');
   let json = null; try { json = r.stdout?.trim() ? JSON.parse(r.stdout) : {}; } catch { /* sin JSON */ }
-  return {ok: r.status === 0, notFound: r.status !== 0 && /\(404\)|Not Found|NoSuchKey|does not exist/i.test(out), json, out: out.slice(-400)};
+  const denied = r.status !== 0 && /\(403\)|AccessDenied|Forbidden|Unauthorized|\(401\)|InvalidAccessKeyId|SignatureDoesNotMatch/i.test(out);
+  if (denied) fail(`R2 denegó «${op}» (permisos o credenciales). No se continúa y no se cambió nada más. El token de API de R2 necesita «Object Read & Write» sobre el bucket de Visitas (lectura basta para inventario y respaldo). Detalle: ${out.slice(-300).trim()}`, 3);
+  return {ok: r.status === 0, notFound: r.status !== 0 && !/NoSuchBucket/i.test(out) && /\(404\)|Not Found|NoSuchKey|does not exist/i.test(out), json, out: out.slice(-400)};
+}
+// Antes de cualquier orden sobre objetos: el bucket existe y es accesible (un HEAD a un bucket inexistente también da 404
+// y se confundiría con «objeto ausente»). Permisos denegados → se detiene (código 3) sin tocar nada.
+function preflight(bucket) {
+  const r = s3('list-objects-v2', ['--bucket', bucket, '--max-keys', '1', '--no-paginate']);
+  if (!r.ok) fail('no se pudo acceder al bucket ' + bucket + ': ' + r.out.trim());
 }
 const head = (bucket, key) => s3('head-object', ['--bucket', bucket, '--key', key, '--checksum-mode', 'ENABLED']);
 const getTo = (bucket, key, file) => s3('get-object', ['--bucket', bucket, '--key', key, '--checksum-mode', 'ENABLED', file]);
@@ -123,6 +131,7 @@ function main(argv) {
   }
   const bucket = opt('--bucket');
   if (!bucket || !BUCKET.test(bucket)) fail('--bucket debe ser el bucket de originales de Visitas (casur-visitas-originales…)');
+  preflight(bucket);
 
   if (cmd === 'inventario') {
     const vig = opt('--vigentes') ? JSON.parse(fs.readFileSync(opt('--vigentes'), 'utf8')) : [];

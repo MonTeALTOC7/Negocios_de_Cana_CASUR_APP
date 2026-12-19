@@ -1,6 +1,6 @@
 # Visitas · Puesta en operación oficial Zafra 2026/2027 · Limpieza integral
 
-**Revisión 3 (19-Dic-2026).** Incorpora las 5 observaciones de auditoría de la «Aprobación de fase preparatoria».
+**Revisión 3.1 (19-Dic-2026).** Incorpora las 5 observaciones de auditoría de la «Aprobación de fase preparatoria». Suma el escenario real de QA, los permisos de R2 y el impacto del cierre de sesiones sobre Riego e Inventario.
 
 - **Decisión definitiva del propietario:** *todo lo existente hasta la congelación es de prueba*. Se parte de cero, sin fecha de corte y sin archivo permanente en Supabase ni en R2.
 - **Producción:** sigue en App Maestra **1.7.4** · Visitas **1.10.0**. La PWA no cambia.
@@ -65,9 +65,22 @@ Dónde se usa:
 - **Prueba 08.** Tras la limpieza, un cambio con el entorno anterior se rechaza, incluidos los registros con foto.
 - **`worker.test.mjs` (líneas 171-173).** Una sesión revocada recibe 401, también en la subida de originales, y no llega a R2.
 
-**Efecto lateral:** el cierre también cierra la sesión de esas cuentas en otras aplicaciones del mismo proyecto Supabase, que deberán volver a iniciar sesión. No cambia correo, contraseña ni perfil. Requiere autorización expresa.
+**Impacto sobre las demás aplicaciones del proyecto Supabase compartido** (revisado el 19-Dic-2026):
+
+- **Quién comparte el proyecto.** El proyecto `fbatjsbdybliradxjhdm` también lo usan **Riegos Ejecutados** (`modules/riego`) e **Inventario Pansaco**. Ambas tienen sesión propia de Supabase Auth guardada en el navegador. Control de Tarjetas está en otro proyecto y **no se afecta**.
+- **Alcance del cierre.** Afecta solo a las cuentas con perfil en Visitas: hoy son **9**. Cualquier otra cuenta, o la que solo usa Riego o Inventario, no se toca. Las sesiones no se pueden separar por aplicación, porque Auth no registra desde cuál se abrieron. Por eso, si una de esas 9 cuentas usa también Riego o Inventario, quedará desconectada allí y deberá volver a iniciar sesión.
+- **No cambia nada de la cuenta.** Ni correo, ni contraseña, ni perfil, ni permisos; tampoco los datos de Riego o Inventario. No se toca ningún esquema fuera de `auth.sessions` y `auth.refresh_tokens`.
+- **Riesgo principal: la cola de Inventario.** Inventario guarda una cola local de envíos pendientes (`pansaco-inventory-outbox`). Desde este repositorio no puedo verificar cómo trata esa cola una sesión revocada. **Precaución obligatoria antes del paso 5:** cada una de las 9 cuentas que use Inventario deja su cola en **0 pendientes**. Ese día no se registra en Inventario con esas cuentas hasta volver a iniciar sesión después del paso 6.
+- **Riego.** Se vuelve a iniciar sesión cuando haga falta. No se identificó una cola local equivalente.
+- **Antes del paso 5.** El propietario confirma qué cuentas de las 9 usan Riego o Inventario y avisa a sus usuarios. El cierre requiere autorización expresa.
+- **Alternativa menos amplia.** Se puede cerrar solo las sesiones de las 8 cuentas sintéticas y dejar abierta la personal. Pero entonces un equipo olvidado con la cuenta personal **sí podría volver a subir fotos de prueba** a R2: no tendrían registros, se detectarían como huérfanos en el inventario de control y habría que eliminarlas aparte. Por eso no la recomiendo.
 
 ### 4. Objetos huérfanos en R2
+
+**Escenario actual de QA (inventario de Work, 19-Dic-2026):** 176 originales registrados, 0 reservas y 179 objetos físicos. Los **3 objetos de más** no están en `blobs`. El inventario los clasifica como `huerfano-visitas` (si su clave es `originales/…`) o `ajeno` (cualquier otra clave), los lista uno por uno con su tamaño y fecha, y **no los elimina**. La prueba 12 reproduce exactamente esta escala.
+
+- **Documentos.** Los PDF de los 6 documentos, si llegaron a R2, usan la misma clave `originales/…` y están en `blobs`. Por eso forman parte del manifiesto. Sus registros en Supabase se retiran con el resto.
+- **Original registrado sin objeto en R2.** Si alguno falta, `respaldar` lo marca `ausente-en-r2` y termina con código 1. No se puede respaldar algo que no existe: se informa al propietario antes de seguir.
 
 `r2-lote.mjs inventario` lista **todo** el bucket, con paginación, y clasifica cada objeto:
 
@@ -94,11 +107,11 @@ Se ejecutaron sobre PostgreSQL real 16 y 17, aplicando las migraciones y propues
 
 | Archivo | PostgreSQL 16 | PostgreSQL 17 |
 |---|---|---|
-| `tests/operacion-zafra.test.mjs` | **11/11** | **11/11** |
+| `tests/operacion-zafra.test.mjs` | **12/12** | **12/12** |
 | `tests/respaldo.test.mjs` (`pg_dump` y verificación) | 2/2 | 2/2 |
 | `tests/worker.test.mjs` (incluye la sesión revocada) | 26/26 | 26/26 |
 
-Total: **39 pruebas por versión, 78 ejecuciones, 0 fallos.** El detalle de las 11 pruebas está en §6.
+Total: **40 pruebas por versión, 80 ejecuciones, 0 fallos.** El detalle de las 12 pruebas está en §6. La prueba 12 se agregó en la revisión 3.1.
 
 ## 2. Qué se limpia y qué se preserva
 
@@ -137,7 +150,7 @@ Se guarda **fuera** de Supabase y R2: en el equipo de Work y, en copia, en el al
 | 1 | Propietario | En cada equipo: sincronizar hasta 0 pendientes, 0 errores y 0 conflictos; «Recuperar todos» en la cuarentena | No seguir. El servidor no cambió. |
 | 2 | Work | `01_inventario.sql` (solo lectura). Incluye huellas y sesiones abiertas. Elegir `admin_id` y los sintéticos. | — |
 | 3 | Work y propietario | Respaldo (§3). En los equipos, el ZIP comprobado. | Sin respaldo verificado no se continúa |
-| 4 | Propietario | En cada equipo: **Retirar datos del equipo** | Ver §5; no pasar al 5 |
+| 4 | Propietario | En cada equipo: **Retirar datos del equipo**. Las cuentas de Visitas que usan Inventario dejan su cola en 0 y sus usuarios quedan avisados (§1, obs. 3). | Ver §5; no pasar al 5 |
 | 5 | Work · **destructivo** | `03_cerrar_sesiones.sql`, y **esperar** el vencimiento JWT + 120 s | Se puede repetir |
 | 6 | Work · **destructivo** | `04_limpieza.sql`: una transacción; sin cambios si algo difiere | Nada cambió. Si la huella difiere, volver al paso 2. |
 | 7 | Work | `ENVIRONMENT=produccion` en el Worker; comprobar `/health` | Reintentar; sin riesgo para los datos |
@@ -173,6 +186,10 @@ Se guarda **fuera** de Supabase y R2: en el equipo de Work y, en copia, en el al
 9. **Eliminación en R2.** Se exige `--autorizado`; un fallo parcial se resuelve con un reintento; huérfano y ajeno quedan intactos; se detecta una reintroducción.
 10. **Base de bytes.** Se calcula desde el inventario, y la verificación final da todo `t`.
 11. **Recuperación.** Se niega si hay registros; R2 restaurado con metadatos y verificado por descarga; Supabase con huellas idénticas.
+12. **R2 a la escala de QA.** 176 registrados, 0 reservas y 179 objetos.
+    - **Permisos denegados** en el listado, la lectura, la descarga o la eliminación: se detiene con código 3, sin copias ni informes engañosos y sin borrar nada.
+    - **Bucket mal escrito:** se detiene antes de confundir «no existe» con «eliminado».
+    - **Con permiso:** elimina solo los 176; los 2 huérfanos y el ajeno quedan informados y con sus bytes.
 
 ## 7. Riesgos residuales
 

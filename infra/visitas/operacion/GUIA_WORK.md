@@ -1,4 +1,4 @@
-# Guía para ChatGPT Work · Limpieza integral y puesta en operación (Zafra 2026/2027) · Revisión 3
+# Guía para ChatGPT Work · Limpieza integral y puesta en operación (Zafra 2026/2027) · Revisión 3.1
 
 El plan, las respuestas a la auditoría y el tratamiento de fallos están en [`docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`](../../../docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md).
 
@@ -49,6 +49,29 @@ export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… R2_ENDPOINT=https://<id d
 - **`$R`:** carpeta de respaldo, fuera del repositorio.
 - **`$B`:** `casur-visitas-originales-desarrollo`. La herramienta rechaza cualquier otro bucket.
 
+### Si R2 responde «denegado» (código 3)
+
+La herramienta se detiene en el primer rechazo y no deja copias ni informes a medias.
+
+**Qué permiso necesita cada orden:**
+
+| Órdenes | Permiso del token de API de R2 |
+|---|---|
+| `inventario`, `respaldar` | Basta **«Object Read only»** |
+| `eliminar`, `restaurar` | **«Object Read & Write»** |
+
+En ambos casos el token se limita al bucket de Visitas.
+
+**Causas habituales:**
+
+- **El token es de otro tipo.** Tiene que ser un token de API de R2 (R2, «Manage R2 API Tokens»). Un token de cuenta de Cloudflare o de Wrangler no sirve.
+- **El token está limitado a otro bucket.**
+- **Las credenciales no son las del token de R2.** `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` deben ser el «Access Key ID» y el «Secret Access Key» que muestra R2 al crear el token, no el «Token value».
+- **`R2_ENDPOINT` es de otra cuenta.**
+- **Tu rol no puede crear tokens de R2.** Crearlos requiere un rol de cuenta con administración de R2. Si no lo tenés, el propietario crea el token y te lo entrega fuera del repositorio y del chat.
+
+Informá el mensaje «R2 denegó «…»» **sin** credenciales.
+
 ### Vencimiento JWT
 
 Anotá el **vencimiento JWT** del proyecto, en segundos: Supabase, Authentication, Sessions o JWT expiry. Por defecto es 3600. Es `jwt_exp_segundos`.
@@ -97,7 +120,22 @@ Qué revisar:
 
 Informá los huérfanos que aparezcan en `inventario-r2-antes.json`. **No los borres.**
 
+Con el inventario actual (176 originales registrados, 0 reservas, 179 objetos) se esperan:
+
+- **176 del manifiesto.**
+- **3 objetos de más**, como `huerfano-visitas` o `ajeno`.
+
+Si `respaldar` marca algún original `ausente-en-r2`, informalo antes de seguir.
+
 ## Paso 5 · Cierre de sesiones (requiere autorización; después del paso 4 en todos los equipos)
+
+**Antes de ejecutarlo, el propietario confirma:**
+
+- **Cuentas afectadas.** Cuáles de las 9 cuentas con perfil en Visitas usan también **Riego** o **Inventario**, que comparten el proyecto Supabase.
+- **Cola de Inventario.** Esas cuentas tienen la cola de Inventario en **0 pendientes**.
+- **Aviso a los usuarios.** Sus usuarios saben que deberán volver a iniciar sesión.
+
+Control de Tarjetas está en otro proyecto y no se afecta.
 
 ```bash
 psql "$VISITAS_QA_DB_URL" -X -v ON_ERROR_STOP=1 -f infra/visitas/operacion/03_cerrar_sesiones.sql

@@ -214,3 +214,43 @@ test('11 · recuperación: no mezcla con operativos; R2 restaurado y verificado 
   assert.equal((await one(`select value from visitas.settings where key = 'environment'`)).value, 'desarrollo');
   assert.equal((await asUser(S.url, S.ids.admin, 'select visitas_api.pull(0, 500) as p')).rows[0].p.changes.length, 5, 'los equipos vuelven a recibirlos');
 });
+
+test('12 · R2 a escala de QA: 176 registrados, 0 reservas, 179 objetos; permisos denegados detienen sin tocar nada; huérfanos solo se informan', () => {
+  // Réplica del inventario de Work (19-Dic-2026): 176 originales en visitas.blobs, 0 reservas, 179 objetos físicos.
+  // Los 3 objetos de más se modelan como 2 huérfanos de Visitas y 1 ajeno (la clasificación real la dará el inventario).
+  const base = fs.mkdtempSync(path.join(dir, 'escala-')), carpeta = path.join(base, 'respaldo'), bucketDir = path.join(base, 'r2');
+  fs.mkdirSync(carpeta); const env = {FAKE_R2_DIR: bucketDir, FAKE_R2_PAGINA: '50'};
+  const put = (bytes, user = 'u') => { const sha = shaOf(bytes), f = path.join(bucketDir, BUCKET, 'originales', sha.slice(0, 2), sha);
+    fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, bytes);
+    fs.writeFileSync(f + '.__meta', JSON.stringify({ContentType: 'image/jpeg', Metadata: {uploadedby: user, environment: 'desarrollo', uploadedat: '2026-12-01T00:00:00.000Z'}, ChecksumSHA256: Buffer.from(sha, 'hex').toString('base64')}));
+    return {sha256: sha, size: bytes.length, content_type: 'image/jpeg'}; };
+  const blobs = Array.from({length: 176}, (_, i) => put(Buffer.from(`foto-qa-${i}-` + 'x'.repeat(i))));
+  const huerfanos = [put(Buffer.from('huerfano-1')), put(Buffer.from('huerfano-2'))];
+  fs.mkdirSync(path.join(bucketDir, BUCKET, 'conectividad'), {recursive: true}); fs.writeFileSync(path.join(bucketDir, BUCKET, 'conectividad/prueba.txt'), 'ok');
+  const exp = path.join(base, 'exportacion.json');
+  fs.writeFileSync(exp, JSON.stringify({formato: 'casur-visitas-exportacion-2', blobs, quota_reservations: [], records: []}));
+  const listado = () => fs.readdirSync(path.join(bucketDir, BUCKET), {recursive: true}).filter(f => !f.endsWith('.__meta') && fs.statSync(path.join(bucketDir, BUCKET, f)).isFile()).length;
+
+  // Permisos denegados (token sin lectura): se detiene con código 3 y mensaje claro, sin copias ni informes engañosos.
+  for (const op of ['list-objects-v2', 'head-object', 'get-object']) {
+    const r = r2(['respaldar', exp, carpeta, '--bucket', BUCKET], {...env, FAKE_R2_DENEGAR: op});
+    assert.equal(r.status, 3, op + r.stderr); assert.match(r.stderr, /R2 denegó «[a-z0-9-]+» \(permisos o credenciales\)/);
+    assert.ok(!fs.existsSync(path.join(carpeta, 'informe-respaldar.json')));
+  }
+  // Token de solo lectura: la eliminación se detiene en el primer rechazo; nada se borra ni se informa como eliminado.
+  let r = r2(['inventario', exp, carpeta, '--bucket', BUCKET, '--nombre', 'antes'], env);
+  assert.equal(r.status, 0); assert.match(r.stdout, /179 objetos · 176 del manifiesto · 2 huérfanos de Visitas \(20 B\) · 1 ajenos \(2 B\) · bytes_restantes=22/);
+  assert.equal((r.stdout.match(/HUÉRFANO \(no se elimina\)/g) || []).length, 2);
+  r = r2(['respaldar', exp, carpeta, '--bucket', BUCKET], env); assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /176 objetos · 176 verificados · 0 con problema/);
+  assert.equal(r2(['verificar', exp, carpeta], env).status, 0);
+  r = r2(['eliminar', exp, carpeta, '--bucket', BUCKET, '--autorizado'], {...env, FAKE_R2_DENEGAR: 'delete-object'});
+  assert.equal(r.status, 3); assert.equal(listado(), 179, 'nada eliminado'); assert.ok(!fs.existsSync(path.join(carpeta, 'informe-eliminacion.json')));
+  // Bucket mal escrito (existe el patrón pero no el bucket): se detiene antes de clasificar «no existe» como «eliminado».
+  r = r2(['eliminar', exp, carpeta, '--bucket', BUCKET + 'x', '--autorizado'], env);
+  assert.equal(r.status, 2); assert.match(r.stderr, /no se pudo acceder al bucket/); assert.equal(listado(), 179);
+  // Con permiso: elimina solo los 176 del manifiesto; quedan los 2 huérfanos y el ajeno, informados y con sus bytes.
+  r = r2(['eliminar', exp, carpeta, '--bucket', BUCKET, '--autorizado'], env);
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /eliminar: 176 eliminados · 0 no existían · 0 pendientes/);
+  assert.match(r.stdout, /inventario \(despues-de-eliminar\): 3 objetos · 0 del manifiesto · 2 huérfanos de Visitas \(20 B\) · 1 ajenos \(2 B\) · bytes_restantes=22/);
+  assert.equal(listado(), 3); for (const h of huerfanos) assert.ok(fs.existsSync(path.join(bucketDir, BUCKET, 'originales', h.sha256.slice(0, 2), h.sha256)));
+});

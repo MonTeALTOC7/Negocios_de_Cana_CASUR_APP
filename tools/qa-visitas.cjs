@@ -157,14 +157,16 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.waitForFunction(() => ['fuera', 'aproximada'].includes(document.querySelector('#gpsChip')?.dataset.s), null, {timeout: 15000});
     assert.match(await page.locator('[data-here]').innerText(), /Sin finca seleccionada/);
   });
-  await check('Selección manual con prioridad; conflicto GPS informado sin bloquear; cambio de suerte sin alterar registros previos', async () => {
+  await check('Selección manual vigente: el conflicto con el GPS se informa y se confirma antes de guardar; cambio de suerte sin alterar registros previos', async () => {
     await page.click('[data-here] [data-choose]'); await page.fill('.vc-sheet [data-q]', '7'); await page.click('.vc-sheet [data-farm="7"]'); await page.click('.vc-sheet [data-lot="7|02"]');
     await walk(ctx, page, jitter(A703, 5), 5);
     await page.waitForFunction(() => /GPS indica la suerte 03/.test(document.querySelector('[data-here]')?.innerText || ''), null, {timeout: 20000})
       .catch(async e => { throw Error(`${await page.locator('#gpsChip').innerText()} | ${(await page.locator('[data-here]').innerText()).slice(0, 160)} | ${e.message}`); });
     assert.match(await page.locator('[data-here]').innerText(), /Suerte 02[\s\S]*Elegida manualmente/);
     await shot(page, '09-conflicto-manual-gps');
-    await page.click('a.vc-fab'); await page.waitForSelector('[data-cat="plagas"]'); await page.click('[data-cat="plagas"]'); await page.waitForSelector('[data-f="observation"]');
+    await page.click('a.vc-fab'); await page.waitForSelector('[data-cat="plagas"]'); await page.click('[data-cat="plagas"]');
+    await page.click('[data-ask="elegido"]');   // UX05 (D4): una selección que contradice al GPS se confirma antes de guardar
+    await page.waitForSelector('[data-f="observation"]');
     const f2 = await db(page, s => s.all('findings').then(l => l.find(x => x.category === 'plagas')));
     assert.equal(f2.lotKey, '7|02'); assert.equal(f2.visitId, null); assert.equal(await db(page, s => s.all('visits').then(l => l.length)), 0, 'sigue sin crear visitas');
     const f1 = await db(page, (s, id) => s.get('findings', id), findingId); assert.equal(f1.lotKey, '7|01');
@@ -365,9 +367,11 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/registrar?hallazgo=' + findingId); await ready(page); await page.waitForSelector('[data-f="observation"]');
     await page.focus('[data-f="observation"]');                       // la pestaña A está editando (no se refresca sola)
     await other.fill('[data-f="observation"]', 'Versión de la pestaña B'); await other.waitForTimeout(1500);
-    await page.fill('[data-f="observation"]', 'Versión de la pestaña A (vieja)'); await page.waitForTimeout(1500);
+    await page.fill('[data-f="observation"]', 'Versión de la pestaña A (vieja)'); await page.waitForSelector('[data-compare]');
     const f = await db(page, (s, id) => s.get('findings', id), findingId); assert.equal(f.observation, 'Versión de la pestaña B');
-    assert.match(await page.locator('#toast').innerText(), /cambió en otra ventana/);
+    // Desde 1.12.0 (UX05 F2.1) no se recarga la otra versión perdiendo lo escrito: se muestran las dos y se elige.
+    assert.match(await page.locator('[data-compare]').innerText(), /pestaña A \(vieja\)[\s\S]*pestaña B/); await page.locator('[data-compare] input[value="theirs"]').check(); await page.click('[data-cmp-ok]'); await page.waitForTimeout(500);
+    const g = await db(page, (s, id) => s.get('findings', id), findingId); assert.equal(g.observation, 'Versión de la pestaña B'); assert.ok(g.revisions.some(r => r.previous.observation === 'Versión de la pestaña A (vieja)'), 'la descartada queda en el historial');
     await other.close();
   });
   let parts = [];

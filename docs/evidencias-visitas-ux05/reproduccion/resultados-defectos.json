@@ -1,0 +1,190 @@
+{
+ "R1 destino guardado hace 82 días vs GPS en otra hacienda": {
+  "gpsEn": {
+   "farm": "125",
+   "key": "125|02",
+   "anchor": [
+    -85.829774,
+    11.499576
+   ]
+  },
+  "resuelto": {
+   "gps": "confiable",
+   "detected": "12502",
+   "targetFarm": "993",
+   "targetLot": "993|21",
+   "source": "manual",
+   "discrepancy": "farm"
+  },
+  "hallazgoCreado": {
+   "n": 1,
+   "farm": "993",
+   "lot": "993|21",
+   "gps": {
+    "lat": 11.499576699999999,
+    "lon": -85.829774
+   }
+  }
+ },
+ "R2 registros creados con dos toques a 40 ms (esperado 1)": {
+  "recomendacion": 1,
+  "hallazgo": 0,
+  "atencion": 1,
+  "visita": 2,
+  "compromiso": 1
+ },
+ "R3 Atrás con una hoja abierta": {
+  "antes": [
+   "#/registrar",
+   14
+  ],
+  "conHoja": [
+   "#/registrar",
+   14
+  ],
+  "hojasAbiertas": 1,
+  "trasAtras": "#/inicio",
+  "hojasTrasAtras": 1
+ },
+ "R4 contexto al volver": {
+  "prodAntes": {
+   "q": "san",
+   "filas": 17,
+   "y": 900
+  },
+  "prodDespues": {
+   "q": "",
+   "filas": 25,
+   "y": 0
+  },
+  "atencion": {
+   "avisoAlSalir": 0,
+   "textoAlVolver": ""
+  }
+ },
+ "R4b mapa al volver": {
+  "antes": {
+   "sel": "Suerte 05\ncódigo 99305",
+   "card": true,
+   "tiles": [
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17140"
+   ],
+   "head": "PANSACO · Cód. finca 993",
+   "labels": [
+    "S. 05",
+    "S. 01",
+    "S. 04",
+    "S. 06",
+    "S. 07"
+   ]
+  },
+  "despues": {
+   "sel": "Suerte 21\ncódigo 99321",
+   "card": true,
+   "tiles": [
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17138"
+   ],
+   "head": "PANSACO · Cód. finca 993",
+   "labels": [
+    "S. 21",
+    "S. 23",
+    "S. 22",
+    "S. 24",
+    "S. 18"
+   ]
+  }
+ },
+ "R5 descargas pedidas por ciclo para una ficha sin archivo en la nube (404)": [
+  1,
+  1,
+  1,
+  1
+ ],
+ "R6 categoría, etiqueta y cuota agotada": {
+  "categoriaTrasQuitar": "malezas",
+  "original": {
+   "bytes": 4774403,
+   "sha": "ok",
+   "dim": "4000x3000"
+  },
+  "etiquetada": {
+   "bytes": 1181937,
+   "tipo": "image/jpeg",
+   "dim": "2048x1913"
+  },
+  "sync": {
+   "status": "error",
+   "error": "Almacenamiento de fotos originales lleno (límite de 8 GB). La foto queda guardada en el teléfono; avisá a la administración."
+  },
+  "fichaEnviada": false
+ },
+ "R7 el cliente 1.10.0 ante borrados de seguimientos/fotos hechos por una versión futura": {
+  "seguimientoBorradoVisible": true,
+  "fotoBorradaVisible": true
+ },
+ "R8 factibilidad copia ≤ 2.000.000 B (ruido sintético, peor caso)": [
+  {
+   "original": [
+    "4000x3000",
+    6150241
+   ],
+   "intentos": [
+    [
+     "2560x1920",
+     0.85,
+     1093514
+    ]
+   ],
+   "ms": 235
+  },
+  {
+   "original": [
+    "4000x3000",
+    10693737
+   ],
+   "intentos": [
+    [
+     "2560x1920",
+     0.85,
+     2751989
+    ],
+    [
+     "2560x1920",
+     0.8,
+     2481010
+    ],
+    [
+     "2560x1920",
+     0.75,
+     2253252
+    ],
+    [
+     "2560x1920",
+     0.7,
+     2092910
+    ],
+    [
+     "2176x1632",
+     0.8,
+     1696790
+    ]
+   ],
+   "ms": 707
+  },
+  {
+   "original": [
+    "8000x6000",
+    30009257
+   ],
+   "intentos": [
+    [
+     "2560x1920",
+     0.85,
+     1241580
+    ]
+   ],
+   "ms": 637
+  }
+ ],
+ "errores de página": []
+}

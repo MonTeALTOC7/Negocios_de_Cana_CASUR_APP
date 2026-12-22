@@ -115,7 +115,7 @@ async function seed() {
     await go('#/visita/' + ids.visit); await shot('05-visita-ficha');
     await check(`${label} · Ficha de visita: secciones separadas y acciones principales visibles`, async () => {
       const heads = await page.$$eval('[data-vsec]', l => l.map(e => e.dataset.vsec));
-      assert.deepEqual(heads, ['general', 'observaciones', 'hallazgos', 'recomendaciones', 'seguimientos', 'evidencias']);
+      assert.deepEqual(heads, ['general', 'observaciones', 'hallazgos', 'recomendaciones', 'seguimientos', 'evidencias', 'relacionados']);
       const t = await page.locator('[data-vsec="recomendaciones"]').innerText(); assert.match(t, /Control químico/);
       const s = await page.locator('[data-vsec="seguimientos"]').innerText(); assert.match(s, /Urea|compuerta/);
       const act = page.locator('[data-visit-actions]'); assert.ok(await act.isVisible(), 'acciones principales no visibles');

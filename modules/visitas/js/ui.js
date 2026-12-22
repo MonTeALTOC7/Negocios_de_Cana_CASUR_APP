@@ -2,6 +2,7 @@
    visor de fotos y descargas/compartir. Sin dependencias externas. */
 import {icon} from './icons.js';
 import {civilParts, civilInput, fromCivilInput} from './dates.js';
+import {pushOverlay} from './nav.js';
 
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
@@ -30,23 +31,36 @@ export function toast(text, {kind = 'info', actions = [], ms = 4200} = {}) {
 }
 
 /* ---------- Panel inferior (móvil) / diálogo (escritorio) ---------- */
+/** Atrás (del teléfono o del navegador) cierra primero la hoja superior: cada una es una capa de nav.js. `close` es
+    idempotente. `dismiss()` la quita sin llamar a `onClose` (la respuesta ya se dio). */
 export function sheet(html, {title = '', onClose = null, wide = false} = {}) {
   const host = document.createElement('div'); host.className = 'vc-sheet' + (wide ? ' vc-sheet--wide' : '');
   host.innerHTML = `<div class="vc-sheet__scrim" data-close></div><section class="vc-sheet__panel" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <header class="vc-sheet__head"><span class="vc-sheet__grip" aria-hidden="true"></span><h2>${esc(title)}</h2><button class="vc-icon-btn" type="button" data-close aria-label="Cerrar">${icon('x')}</button></header>
     <div class="vc-sheet__body">${html}</div></section>`;
   document.body.append(host); document.body.classList.add('vc-locked');
-  const close = () => { host.remove(); if (!$('.vc-sheet')) document.body.classList.remove('vc-locked'); onClose?.(); };
+  let open = true; const release = pushOverlay(() => close(), host);
+  const dismiss = () => { if (!open) return false; open = false; release(); host.remove(); if (!$('.vc-sheet')) document.body.classList.remove('vc-locked'); return true; };
+  const close = () => { if (dismiss()) onClose?.(); };
   host.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
   host.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  setTimeout(() => host.querySelector('input,select,textarea,button:not([data-close])')?.focus?.({preventScroll: true}), 60);
-  return {host, body: host.querySelector('.vc-sheet__body'), close};
+  // Si la persona ya tocó un campo de la hoja, no se le quita: en un teléfono lento lo escrito caería en otro campo.
+  setTimeout(() => host.contains(document.activeElement) || (host.querySelector('[data-autofocus]') || host.querySelector('input,select,textarea,button:not([data-close])'))?.focus?.({preventScroll: true}), 60);
+  return {host, body: host.querySelector('.vc-sheet__body'), close, dismiss};
 }
 export function confirmBox(text, {ok = 'Aceptar', cancel = 'Cancelar', danger = false} = {}) {
   return new Promise(resolve => {
     const s = sheet(`<p>${esc(text)}</p><div class="vc-row-actions"><button class="vc-btn" type="button" data-r="0">${esc(cancel)}</button><button class="vc-btn ${danger ? 'vc-btn--danger' : 'vc-btn--primary'}" type="button" data-r="1">${esc(ok)}</button></div>`,
       {title: 'Confirmar', onClose: () => resolve(false)});
-    s.body.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; s.host.remove(); document.body.classList.remove('vc-locked'); resolve(b.dataset.r === '1'); });
+    s.body.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; s.dismiss(); resolve(b.dataset.r === '1'); });
+  });
+}
+
+/** Pregunta con varias respuestas. options: [{id, label, sub, kind}]. Resuelve el id elegido, o null al cerrar o volver. */
+export function askBox(html, options, {title = 'Confirmar'} = {}) {
+  return new Promise(resolve => {
+    const s = sheet(`${html}<div class="vc-ask">${options.map(o => `<button class="vc-btn vc-btn--block ${o.kind ? 'vc-btn--' + o.kind : ''}" type="button" data-ask="${esc(o.id)}"><span>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`).join('')}</div>`, {title, onClose: () => resolve(null)});
+    s.body.addEventListener('click', e => { const b = e.target.closest('[data-ask]'); if (!b) return; s.dismiss(); resolve(b.dataset.ask); });
   });
 }
 
@@ -74,7 +88,8 @@ export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDo
         ${items.length > 1 ? `<button class="vc-lightbox__nav vc-lightbox__nav--prev" type="button" data-a="prev" aria-label="Anterior">${icon('back')}</button><button class="vc-lightbox__nav vc-lightbox__nav--next" type="button" data-a="next" aria-label="Siguiente">${icon('chevron')}</button>` : ''}</div>
       <div class="vc-lightbox__info">${describe(it)}</div>`;
   }
-  const close = () => { own.forEach(u => URL.revokeObjectURL(u)); host.remove(); document.body.classList.remove('vc-locked'); document.removeEventListener('keydown', key); };
+  let open = true; const release = pushOverlay(() => close(), host);
+  const close = () => { if (!open) return; open = false; release(); own.forEach(u => URL.revokeObjectURL(u)); host.remove(); if (!$('.vc-sheet')) document.body.classList.remove('vc-locked'); document.removeEventListener('keydown', key); };
   const go = d => { i = (i + d + items.length) % items.length; void render(); };
   const key = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
   document.addEventListener('keydown', key);

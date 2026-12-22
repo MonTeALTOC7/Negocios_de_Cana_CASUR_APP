@@ -4,6 +4,29 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
+> **Candidata en revisión (22-Dic-2026):** App Maestra 1.7.5 · Visitas **1.11.0** (UX05 F0–F1, base segura y campo
+> confiable). Sin publicar ni merge; producción sigue en 1.7.4 · 1.10.0. Ver `docs/VISITAS_UX05_F0_F1.md` (incluye
+> cómo revertir y cómo controlar equipos antiguos antes de escribir formatos nuevos) y la auditoría
+> `docs/VISITAS_UX05_AUDITORIA.md`. Dictamen: `docs/VISITAS_UX05_DICTAMEN.md`. Prueba en Android:
+> `docs/VISITAS_UX05_VALIDACION_ANDROID.md`. Siguiente etapa: `docs/VISITAS_UX05_F2_PLAN.md`.
+>
+> **Sobre ella (22-Dic-2026):** App 1.7.6 · Visitas **1.12.0** (UX05 F2.1, corregir registros existentes), en una rama
+> independiente basada en `aff6254`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_1.md`.
+>
+> **Sobre F2.1:** App 1.7.7 · Visitas **1.13.0** (UX05 F2.3, eliminar y recuperar, fotos incluidas), rama
+> `claude/visitas-ux05-f2-3-eliminar`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_3.md`.
+>
+> **Sobre F2.3:** App 1.7.8 · Visitas **1.14.0** (UX05 F2.2, vincular desde los dos extremos), rama
+> `claude/visitas-ux05-f2-2-vincular`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_2.md`.
+>
+> **Publicación autorizada (22-Dic-2026):** App 1.7.9 · Visitas **1.14.1**, que reúne las cuatro entregas anteriores y la
+> corrección de los conflictos con registros eliminados. Condiciones, pruebas, riesgos y reversión:
+> `docs/VISITAS_UX05_PUBLICACION.md`.
+>
+> **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
+> `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
+> eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.
+
 Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
 
 <details><summary>Historial de este encabezado</summary>

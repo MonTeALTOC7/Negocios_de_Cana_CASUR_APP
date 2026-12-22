@@ -178,7 +178,7 @@ test('P2-01 · estado de respaldo de fotos DERIVADO de evidencia local; los camp
   const old = P.coverageIndex([{id: 'r', ownerKey: KA, parts: [], verified: {at: 'x', ownerKey: KA, photos: [{id: 'f1', sha256: 's1'}]}}], KA);
   assert.equal(P.photoBackupState(p, old), 'local', 'comprobación anterior a 1.6.1 (sin instantánea) no cuenta');
   assert.equal(P.photoBackupState(p, P.coverageIndex([{id: 'r', ownerKey: KB, parts: [{photos: [{id: 'f1', sha256: 's1'}]}]}], KA)), 'local', 'respaldo de otra identidad');
-  assert.deepEqual([...P.LOCAL_PHOTO_FIELDS].sort(), ['backupState', 'confirmedAt', 'exports', 'restoredAt']);
+  assert.deepEqual([...P.LOCAL_PHOTO_FIELDS].sort(), ['backupState', 'blobSha', 'confirmedAt', 'exports', 'restoredAt']);   // UX05: blobSha = huella del archivo de este teléfono
 });
 
 test('forma canónica: claves ordenadas, binarios por forma, ruta de carpeta saneada, transitorios fuera', async () => {

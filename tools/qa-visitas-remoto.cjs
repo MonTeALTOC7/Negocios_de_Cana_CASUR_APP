@@ -21,7 +21,8 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
 
 (async () => {
   const {startStack} = await import(path.join(__dirname, '../infra/visitas/dev/stack.mjs'));
-  const S = await startStack({pgPort: 54337, apiPort: 54345, workerPort: 4625, ttl: 3600, origins: [new URL(base).origin]});
+  const ENTORNO = process.env.QA_SCHEMA === 'produccion' ? 'produccion' : 'desarrollo';   // esquema y entorno del servidor operativo, reproducidos en aislamiento
+  const S = await startStack({produccion: process.env.QA_SCHEMA === 'produccion', pgPort: 54337, apiPort: 54345, workerPort: 4625, ttl: 3600, origins: [new URL(base).origin]});
   const API = S.workerUrl, q = (sql, params) => S.db.db.query(sql, params).then(r => r.rows);
   const browser = await chromium.launch(), errors = [];
   try {
@@ -51,10 +52,10 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
     await check('0 · Inicio de sesión individual contra el Worker; entorno DESARROLLO visible; la contraseña no se guarda', async () => {
       await login(A.p, 'tecnicoA');
       const cfg = await db(A.p, s => s.getSetting('sync'));
-      assert.ok(cfg.token && cfg.refreshToken && cfg.user.id === S.users.tecnicoA.id); assert.equal(cfg.environment, 'desarrollo');
+      assert.ok(cfg.token && cfg.refreshToken && cfg.user.id === S.users.tecnicoA.id); assert.equal(cfg.environment, ENTORNO);
       assert.ok(!JSON.stringify(cfg).includes(S.users.tecnicoA.password), 'la contraseña no se guarda');
-      await A.p.waitForFunction(() => !document.querySelector('#envBadge').hidden && !document.querySelector('#syncChip').hidden);
-      assert.match(await A.p.locator('#envBadge').innerText(), /desarrollo/i);
+      if (ENTORNO !== 'produccion') await A.p.waitForFunction(() => !document.querySelector('#envBadge').hidden && !document.querySelector('#syncChip').hidden);
+      if (ENTORNO === 'produccion') assert.equal(await A.p.locator('#envBadge').isVisible(), false, 'en producción no hay franja'); else assert.match(await A.p.locator('#envBadge').innerText(), /desarrollo/i);
       await A.p.screenshot({path: path.join(out, 'remoto-sesion-desarrollo.png')});
     });
     await check('1 · Hallazgo independiente sin conexión: queda en el teléfono, sin crear visita, pendiente en el indicador', async () => {
@@ -86,7 +87,7 @@ const status = (p, store, id) => sync(p, (s, [st, i]) => s.statusOf(st, i), [sto
       await until(A.p, async ([f, p]) => { const s = await import(new URL('js/sync.js', location.href).href); return (await s.statusOf('findings', f)) === 'sincronizado' && (await s.statusOf('photos', p)) === 'sincronizado'; }, [findingId, photo1], {what: 'la sincronización automática'});
       const rows = await q('select id, store, owner_id, environment, producer_code, data->>\'env\' env from visitas.records order by store');
       assert.ok(rows.some(r => r.id === findingId && r.owner_id === S.users.tecnicoA.id && r.producer_code === '993'), JSON.stringify({findingId, rows, a: S.users.tecnicoA.id}));
-      assert.ok(rows.every(r => r.environment === 'desarrollo' && r.env === 'desarrollo'), 'registros marcados como de desarrollo');
+      assert.ok(rows.every(r => r.environment === ENTORNO && r.env === ENTORNO), 'registros marcados con su entorno');
       assert.deepEqual(await S.r2Keys(), [`originales/${sha(jpg1).slice(0, 2)}/${sha(jpg1)}`]);
       await A.p.waitForFunction(() => document.querySelector('#syncChip')?.dataset.s === 'ok', null, {timeout: 10000});
       await A.p.screenshot({path: path.join(out, 'remoto-sincronizado.png')});

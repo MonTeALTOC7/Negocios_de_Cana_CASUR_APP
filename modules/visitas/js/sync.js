@@ -21,13 +21,19 @@ import * as store from './store.js';
 import {sha256, thumbnail} from './photos.js';
 import {ownerKey, evaluateRemoval, AUTH_TTL_MS, LOCAL_PHOTO_FIELDS} from './protection.js';
 import {DOC_SYNC} from './documents.js';
+import {remoteSha, canUpload, isLocalOnly, mergeLocalFile, keepConfirmation, shouldDownload, downloadFailure, photoAvailability} from './photo-file.js';
+import {clientTag} from './formats.js';
 import {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, jsonBytes, repairOversizedVisits} from './snapshot.js';
+import {mergeServer, assertFits} from './edits.js';
+import {EDITABLE, flat, unflat} from './model.js';
+import * as R from './rules.js';
+import {deletionClash, lostDeletion} from './trash.js';
 
 export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
 const STORES = ['visits', 'findings', 'followups', 'photos'];
 const BATCH = 50, MAX_BLOB = 25 * 1024 * 1024, DOWNLOADS_PER_CYCLE = 300;
-const state = {running: null, timer: null, listeners: new Set(), last: null, refreshing: null, quota: null, paused: false, pauseTimer: null};
+const state = {running: null, timer: null, listeners: new Set(), last: null, refreshing: null, quota: null, paused: false, pauseTimer: null, version: null};
 export const onSync = fn => { state.listeners.add(fn); return () => state.listeners.delete(fn); };
 const emit = info => { state.last = info; state.listeners.forEach(fn => { try { fn(info); } catch { /* aislado */ } }); };
 export const lastEvent = () => state.last;
@@ -72,12 +78,14 @@ const cleanUser = u => ({id: u?.id || null, name: u?.name || u?.username || '', 
  *  respaldos, cola y formularios sin guardar. Cualquiera distinto de cero impide que entre otra identidad. */
 export async function localDataDetail() {
   const names = [...STORES, 'documents', 'backups', 'outbox'], n = await Promise.all(names.map(s => store.all(s).then(x => x.length)));
-  const detail = Object.fromEntries(names.map((s, i) => [s, n[i]])); detail.drafts = store.listPending().length;
+  const detail = Object.fromEntries(names.map((s, i) => [s, n[i]])); detail.drafts = store.unsavedForms().length;
   return detail;
 }
 export async function localDataCount() { return Object.values(await localDataDetail()).reduce((a, b) => a + b, 0); }
 /** Identidad dueña de los datos locales (o null). */
 export async function currentOwnerKey() { return ownerKey(await store.getSetting('deviceOwner', null)); }
+/** Vista previa de una candidata (Cloudflare Pages): para probar con datos propios de este navegador, nunca con producción. */
+export const isPreview = () => typeof location !== 'undefined' && /\.pages\.dev$/.test(location.hostname || '');
 const validBase = base => /^https:\/\/[^/\s]+|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
 async function postLogin(base, username, password) {
   const r = await tracked(base + '/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})});
@@ -96,12 +104,14 @@ async function postLogin(base, username, password) {
  */
 export async function login(endpoint, username, password) {
   const base = String(endpoint || '').trim().replace(/\/+$/, '');
+  // Vista previa: se rechaza ANTES de enviar nada. Ni la contraseña ni un aviso previo salen del navegador.
+  if (isPreview()) throw fail('Esta es una vista previa: el acceso al servidor está desactivado y no se envió ningún dato. Usá la app instalada para trabajar con tu cuenta.', 'PREVIEW');
   if (!validBase(base)) throw fail('El servidor debe usar HTTPS (o ser local, solo para desarrollo).', 'CONFIG');
   const authSeq0 = await store.authSequence();   // antes de enviar credenciales: cualquier cierre o inicio posterior la invalida
   const {s, user, environment} = await postLogin(base, username, password);
   const epoch = store.newId('sesion');
   let out;
-  try { out = await store.claimOwner({base, user, environment, session: {token: s.token, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null}, authSeq0, drafts: store.listPending().length, newEpoch: epoch}); }
+  try { out = await store.claimOwner({base, user, environment, session: {token: s.token, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null}, authSeq0, drafts: store.unsavedForms().length, newEpoch: epoch}); }
   catch (e) {
     void revoke(base, s.token);   // la sesión recién abierta no se usa
     if (e.code === 'OTHER_OWNER') throw fail(`Este teléfono conserva datos de ${e.who}${e.env ? ` (${ENV_LABEL[e.env] || e.env})` : ''}. Esa persona debe volver a entrar y retirar sus datos del equipo (con todo confirmado o respaldado y comprobado) antes de que entre otro usuario.`, 'OTHER_OWNER');
@@ -178,7 +188,7 @@ export async function prepareRemoval({files = [], username = '', password = '', 
     onProgress({phase: 'huellas'});
     const own = snapshot.snap.documents.filter(d => d.ownerKey === key);
     const local = await removalFingerprints(own, {deviceId: snapshot.deviceId});
-    const verdict = evaluateRemoval(snapshot.snap, {mode: 'final', drafts: store.listPending(), currentKey: key, evidence: zip.evidence, local});
+    const verdict = evaluateRemoval(snapshot.snap, {mode: 'final', drafts: store.ownForms(), currentKey: key, evidence: zip.evidence, local});
     if (!verdict.ok) return {ok: false, verdict, message: removalText(verdict), zip: zip.report, completion};
     const auth = {id: store.newId('retirada'), ownerKey: key, deviceId: snapshot.deviceId, epoch, gen: snapshot.gen, stamp: snapshot.stamp, createdAt: at,
       expiresAt: new Date(Date.now() + AUTH_TTL_MS).toISOString(), evidence: zip.evidence, local,
@@ -223,7 +233,7 @@ async function completeOriginalConfirmations(epoch) {
   const out = {confirmed: 0, requeued: 0, failed: 0};
   for (const p of photos) {
     const s = byKey.get(`photos:${p.id}`);
-    if (!p.blob || !p.sha256 || s?.status !== 'sincronizado' || s.blob === p.sha256 || !Number.isInteger(s.remoteRev) || !Number.isInteger(p.rev) || s.remoteRev < p.rev) continue;
+    if (!canUpload(p) || s?.status !== 'sincronizado' || s.blob === p.sha256 || !Number.isInteger(s.remoteRev) || !Number.isInteger(p.rev) || s.remoteRev < p.rev) continue;
     let r; try { r = await call('/v1/blobs/' + p.sha256, {method: 'HEAD'}, {epoch}); } catch (e) { if (['STALE_SESSION', 'AUTH'].includes(e.code)) throw e; out.failed++; continue; }
     const size = Number(r.headers.get('X-Original-Size') || NaN);
     if (r.ok && (!Number.isFinite(size) || size === (p.blob.size ?? p.size))) {
@@ -279,7 +289,7 @@ export async function enqueueAll(epoch) {
   const [syncState, outbox] = await Promise.all([store.all('syncState'), store.all('outbox')]);
   const known = new Set([...syncState.filter(s => s.status === 'sincronizado').map(s => s.key), ...outbox.map(o => o.key)]), ops = [];
   for (const name of STORES) for (const r of await store.all(name)) if (!known.has(`${name}:${r.id}`))
-    ops.push(['outbox', {key: `${name}:${r.id}`, store: name, id: r.id, rev: r.rev ?? null, deleted: !!r.deletedAt, blob: name === 'photos' && r.blob ? r.sha256 : null, queuedAt: new Date().toISOString(), attempts: 0, nextAt: 0, status: 'pendiente', error: null}]);
+    ops.push(['outbox', {key: `${name}:${r.id}`, store: name, id: r.id, rev: r.rev ?? null, deleted: !!r.deletedAt, blob: name === 'photos' && r.blob ? remoteSha(r) : null, queuedAt: new Date().toISOString(), attempts: 0, nextAt: 0, status: 'pendiente', error: null}]);
   if (ops.length) await store.putMany(ops, {fromSync: true, epoch: epoch ?? (await config())?.epoch ?? null});
   return ops.length;
 }
@@ -312,8 +322,20 @@ export function describeRecord(storeName, rec, id = rec?.id) {
     farm: prod?.name ? `${prod.name}${prod.code ? ' · Hacienda ' + prod.code : ''}` : null, lots: r.scope === 'finca' && storeName === 'visits' ? 'Finca completa' : lots.join(', ') || null,
     date: r.startedAt || r.observedAt || r.attendedAt || r.takenAt || r.createdAt || r.addedAt || null, shortId: String(id || '').slice(-8), missing: !rec};
 }
+/** Archivos que faltan en este teléfono: los que se descargarán solos y los que no, con su motivo. */
+function originalsSummary(photos, states, epoch) {
+  const byKey = new Map(states.map(s => [s.key, s.download])), out = {missingOriginals: 0, unavailable: {}, retryable: 0};
+  for (const p of photos) {
+    if (p.blob || p.deletedAt || p.unavailable) continue;
+    const dl = byKey.get('photos:' + p.id) || null, st = photoAvailability(p, dl);
+    if (st === 'sin-archivo') continue;
+    if (st === 'por-descargar' || shouldDownload(p, dl, {epoch})) { out.missingOriginals++; if (st === 'por-descargar') continue; }
+    out.unavailable[st] = (out.unavailable[st] || 0) + 1; if (st !== 'solo-origen') out.retryable++;
+  }
+  return out;
+}
 /** Estado general (cinco estados visibles): local · pendiente · sincronizando · sincronizado · atencion. */
-export const overallState = s => !s.configured ? 'local' : s.running ? 'sincronizando' : s.sessionExpired || s.errors || s.conflicts.length ? 'atencion' : s.pending ? 'pendiente' : 'sincronizado';
+export const overallState = s => !s.configured ? 'local' : s.running ? 'sincronizando' : s.sessionExpired || s.errors || s.conflicts.length || s.reactivated?.length ? 'atencion' : s.pending ? 'pendiente' : 'sincronizado';
 export const OVERALL_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', atencion: 'Requiere atención'};
 /** Resumen local (solo IndexedDB y la cola: nunca consulta al servidor). */
 export async function summary() {
@@ -323,9 +345,10 @@ export async function summary() {
     ...describeRecord(o.store, await store.get(o.store, o.id).catch(() => null), o.id)})));
   const out = {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired && !cfg?.sessionEnded,
     sessionEnded: !!cfg?.sessionEnded, locked: !!(await store.getSetting('localLock', null)),
-    pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, conflicts: outbox.filter(o => o.status === 'conflicto'),
+    pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, reactivated: await reactivated(),
+    conflicts: await Promise.all(outbox.filter(o => o.status === 'conflicto').map(async o => ({...o, clash: deletionClash(await store.get(o.store, o.id), o.remote)}))),
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
-    missingOriginals: photos.filter(p => !p.blob && p.sha256 && !p.unavailable).length, errorSamples: errorDetails.slice(0, 3).map(x => ({key: x.key, error: x.error})), errorDetails,
+    ...originalsSummary(photos, syncState, cfg?.epoch ?? null), errorSamples: errorDetails.slice(0, 3).map(x => ({key: x.key, error: x.error})), errorDetails,
     synced: syncState.filter(s => s.status === 'sincronizado').length, lastSyncAt: (await store.getSetting('lastSyncAt', null)), lastError: (await store.getSetting('lastSyncError', null)),
     quota: cfg ? state.quota : null, running: !!state.running, online: typeof navigator === 'undefined' || navigator.onLine !== false};
   out.state = overallState(out);
@@ -357,8 +380,13 @@ const meta = (name, r) => {
 };
 /** Al recibir una visita del servidor se conservan sus campos locales (instantánea original archivada en el teléfono). */
 const keepLocalVisit = (incoming, local) => { const out = {...incoming}; for (const k of LOCAL_VISIT_FIELDS) { delete out[k]; if (local && local[k] !== undefined) out[k] = local[k]; } return out; };
-/** Al recibir una foto del servidor: los campos de respaldo son los LOCALES (o ninguno), nunca los remotos. */
-const keepLocalPhoto = (incoming, local) => { const out = {...incoming}; for (const k of LOCAL_PHOTO_FIELDS) { delete out[k]; if (local && local[k] !== undefined) out[k] = local[k]; } return out; };
+/** Al recibir una foto del servidor: los campos de respaldo son los LOCALES (o ninguno), nunca los remotos, y el archivo
+ *  de este teléfono se conserva siempre (`blobSha` se recalcula frente a la ficha nueva). */
+const keepLocalPhoto = (incoming, local) => {
+  const {blobSha, ...out} = mergeLocalFile(incoming, local);
+  for (const k of LOCAL_PHOTO_FIELDS) if (k !== 'blobSha') { delete out[k]; if (local && local[k] !== undefined) out[k] = local[k]; }
+  return blobSha ? {...out, blobSha} : out;
+};
 const validRev = r => Number.isInteger(r) && r >= 0;
 
 /* ---------- Ciclo de sincronización ---------- */
@@ -407,17 +435,18 @@ async function cycle() {
 const backoff = attempts => Date.now() + Math.min(15 * 60000, 5000 * 2 ** Math.min(attempts, 8));
 async function push(cfg, report, epoch) {
   const now = Date.now(), all = (await store.all('outbox')).filter(o => o.status !== 'conflicto' && (o.nextAt || 0) <= now).sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
-  const device = await deviceId(), w = {fromSync: true, epoch};
+  const device = clientTag(await deviceId(), state.version), w = {fromSync: true, epoch}, downloads = new Map();
   for (let i = 0; i < all.length; i += BATCH) {
     const batch = [], blobOk = new Map();
     for (const o of all.slice(i, i + BATCH)) {
       const rec = await store.get(o.store, o.id); if (!rec) { await store.putMany([['syncState', {key: o.key, status: 'sincronizado', remoteRev: validRev(o.rev) ? o.rev : null, syncedAt: new Date().toISOString(), gone: true}]], w); await store.deleteOutboxIf(o.key, o.rev, {epoch}); continue; }
       // Foto: el original se sube (y el Worker verifica su SHA-256) ANTES de los datos; si falla, el registro no avanza.
-      if (o.store === 'photos' && rec.blob) {
-        try { if (await uploadBlob(rec, epoch)) report.blobs++; blobOk.set(o.key, rec.sha256); }
+      // Solo se suben los bytes que la ficha declara como archivo remoto; sin archivo remoto por decisión, nada se sube.
+      if (o.store === 'photos' && rec.blob && !isLocalOnly(rec)) {
+        try { if (await uploadBlob(rec, epoch)) report.blobs++; blobOk.set(o.key, remoteSha(rec)); }
         catch (e) { if (e.code === 'STALE_SESSION') throw e; await markError(o, e, epoch); report.errors++; if (['AUTH', 'NETWORK'].includes(e.code)) throw e; continue; }
       }
-      const s = await store.get('syncState', o.key);
+      const s = await store.get('syncState', o.key); if (s?.download) downloads.set(o.key, s.download);
       // Registro que el servidor rechazaría por tamaño: no se envía (sin solicitud inútil) y queda con un motivo claro.
       const bytes = jsonBytes(meta(o.store, rec));
       if (bytes > RECORD_SAFE_BYTES) { await markError(o, fail(`Registro demasiado grande para el servidor (${Math.round(bytes / 1024)} KB; máximo 64 KB). Queda guardado en el teléfono.`, 'TOO_LARGE'), epoch); report.errors++; continue; }
@@ -434,7 +463,7 @@ async function push(cfg, report, epoch) {
         if (!validRev(res.remoteRev)) { await markError(o, fail('El servidor confirmó sin una revisión válida', 'HTTP'), epoch); report.errors++; continue; }
         // Solo se limpia la cola si nadie cambió el registro mientras viajaba (misma revisión). El original de una foto
         // queda confirmado solo si el servidor confirmó ESE SHA-256 en este envío.
-        await store.putMany([['syncState', {key, status: 'sincronizado', remoteRev: res.remoteRev, syncedAt: new Date().toISOString(), blob: blobOk.get(key) || null}]], w);
+        await store.putMany([['syncState', {key, status: 'sincronizado', remoteRev: res.remoteRev, syncedAt: new Date().toISOString(), blob: blobOk.get(key) || null, ...(downloads.has(key) ? {download: downloads.get(key)} : {})}]], w);
         await store.deleteOutboxIf(key, sent.rev, {epoch});
         report.pushed++;
       } else if (res.status === 'conflict') {
@@ -457,13 +486,15 @@ const quotaFail = e => e.status === 507 ? fail('Almacenamiento de fotos original
 const QUOTA_CODES = ['QUOTA_BYTES', 'QUOTA_OPS'];
 /** Sube el original si el servidor no lo tiene. Devuelve true si lo subió. */
 async function uploadBlob(photo, epoch) {
-  if (photo.size > MAX_BLOB) throw fail(`Foto de ${(photo.size / 1048576).toFixed(1)} MB: supera el máximo de 25 MB`, 'TOO_LARGE');
-  const head = await call('/v1/blobs/' + photo.sha256, {method: 'HEAD'}, {epoch});
+  const sha = remoteSha(photo), size = photo.blob.size;
+  if (size > MAX_BLOB) throw fail(`Foto de ${(size / 1048576).toFixed(1)} MB: supera el máximo de 25 MB`, 'TOO_LARGE');
+  const head = await call('/v1/blobs/' + sha, {method: 'HEAD'}, {epoch});
+  if (!head.ok && !canUpload(photo)) throw fail('Falta la copia de esta foto en la nube y este teléfono tiene otro archivo (el original). No se subió nada para no mezclarlos.', 'BLOB_MISMATCH');
   if (head.ok) return false;   // ya estaba (subida previa completa): idempotente
-  let r; try { r = await call('/v1/blobs/' + photo.sha256, {method: 'PUT', headers: {'Content-Type': photo.type || 'image/jpeg', 'X-Photo-Id': photo.id}, body: photo.blob}, {epoch}); } catch (e) { throw quotaFail(e); }
+  let r; try { r = await call('/v1/blobs/' + sha, {method: 'PUT', headers: {'Content-Type': photo.type || 'image/jpeg', 'X-Photo-Id': photo.id}, body: photo.blob}, {epoch}); } catch (e) { throw quotaFail(e); }
   const body = await r.json().catch(() => ({}));
   if (body.quota) state.quota = body.quota;
-  if (!r.ok || body.sha256 !== photo.sha256) throw fail('El servidor no confirmó el archivo original', 'BLOB');
+  if (!r.ok || body.sha256 !== sha) throw fail('El servidor no confirmó el archivo original', 'BLOB');
   return true;
 }
 async function markError(o, e, epoch) {
@@ -499,9 +530,11 @@ async function pull(cfg, report, epoch) {
       const data = {...c.data, rev: Math.max(c.rev, c.data.rev || 0)};
       let value = c.store === 'visits' ? keepLocalVisit(data, local) : data, blob = null;
       if (c.store === 'photos') {
-        value = keepLocalPhoto(local?.blob && local.sha256 === c.data.sha256 ? {...data, blob: local.blob, thumb: local.thumb} : data, local);
-        blob = prevState?.blob && prevState.blob === c.data.sha256 ? prevState.blob : null;   // la confirmación del original no se hereda de otro SHA
+        value = keepLocalPhoto(data, local);                    // el archivo de este teléfono nunca se descarta
+        blob = keepConfirmation(prevState, c.data);   // la confirmación del original no se hereda de otro SHA
       }
+      // El aviso se anota ANTES: si la app se cierra entre las dos escrituras, no se pierde (solo cuentan los que están activos).
+      if (lostDeletion(local, data)) await noteReactivated({key, store: c.store, id: c.id, deletedAt: local.deletedAt, deletedBy: local.deletedBy || '', reason: local.deleteReason || ''}, epoch);
       await store.putMany([[c.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: c.rev, syncedAt: new Date().toISOString(), blob}]], w);
       report.pulled++;
     }
@@ -510,37 +543,90 @@ async function pull(cfg, report, epoch) {
   }
   await downloadOriginals(report, epoch);
 }
-/** Originales de fotos registradas en otro dispositivo (o tras reinstalar), por tandas, con control de espacio y SHA-256. */
+/** Originales de fotos registradas en otro dispositivo (o tras reinstalar), por tandas, con control de espacio y SHA-256.
+ *  UX05 F0: cada fallo queda anotado por foto (inexistente, sin permiso, dañado o temporal) con reintentos acotados
+ *  (photo-file.js). Un fallo de UNA foto no detiene las demás; el cupo agotado o la falta de red detienen la tanda. */
 async function downloadOriginals(report, epoch) {
-  const missing = (await store.all('photos')).filter(p => !p.blob && p.sha256 && !p.unavailable).map(p => p.id);
+  const states = new Map((await store.all('syncState')).map(s => [s.key, s.download]));
+  const missing = (await store.all('photos')).filter(p => shouldDownload(p, states.get('photos:' + p.id), {epoch})).map(p => p.id);
   const keepStale = e => { if (e.code === 'STALE_SESSION' || e.code === 'STALE_TAB') throw e; return null; };
+  const failed = async (p, outcome) => {
+    report.unavailable = (report.unavailable || 0) + 1;
+    await store.update('syncState', `photos:${p.id}`, cur => ({...(cur || {key: `photos:${p.id}`, status: 'desconocido', remoteRev: null}), download: downloadFailure(cur?.download, outcome, {sha: remoteSha(p), epoch})}), {fromSync: true, epoch}).catch(keepStale);
+  };
+  let inRow = 0;
   for (let i = 0; i < Math.min(missing.length, DOWNLOADS_PER_CYCLE); i++) {
     if (i % 20 === 0) { const est = await navigator.storage?.estimate?.().catch(() => null); if (est?.quota && est.usage / est.quota > 0.9) return; }
     emit({status: 'running', phase: 'originales', done: i, total: missing.length});
-    const p = await store.get('photos', missing[i]); if (!p || p.blob) continue;
-    let r; try { r = await call('/v1/blobs/' + p.sha256, {}, {epoch}); } catch (e) { if (e.status === 429 || e.status === 503) return; throw e; }   // sin cupo: se retoma otro día
-    if (!r.ok) continue;
+    const p = await store.get('photos', missing[i]), sha = remoteSha(p); if (!p || p.blob || !sha) continue;
+    let r;
+    try { r = await call('/v1/blobs/' + sha, {}, {epoch}); }
+    catch (e) {
+      if (e.status === 429 || e.status === 503) return;         // sin cupo: se retoma otro día, sin gastar intentos
+      if (e.code === 'FORBIDDEN') { await failed(p, 'sin-permiso'); continue; }
+      if (e.code !== 'HTTP') throw e;                           // red o sesión: no dice nada de la foto
+      await failed(p, 'temporal'); if (++inRow >= 5) return; continue;   // el servidor falla en general: se corta la tanda
+    }
+    if (!r.ok) { await failed(p, 'inexistente'); continue; }    // 404
     const blob = await r.blob();
-    if (await sha256(blob) !== p.sha256) continue;              // nunca se guarda un archivo que no coincide
+    if (await sha256(blob) !== sha) { await failed(p, 'danado'); continue; }   // nunca se guarda un archivo que no coincide
+    inRow = 0;
     const thumb = p.thumb || await thumbnail(blob).catch(() => null);
     // La descarga no es un cambio del técnico: no entra en la cola (fromSync) y se aplica solo si el registro no cambió.
-    const saved = await store.update('photos', p.id, cur => cur && !cur.blob && cur.sha256 === p.sha256 ? {...cur, blob, thumb: cur.thumb || thumb} : null, {fromSync: true, epoch}).catch(keepStale);
-    // El servidor entregó esos bytes y coinciden con el SHA-256: el original está confirmado en el servidor.
-    if (saved) await store.update('syncState', `photos:${p.id}`, cur => cur && cur.status === 'sincronizado' ? {...cur, blob: p.sha256} : null, {fromSync: true, epoch}).catch(keepStale);
+    const saved = await store.update('photos', p.id, cur => cur && !cur.blob && remoteSha(cur) === sha ? {...cur, blob, thumb: cur.thumb || thumb, ...(cur.originalSha256 && cur.originalSha256 !== sha ? {blobSha: sha} : {})} : null, {fromSync: true, epoch}).catch(keepStale);
+    // El servidor entregó esos bytes y coinciden con el SHA-256: el archivo remoto está confirmado.
+    if (saved) await store.update('syncState', `photos:${p.id}`, cur => { if (!cur) return null; const {download, ...rest} = cur; return cur.status === 'sincronizado' ? {...rest, blob: sha} : download ? rest : null; }, {fromSync: true, epoch}).catch(keepStale);
     report.downloaded++;
   }
 }
+/** Recuperación manual: olvida los intentos fallidos (de una foto o de todas) y sincroniza ya. */
+export async function retryDownloads(ids = null) {
+  const want = ids && new Set(ids.map(id => 'photos:' + id));
+  for (const s of await store.all('syncState')) if (s.download && (!want || want.has(s.key)))
+    await store.update('syncState', s.key, cur => { if (!cur?.download) return null; const {download, ...rest} = cur; return rest; }, {fromSync: true});
+  await state.running?.catch?.(() => {});
+  return syncNow();
+}
+/** Disponibilidad del archivo de una foto en este teléfono (photo-file.js AVAILABILITY). */
+export async function availabilityOf(photo) { return photoAvailability(photo, (await store.get('syncState', 'photos:' + photo.id))?.download || null); }
 
-/** Resolver un conflicto: conservar la versión del teléfono (se reenvía sobre la del servidor) o adoptar la del servidor. */
-export async function resolveConflict(key, choice) {
+/* Reactivados por un equipo que no se enteró de la eliminación (1.14.1). Solo se AVISA: nada se vuelve a eliminar solo.
+   La lista es de este equipo: no se envía ni modifica el registro. */
+async function noteReactivated(item, epoch) {
+  await store.update('settings', 'reactivated', cur => ({key: 'reactivated', value: [...(cur?.value || []).filter(x => x.key !== item.key), {...item, seenAt: new Date().toISOString()}].slice(-200)}), {epoch});
+}
+/** Los que siguen activos y nadie revisó todavía. */
+export async function reactivated() {
+  const out = []; for (const x of await store.getSetting('reactivated', [])) { const rec = await store.get(x.store, x.id); if (R.isLive(rec)) out.push({...x, rec}); }
+  return out;
+}
+export const dismissReactivated = keys => store.update('settings', 'reactivated', cur => cur ? {key: 'reactivated', value: (cur.value || []).filter(x => !keys.includes(x.key))} : null);
+
+/** Resolver un conflicto: conservar la versión del teléfono (se reenvía sobre la del servidor) o adoptar la del servidor.
+ *  1.14.1: si una versión está eliminada y la otra no, los atajos no lo resuelven («DECISION»), y una combinación que no
+ *  diga qué hacer con la eliminación la conserva: un registro eliminado solo vuelve si alguien lo elige expresamente. */
+export async function resolveConflict(key, choice, picks = {}) {
   const o = await store.get('outbox', key); if (!o || o.status !== 'conflicto') return;
   const epoch = (await config())?.epoch ?? null;
-  if (choice === 'mine') {
+  const here = await store.get(o.store, o.id), clash = deletionClash(here, o.remote);
+  if (clash && choice !== 'merge') throw fail('Un equipo eliminó este registro y otro lo cambió: hay que decidir si queda eliminado o se recupera.', 'DECISION');
+  if (clash && !['mine', 'theirs'].includes(picks.eliminado)) picks = {...picks, eliminado: R.isLive(here) ? 'theirs' : 'mine'};
+  if (choice === 'merge' && o.remote) {
+    // F2.1: se elige campo por campo. Lo que no queda pasa al historial del registro y el resultado se envía sobre la
+    // revisión del servidor que se comparó.
+    const local = await store.get(o.store, o.id); if (!local) return;
+    const by = await store.getSetting('author', ''), rev = Math.max(local.rev || 0, o.remoteRev || 0) + 1;
+    const merged = {...unflat(o.store, mergeServer(flat(o.store, local), flat(o.store, o.remote), EDITABLE[o.store], picks, {by})), rev};
+    const value = assertFits(o.store, o.store === 'photos' ? keepLocalPhoto(merged, local) : o.store === 'visits' ? keepLocalVisit(merged, local) : merged);
+    await store.putMany([[o.store, value], ['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, rev, deleted: !!value.deletedAt, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null, remoteRev: null}]], {fromSync: true, epoch});
+  } else if (choice === 'mine') {
     await store.putMany([['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null}]], {fromSync: true, epoch});
   } else if (o.remote) {
     if (!validRev(o.remoteRev)) throw fail('La versión del servidor no tiene una revisión válida: sincronizá de nuevo.', 'HTTP');
     const local = await store.get(o.store, o.id);
-    const value = o.store === 'photos' ? keepLocalPhoto(local?.blob && local.sha256 === o.remote.sha256 ? {...o.remote, blob: local.blob, thumb: local.thumb} : o.remote, local) : o.remote;
+    // La versión del servidor se adopta sin perder lo que solo existe en el teléfono: el archivo de la foto y la
+    // instantánea original archivada de la visita (antes, esta última se perdía al resolver el conflicto).
+    const value = o.store === 'photos' ? keepLocalPhoto(o.remote, local) : o.store === 'visits' ? keepLocalVisit(o.remote, local) : o.remote;
     await store.putMany([[o.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: o.remoteRev, syncedAt: new Date().toISOString(), blob: null}]], {fromSync: true, epoch});
     await store.deleteOutboxIf(key, undefined, {epoch});
   }
@@ -548,7 +634,8 @@ export async function resolveConflict(key, choice) {
 }
 
 /** Disparadores: arranque, conexión recuperada, regreso a la app, escrituras locales (diferidas) y cada minuto. */
-export function initSync() {
+export function initSync({version = null} = {}) {
+  state.version = version;   // identifica la versión de este cliente en cada envío (formats.js clientTag)
   if (typeof window === 'undefined') return;
   addEventListener('online', () => schedule(500));
   addEventListener('offline', () => emit({status: 'offline'}));

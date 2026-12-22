@@ -11,17 +11,21 @@
 import {newId, all, getSetting} from './store.js';
 import {coverageIndex, photoBackupState, ownerKey} from './protection.js';
 import {latestFix, readOnce} from './geo.js';
+import {photoAvailability} from './photo-file.js';
 
 export const BACKUP_STATES = {local: 'Solo en el teléfono', exportada: 'En un respaldo descargado', confirmada: 'Respaldo confirmado',
   restaurada: 'Restaurada desde respaldo', 'no-disponible': 'No disponible en este dispositivo'};
 /* Estado de respaldo de una foto: se DERIVA de la evidencia local (registros de respaldos generados y comprobados) y
    ya no se escribe en la foto (1.6.1 F0-R1): comprobar o exportar un respaldo no cambia la foto, su revisión ni la cola.
    `refreshBackupIndex` se llama al cambiar de pantalla; `backupStateOf` es síncrono para la interfaz. */
-let backupCov = null;
+let backupCov = null, downloads = new Map();
 export async function refreshBackupIndex() {
   try { const [backups, owner] = await Promise.all([all('backups'), getSetting('deviceOwner', null)]); backupCov = coverageIndex(backups, ownerKey(owner)); } catch { backupCov = null; }
+  downloads = new Map((await all('syncState').catch(() => [])).filter(s => s.download).map(s => [s.key, s.download]));
   return backupCov;
 }
+/** Disponibilidad del archivo de una foto en este teléfono (síncrono; claves de AVAILABILITY en photo-file.js). */
+export const availabilityOf = p => photoAvailability(p, downloads.get('photos:' + p.id) || null);
 export const backupStateOf = p => photoBackupState(p, backupCov);
 /* Asociación de una lectura del teléfono a la foto (cuando la cámara no escribió GPS):
    - solo lecturas a ≤ 30 s de la captura (antes de abrir la cámara o al volver);
@@ -104,7 +108,7 @@ export async function thumbnail(blob) {
  * Crea el registro de una foto. `capture` (de beginCapture) solo se usa con la cámara.
  * Devuelve el registro y, si hay una lectura pendiente, una promesa que entrega la ubicación definitiva.
  */
-export async function createPhotoRecord(file, {visitId = null, findingId = null, followupId = null, lotKey = null, producer = null, record: lotRecord = null, dataVersion = null, caption = '', source, role = 'inicial', capture = null}) {
+export async function createPhotoRecord(file, {visitId = null, findingId = null, followupId = null, lotKey = null, producer = null, record: lotRecord = null, dataVersion = null, caption = '', source, role = 'inicial', capture = null, author = ''}) {
   const original = file.slice(0, file.size, file.type || 'image/jpeg');
   const [hash, exif, thumb] = await Promise.all([sha256(original), readExif(original), thumbnail(original)]);
   const captureT = source === 'camera' ? (file.lastModified && Math.abs(file.lastModified - Date.now()) < 3600000 ? file.lastModified : Date.now()) : null;
@@ -116,7 +120,7 @@ export async function createPhotoRecord(file, {visitId = null, findingId = null,
     record: lotRecord || null, dataVersion, draft: !producer?.code,
     blob: original, thumb, originalName: file.name || 'foto.jpg', type: original.type, size: original.size, sha256: hash,
     source, addedAt: new Date().toISOString(), takenAt: exif?.takenAt ?? (captureT ? new Date(captureT).toISOString() : file.lastModified ? new Date(file.lastModified).toISOString() : null),
-    location, caption,
+    location, caption, ...(author ? {author} : {}),
   };
   // Lectura cercana al retorno de la cámara: puede mejorar la asociación (más cercana en tiempo o más precisa).
   const refine = !exif?.gps && source === 'camera' && capture ? Promise.all([capture.fresh, readOnce(8000)]).then(([a, b]) => pickDevice(captureT, [capture.before, a, b])) : null;

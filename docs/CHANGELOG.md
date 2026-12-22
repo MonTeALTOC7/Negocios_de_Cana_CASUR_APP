@@ -2,6 +2,62 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.9 · Visitas de Campo 1.14.1 (reúne 1.11.0 a 1.14.1)
+
+- **Visitas 1.14.1 (PATCH): un registro eliminado no vuelve por accidente.** Ver `docs/VISITAS_UX05_PUBLICACION.md`.
+  - Si un equipo eliminó un registro y otro lo cambió, **los tres botones del conflicto preguntan** si queda eliminado o se recupera. Vale para visitas, hallazgos, seguimientos y fotos.
+  - Al comparar dato por dato viene marcado «Eliminado». El motor de sincronización también rechaza los atajos.
+  - Si un equipo con versión anterior reactiva un registro sin saber que se había eliminado, la app **avisa** y ofrece devolverlo a la papelera. Nada se elimina solo.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
+## App Maestra 1.7.8 · Visitas de Campo 1.14.0 (integrada en 1.14.1)
+
+- **Visitas 1.14.0 (MINOR): vincular desde los dos extremos (UX05 F2.2).** Ver `docs/VISITAS_UX05_F2_2.md`.
+  - **«Relacionados»** en visitas, hallazgos, seguimientos, atenciones y fotos: ver, agregar, cambiar y quitar.
+  - **«Agregar existente»** con búsqueda y selección múltiple. No copia registros y se puede deshacer.
+  - **Buscador completo:** se quitó el límite silencioso de 40.
+  - **Suertes distintas:** pregunta antes de vincular. Productores distintos: sigue sin permitirse.
+  - Al comparar dos versiones, los vínculos dicen con qué registro son y viene marcado el cambio más reciente.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
+## App Maestra 1.7.7 · Visitas de Campo 1.13.0 (candidata, sin publicar)
+
+- **Visitas 1.13.0 (MINOR): eliminar y recuperar (UX05 F2.3).** Ver `docs/VISITAS_UX05_F2_3.md`.
+  - **Eliminar y recuperar** visitas, hallazgos, recomendaciones, solicitudes, compromisos, atenciones y fotos. Lo asociado se
+    conserva, salvo que se marque. Se guarda todo o nada.
+  - **Papelera** en Datos y respaldos, con quién, cuándo y por qué. No libera espacio.
+  - **Selección múltiple** en Gestión, Evidencias, Visitas y Papelera, con «Ver parecidos» para revisar duplicados.
+  - **Permiso:** autor o administrador, controlado en la app.
+  - Lo eliminado no reaparece solo si otro equipo lo editó: se pregunta y no se pierde lo escrito.
+  - La anulación de reservas y entregas se puede deshacer.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
+## App Maestra 1.7.6 · Visitas de Campo 1.12.0 (candidata, sin publicar)
+
+- **Visitas 1.12.0 (MINOR): corregir registros existentes (UX05 F2.1).** Ver `docs/VISITAS_UX05_F2_1.md`.
+  - **«Corregir ubicación»** en visitas, hallazgos, seguimientos y fotos: vista previa, asociados marcados, motivo obligatorio
+    si cambia la finca, y una sola escritura (todo o nada). El GPS original y los archivos de las fotos no cambian.
+  - **Editor** para recomendación, solicitud, compromiso y atención. Reservas y entregas se corrigen o anulan con motivo.
+  - **Textos largos:** «Ver completo», «Copiar» y editor amplio en todos los cuadros de texto.
+  - **Historial** con antes, después, quién y por qué. Los informes dicen si la ubicación se corrigió.
+  - **Edición simultánea:** se unen los cambios que no se contradicen y se comparan los que sí. Ningún texto se pierde.
+  - **Vista previa:** el acceso al servidor se rechaza antes de enviar la contraseña.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
+## App Maestra 1.7.5 · Visitas de Campo 1.11.0 (candidata, sin publicar)
+
+- **Visitas 1.11.0 (MINOR): base segura y campo confiable (UX05 F0–F1).** Ver `docs/VISITAS_UX05_F0_F1.md`.
+  - **Ubicación:** el GPS reciente y confiable decide el destino. Lo fijado a mano vale 4 horas y, si contradice al GPS,
+    se confirma antes de guardar.
+  - **Registro:** un formulario crea un solo registro. Borradores en todos los formularios operativos.
+  - **Sin espacio en el teléfono:** nunca se informa como guardado lo que no se guardó, y la app no se actualiza mientras
+    haya algo sin guardar.
+  - **Identidad:** cada persona ve, cambia y borra solo sus borradores, también con ventanas viejas o sesiones cerradas.
+  - **Navegación:** Atrás cierra primero hojas, menús y visores. Las listas y el mapa vuelven como estaban.
+  - **Fotos:** reintentos con límite, motivo visible y «Reintentar». El archivo local nunca se descarta.
+  - **Compatibilidad:** entiende los formatos futuros sin escribirlos; cada envío identifica la versión del equipo.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
 ## Operación · 19-Dic-2026 · Visitas en producción (Zafra 2026/2027) · sin cambio de versión
 
 - Puesta en producción del backend de Visitas, sin cambios de código ni de versión (PR #84). Ver

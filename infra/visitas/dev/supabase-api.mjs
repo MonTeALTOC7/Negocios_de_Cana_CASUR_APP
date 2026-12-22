@@ -86,7 +86,13 @@ export async function startSupabaseApi({dbUrl, port = 54340, alg = 'HS256', ttl 
       send(res, 404, {message: 'no encontrado'});
     } catch (e) { send(res, 500, {message: e.message}); }
   });
-  await new Promise(r => server.listen(port, '127.0.0.1', r)); base = `http://127.0.0.1:${port}`;
+  // El puerto puede estar ocupado un instante por una conexión saliente (está en el rango efímero): se reintenta y, si no, se
+  // informa. Sin atender el error, la prueba quedaba esperando para siempre.
+  for (let i = 0; ; i++) {
+    const e = await new Promise(r => { const bad = x => r(x); server.once('error', bad); server.listen(port, '127.0.0.1', () => { server.off('error', bad); r(null); }); });
+    if (!e) break; if (e.code !== 'EADDRINUSE' || i >= 40) throw e; await new Promise(r => setTimeout(r, 250));
+  }
+  base = `http://127.0.0.1:${port}`;
   return {url: `http://127.0.0.1:${port}`, anonKey, jwtSecret: alg === 'HS256' ? jwtSecret : null, alg, state, sign,
     async stop() { await new Promise(r => server.close(r)); await pool.end(); }};
 }

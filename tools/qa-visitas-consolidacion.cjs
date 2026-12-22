@@ -56,6 +56,7 @@ async function seed() {
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({viewport: {width: 1024, height: 900}, deviceScaleFactor: 1});
+  await ctx.clock.install({time: '2026-12-11T10:00:00'});   // los datos son de diciembre de 2026: con el reloj real la prueba caducó el 21-Dic-2026
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(60000); PAGE = page;
   page.on('pageerror', e => errors.push(String(e?.message ?? e)));
   await page.goto(V); await ready(page);

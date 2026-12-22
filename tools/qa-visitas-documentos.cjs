@@ -22,7 +22,6 @@ const ready = p => p.waitForFunction(() => window.CASUR_VISITAS_READY === true, 
   const ctx = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, deviceScaleFactor: 2});
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(30000); PAGE = page;
   page.on('pageerror', e => errors.push(String(e?.message ?? e)));
-  page.on('dialog', d => d.accept('Reserva duplicada en bodega (QA)'));
   await page.goto(V); await ready(page);
   // Primera instalación del SW: espera a que controle la página (puede recargar una vez) antes de sembrar datos.
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {timeout: 60000}).catch(() => {}); await page.waitForTimeout(2000); await page.goto(V); await ready(page);
@@ -81,7 +80,7 @@ im.save(${JSON.stringify(synth)})`]);
     await page.screenshot({path: path.join(out, 'e01-reservas-entregas.png'), fullPage: true});
   });
   await check('Anular una reserva conserva el historial y deja de contarla', async () => {
-    await page.locator('[data-res]').nth(1).locator('[data-res-annul]').click();
+    await page.locator('[data-res]').nth(1).locator('[data-res-annul]').click(); await page.fill('.vc-sheet [data-why]', 'Reserva duplicada en bodega (QA)'); await page.click('.vc-sheet [data-why-ok]');
     await page.waitForFunction(() => document.querySelectorAll('[data-res]')[1]?.querySelector('[data-res-state]')?.textContent === 'Anulada');
     assert.deepEqual(await supplyOf(page), ['10 L', '8 L', '8 L']);
   });

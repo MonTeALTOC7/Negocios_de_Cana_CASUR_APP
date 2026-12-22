@@ -22,6 +22,7 @@
    No bastan: cola vacía, miniatura, ruta de carpeta, existencia de ficha, id + revisión, ZIP generado, una comprobación
    histórica, `markExported`, «Es mío» ni un estado local «sincronizado» sin confirmación verificable. */
 /** Clave de identidad: usuario + entorno + servidor. Dos claves distintas nunca comparten datos. */
+import {localFileSha, isOnlyHere} from './photo-file.js';
 export function ownerKey(o) {
   if (!o?.id) return null;
   const endpoint = String(o.endpoint || '').trim().replace(/\/+$/, '');
@@ -177,14 +178,15 @@ export function photoBackupState(p, cov) {
   if (!p) return 'local';
   if (!p.blob) return 'no-disponible';
   const v = cov?.photosVerified.get(p.id);
-  if (v && v.sha256 === p.sha256) return 'confirmada';
+  const sha = localFileSha(p);   // huella de los bytes de ESTE teléfono (igual a sha256 en los formatos actuales)
+  if (v && v.sha256 === sha) return 'confirmada';
   if (p.restoredAt) return 'restaurada';
-  if (cov?.photosGenerated.has(p.id) && [null, p.sha256].includes(cov.photosGenerated.get(p.id))) return 'exportada';
+  if (cov?.photosGenerated.has(p.id) && [null, sha].includes(cov.photosGenerated.get(p.id))) return 'exportada';
   if ((p.exports || []).length) return 'exportada';   // registro histórico (≤ 1.6.0) de un ZIP generado
   return 'local';
 }
 /** Campos de una foto que solo describen el respaldo LOCAL: nunca se envían ni se toman del servidor. */
-export const LOCAL_PHOTO_FIELDS = Object.freeze(['backupState', 'exports', 'confirmedAt', 'restoredAt']);
+export const LOCAL_PHOTO_FIELDS = Object.freeze(['backupState', 'exports', 'confirmedAt', 'restoredAt', 'blobSha']);
 
 /* ---------- Huella del contenido evaluado y autorización ----------
    La autorización de retirada queda ligada a: identidad (usuario + entorno + servidor), equipo, generación de sesión
@@ -241,6 +243,8 @@ export function evaluateRemoval(snap, ctx = {}) {
     if (!Number.isInteger(r.rev)) { add('sin-confirmar', name, r.id, 'revisión local no válida'); continue; }
     if (s.remoteRev < r.rev) { add('sin-confirmar', name, r.id, 'revisión local posterior a la confirmada'); continue; }
     if (name === 'photos' && r.blob) {
+      // Formatos futuros: un original sin copia idéntica en la nube existe solo aquí; retirarlo lo perdería.
+      if ((r.originalSha256 || r.blobSha) && isOnlyHere(r)) { add('sin-confirmar', name, r.id, 'el original está solo en este equipo (la nube tiene una copia o nada)'); continue; }
       if (!r.sha256) { add('sin-confirmar', name, r.id, 'foto sin SHA-256'); continue; }
       if (s.blob !== r.sha256) {
         if (final) add('sin-confirmar', name, r.id, s.blob ? 'el original confirmado no coincide con el del equipo' : 'original sin confirmación explícita del servidor');

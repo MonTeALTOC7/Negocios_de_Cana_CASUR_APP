@@ -29,5 +29,21 @@ const fmt = iso => `${iso.slice(8, 10)}-${MES[Number(iso.slice(5, 7)) - 1]}-${is
     if (errs.length) throw Error(`${width}px errores de página: ${errs.join(' | ')}`);
     results.push({width, online, offline}); await ctx.close();
   }
+  // Aislamiento: el inicio de sesión de Visitas contra otro servidor se bloquea en el navegador, con conexión y sin ella
+  // (la copia sin conexión conserva la política). Se prueban por separado las dos barreras: la política del navegador, con un
+  // envío directo que no pasa por la app, y el inicio de sesión de la app (desde 1.12.0 lo rechaza antes de enviar). No se usa ninguna credencial real ni se contacta el servidor operativo.
+  const iso = await b.newContext(), v = await iso.newPage(); let salio = 0; iso.on('response', r => { if (new URL(r.url()).origin !== new URL(base).origin) salio++; });
+  for (const phase of ['online', 'service-worker']) {
+    await v.goto(base + 'modules/visitas/', {waitUntil: 'load'});
+    const r = await v.evaluate(async () => {
+      const seen = []; document.addEventListener('securitypolicyviolation', e => seen.push(e.effectiveDirective));
+      const raw = await fetch('https://servidor-no-permitido.example/directo', {method: 'POST', mode: 'no-cors', body: 'x'}).then(() => 'SALIO', () => 'bloqueado');
+      const Y = await import(new URL('js/sync.js', location.href).href), code = await Y.login('https://servidor-no-permitido.example', 'vista-previa', 'sin-clave').then(() => 'ENTRO', e => e.message);
+      await new Promise(ok => setTimeout(ok, 300)); return {seen, raw, code};
+    });
+    if (r.code === 'ENTRO' || r.raw !== 'bloqueado' || !r.seen.includes('connect-src') || salio) throw Error(`Preview sin aislamiento de red (${phase}): ${JSON.stringify(r)} respuestas externas=${salio}`);
+    results.push({isolation: phase, blocked: true});
+    if (phase === 'online') await v.waitForFunction(() => navigator.serviceWorker.controller, null, {timeout: 120000});
+  }
   await b.close(); console.log('SMOKE_OK ' + JSON.stringify(results));
 })().catch(e => { console.error(e); process.exit(1); });

@@ -22,7 +22,6 @@
 import {createStoredZip, readStoredZip} from './zip.js';
 import * as store from './store.js';
 import {sha256, photoExtension} from './photos.js';
-import {localFileSha, originalSha} from './photo-file.js';
 import {ownerKey, docVisibility, docContentVisible, coverageIndex, docBackupState, declaredFingerprint, photoBackupState, docMetaSha256, canonicalDoc, canonicalJson, sha256Text, isDeleted,
   sanitizeFolderPath, LOCAL_PHOTO_FIELDS, extOf, sniffMime, sameFamily, safeZipPath} from './protection.js';
 
@@ -76,7 +75,7 @@ export async function buildBackup({scope = 'pending', limit = partLimitBytes(), 
   const byVisit = new Map(visits.map(v => [v.id, v])), cov = coverageIndex(backups, key);
   const items = [];
   for (const p of photos.filter(p => p.blob && (scope === 'all' || photoBackupState(p, cov) !== 'confirmada')).sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))))
-    items.push({kind: 'foto', id: p.id, path: photoPath(p, byVisit.get(p.visitId)), blob: p.blob, size: p.blob.size, type: p.blob.type || p.type || 'image/jpeg', sha256: localFileSha(p), date: new Date(p.takenAt || p.addedAt)});
+    items.push({kind: 'foto', id: p.id, path: photoPath(p, byVisit.get(p.visitId)), blob: p.blob, size: p.blob.size, type: p.type || p.blob.type || 'image/jpeg', sha256: p.sha256, date: new Date(p.takenAt || p.addedAt)});
   const fichas = [];
   for (const d of documents.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
     const metaSha256 = await docMetaSha256(d);
@@ -337,15 +336,14 @@ export async function restoreBackup(files, {onProgress = () => {}} = {}) {
     for (const m of photoMeta.map(meta)) {   // los campos de respaldo del ZIP no se importan: el estado se deriva aquí
       const current = localPhotos.get(m.id), c = checked.get(m.id);
       if (current?.blob) {
-        if (c && c.status === 'ok' && localFileSha(current) !== c.sha256) report.photos.conflicts.push(m.id);   // mismo id, otro contenido: no se toca
+        if (c && c.status === 'ok' && current.sha256 !== c.sha256) report.photos.conflicts.push(m.id);   // mismo id, otro contenido: no se toca
         else if (c) report.photos.alreadyPresent++;
         continue;
       }
       if (!c) { if (!current) { ops.push(['photos', {...m, blob: null, thumb: null}]); report.photos.unavailable++; } continue; }
       if (c.status === 'faltante') { report.photos.missing.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason, file: part.file}); continue; }
-      if (c.status !== 'ok' || ![m.sha256, m.originalSha256].includes(c.sha256)) { report.photos.corrupt.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason || 'SHA-256 distinto', file: part.file}); continue; }
-      // Un respaldo puede contener el original o la copia remota (formatos futuros): los bytes conservan su propia huella.
-      ops.push(['photos', {...m, blob: c.blob, thumb: null, ...(c.sha256 !== originalSha(m) ? {blobSha: c.sha256} : {}), restoredAt: new Date().toISOString()}]);
+      if (c.status !== 'ok' || c.sha256 !== m.sha256) { report.photos.corrupt.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason || 'SHA-256 distinto', file: part.file}); continue; }
+      ops.push(['photos', {...m, blob: c.blob, thumb: null, restoredAt: new Date().toISOString()}]);
       report.photos.restored++;
     }
     // Documentos: ficha + (si llegó íntegro) su archivo. Procedencia: solo se conserva el dueño si es esta identidad.

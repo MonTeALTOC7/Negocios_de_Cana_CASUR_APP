@@ -29,8 +29,6 @@ export function plannedFollowup(r) {
     return {active: true, dueDate: r.dueDate, reason: 'Fecha indicada en la recomendación (versión anterior)', responsible: r.responsible || '', priority: r.priority || null, legacy: true};
   return null;
 }
-/** Registro vivo. `deletedAt`: eliminado (recuperable); `removedFromVisit`: seguimiento quitado (forma ≤ 1.10.0). */
-export const isLive = r => !!r && !r.deletedAt && !r.removedFromVisit;
 /** Compromiso explícito sin estado final. */
 export const isOpenCommitment = r => !!r && !r.deletedAt && !r.removedFromVisit && r.kind === 'compromiso' && !isFinal('compromiso', r.state);
 /** ¿Genera un pendiente real para el técnico? */
@@ -122,7 +120,7 @@ export const scopeLabel = (r, lotNum = k => String(k).split('|')[1]) => {
    Un vínculo cambia solo el campo de relación (`visitId`, `findingId`, `followupId`) del registro existente: el id,
    las fechas, el autor y las fotos se conservan. Cada cambio queda en `linkHistory`. */
 export function link(record, field, value, {by = '', at = new Date().toISOString(), note = ''} = {}) {
-  if (!['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(field)) throw Error('Vínculo no admitido: ' + field);
+  if (!['visitId', 'findingId', 'followupId', 'attentionId'].includes(field)) throw Error('Vínculo no admitido: ' + field);
   const from = record[field] ?? null, to = value || null;
   if (from === to) return null;
   return {...record, [field]: to, linkHistory: [...(record.linkHistory || []), {field, from, to, at, by, note}]};
@@ -137,17 +135,14 @@ export function canLink(record, target) {
 
 /* ---------- Cronología flexible ----------
    Lo que realmente ocurrió, en orden; sin etapas supuestas ni barra «Observado → … → Verificado». */
-/** Nota de una entrada del historial. Las que no son un cambio de estado llevan `event` (su título); la nota lo repite al
- *  inicio porque las versiones anteriores solo muestran la nota. */
-export const eventNote = h => { const n = h.note || ''; return h.event && n.startsWith(h.event + ': ') ? n.slice(h.event.length + 2) : n; };
 export function chronology(finding, {followups = [], photos = [], visits = []} = {}) {
-  const ev = []; photos = photos.filter(isLive);
+  const ev = [];
   if (!finding) return ev;
   ev.push({at: finding.observedAt || finding.createdAt, type: 'hallazgo', label: 'Hallazgo registrado', id: finding.id});
-  for (const h of (finding.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: h.event || (h.state ? `Estado: ${stateOf('hallazgo', h.state)}` : 'Actualización'), note: eventNote(h), by: h.by || ''});
-  for (const f of followups.filter(x => x.findingId === finding.id && isLive(x))) {
+  for (const h of (finding.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: h.state ? `Estado: ${stateOf('hallazgo', h.state)}` : 'Actualización', note: h.note || '', by: h.by || ''});
+  for (const f of followups.filter(x => x.findingId === finding.id && !x.removedFromVisit)) {
     ev.push({at: f.createdAt, type: f.kind, label: ({recomendacion: 'Recomendación emitida', solicitud: 'Solicitud recibida', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'})[f.kind] || 'Registro', text: f.text || '', id: f.id});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: `${({recomendacion: 'Recomendación', solicitud: 'Solicitud', compromiso: 'Compromiso'})[f.kind] || 'Registro'}: ${h.event ? h.event.toLowerCase() : stateOf(f.kind, h.state)}`, note: eventNote(h), id: f.id});
+    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: `${({recomendacion: 'Recomendación', solicitud: 'Solicitud', compromiso: 'Compromiso'})[f.kind] || 'Registro'}: ${stateOf(f.kind, h.state)}`, note: h.note || '', id: f.id});
   }
   for (const rec of [finding, ...followups.filter(x => x.findingId === finding.id)]) for (const h of rec.followup?.history || [])
     ev.push({at: h.at, type: 'seguimiento', label: ({activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'})[h.action] || 'Seguimiento', note: [h.dueDate ? 'para el ' + h.dueDate : '', h.reason || h.note || ''].filter(Boolean).join(' · ')});
@@ -165,8 +160,7 @@ export {kindOf};
 export function indicators({visits = [], findings = [], followups = [], photos = []} = {}, {from = '', to = '9999', day = today()} = {}) {
   // Período por fecha civil de Managua (un registro de las 7:00 p. m. pertenece a ese día, no al siguiente en UTC).
   const inP = iso => { const d = civilDate(iso || ''); return !!d && d >= String(from).slice(0, 10) && d.slice(0, to.length) <= to; };
-  visits = visits.filter(isLive); findings = findings.filter(isLive); photos = photos.filter(isLive);   // lo eliminado no cuenta
-  const fu = followups.filter(isLive), V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));
+  const fu = followups.filter(f => !f.removedFromVisit), V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));
   const A = fu.filter(f => f.kind === 'atencion' && inP(f.attendedAt || f.createdAt)), REC = fu.filter(f => f.kind === 'recomendacion' && inP(f.createdAt)), SOL = fu.filter(f => f.kind === 'solicitud' && inP(f.createdAt));
   const managed = fu.filter(f => f.kind === 'solicitud' && (f.history || []).some(h => inP(h.at) && h.state && stateOf('solicitud', h.state) !== 'Solicitada'));
   const producers = new Set(), lots = new Set();

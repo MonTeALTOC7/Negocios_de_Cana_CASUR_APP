@@ -13,7 +13,6 @@ import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from '
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel} from './photos.js';
-import {originalSha} from './photo-file.js';
 import {byLot, coordsOf, drawUnion, northArrow, projector} from './geo-draw.js';
 import {DEFAULT_VARIANT, GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
 export {LABEL_VARIANTS} from './label-model.js';
@@ -139,7 +138,7 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   const place = placeText(photo.location), note = GPS_NOTE[gc.kind];
   const placeLine = gc.verifiable ? place.text + (gc.kind === 'fuera' ? ' · ' + note : '') : note + (gc.kind === 'aproximada' ? ` (${place.text})` : '');
   const desc = photo.caption || finding?.observation || '';
-  const foot = tech ? [author ? `Técnico: ${author}` : '', `ID ${photo.id.slice(-8)}`, originalSha(photo) ? `SHA-256 ${originalSha(photo).slice(0, 10)}…` : ''].filter(Boolean).join('  ·  ') : '';
+  const foot = tech ? [author ? `Técnico: ${author}` : '', `ID ${photo.id.slice(-8)}`, photo.sha256 ? `SHA-256 ${String(photo.sha256).slice(0, 10)}…` : ''].filter(Boolean).join('  ·  ') : '';
   // Medición: el ancho del texto depende de si hay mapa; el alto final del pie sale del contenido.
   const m = document.createElement('canvas').getContext('2d');
   const textW0 = withMap ? footerLayout({W, textH: 0, pad: P, gap, withMap}).textW : W - P * 2;
@@ -230,8 +229,7 @@ export async function followupSheet({finding, visit = null, record = null, photo
   record = record || finding.record || null; author = author || finding.author || visit?.author?.name || '';
   const W = 1240, P = 72, IW = W - P * 2, cat = category(finding.category), fam = familyStyle(finding.category), card = record ? agroCard(record, finding.observedAt) : null;
   const details = filledDetails(finding.category, finding.details), plan = plannedFollowup(finding);
-  photos = photos.filter(p => !p.deletedAt); followPhotos = followPhotos.filter(p => !p.deletedAt);   // lo eliminado no se imprime
-  const recs = followups.filter(f => !f.removedFromVisit && !f.deletedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const recs = followups.filter(f => !f.removedFromVisit).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const evid = [...photos].sort((a, b) => (a.takenAt || a.addedAt).localeCompare(b.takenAt || b.addedAt));
   const bms = await Promise.all(evid.map(p => bitmap(p.blob)));
   const after = [...followPhotos].sort((a, b) => (b.takenAt || b.addedAt).localeCompare(a.takenAt || a.addedAt))[0] || null, afterBm = after ? await bitmap(after.blob) : null;

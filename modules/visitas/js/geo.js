@@ -86,12 +86,7 @@ export async function geoVersion() { try { return (await manifest()).dataVersion
 /* ---------- Motor GPS ---------- */
 const listeners = new Set();
 export const gps = {state: 'apagado', fix: null, detected: null, candidates: [], watchId: null, error: null,
-  _cand: '', _candN: 0, _outN: 0, _staleTimer: null, _pending: 0, okAt: 0};
-/* UX05 F1 · `okAt`: cuándo se recibió la última lectura que CONFIRMÓ la suerte por sí sola (dentro de un único polígono,
-   ±25 m o mejor, sin linderos cercanos). Una suerte detectada solo sirve de destino mientras esa lectura es reciente. */
-const fresh = () => Date.now() - gps.okAt <= GPS_RULES.staleMs;
-/** Suerte donde está el teléfono AHORA, o null si la lectura no es reciente, precisa e inequívoca. */
-export const reliableLot = () => gps.state === 'confiable' && gps.detected && fresh() ? gps.detected.lotId : null;
+  _cand: '', _candN: 0, _outN: 0, _staleTimer: null, _pending: 0};
 function emit() { listeners.forEach(fn => { try { fn(gps); } catch { /* aislado */ } }); }
 export function onGps(fn) { listeners.add(fn); fn(gps); return () => listeners.delete(fn); }
 
@@ -121,15 +116,14 @@ async function onPosition(p) {
   if (inside.length === 1 && fix.accuracy <= GPS_RULES.confirmAcc && !rivals.length) {
     const id = inside[0].lotId;
     gps._candN = gps._cand === id ? gps._candN + 1 : 1; gps._cand = id; gps._outN = 0;
-    if (gps._candN >= GPS_RULES.stable) { gps.detected = {lotId: id, since: gps.detected?.lotId === id ? gps.detected.since : fix.at, edge: inside[0].edge}; setState('confiable'); gps.okAt = Date.now(); }
-    else { const same = gps.detected?.lotId === id; if (same) gps.okAt = Date.now(); setState(same ? 'confiable' : 'aproximada'); }
+    if (gps._candN >= GPS_RULES.stable) { gps.detected = {lotId: id, since: gps.detected?.lotId === id ? gps.detected.since : fix.at, edge: inside[0].edge}; setState('confiable'); }
+    else setState(gps.detected?.lotId === id ? 'confiable' : 'aproximada');
   } else {
     gps._cand = ''; gps._candN = 0;
     if (gps.detected && fix.accuracy <= GPS_RULES.confirmAcc && !inside.some(c => c.lotId === gps.detected.lotId)) {
       if (++gps._outN >= GPS_RULES.exitN) { gps.detected = null; gps._outN = 0; }
     }
-    // Una lectura menos precisa mantiene la suerte ya confirmada, pero solo mientras la confirmación es reciente.
-    setState(gps.detected && fresh() && inside.some(c => c.lotId === gps.detected.lotId) ? 'confiable' : inside.length ? 'aproximada' : 'fuera');
+    setState(gps.detected && inside.some(c => c.lotId === gps.detected.lotId) ? 'confiable' : inside.length ? 'aproximada' : 'fuera');
   }
   emit();
 }
@@ -142,10 +136,7 @@ function onError(e) {
 export function startGps() {
   if (!navigator.geolocation) { gps.error = 'Este dispositivo no ofrece ubicación al navegador'; setState('sin-senal'); emit(); return false; }
   if (gps.watchId !== null) return true;
-  // Al reabrir la app, lo detectado antes de cerrarla no vale como ubicación actual: hace falta una lectura nueva.
-  if (!fresh()) { gps.detected = null; gps._cand = ''; gps._candN = 0; gps._outN = 0; gps.candidates = []; setState('buscando'); }
-  else setState(gps.fix ? gps.state : 'buscando');
-  emit();
+  setState(gps.fix ? gps.state : 'buscando'); emit();
   gps.watchId = navigator.geolocation.watchPosition(p => void onPosition(p), onError, {enableHighAccuracy: true, maximumAge: 2000, timeout: 30000});
   return true;
 }

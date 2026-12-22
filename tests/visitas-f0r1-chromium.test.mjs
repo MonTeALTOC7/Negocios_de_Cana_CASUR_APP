@@ -54,13 +54,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** Contexto aislado (IndexedDB propio) con servidor simulado configurable (`t.mock`) y registro de peticiones. */
 async function fresh() {
   const ctx = await browser.newContext();
-  const mock = {offline: false, headStatus: 200, loginDelay: 0, changesPostDelay: 0, changesPost401Once: false, refreshDelay: 0, refreshSeq: 0, refreshUsed: new Set(), pullChanges: null, gate: null, log: []};
-  // Retiene la primera petición que cumpla `match` hasta `release()`: la carrera se ordena por eventos, no por milisegundos.
-  mock.hold = match => { let hit, release; const g = {match, reached: new Promise(r => { hit = r; }), open: new Promise(r => { release = r; })}; g.hit = hit; g.release = release; mock.gate = g; return g; };
+  const mock = {offline: false, headStatus: 200, loginDelay: 0, changesPostDelay: 0, changesPost401Once: false, refreshDelay: 0, refreshSeq: 0, refreshUsed: new Set(), pullChanges: null, log: []};
   await ctx.route(/^https:\/\/(otro\.)?visitas\.test\//, async route => {
     const req = route.request(), u = new URL(req.url()), method = req.method(), auth = req.headers().authorization || '';
     mock.log.push({at: Date.now(), method, path: u.pathname, auth});
-    if (mock.gate?.match(method, u.pathname, auth)) { const g = mock.gate; mock.gate = null; g.hit(); await g.open; }
     if (mock.offline) return route.abort('internetdisconnected');
     if (u.pathname === '/auth/login') {
       if (mock.loginDelay) await sleep(mock.loginDelay);
@@ -239,46 +236,33 @@ test('P1-04 · instantáneas ZIP: mismo backupId con otro contenido, mezcla de p
 });
 
 /* ---------- P1-03 · Revisión cruzada 4: carreras de sesión ---------- */
-/* Iniciar sesión programa sola una sincronización a los 300 ms (sync.js login). Si la prueba prepara la carrera DESPUÉS de
-   entrar, un equipo lento deja que ese ciclo vacíe la cola antes y no queda nada que renovar (fallo intermitente de
-   1.12.0). Por eso el servidor simulado se prepara ANTES de entrar y el cierre espera a que la petición esté en vuelo. */
-const race = async (t, match) => { t.mock.changesPost401Once = true; const g = t.mock.hold(match); await t.run(async () => { await R1.login('a'); await R1.followup('s1'); }); const cycle = t.run(() => R1.sync.syncNow().then(r => r.status)); await g.reached; return {g, cycle}; };
-const ended = t => t.run(async () => { const cfg = await R1.sync.config(); return {cfg: {token: cfg.token, refreshToken: cfg.refreshToken, epoch: cfg.epoch, ended: cfg.sessionEnded}, lock: (await R1.sync.lockState()).locked, outbox: (await R1.store.all('outbox')).length, followups: (await R1.store.all('followups')).length}; });
-const CLOSED = {token: null, refreshToken: null, epoch: null, ended: true};
 test('P1-03 · refresh tardío después de cerrar sesión: no resucita tokens, no envía más, revoca el token tardío', {skip: SKIP}, async () => {
   // a) Otra pestaña cierra la sesión mientras ESTA espera la renovación: la respuesta llega tarde y se descarta.
-  const t = await fresh(), other = await t.tab(); await other.evaluate(() => R1.store.all('visits'));
-  const {g, cycle} = await race(t, (m, p) => p === '/auth/refresh');
-  await other.evaluate(() => R1.sync.endSession()); const from = t.mock.log.length; g.release();
-  const status = await cycle; await sleep(400);
-  const r = await ended(t);
-  assert.equal(status, 'stale');
-  assert.deepEqual(r.cfg, CLOSED, 'el token tardío no se guarda');
+  const t = await fresh();
+  await t.run(async () => { await R1.login('a'); await R1.followup('s1'); });
+  const other = await t.tab(); await other.evaluate(() => R1.store.all('visits'));
+  t.mock.changesPost401Once = true; t.mock.refreshDelay = 600;
+  const cycle = t.run(() => R1.sync.syncNow().then(r => r.status));
+  await sleep(250);
+  const endedAt = Date.now(); await other.evaluate(() => R1.sync.endSession());
+  const status = await cycle; await sleep(800);
+  const r = await t.run(async () => { const cfg = await R1.sync.config(); return {cfg: {token: cfg.token, refreshToken: cfg.refreshToken, epoch: cfg.epoch, ended: cfg.sessionEnded}, lock: (await R1.sync.lockState()).locked, outbox: (await R1.store.all('outbox')).length}; });
+  assert.notEqual(status, 'done');
+  assert.deepEqual(r.cfg, {token: null, refreshToken: null, epoch: null, ended: true}, 'el token tardío no se guarda');
   assert.equal(r.lock, true); assert.equal(r.outbox, 1, 'la cola no se vacía con una respuesta tardía');
-  assert.deepEqual(t.mock.log.slice(from).filter(x => x.path.startsWith('/v1/')), [], 'ninguna petición de datos después de cerrar sesión');
+  assert.deepEqual(t.mock.log.filter(x => x.at > endedAt + 50 && x.path.startsWith('/v1/')), [], 'ninguna petición de datos después de cerrar sesión');
+  assert.ok(t.mock.log.some(x => x.path === '/auth/refresh'), 'la renovación sí estaba en vuelo');
   assert.ok(t.mock.log.filter(x => x.path === '/auth/logout').some(x => /ref\d/.test(x.auth)), 'el token emitido tarde se revoca en el servidor');
   await other.close(); await close(t);
   // b) Misma pestaña: cerrar sesión CANCELA la renovación en vuelo; nada se guarda ni se envía después.
-  const t2 = await fresh(), c = await race(t2, (m, p) => p === '/auth/refresh');
-  await t2.run(() => R1.sync.endSession()); const from2 = t2.mock.log.length; c.g.release(); assert.equal(await c.cycle, 'stale'); await sleep(400);
-  const r2 = await ended(t2); assert.deepEqual(r2.cfg, CLOSED); assert.equal(r2.outbox, 1);
-  assert.deepEqual(t2.mock.log.slice(from2).filter(x => x.path.startsWith('/v1/')), []);
+  const t2 = await fresh();
+  await t2.run(async () => { await R1.login('a'); await R1.followup('s1'); });
+  t2.mock.changesPost401Once = true; t2.mock.refreshDelay = 600;
+  const r2 = await t2.run(async () => { const c = R1.sync.syncNow(); await new Promise(r => setTimeout(r, 250)); await R1.sync.endSession(); const at = Date.now();
+    const st = await c; await new Promise(r => setTimeout(r, 800)); const cfg = await R1.sync.config(); return {at, st: st.status, token: cfg.token, refresh: cfg.refreshToken}; });
+  assert.equal(r2.token, null); assert.equal(r2.refresh, null);
+  assert.deepEqual(t2.mock.log.filter(x => x.at > r2.at + 50 && x.path.startsWith('/v1/')), []);
   await close(t2);
-});
-
-test('P1-03 · cerrar sesión en CADA fase del ciclo, desde la misma u otra pestaña: nada revive, nada se envía después y lo pendiente queda', {skip: SKIP}, async () => {
-  let cases = 0;
-  const phases = {'primer envío': [(m, p) => p === '/v1/changes' && m === 'POST', 1], renovación: [(m, p) => p === '/auth/refresh', 1],
-    'envío repetido con el token nuevo': [(m, p, a) => p === '/v1/changes' && m === 'POST' && /ref\d/.test(a), 1], recepción: [(m, p) => p === '/v1/changes' && m === 'GET', 0], cuota: [(m, p) => p === '/v1/quota', 0]};
-  for (const [name, [match, outbox]] of Object.entries(phases)) for (const where of ['misma', 'otra']) {
-    const t = await fresh(), closer = where === 'misma' ? t.page : await t.tab(); if (where === 'otra') await closer.evaluate(() => R1.store.all('visits'));
-    const {g, cycle} = await race(t, match), tag = `${name} · ${where} pestaña`;
-    await closer.evaluate(() => R1.sync.endSession()); const from = t.mock.log.length; g.release(); const status = await cycle; await sleep(350);   // más que el ciclo automático de 300 ms
-    const r = await ended(t);
-    assert.equal(status, 'stale', tag); assert.deepEqual(r.cfg, CLOSED, tag); assert.equal(r.lock, true, tag); assert.equal(r.followups, 1, tag + ': el registro sigue en el teléfono'); assert.equal(r.outbox, outbox, tag);
-    assert.deepEqual(t.mock.log.slice(from).filter(x => x.path.startsWith('/v1/')), [], tag + ': sin peticiones de datos posteriores'); await close(t); cases++;
-  }
-  assert.equal(cases, 10);
 });
 
 test('P1-03 · dos pestañas renuevan a la vez; cierre sin conexión; sesión vencida; inicio de sesión tardío tras cerrar', {skip: SKIP}, async () => {

@@ -150,7 +150,7 @@ export const boundIdentity = () => boundOwner;
 async function bindFromDb(db) {
   if (boundOwner !== undefined) return;
   const v = await req(db.transaction('settings').objectStore('settings').get('deviceOwner'));
-  if (boundOwner === undefined) { boundOwner = ownerKey(v?.value) || null; markOwner(); }
+  if (boundOwner === undefined) boundOwner = ownerKey(v?.value) || null;
 }
 const done = tx => new Promise((ok, ko) => { tx.oncomplete = () => ok(); tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error || Error('Transacción cancelada')); });
 const req = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
@@ -239,23 +239,6 @@ export function update(store, key, fn, {fromSync = false, epoch} = {}) {
     return result;
   });
 }
-/** Lectura-modificación-escritura de VARIOS registros en una sola transacción: todo o nada (F2.1). `keys`: [[almacén, id], …];
- *  `fn(actuales)` recibe los valores guardados en ese orden y devuelve [[almacén, valor], …] (vacío: no escribe) o lanza. Si
- *  la app se cierra o una escritura falla a la mitad, no queda ningún cambio. */
-export function updateMany(keys, fn) {
-  return serial(async () => {
-    const names = [...new Set(keys.map(([s]) => s))], sync = names.some(s => SYNC_STORES.has(s));
-    const ops = await guardedWrite(sync ? [...names, 'outbox'] : names, {touches: true}, async tx => {
-      const list = fn((await Promise.all(keys.map(([s, k]) => req(tx.objectStore(s).get(k))))).map(x => x ?? null));
-      if (!list?.length) return SKIP;
-      for (const [s, v] of list) { tx.objectStore(s).put(v); if (SYNC_STORES.has(s)) tx.objectStore('outbox').put(outboxEntry(s, v)); }
-      return list;
-    });
-    if (ops === SKIP) return [];
-    announce(ops);
-    return ops;
-  });
-}
 /** Quita la entrada de la cola solo si sigue correspondiendo a la revisión confirmada (atómico frente a escrituras
  *  nuevas) y si la sesión que recibió la confirmación sigue vigente. */
 export function deleteOutboxIf(key, rev, {epoch} = {}) {
@@ -278,7 +261,7 @@ export function putChecked(store, value, baseRev) {
  *  configuración personal. Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
 export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'];
 const GUARDED_STORES = new Set(PERSONAL_STORES);
-export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock', 'removalAuth', 'docReplay', 'reactivated'];
+export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock', 'removalAuth', 'docReplay'];
 /** Lee, en UNA transacción, todo lo que decide si los datos pueden retirarse. */
 async function snapshotIn(tx) {
   const names = [...PERSONAL_STORES, 'settings'], values = await Promise.all(names.map(n => req(tx.objectStore(n).getAll())));
@@ -294,7 +277,7 @@ export async function dataGeneration() { return (await get('settings', 'dataGen'
 /** Evaluación de solo lectura (interfaz, antes del flujo de retirada). */
 export async function removalCheck() {
   const {snap, owner} = await readSnapshot();
-  return evaluateRemoval(snap, {mode: 'preview', drafts: ownForms(), currentKey: ownerKey(owner)});
+  return evaluateRemoval(snap, {mode: 'preview', drafts: listPending(), currentKey: ownerKey(owner)});
 }
 const countAll = async tx => (await Promise.all(PERSONAL_STORES.map(n => req(tx.objectStore(n).count())))).reduce((a, b) => a + b, 0);
 const coded = (message, code, extra = {}) => Object.assign(Error(message), {code, ...extra});
@@ -315,11 +298,10 @@ export function claimOwner({base, user, environment, session, authSeq0, drafts =
     try {
       const [seq, ownerRec, prevRec, genRec] = await Promise.all(['authSeq', 'deviceOwner', 'sync', 'dataGen'].map(k => req(st.get(k))));
       const key = ownerKey({id: user.id, environment, endpoint: base}), owner = ownerRec?.value || null, prev = prevRec?.value || null;
-      const count = await countAll(tx) + Math.max(drafts, unsavedForms().length), docs = await req(tx.objectStore('documents').getAll());
+      const count = await countAll(tx) + drafts, docs = await req(tx.objectStore('documents').getAll());
       if ((seq?.value || 0) !== authSeq0) fail(coded('Otro inicio o cierre de sesión ocurrió al mismo tiempo en este equipo. Volvé a intentar.', 'CONCURRENT'));
       else if (owner && ownerKey(owner) !== key && count) fail(coded('', 'OTHER_OWNER', {who: owner.name || 'otro usuario', env: owner.environment || null}));
       else if (docs.some(d => (d.ownerKey && d.ownerKey !== key) || (!d.ownerKey && d.ownerHint && d.ownerHint !== key))) fail(coded('', 'OTHER_OWNER', {who: 'otra identidad (documentos en cuarentena)', env: null}));
-      else if ((!owner || ownerKey(owner) !== key) && foreignForms(key)) fail(coded('', 'OTHER_OWNER', {who: 'otra identidad (formularios sin guardar)', env: null}));
       else {
         const same = !!prev && prev.user?.id === user.id && prev.endpoint === base && prev.environment === environment;
         const adopted = owner ? 0 : (await Promise.all(['visits', 'findings', 'followups', 'photos'].map(n => req(tx.objectStore(n).count())))).reduce((a, b) => a + b, 0);
@@ -336,7 +318,7 @@ export function claimOwner({base, user, environment, session, authSeq0, drafts =
     } catch (e) { if (!failure) fail(e); }
     try { await done(tx); } catch (e) { throw failure || e; }
     if (failure) throw failure;
-    boundOwner = out.key; markOwner(); adoptForms();
+    boundOwner = out.key;
     try { channel?.postMessage({type: 'identity', ownerKey: out.key}); } catch { /* sin canal */ }
     return out;
   });
@@ -353,7 +335,7 @@ export function endSessionTx() {
   return serial(async () => {
     const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite'), st = tx.objectStore('settings');
     const [syncRec, ownerRec, seq] = await Promise.all(['sync', 'deviceOwner', 'authSeq'].map(k => req(st.get(k))));
-    const previous = syncRec?.value || null, owner = ownerRec?.value || null, now = new Date().toISOString(), count = await countAll(tx) + unsavedForms().length;
+    const previous = syncRec?.value || null, owner = ownerRec?.value || null, now = new Date().toISOString(), count = await countAll(tx) + listPending().length;
     if (previous) st.put({key: 'sync', value: {...previous, token: null, refreshToken: null, expiresAt: null, epoch: null, sessionEnded: true, endedAt: now}, updatedAt: now});
     st.put({key: 'authSeq', value: (seq?.value || 0) + 1, updatedAt: now});
     st.delete('removalAuth');
@@ -404,7 +386,7 @@ export function wipePersonalData({authId, now = Date.now()} = {}) {
       if (problem) fail(coded('No se retiraron los datos: ' + problem + '.', 'AUTH_INVALID', {reason: problem}));
       else if (key !== boundOwner) fail(staleTab());
       else {
-        verdict = evaluateRemoval(snap, {mode: 'final', drafts: ownForms(), currentKey: key, evidence: auth.evidence, local: auth.local});
+        verdict = evaluateRemoval(snap, {mode: 'final', drafts: listPending(), currentKey: key, evidence: auth.evidence, local: auth.local});
         if (!verdict.ok) fail(coded('Hay datos que todavía no pueden recuperarse fuera de este equipo', 'PENDING', {verdict}));
         else {
           for (const s of ['visits', 'findings', 'followups', 'photos', 'outbox', 'syncState']) tx.objectStore(s).clear();
@@ -428,7 +410,7 @@ export function wipePersonalData({authId, now = Date.now()} = {}) {
       await (async () => { const t = (await openStore()).transaction('settings', 'readwrite'); t.objectStore('settings').delete('removalAuth'); await done(t); })().catch(() => {});
       throw failure;
     }
-    boundOwner = null; markOwner();
+    boundOwner = null;
     try { channel?.postMessage({type: 'wiped'}); channel?.postMessage({type: 'identity', ownerKey: null}); } catch { /* sin canal */ }
     return verdict;
   });
@@ -455,81 +437,10 @@ export async function requestPersistence() {
   try { return await navigator.storage.persist(); } catch { return null; }
 }
 
-/* ---------- Lo escrito y todavía no guardado (localStorage, síncrono) ----------
-   Dos clases: copias de emergencia de un hallazgo (si IndexedDB falla) y borradores de formularios (UX05 F1).
-   AISLAMIENTO DE IDENTIDAD. Cada una lleva la identidad dueña del equipo al escribirse y solo esa identidad la ve, la
-   cambia o la borra. localStorage no participa en las transacciones de IndexedDB: por eso la identidad vigente se
-   publica también en una marca síncrona (OWNER) que se compara antes de leer o escribir. Una pestaña ligada a otra
-   identidad no lee, no escribe y no borra (igual que STALE_TAB en guardedWrite). La marca es un aviso rápido; la verdad
-   sigue en IndexedDB: verifyIdentity la comprueba y la corrige.
-   Lo guardado sin dueño (antes del primer inicio de sesión) pasa, como los registros, al primer usuario que entra.
-   Todo cuenta como dato del equipo: impide retirar los datos o que entre otra persona. */
-const PENDING = 'casur-visitas-pendiente:', DRAFT = 'casur-visitas-borrador:', OWNER = 'casur-visitas-identidad';
-function markOwner() { try { localStorage.setItem(OWNER, boundOwner ?? ''); } catch { try { localStorage.removeItem(OWNER); } catch { /* sin almacenamiento */ } } }
-/** ¿La identidad del equipo sigue siendo la de esta pestaña? Comprobación síncrona (sin marca: no se sabe, decide verifyIdentity). */
-export function identityCurrent() {
-  if (boundOwner === undefined) return false;
-  try { const m = localStorage.getItem(OWNER); return m === null || m === (boundOwner ?? ''); } catch { return true; }
-}
-/** Comprobación contra IndexedDB. Si la identidad es la correcta y la marca no, la corrige (p. ej. tras usar una versión anterior). */
-export async function verifyIdentity() {
-  const ok = (ownerKey(await getSetting('deviceOwner', null)) || null) === (boundOwner ?? null);
-  if (ok && !identityCurrent()) markOwner();
-  return ok;
-}
-const isMine = d => d.owner === null || d.owner === undefined || d.owner === (boundOwner ?? null);
-const visible = d => !!d && identityCurrent() && isMine(d);
-/** Escribe y comprueba leyendo de vuelta: solo es «guardado» lo que se puede volver a leer. */
-function writeText(key, text) { try { localStorage.setItem(key, text); return localStorage.getItem(key) === text; } catch { return false; } }
-const parseText = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
-const keysOf = prefix => { try { return Object.keys(localStorage).filter(k => k.startsWith(prefix)); } catch { return []; } };
-const dropKey = key => { try { localStorage.removeItem(key); } catch { /* sin almacenamiento */ } };
-
-/* Copia de emergencia de un hallazgo: se elimina solo después de una escritura confirmada. Devuelve si quedó guardada. */
-export function keepPending(id, data) {
-  const cur = parseText(PENDING + id); if (!identityCurrent() || (cur && !isMine(cur))) return false;
-  return writeText(PENDING + id, JSON.stringify({at: new Date().toISOString(), owner: boundOwner ?? null, data}));
-}
-export function readPending(id) { const p = parseText(PENDING + id); return visible(p) ? p : null; }
-export function clearPending(id) { const p = parseText(PENDING + id); if (p ? visible(p) : identityCurrent()) dropKey(PENDING + id); }
-const allPending = () => keysOf(PENDING).map(k => ({id: k.slice(PENDING.length), owner: parseText(k)?.owner}));
-/** Copias de emergencia de la identidad de esta pestaña. */
-export const listPending = () => allPending().filter(visible).map(p => p.id);
-
-/* Borradores. Cada identidad tiene su propia clave: dos personas con el mismo formulario nunca se pisan. */
-const slot = (id, owner) => DRAFT + (owner ? owner + '#' : '') + id;
-/** Borradores que el teléfono no dejó guardar: siguen en la memoria de ESTA ventana, se reintentan y se avisa. */
-const unsaved = new Map();
-/** Guarda un borrador. {ok: true} solo si quedó en el teléfono; si no, {ok: false, reason: 'espacio' | 'identidad'}. */
-export function putDraft(d) {
-  if (!identityCurrent()) return {ok: false, reason: 'identidad'};
-  const owner = boundOwner ?? null, {unsaved: _, ...value} = {...d, owner};
-  if (writeText(slot(d.id, owner), JSON.stringify(value))) { if (owner) dropKey(slot(d.id, null)); unsaved.delete(d.id); return {ok: true}; }
-  unsaved.set(d.id, {...value, unsaved: true}); return {ok: false, reason: 'espacio'};
-}
-export function deleteDraft(id) {
-  if (!identityCurrent()) return;
-  unsaved.delete(id); dropKey(slot(id, null)); if (boundOwner) dropKey(slot(id, boundOwner));
-}
-const storedDrafts = () => keysOf(DRAFT).map(parseText).filter(d => d?.id);
-export function getDraft(id) { return [unsaved.get(id), parseText(slot(id, boundOwner)), parseText(slot(id, null))].find(d => d?.id && visible(d)) || null; }
-/** Borradores visibles para la identidad de esta pestaña, del más reciente al más antiguo. `unsaved`: solo en memoria. */
-export function listDrafts() {
-  const own = [...unsaved.values(), ...storedDrafts()].filter(visible), seen = new Set();
-  return own.filter(d => !seen.has(d.id) && seen.add(d.id)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-}
-/** Los que no están en el teléfono (sin espacio): se pierden si la ventana se cierra. */
-export const unsavedDrafts = () => [...unsaved.values()].filter(visible);
-export function retryDrafts() { for (const d of unsavedDrafts()) putDraft(d); return unsavedDrafts(); }
-/** Primer inicio de sesión: lo guardado sin dueño queda a nombre de quien entró. Si no cabe, sigue sin dueño (no se pierde). */
-function adoptForms() {
-  for (const d of unsaved.values()) d.owner ??= boundOwner;
-  for (const d of storedDrafts()) if (!d.owner && writeText(slot(d.id, boundOwner), JSON.stringify({...d, owner: boundOwner}))) dropKey(slot(d.id, null));
-  for (const {id, owner} of allPending()) if (!owner) writeText(PENDING + id, JSON.stringify({...parseText(PENDING + id), owner: boundOwner}));
-}
-const forms = () => [...allPending().map(p => ({id: p.id, owner: p.owner ?? null})), ...[...unsaved.values(), ...storedDrafts().filter(d => !unsaved.has(d.id))].map(d => ({id: 'borrador:' + d.id, owner: d.owner ?? null}))];
-/** Todo lo escrito y no guardado, de cualquier identidad: impide que entre otra persona. */
-export const unsavedForms = () => forms().map(f => f.id);
-/** Lo de esta identidad (o sin dueño): impide retirar SUS datos. Lo ajeno se conserva, como los documentos en cuarentena. */
-export const ownForms = () => forms().filter(isMine).map(f => f.id);
-const foreignForms = key => forms().some(f => f.owner && f.owner !== key);
+/* Copia de emergencia de un formulario no guardado (por ejemplo, si IndexedDB falla): síncrona, en localStorage,
+   y se elimina solo después de una escritura confirmada. */
+const PENDING = 'casur-visitas-pendiente:';
+export function keepPending(id, data) { try { localStorage.setItem(PENDING + id, JSON.stringify({at: new Date().toISOString(), data})); return true; } catch { return false; } }
+export function readPending(id) { try { return JSON.parse(localStorage.getItem(PENDING + id) || 'null'); } catch { return null; } }
+export function clearPending(id) { try { localStorage.removeItem(PENDING + id); } catch { /* sin almacenamiento */ } }
+export function listPending() { try { return Object.keys(localStorage).filter(k => k.startsWith(PENDING)).map(k => k.slice(PENDING.length)); } catch { return []; } }

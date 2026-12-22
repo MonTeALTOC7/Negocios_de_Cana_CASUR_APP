@@ -16,8 +16,7 @@ import {maestro, searchFarms, searchLots} from './maestro.js';
 import {gps, onGps, startGps, allLotFeatures, gisVersion} from './geo.js';
 import {isFinal, category} from './catalog.js';
 import {agroHtml, phenologyHtml} from './components.js';
-import {mount, view, bindEvidence, placeQuery} from './views-main.js';
-import {keepView, recallView, pushOverlay} from './nav.js';
+import {mount, view, bindEvidence} from './views-main.js';
 import {createCasurMap} from '../../../shared/geo/geo-map.js';
 
 export const TENURE = {CA: 'Arriendo', CV: 'Compra Venta', PR: 'Propio', Arriendo: 'Arriendo', 'Compra Venta': 'Compra Venta', Propio: 'Propio'};
@@ -44,18 +43,14 @@ export async function viewMap(params) {
     <div class="vc-map-card" data-card hidden></div></div>`, 'vc-main--map');
   const st = {scope: params.get('alcance') || await store.getSetting('mapScope', 'productores'), colorBy: await store.getSetting('mapColor', 'clasificacion'),
     zones: new Set(), tenures: new Set(), conditions: new Set(), farmCode: params.get('finca') || null, selected: null, evidence: await store.getSetting('mapEvidence', true)};
-  // Volver al mapa conserva alcance, filtros, hacienda, suerte elegida y encuadre; un enlace a una finca o suerte manda.
-  const kept = recallView('mapa', {explicit: ['finca', 'suerte', 'alcance'].some(k => params.has(k))});
-  if (kept) Object.assign(st, {scope: kept.scope, farmCode: kept.farmCode, selected: kept.selected, zones: new Set(kept.zones), tenures: new Set(kept.tenures), conditions: new Set(kept.conditions)});
   let reader, byLotCode, lots, mapApi = null, mapObj = null, gpsLayer = null, findLayer = null, edgeLayer = null, labelBox = null, headBox = null, version = '';
   try { ({reader, byLotCode} = await maestro()); } catch (e) { $('[data-status]', el).textContent = 'El Maestro no está disponible todavía: ' + e.message; return; }
   try { lots = await allLotFeatures(); version = await gisVersion(); }
   catch (e) { $('[data-status]', el).innerHTML = `${icon('alert')} La geometría GIS no está disponible sin conexión todavía (${esc(e.message)}). Abrí la App Maestra con conexión una vez para prepararla.`; return; }
-  keepView('mapa', () => { if (!mapObj) return kept; const c = mapObj.getCenter(); return {scope: st.scope, farmCode: st.farmCode, selected: st.selected, zones: [...st.zones], tenures: [...st.tenures], conditions: [...st.conditions], lat: c.lat, lon: c.lng, zoom: mapObj.getZoom()}; });
   const recOf = f => byLotCode.get(f.properties.lotId) || null;
   const t = await M.resolveTarget().catch(() => ({}));
-  if (!kept && !st.farmCode && t.farmCode) st.farmCode = t.farmCode;
-  const preKey = kept ? null : params.get('suerte') || (st.farmCode === t.farmCode ? t.lotKey : null);
+  if (!st.farmCode && t.farmCode) st.farmCode = t.farmCode;
+  const preKey = params.get('suerte') || (st.farmCode === t.farmCode ? t.lotKey : null);
   if (preKey) { const r = reader.byKey(preKey); if (r) st.selected = String(r.identity.lotCode).toUpperCase(); }
   const all = await M.everything().catch(() => ({findings: [], photos: [], visits: []}));
   const livePhotos = (all.photos || []).filter(ph => !ph.deletedAt);
@@ -245,7 +240,7 @@ export async function viewMap(params) {
     findLayer = L.layerGroup(marks).addTo(mapObj);
   }
   function restyle() { mapObj.eachLayer(l => { if (l.feature?.properties?.lotId && l.setStyle) l.setStyle(styleOf(l.feature)); }); drawEdges(); legend(); labels(); }
-  async function openLot(lotId, {fit = true} = {}) {
+  async function openLot(lotId) {
     st.selected = lotId; const f = byId.get(lotId), r = f ? recOf(f) : null, card = $('[data-card]', el);
     if (r && r.identity.farmCode !== st.farmCode) st.farmCode = r.identity.farmCode;
     restyle(); card.hidden = false;
@@ -260,10 +255,10 @@ export async function viewMap(params) {
     card.innerHTML = `<div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(r.farm.name)} · hacienda ${esc(r.identity.farmCode)}</p><h2>Suerte ${esc(r.identity.lot)} <span class="vc-muted vc-small">código ${esc(r.identity.lotCode)}</span></h2></div><button class="vc-icon-btn" type="button" data-close-card aria-label="Cerrar">${icon('x')}</button></div>
       <div class="vc-chips" style="margin-bottom:8px"><span class="vc-chip">${esc(tenureOf(r))}</span><span class="vc-chip">${esc(r.farm.zone || '')}</span>${phenologyHtml(r, now)}${n ? `<span class="vc-chip vc-chip--warn">${n} hallazgo${n > 1 ? 's' : ''} sin cierre</span>` : ''}</div>
       ${ev}
-      <div class="vc-map-actions"><a class="vc-btn vc-btn--primary" href="#/registrar?accion=hallazgo&${placeQuery(r.identity.farmCode, r.key)}" data-reg="hallazgo">${icon('hallazgo')}Hallazgo</a><label class="vc-btn" data-capture data-reg-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
+      <div class="vc-map-actions"><button class="vc-btn vc-btn--primary" type="button" data-reg="hallazgo">${icon('hallazgo')}Hallazgo</button><label class="vc-btn" data-capture data-reg-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
         <a class="vc-btn" href="#/nueva?finca=${esc(r.identity.farmCode)}&suerte=${encodeURIComponent(r.key)}">${icon('calendar')}Visita</a><a class="vc-btn" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha</a><a class="vc-btn" href="#/productor/${esc(r.identity.farmCode)}">${icon('folder')}Expediente</a></div>
       <details class="vc-mapcard__agro" ${wide ? 'open' : ''}><summary>Datos agronómicos · Maestro vigente${icon('chevron')}</summary>${agroHtml(r, now, {compact: true})}</details>`;
-    if (fit && (!mapObj.getBounds().pad(-0.1).contains(L.latLngBounds(f.bbox ? [[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]] : [])) || !wide)) fitTo([f], {animate: false});
+    if (!mapObj.getBounds().pad(-0.1).contains(L.latLngBounds(f.bbox ? [[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]] : [])) || !wide) fitTo([f], {animate: false});
   }
   // Búsqueda: haciendas y suertes (nombre, código de hacienda, código completo de suerte, «nombre + suerte»).
   $('[data-q]', el).addEventListener('input', e => {
@@ -282,6 +277,7 @@ export async function viewMap(params) {
     if (e.target.closest('[data-locate]')) { startGps(); if (gps.fix) mapObj.setView([gps.fix.lat, gps.fix.lon], Math.max(mapObj.getZoom(), 16)); else toast(gps.state === 'denegado' ? 'Ubicación sin permiso: el mapa funciona igual sin GPS' : 'Buscando tu ubicación…'); }
     if (e.target.closest('[data-fit]')) fitVisible();
     if (e.target.closest('[data-filters]')) filtersSheet();
+    if (e.target.closest('[data-reg="hallazgo"]')) { const r = byLotCode.get(st.selected); if (r) { await M.setManualTarget(r.identity.farmCode, r.key); location.hash = '#/registrar?accion=hallazgo'; } }
   });
   function filtersSheet() {
     const opt = (set, val, label = val) => `<label class="vc-opt"><input type="checkbox" value="${esc(val)}" ${set.has(val) ? 'checked' : ''}><span>${esc(label)}</span></label>`;
@@ -295,24 +291,20 @@ export async function viewMap(params) {
         <p class="vc-label">Condición productiva</p><div class="vc-opts" data-set="conditions">${['Molienda', 'Semilla', 'Sin caña', 'Otras', 'Sin Maestro'].map(z => opt(st.conditions, z)).join('')}</div>
         <p class="vc-muted vc-small">«Otras»: baja rentabilidad, baja definitiva, investigación o ausente de la fuente. Las geometrías «Sin Maestro» no tienen suerte en la generación vigente.</p>
         <div class="vc-row-actions"><button class="vc-btn" type="button" data-clear-f>Quitar filtros</button><button class="vc-btn vc-btn--primary" type="button" data-x>Listo</button></div></div></section>`;
-    let open = true; const release = pushOverlay(() => close(), host);
-    const close = () => { if (!open) return; open = false; release(); host.remove(); document.body.classList.remove('vc-locked'); };
     document.body.append(host); document.body.classList.add('vc-locked');
     host.addEventListener('change', e => { if (e.target.matches('[data-evidence-layer]')) { st.evidence = e.target.checked; void store.setSetting('mapEvidence', st.evidence); drawFindings(); legend(); return; } const set = e.target.closest('[data-set]'); if (!set) return; const s = st[set.dataset.set]; e.target.checked ? s.add(e.target.value) : s.delete(e.target.value); draw(); });
     host.addEventListener('click', async e => {
       const c = e.target.closest('[data-color]'); if (c) { st.colorBy = c.dataset.color; await store.setSetting('mapColor', st.colorBy); $$('[data-color]', host).forEach(b => b.setAttribute('aria-pressed', String(b === c))); draw(); }
       if (e.target.closest('[data-clear-f]')) { st.zones.clear(); st.tenures.clear(); st.conditions.clear(); $$('input[type=checkbox]', host).forEach(i => { i.checked = false; }); draw(); }
-      if (e.target.closest('[data-x]')) close();
+      if (e.target.closest('[data-x]')) { host.remove(); document.body.classList.remove('vc-locked'); }
     });
   }
-  // Evidencia desde la ficha: su destino es la suerte elegida en el mapa (se congela al tocar, antes de la cámara).
-  bindEvidence(el, {context: () => { const r = st.selected && byLotCode.get(st.selected); return r ? {farmCode: r.identity.farmCode, lotKey: r.key} : null; }});
+  // Evidencia desde la ficha: la suerte elegida pasa a ser el destino antes de que vuelva la cámara.
+  el.addEventListener('pointerdown', e => { if (e.target.closest('[data-reg-ev]')) { const r = byLotCode.get(st.selected); if (r) void M.setManualTarget(r.identity.farmCode, r.key); } });
+  bindEvidence(el);
   view.cleanup.push(onGps(() => drawGps()));
-  draw({fit: !kept});
-  if (kept) {
-    mapObj.setView([kept.lat, kept.lon], kept.zoom, {animate: false});
-    if (st.selected && byId.has(st.selected)) await openLot(st.selected, {fit: false});
-  } else if (st.selected && byId.has(st.selected)) { fitTo([byId.get(st.selected)]); await openLot(st.selected); }
+  draw({fit: true});
+  if (st.selected && byId.has(st.selected)) { fitTo([byId.get(st.selected)]); await openLot(st.selected); }
   booting = false;
   window.CASUR_VISITAS_MAP = {visible: () => visible.length, labels: () => labelBox?.children.length || 0, labelTexts: () => [...(labelBox?.children || [])].map(n => n.textContent), evidence: () => ({...evid, drawn: findLayer ? findLayer.getLayers().length : 0, clusters: document.querySelectorAll('.vc-evclu').length}), farmEdge: () => !!document.querySelector('.vc-farmedge'), head: () => headBox && !headBox.hidden ? headBox.textContent : null, scope: () => st.scope};   // diagnóstico de QA (solo lectura)
 }

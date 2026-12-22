@@ -25,10 +25,11 @@ import * as D from './documents.js';
 import * as DM from './dossier-metrics.js';
 import {replaceUrl, keepView, recallView} from './nav.js';
 import {once, openDraft, draftNote, bindDraftNote, cancelForm, stateGuard} from './drafts.js';
-import {openLocation, saveWithCompare, compareBox} from './views-edit.js';
+import {openLocation, saveWithCompare, compareBox, nameOf} from './views-edit.js';
 import {longText, isLong} from './texts.js';
 import {serverDiff} from './edits.js';
 import {relatedHtml, bindRelated} from './views-links.js';
+import {deletionClash} from './trash.js';
 import {openRemove, removeAction, bindSelection, keptSelection, selectButton, trashCount} from './views-trash.js';
 import {mount, view, contextOf, chooseTarget, lotNum, retroNote, refresh, paintSync, showFollowupSheet} from './views-main.js';
 
@@ -507,7 +508,7 @@ function syncHead(sum) {
   if (!sum.configured) return ['', 'No configurada · Guardado localmente', 'local'];
   if (sum.sessionEnded) return ['', 'Sesión cerrada', 'local'];
   const st = sum.state, nPend = sum.pendingRecords + sum.pendingPhotos;
-  const detail = st === 'atencion' ? (sum.sessionExpired ? 'sesión vencida' : [sum.conflicts.length ? plural(sum.conflicts.length, 'conflicto') : '', sum.errors ? plural(sum.errors, 'error') : ''].filter(Boolean).join(' · '))
+  const detail = st === 'atencion' ? (sum.sessionExpired ? 'sesión vencida' : [sum.conflicts.length ? plural(sum.conflicts.length, 'conflicto') : '', sum.errors ? plural(sum.errors, 'error') : '', sum.reactivated.length ? plural(sum.reactivated.length, 'reactivado') : ''].filter(Boolean).join(' · '))
     : st === 'pendiente' ? `${nPend} pendiente${nPend === 1 ? '' : 's'}` : '';
   return [STATE_TONE[st], `${SY.OVERALL_LABEL[st]}${detail ? ' · ' + detail : ''}`, st];
 }
@@ -546,7 +547,8 @@ function syncLiveHtml(sum) {
     ${quotaNotes(sum)}
     ${sum.lastError ? `<p class="vc-note vc-note--warn">${icon('alert')}<span>Último intento (${fdt(sum.lastError.at)}): ${esc(SY.reasonText(sum.lastError.message))}. Se reintenta solo al recuperar la conexión.</span></p>` : ''}
     ${sum.errorDetails.length ? `<div class="vc-syncerr" data-sync-errors><p class="vc-label">Registros que requieren atención (${sum.errorDetails.length})</p>${sum.errorDetails.slice(0, 20).map(x => `<div class="vc-note vc-note--warn vc-syncerr__item" data-sync-error="${esc(x.key)}">${icon('alert')}<span><strong>${esc(x.type)}</strong>${x.farm ? ` · ${esc(x.farm)}` : ''}${x.lots ? ` · Suerte ${esc(x.lots)}` : ''}${x.date ? ` · ${fdt(x.date)}` : ''}<br>${esc(x.reason)}${x.attempts > 1 ? ` <span class="vc-muted vc-small">(${x.attempts} intentos)</span>` : ''} <span class="vc-muted vc-small">· ref. ${esc(x.shortId)}</span></span></div>`).join('')}${sum.errorDetails.length > 20 ? `<p class="vc-muted vc-small">… y ${sum.errorDetails.length - 20} más.</p>` : ''}</div>` : ''}
-    ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: otra versión en el servidor.</p>
+    ${sum.reactivated.length ? `<div class="vc-note vc-note--warn" style="display:block" data-reactivated-note><p><strong>${plural(sum.reactivated.length, 'registro')} que estaba${sum.reactivated.length === 1 ? '' : 'n'} en la papelera volvi${sum.reactivated.length === 1 ? 'ó' : 'eron'} a estar activo${sum.reactivated.length === 1 ? '' : 's'}.</strong> Otro equipo lo${sum.reactivated.length === 1 ? '' : 's'} envió sin saber que se había${sum.reactivated.length === 1 ? '' : 'n'} eliminado. No se perdió nada.</p><ul class="vc-unavail">${sum.reactivated.slice(0, 20).map(x => `<li>${esc(nameOf(x.store, x.rec))} · eliminado el ${fdt(x.deletedAt)}</li>`).join('')}</ul><div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-reactivated="trash">Devolver a la papelera</button><button class="vc-btn vc-btn--sm" type="button" data-reactivated="keep">Dejar activos</button></div></div>` : ''}
+    ${sum.conflicts.map(c => `<div class="vc-note vc-note--err" style="display:block"><p><strong>Conflicto</strong> · ${esc({visits: 'Visita', findings: 'Hallazgo', followups: 'Seguimiento', photos: 'Foto'}[c.store])} ${esc(c.id.slice(-8))}: ${c.clash ? '<strong>un equipo lo eliminó y otro lo cambió</strong>. Decidí si queda eliminado o se recupera.' : 'otra versión en el servidor.'}</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-resolve="${esc(c.key)}" data-choice="merge">Comparar y elegir</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="mine">Conservar la del teléfono</button><button class="vc-btn vc-btn--sm" type="button" data-resolve="${esc(c.key)}" data-choice="server">Usar la del servidor</button></div></div>`).join('')}`;
 }
 /** Resuelve un conflicto con el servidor. Con las dos versiones a la vista se elige campo por campo; con los botones rápidos
@@ -558,12 +560,13 @@ async function resolveWithHistory(key, choice) {
   if (!d.fields.length && !d.groups.length) { await SY.resolveConflict(key, 'server'); return true; }   // iguales salvo el historial: se toma la confirmada
   if (!R.isLive(local) && !R.isLive(o.remote)) { d.groups = d.groups.filter(g => g !== 'eliminado'); if (!d.fields.length && !d.groups.length) { await SY.resolveConflict(key, 'server'); return true; } }   // los dos lo eliminaron
   let picks;
-  if (choice === 'merge' && R.isLive(local) !== R.isLive(o.remote)) {
-    // Un equipo lo eliminó y el otro lo cambió: se pregunta. Nada reaparece ni desaparece solo.
+  if (deletionClash(local, o.remote)) {
+    // Un equipo lo eliminó y el otro lo cambió: se pregunta, con cualquiera de los tres botones. Nada reaparece ni desaparece solo.
     const mineLive = R.isLive(local), gone = mineLive ? o.remote : local, edited = mineLive ? 'mine' : 'theirs';
     const ans = await askBox(`<p>${mineLive ? 'Otro equipo eliminó este registro y en este teléfono se modificó.' : 'En este teléfono se eliminó este registro y otro equipo lo modificó.'}</p><p class="vc-muted vc-small">Eliminado: ${esc([fdt(gone.deletedAt || gone.updatedAt), gone.deletedBy, gone.deleteReason].filter(Boolean).join(' · '))}</p>`, [
-      {id: 'recover', label: 'Recuperarlo con los cambios', sub: 'Vuelve a las listas y a los informes', kind: 'primary'}, {id: 'keep', label: 'Mantenerlo eliminado', sub: 'Los cambios se guardan con él en la papelera'}, {id: 'compare', label: 'Ver las dos versiones', sub: 'Elegir dato por dato'}], {title: 'Eliminado en un equipo, modificado en otro'});
+      {id: 'keep', label: 'Mantenerlo eliminado', sub: 'Los cambios se guardan con él en la papelera', kind: 'primary'}, {id: 'recover', label: 'Recuperarlo con los cambios', sub: 'Vuelve a las listas y a los informes de todos los equipos'}, {id: 'compare', label: 'Ver las dos versiones', sub: 'Elegir dato por dato'}], {title: 'Eliminado en un equipo, modificado en otro'});
     if (!ans) return false;
+    choice = 'merge';   // «Ver las dos versiones» las muestra siempre, aunque se haya entrado por un botón rápido
     if (ans !== 'compare') { picks = Object.fromEntries([...d.fields, ...d.groups].map(k => [k, edited])); picks.eliminado = ans === 'recover' ? edited : edited === 'mine' ? 'theirs' : 'mine'; await SY.resolveConflict(key, 'merge', picks); return true; }
   }
   if (choice === 'merge') { picks = await compareBox(o.store, {mine: local, theirs: o.remote, ...d, title: 'Comparar las dos versiones', intro: 'Este registro se cambió en dos equipos. Elegí qué queda en cada dato. Lo que no elijas se conserva en el historial.', mineLabel: 'En este teléfono', theirsLabel: 'En el servidor', cancel: 'Decidir después'}); if (!picks) return false; }
@@ -723,6 +726,13 @@ export async function viewData() {
     if (e.target.closest('[data-sync-now]')) { const r = await SY.syncNow(); toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.conflicts ? ` · ${r.report.conflicts} conflictos` : ''}` : r.error || 'Sin conexión: se reintentará', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'}); await viewData(); return; }
     if (await sessionActions(e, el)) return;
     const rs = e.target.closest('[data-resolve]'); if (rs) { try { if (!await resolveWithHistory(rs.dataset.resolve, rs.dataset.choice)) return; } catch (err) { toast(err.message, {kind: 'error', ms: 7000}); return; } await SY.syncNow(); await viewData(); return; }
+    const ra1 = e.target.closest('[data-reactivated]');
+    if (ra1) { await once('reactivados', async () => {
+      const list = await SY.reactivated(); if (!list.length) return;
+      if (ra1.dataset.reactivated === 'keep') { await SY.dismissReactivated(list.map(x => x.key)); toast('Quedan activos'); return; }
+      let n = 0, why = ''; for (const x of list) try { await M.removeRecords([{store: x.store, id: x.id}], {reason: x.reason || 'Ya estaba eliminado'}); await SY.dismissReactivated([x.key]); n++; } catch (err) { why = err.message; }
+      toast(`${n} de ${list.length} en la papelera${why ? '. ' + why : ''}`, {kind: why ? 'error' : 'info', ms: 6000}); void SY.syncNow();
+    }, ra1); await viewData(); return; }
     if (e.target.closest('[data-docs-verify]')) { const r = await D.verifyDocuments(); toast(r.corrupt.length ? `${r.corrupt.length} copia${r.corrupt.length === 1 ? '' : 's'} dañada${r.corrupt.length === 1 ? '' : 's'}; ${r.ok} verificada${r.ok === 1 ? '' : 's'}` : `${r.ok} copia${r.ok === 1 ? '' : 's'} verificada${r.ok === 1 ? '' : 's'}`, {kind: r.corrupt.length ? 'error' : 'info'}); await viewData(); return; }
     if (e.target.closest('[data-docs-relink]')) {
       try { const r = await D.relinkFromFolder(); await viewData(); $('[data-docs-report]')?.insertAdjacentHTML('beforeend', `<p class="vc-note" style="margin-top:8px">${icon('folder')}<span>Carpeta revisada: ${r.scanned} archivo${r.scanned === 1 ? '' : 's'} · ${r.matched.length} original${r.matched.length === 1 ? '' : 'es'} comprobado${r.matched.length === 1 ? '' : 's'} por SHA-256${r.unmatched.length ? ` · ${r.unmatched.length} sin documento asociado (no se adoptan: ${esc(r.unmatched.slice(0, 5).map(u => u.name).join(', '))}${r.unmatched.length > 5 ? '…' : ''})` : ''}.</span></p>`); }

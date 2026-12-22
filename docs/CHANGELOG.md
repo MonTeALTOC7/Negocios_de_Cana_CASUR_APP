@@ -2,7 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.7.8 · Visitas de Campo 1.14.0 (candidata, sin publicar)
+## App Maestra 1.7.9 · Visitas de Campo 1.14.1 (reúne 1.11.0 a 1.14.1)
+
+- **Visitas 1.14.1 (PATCH): un registro eliminado no vuelve por accidente.** Ver `docs/VISITAS_UX05_PUBLICACION.md`.
+  - Si un equipo eliminó un registro y otro lo cambió, **los tres botones del conflicto preguntan** si queda eliminado o se recupera. Vale para visitas, hallazgos, seguimientos y fotos.
+  - Al comparar dato por dato viene marcado «Eliminado». El motor de sincronización también rechaza los atajos.
+  - Si un equipo con versión anterior reactiva un registro sin saber que se había eliminado, la app **avisa** y ofrece devolverlo a la papelera. Nada se elimina solo.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
+## App Maestra 1.7.8 · Visitas de Campo 1.14.0 (integrada en 1.14.1)
 
 - **Visitas 1.14.0 (MINOR): vincular desde los dos extremos (UX05 F2.2).** Ver `docs/VISITAS_UX05_F2_2.md`.
   - **«Relacionados»** en visitas, hallazgos, seguimientos, atenciones y fotos: ver, agregar, cambiar y quitar.

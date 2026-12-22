@@ -19,6 +19,10 @@ repositorio.
 > **Sobre F2.3:** App 1.7.8 · Visitas **1.14.0** (UX05 F2.2, vincular desde los dos extremos), rama
 > `claude/visitas-ux05-f2-2-vincular`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_2.md`.
 >
+> **Publicación autorizada (22-Dic-2026):** App 1.7.9 · Visitas **1.14.1**, que reúne las cuatro entregas anteriores y la
+> corrección de los conflictos con registros eliminados. Condiciones, pruebas, riesgos y reversión:
+> `docs/VISITAS_UX05_PUBLICACION.md`.
+>
 > **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
 > `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
 > eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.

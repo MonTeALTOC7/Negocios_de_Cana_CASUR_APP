@@ -1,6 +1,6 @@
 // UX05 F2 · corregir, eliminar y recuperar registros existentes. Datos sintéticos; servidor simulado dentro del navegador (nunca producción).
 // Uso: node tools/qa-visitas-ux05-f2.cjs BASE_URL OUT_DIR [secciones separadas por coma]
-// Secciones: ubicacion, visita, editor, textos, simultanea, conflicto, soportes (F2.1); eliminar, papelera, eliminado (F2.3); vincular, vinculosync (F2.2).
+// Secciones: ubicacion, visita, editor, textos, simultanea, conflicto, soportes (F2.1); eliminar, papelera, eliminado (F2.3); decidir (1.14.1); vincular, vinculosync (F2.2).
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out, only] = process.argv.slice(2); if (!base || !out) throw Error('Uso: node tools/qa-visitas-ux05-f2.cjs BASE_URL OUT_DIR [secciones]');
 fs.mkdirSync(out, {recursive: true}); process.stdout.on('error', () => {});
@@ -335,6 +335,39 @@ async function conflicto(browser) {
   });
   await A.ctx.close(); await B.ctx.close();
 }
+/* 1.14.1 · Ningún botón rápido decide por su cuenta si un registro eliminado vuelve a estar activo. */
+const CUATRO = x => [['visits', x.v], ['findings', x.g], ['followups', x.r], ['photos', x.p1]];
+async function decidir(browser) { const {A, B, x, sync, db} = await pair(browser);
+  const bump = (p, st, id) => run(p, async (imp, [st, id]) => { await (await imp('store.js')).update(st, id, c => ({...c, qaMark: 'editado', rev: (c.rev || 0) + 1, updatedAt: new Date().toISOString()})); }, [st, id]);
+  const kill = (p, st, id) => run(p, async (imp, [st, id]) => { await (await imp('model.js')).removeRecords([{store: st, id}], {reason: 'Duplicado'}); }, [st, id]), revive = async (st, id) => { if ((await get(A.p, st, id)).deletedAt) await run(A.p, async (imp, [st, id]) => { await (await imp('model.js')).recoverRecords([{store: st, id}]); }, [st, id]); await sync(A.p); await sync(B.p); };
+  const datos = async p => { await go(p, '#/inicio'); await go(p, '#/datos', '[data-sync-live]'); }, live = async (st, id) => [await get(A.p, st, id), await get(B.p, st, id)].map(r => !r.deletedAt), remote = (st, id) => db.get(st + ':' + id).data;
+  for (const [st, id] of CUATRO(x)) for (const [who, choice] of [['editó', 'mine'], ['eliminó', 'server']]) await check(`${st} · botón rápido «${choice}» en el equipo que lo ${who}: pregunta; sin respuesta no cambia nada; «Mantenerlo eliminado» lo deja en la papelera en los dos`, async () => {
+    await revive(st, id); if (who === 'editó') { await kill(A.p, st, id); await sync(A.p); await bump(B.p, st, id); } else { await bump(A.p, st, id); await sync(A.p); await kill(B.p, st, id); }
+    await sync(B.p); await datos(B.p); assert.match(await B.p.innerText('[data-sync-card]'), /un equipo lo eliminó y otro lo cambió/); const before = [await get(B.p, st, id), remote(st, id)];
+    await B.p.click(`[data-choice="${choice}"]`); await B.p.waitForSelector('.vc-ask'); if (st === 'visits' && choice === 'mine') await shot(B.p, 'boton-rapido-pregunta'); await B.p.click('.vc-sheet__head [data-close]'); await B.p.waitForSelector('.vc-ask', {state: 'detached'}); assert.deepEqual([await get(B.p, st, id), remote(st, id)], before); assert.equal(await B.p.locator('[data-resolve]').count(), 3);
+    await B.p.click(`[data-choice="${choice}"]`); await B.p.locator('.vc-ask button', {hasText: 'Mantenerlo eliminado'}).click(); await B.p.waitForFunction(() => !document.querySelector('[data-resolve]')); await sync(B.p); await sync(A.p); assert.deepEqual(await live(st, id), [false, false]); assert.ok(remote(st, id).deletedAt); assert.equal(remote(st, id).qaMark ?? 'editado', 'editado');
+  });
+  for (const choice of ['merge', 'mine', 'server']) await check(`Elegir dato por dato, entrando por «${choice}»: viene marcado «Eliminado»; aceptar sin mirar no lo reactiva`, async () => {
+    await revive('findings', x.g); await kill(A.p, 'findings', x.g); await sync(A.p); await run(B.p, async (imp, [id, t]) => { const M = await imp('model.js'), f = await (await imp('store.js')).get('findings', id); await M.saveFinding({...f, observation: t}, f.rev); }, [x.g, 'Sin mirar ' + choice]); await sync(B.p); await datos(B.p);
+    await B.p.click(`[data-choice="${choice}"]`); await B.p.locator('.vc-ask button', {hasText: 'Ver las dos versiones'}).click(); await B.p.waitForSelector('[data-compare]'); await B.p.click('[data-cmp-ok]'); await B.p.waitForFunction(() => !document.querySelector('[data-resolve]')); await sync(B.p); await sync(A.p); assert.deepEqual(await live('findings', x.g), [false, false]); assert.equal((await get(A.p, 'findings', x.g)).observation, 'Sin mirar ' + choice);
+  });
+  await check('El motor tampoco lo resuelve por un atajo: «mine» y «server» se rechazan y una combinación sin decidir conserva la eliminación', async () => {
+    await revive('findings', x.g); await kill(A.p, 'findings', x.g); await sync(A.p); await bump(B.p, 'findings', x.g); await sync(B.p);
+    assert.deepEqual(await run(B.p, async (imp, k) => { const Y = await imp('sync.js'), out = []; for (const c of ['mine', 'server']) out.push(await Y.resolveConflict(k, c).then(() => 'resolvió', e => e.code)); return out; }, 'findings:' + x.g), ['DECISION', 'DECISION']);
+    await run(B.p, async (imp, k) => { await (await imp('sync.js')).resolveConflict(k, 'merge', {}); }, 'findings:' + x.g); await sync(B.p); await sync(A.p); assert.deepEqual(await live('findings', x.g), [false, false]);
+  });
+  // Un teléfono con una versión anterior que elige «Conservar la del teléfono»: envía su copia activa, sin rastro de la eliminación.
+  const ghost = async (st, id) => { await revive(st, id); const copy = await get(A.p, st, id); await kill(A.p, st, id); await sync(A.p); await sync(B.p); const k = st + ':' + id, cur = db.get(k), top = Math.max(...[...db.values()].map(c => c.seq)); const {blob, thumb, ...data} = copy; db.set(k, {...cur, rev: cur.rev + 1, seq: top + 1, data: {...data, rev: cur.rev + 1}}); await sync(A.p); };
+  for (const [st, id] of CUATRO(x)) await check(`${st} · reactivado por un equipo con versión anterior: se avisa y «Devolver a la papelera» lo resuelve en los dos`, async () => {
+    await ghost(st, id); assert.equal((await get(A.p, st, id)).deletedAt, undefined); await datos(A.p); await A.p.waitForSelector('[data-reactivated-note]'); assert.match(await A.p.innerText('[data-reactivated-note]'), /1 registro que estaba en la papelera volvió a estar activo/); await A.p.waitForFunction(() => document.querySelector('#syncChip')?.dataset.s === 'conflicto'); if (st === 'visits') await shot(A.p, 'reactivado-aviso');
+    await A.p.click('[data-reactivated="trash"]'); await A.p.waitForFunction(() => !document.querySelector('[data-reactivated-note]')); await sync(A.p); await sync(B.p); assert.deepEqual(await live(st, id), [false, false]); assert.ok(remote(st, id).deletedAt); assert.deepEqual(await run(A.p, async imp => (await imp('store.js')).getSetting('reactivated', [])), []);
+  });
+  await check('Reactivado: «Dejar activos» quita el aviso sin tocar el registro; una recuperación a propósito no avisa', async () => {
+    await ghost('findings', x.g); await datos(A.p); await A.p.waitForSelector('[data-reactivated-note]'); const f = await get(A.p, 'findings', x.g); await A.p.click('[data-reactivated="keep"]'); await A.p.waitForFunction(() => !document.querySelector('[data-reactivated-note]')); assert.deepEqual(await get(A.p, 'findings', x.g), f);
+    await kill(A.p, 'findings', x.g); await sync(A.p); await sync(B.p); await run(B.p, async (imp, id) => { await (await imp('model.js')).recoverRecords([{store: 'findings', id}]); }, x.g); await sync(B.p); await sync(A.p); assert.deepEqual(await live('findings', x.g), [true, true]); assert.equal(await run(A.p, async imp => (await (await imp('sync.js')).reactivated()).length), 0);
+  });
+  await A.ctx.close(); await B.ctx.close();
+}
 
 /* ---------- Reservas y entregas ---------- */
 async function soportes(browser) {
@@ -426,7 +459,7 @@ async function vinculosync(browser) {
 }
 
 (async () => {
-  const F = {ubicacion, visita, editor, textos, simultanea, conflicto, soportes, eliminar, papelera, eliminado, vincular, vinculosync}, names = only ? only.split(',') : Object.keys(F), browser = await chromium.launch(), queue = [...names];
+  const F = {ubicacion, visita, editor, textos, simultanea, conflicto, decidir, soportes, eliminar, papelera, eliminado, vincular, vinculosync}, names = only ? only.split(',') : Object.keys(F), browser = await chromium.launch(), queue = [...names];
   await Promise.all([1, 2, 3].map(async () => { while (queue.length) { const k = queue.shift(); await F[k](browser).catch(e => { results.push(['FAIL', k, first(e)]); console.log('FAIL · sección ' + k + ' · ' + first(e)); }); } }));
   await check('Sin errores de página', async () => assert.deepEqual([...new Set(pageErrors)], []));
   await browser.close(); fs.writeFileSync(path.join(out, 'resultados.json'), JSON.stringify(results, null, 1));

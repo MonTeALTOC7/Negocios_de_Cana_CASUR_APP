@@ -1,6 +1,8 @@
 # Integración de las PR #85 a #88
 
-**Estado (22-Dic-2026):** plan preparado y ensayado en una copia local. No se hizo ningún merge ni se publicó nada.
+**Estado (22-Dic-2026):** el propietario autorizó publicar todo junto, con una corrección previa (1.14.1). Lo vigente está en
+`docs/VISITAS_UX05_PUBLICACION.md`; este documento queda como registro del ensayo. El commit `df2f561` se reemplaza por el
+de la PR de integración, que lo contiene.
 
 ## Recomendación
 

@@ -1,12 +1,12 @@
 # Quién puede eliminar, y qué pasa con los equipos antiguos
 
-**Estado (22-Dic-2026):** revisión y propuesta. No se cambió la aplicación, Supabase, el Worker ni R2.
+**Estado (22-Dic-2026):** la corrección propuesta en la sección 2 está hecha en la **1.14.1**. Supabase, el Worker y R2 no cambian.
 
 ## Resumen
 
 1. **El control por nombre evita errores, no abusos.** Con un solo usuario operativo alcanza. Antes de sumar técnicos hay que pasar a identificadores y comprobarlos en el servidor.
 2. **Ningún equipo reactiva una foto eliminada por su cuenta.** Pero **no puedo confirmar que sea imposible**: una persona sí puede hacerlo sin darse cuenta, con el botón «Conservar la del teléfono».
-3. **Ese botón tampoco avisa en la 1.14.0.** Recomiendo corregirlo antes de publicar.
+3. **Desde la 1.14.1 ese botón pregunta**, y si un equipo antiguo reactiva algo, los actualizados lo avisan.
 4. **Ningún camino pierde la foto.** Siempre se puede volver a mandar a la papelera, con el mismo archivo.
 
 ## 1. Control de eliminación por nombre
@@ -81,10 +81,10 @@ actualizar primero y decidir después.**
 recupera la foto **sin decir que estaba eliminada**. No se pierde nada y queda en el historial, pero no es una decisión
 informada.
 
-### Corrección propuesta (sin tocar el servidor)
+### Corrección aplicada en la 1.14.1 (sin tocar el servidor)
 
 1. Si una de las dos versiones está eliminada, los tres botones llevan a la pregunta clara.
-2. Si llega una foto activa que este equipo tenía eliminada, y su historial no trae **esa** eliminación, avisar: «Otro equipo la volvió a activar», con «Devolver a la papelera». Se puede distinguir: la copia de un equipo que no se enteró no trae ese dato, y una recuperación normal sí. La única excepción son registros al límite de tamaño, que se eliminan sin sumar historial.
+2. Si llega un registro activo (de cualquier tipo) que este equipo tenía eliminado, y su historial no trae **esa** eliminación, avisar: «Otro equipo la volvió a activar», con «Devolver a la papelera». Se puede distinguir: la copia de un equipo que no se enteró no trae ese dato, y una recuperación normal sí. Hay dos excepciones, en las que no se avisa: registros al límite de tamaño, que se eliminan sin sumar historial, y los eliminados con la 1.10.0, que no guardaba ese dato.
 
 No impide la reactivación desde un equipo antiguo: la hace visible y reversible.
 
@@ -109,7 +109,7 @@ eliminación en su historial. Va junto con la etapa B.
 ### Al publicar
 
 6. Actualizar **un** equipo. Abrir la aplicación con internet, aceptar la actualización, cerrar todas sus ventanas y volver a abrir.
-7. Comprobar **v1.14.0**, la misma cantidad de registros, una foto original que abre y una sincronización completa.
+7. Comprobar **v1.14.1**, la misma cantidad de registros, una foto original que abre y una sincronización completa.
 8. Repetir en los demás. Si algo falla, detenerse: los que faltan siguen funcionando con 1.10.0.
 9. Resolver los conflictos con **«Comparar y elegir»**, nunca con los botones rápidos.
 
@@ -119,7 +119,7 @@ eliminación en su historial. Va junto con la etapa B.
 11. Consultar qué versiones siguen enviando con `infra/visitas/operacion/08_clientes.sql`. Es de solo lectura y se ejecuta con tu autorización. **Que un equipo no aparezca no prueba que esté actualizado:** solo registra al último que modificó cada dato. Manda la lista del paso 1.
 12. Un equipo perdido o que no se va a actualizar: cerrar su sesión desde el servidor, con autorización aparte. Mientras tenga sesión, puede enviar cambios.
 
-**Criterio para habilitar la eliminación de fotos:** todos los equipos de la lista vistos en v1.14.0 o superior, sin
+**Criterio para habilitar la eliminación de fotos:** todos los equipos de la lista vistos en v1.14.1 o superior, sin
 pendientes ni conflictos.
 
 ## 4. Pruebas

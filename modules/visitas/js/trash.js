@@ -13,6 +13,16 @@ export const isDeleted = r => !!r && !R.isLive(r);
 /** Cuándo se eliminó (los seguimientos quitados con 1.10.0 no lo guardaban: se usa su última modificación). */
 export const deletedAtOf = r => isDeleted(r) ? r.deletedAt || r.updatedAt || null : null;
 const minimal = (rec, at, storeName) => ({...rec, deletedAt: at, ...(storeName === 'followups' ? {removedFromVisit: true} : {}), updatedAt: at, rev: (rec.rev || 0) + 1});
+/** Una versión está eliminada y la otra no: lo decide una persona, nunca un botón rápido ni un valor por defecto. */
+export const deletionClash = (a, b) => !!a && !!b && R.isLive(a) !== R.isLive(b);
+/** ¿`incoming` volvió activo sin haberse enterado de la eliminación que consta aquí? Le pasa a un equipo con una versión
+ *  anterior a 1.14.1 que eligió «Conservar la del teléfono». Quien recupera a propósito trae esa eliminación en su historial.
+ *  Si la eliminación se hizo con 1.10.0 (sin historial) no se puede distinguir, y no se avisa. */
+export function lostDeletion(local, incoming) {
+  if (!isDeleted(local) || !local.deletedAt || !R.isLive(incoming)) return false;
+  const knows = r => (r.revisions || []).some(x => x.kind === 'eliminado' && x.at === local.deletedAt);
+  return knows(local) && !knows(incoming);
+}
 /** Marca un registro como eliminado. `null` si ya lo estaba. */
 export function removeRecord(storeName, rec, {by = '', at = new Date().toISOString(), reason = ''} = {}) {
   if (isDeleted(rec)) return null;

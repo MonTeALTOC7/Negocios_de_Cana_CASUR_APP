@@ -66,6 +66,18 @@ test('Conflicto eliminar / editar: se une sin perder la edición y sin que nada 
   const keep = E.mergeServer(gone, edited, KEYS, {observation: 'theirs', eliminado: 'mine'}, {by}), back = E.mergeServer(gone, edited, KEYS, {observation: 'theirs', eliminado: 'theirs'}, {by});
   assert.deepEqual([R.isLive(keep), keep.observation, keep.deleteReason], [false, 'Corregido', 'dup']); assert.deepEqual([R.isLive(back), back.observation, back.deletedBy, back.deleteReason], [true, 'Corregido', undefined, undefined]);
 });
+test('Una versión eliminada y la otra activa: se detecta en los cuatro tipos y en los dos sentidos', () => {
+  const d = base(); for (const s of ['visits', 'findings', 'followups', 'photos']) { const r = d[s][0], x = T.removeRecord(s, r, {by, at: later}); assert.deepEqual([T.deletionClash(r, x), T.deletionClash(x, r), T.deletionClash(r, {...r, rev: 9}), T.deletionClash(x, {...x, rev: 9}), T.deletionClash(r, null), T.deletionClash(null, x)], [true, true, false, false, false, false], s); }
+  assert.equal(T.deletionClash(d.followups[0], {...d.followups[0], removedFromVisit: true}), true, 'seguimiento quitado con 1.10.0');
+});
+test('Reactivado sin saber de la eliminación: se distingue de una recuperación hecha a propósito', () => {
+  const d = base(); for (const s of ['visits', 'findings', 'followups', 'photos']) {
+    const r = d[s][0], gone = T.removeRecord(s, r, {by, at: later}), back = T.recoverRecord(s, gone, {by, at: '2026-12-12T00:00:00.000Z'});
+    assert.equal(T.lostDeletion(gone, {...r, rev: 9}), true, s); assert.equal(T.lostDeletion(gone, back), false, s); assert.equal(T.lostDeletion(gone, gone), false, s); assert.equal(T.lostDeletion(r, {...r, rev: 9}), false, s); assert.equal(T.lostDeletion(undefined, r), false, s);
+    assert.equal(T.lostDeletion(T.removeRecord(s, back, {by, at: '2026-12-13T00:00:00.000Z'}), {...back, rev: 12}), true, 'segunda eliminación, copia que solo conoce la primera');
+    const old = {...r, deletedAt: later}; assert.equal(T.lostDeletion(old, {...r, rev: 9}), false, 'eliminado con 1.10.0: sin historial no se puede saber, no se avisa');
+  }
+});
 test('Informes: el hallazgo de una visita que está en la papelera sigue en el informe, como hallazgo de campo', () => {
   const d = base(), data = {visits: [], incompleteVisits: [], findings: d.findings, followups: [], photos: [], goneVisits: new Set(['v1'])}, input = {...data, from: '2026-12-01', to: '2026-12-31', all: data, applied: []};
   const h = renderReport(periodReportHtml, input, {}); assert.match(h, /Hallazgos de campo \(sin visita formal\)[\s\S]*Finca Uno/); assert.doesNotMatch(renderReport(periodReportHtml, {...input, findings: [T.removeRecord('findings', d.findings[0], {by, at: later})]}, {}), /sin visita formal/);

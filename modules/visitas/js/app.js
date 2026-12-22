@@ -20,7 +20,7 @@ import {viewFollowupEdit} from './views-edit.js';
 import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
 
-export const VISITAS_VERSION = '1.14.0';
+export const VISITAS_VERSION = '1.14.1';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -146,13 +146,13 @@ async function paintSyncChip() {
   const env = s.environment && s.environment !== 'produccion' ? s.environment : null;
   badge.hidden = !env && !isPreview(); badge.textContent = isPreview() ? 'VISTA PREVIA · datos de prueba, no es producción' : env ? `Entorno de ${(ENV_LABEL[env] || env).toUpperCase()} · registros de prueba, no operativos` : '';
   if (!s.configured) { chip.hidden = true; return; }
-  const ev = chipEvent || {}, running = s.running || ev.status === 'running', n = s.pendingRecords + s.pendingPhotos;
-  const st = s.sessionExpired ? 'auth' : s.conflicts.length ? 'conflicto' : running ? 'running' : s.errors ? 'error' : n ? 'pendiente' : 'ok';
+  const ev = chipEvent || {}, running = s.running || ev.status === 'running', n = s.pendingRecords + s.pendingPhotos, back = s.reactivated.length, decide = s.conflicts.length + back;
+  const st = s.sessionExpired ? 'auth' : decide ? 'conflicto' : running ? 'running' : s.errors ? 'error' : n ? 'pendiente' : 'ok';
   const counts = `<span class="n">${s.pendingRecords}</span><span class="n">${icon('camera')}${s.pendingPhotos}</span>`;
-  const body = {auth: `${icon('alert')}<span>Sesión</span>`, conflicto: `${icon('alert')}<span class="n">${s.conflicts.length}</span>`,
+  const body = {auth: `${icon('alert')}<span>Sesión</span>`, conflicto: `${icon('alert')}<span class="n">${decide}</span>`,
     running: `${icon('sync')}${ev.phase === 'originales' && ev.total ? `<span class="n">${ev.done}/${ev.total}</span>` : n ? counts : ''}`, error: `${icon('alert')}${counts}`, pendiente: `${icon('sync')}${counts}`, ok: `${icon('check')}`}[st];
   const offline = s.online ? '' : ' Sin conexión: se enviará al recuperarla.';
-  const label = {auth: 'La sesión venció: tocá para volver a iniciar sesión. Los registros siguen en el teléfono.', conflicto: `${s.conflicts.length} conflicto${s.conflicts.length === 1 ? '' : 's'}: tocá para resolver.`,
+  const label = {auth: 'La sesión venció: tocá para volver a iniciar sesión. Los registros siguen en el teléfono.', conflicto: `${[s.conflicts.length ? `${s.conflicts.length} conflicto${s.conflicts.length === 1 ? '' : 's'}` : '', back ? `${back} registro${back === 1 ? '' : 's'} que volvi${back === 1 ? 'ó' : 'eron'} de la papelera` : ''].filter(Boolean).join(' y ')}: tocá para resolver.`,
     running: ev.phase === 'originales' ? `Descargando originales ${ev.done} de ${ev.total}` : 'Sincronizando…', error: `${s.pendingRecords} registros y ${s.pendingPhotos} fotos pendientes; ${s.errors} con error.`,
     pendiente: `${s.pendingRecords} registro${s.pendingRecords === 1 ? '' : 's'} y ${s.pendingPhotos} foto${s.pendingPhotos === 1 ? '' : 's'} pendientes de sincronizar. Tocá para sincronizar ahora.`,
     ok: `Sincronizado${s.lastSyncAt ? ' · ' + new Date(s.lastSyncAt).toLocaleString('es-NI', {dateStyle: 'short', timeStyle: 'short'}) : ''}${s.missingOriginals ? ` · ${s.missingOriginals} originales por descargar` : ''}`}[st] + offline;
@@ -160,7 +160,7 @@ async function paintSyncChip() {
 }
 async function onSyncChipClick() {
   const s = await syncSummary().catch(() => null);
-  if (!s || s.sessionExpired || s.conflicts.length) { location.hash = '#/datos'; return; }
+  if (!s || s.sessionExpired || s.conflicts.length || s.reactivated.length) { location.hash = '#/datos'; return; }
   const r = await syncNow();
   toast(r.status === 'done' ? `Sincronizado: ${r.report.pushed} enviados · ${r.report.pulled} recibidos${r.report.downloaded ? ` · ${r.report.downloaded} originales` : ''}${r.report.errors ? ` · ${r.report.errors} con error` : ''}`
     : r.status === 'offline' ? 'Sin conexión: los registros quedan en el teléfono y se enviarán al recuperarla' : r.error || 'No se pudo sincronizar', {kind: r.status === 'error' || r.status === 'auth' ? 'error' : 'info'});

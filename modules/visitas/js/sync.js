@@ -26,6 +26,8 @@ import {clientTag} from './formats.js';
 import {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, jsonBytes, repairOversizedVisits} from './snapshot.js';
 import {mergeServer, assertFits} from './edits.js';
 import {EDITABLE, flat, unflat} from './model.js';
+import * as R from './rules.js';
+import {deletionClash, lostDeletion} from './trash.js';
 
 export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
@@ -333,7 +335,7 @@ function originalsSummary(photos, states, epoch) {
   return out;
 }
 /** Estado general (cinco estados visibles): local · pendiente · sincronizando · sincronizado · atencion. */
-export const overallState = s => !s.configured ? 'local' : s.running ? 'sincronizando' : s.sessionExpired || s.errors || s.conflicts.length ? 'atencion' : s.pending ? 'pendiente' : 'sincronizado';
+export const overallState = s => !s.configured ? 'local' : s.running ? 'sincronizando' : s.sessionExpired || s.errors || s.conflicts.length || s.reactivated?.length ? 'atencion' : s.pending ? 'pendiente' : 'sincronizado';
 export const OVERALL_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', atencion: 'Requiere atención'};
 /** Resumen local (solo IndexedDB y la cola: nunca consulta al servidor). */
 export async function summary() {
@@ -343,7 +345,8 @@ export async function summary() {
     ...describeRecord(o.store, await store.get(o.store, o.id).catch(() => null), o.id)})));
   const out = {configured: !!cfg, endpoint: cfg?.endpoint || null, user: cfg?.user || null, environment: cfg?.environment || null, sessionExpired: !!cfg?.sessionExpired && !cfg?.sessionEnded,
     sessionEnded: !!cfg?.sessionEnded, locked: !!(await store.getSetting('localLock', null)),
-    pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, conflicts: outbox.filter(o => o.status === 'conflicto'),
+    pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, reactivated: await reactivated(),
+    conflicts: await Promise.all(outbox.filter(o => o.status === 'conflicto').map(async o => ({...o, clash: deletionClash(await store.get(o.store, o.id), o.remote)}))),
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
     ...originalsSummary(photos, syncState, cfg?.epoch ?? null), errorSamples: errorDetails.slice(0, 3).map(x => ({key: x.key, error: x.error})), errorDetails,
     synced: syncState.filter(s => s.status === 'sincronizado').length, lastSyncAt: (await store.getSetting('lastSyncAt', null)), lastError: (await store.getSetting('lastSyncError', null)),
@@ -530,6 +533,8 @@ async function pull(cfg, report, epoch) {
         value = keepLocalPhoto(data, local);                    // el archivo de este teléfono nunca se descarta
         blob = keepConfirmation(prevState, c.data);   // la confirmación del original no se hereda de otro SHA
       }
+      // El aviso se anota ANTES: si la app se cierra entre las dos escrituras, no se pierde (solo cuentan los que están activos).
+      if (lostDeletion(local, data)) await noteReactivated({key, store: c.store, id: c.id, deletedAt: local.deletedAt, deletedBy: local.deletedBy || '', reason: local.deleteReason || ''}, epoch);
       await store.putMany([[c.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: c.rev, syncedAt: new Date().toISOString(), blob}]], w);
       report.pulled++;
     }
@@ -585,10 +590,27 @@ export async function retryDownloads(ids = null) {
 /** Disponibilidad del archivo de una foto en este teléfono (photo-file.js AVAILABILITY). */
 export async function availabilityOf(photo) { return photoAvailability(photo, (await store.get('syncState', 'photos:' + photo.id))?.download || null); }
 
-/** Resolver un conflicto: conservar la versión del teléfono (se reenvía sobre la del servidor) o adoptar la del servidor. */
+/* Reactivados por un equipo que no se enteró de la eliminación (1.14.1). Solo se AVISA: nada se vuelve a eliminar solo.
+   La lista es de este equipo: no se envía ni modifica el registro. */
+async function noteReactivated(item, epoch) {
+  await store.update('settings', 'reactivated', cur => ({key: 'reactivated', value: [...(cur?.value || []).filter(x => x.key !== item.key), {...item, seenAt: new Date().toISOString()}].slice(-200)}), {epoch});
+}
+/** Los que siguen activos y nadie revisó todavía. */
+export async function reactivated() {
+  const out = []; for (const x of await store.getSetting('reactivated', [])) { const rec = await store.get(x.store, x.id); if (R.isLive(rec)) out.push({...x, rec}); }
+  return out;
+}
+export const dismissReactivated = keys => store.update('settings', 'reactivated', cur => cur ? {key: 'reactivated', value: (cur.value || []).filter(x => !keys.includes(x.key))} : null);
+
+/** Resolver un conflicto: conservar la versión del teléfono (se reenvía sobre la del servidor) o adoptar la del servidor.
+ *  1.14.1: si una versión está eliminada y la otra no, los atajos no lo resuelven («DECISION»), y una combinación que no
+ *  diga qué hacer con la eliminación la conserva: un registro eliminado solo vuelve si alguien lo elige expresamente. */
 export async function resolveConflict(key, choice, picks = {}) {
   const o = await store.get('outbox', key); if (!o || o.status !== 'conflicto') return;
   const epoch = (await config())?.epoch ?? null;
+  const here = await store.get(o.store, o.id), clash = deletionClash(here, o.remote);
+  if (clash && choice !== 'merge') throw fail('Un equipo eliminó este registro y otro lo cambió: hay que decidir si queda eliminado o se recupera.', 'DECISION');
+  if (clash && !['mine', 'theirs'].includes(picks.eliminado)) picks = {...picks, eliminado: R.isLive(here) ? 'theirs' : 'mine'};
   if (choice === 'merge' && o.remote) {
     // F2.1: se elige campo por campo. Lo que no queda pasa al historial del registro y el resultado se envía sobre la
     // revisión del servidor que se comparó.

@@ -689,7 +689,7 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-quick__a--primary:hover { background: var(--p9); }
 /* Inicio · indicadores de Gestión: número protagonista, icono y denominación */
 .vc-kpis2 { padding: 12px 14px 14px; }
-.vc-kpis2 .vc-card__head { flex-wrap: wrap; }
+.vc-kpis2 .vc-card__head, [data-sync-card] .vc-card__head { flex-wrap: wrap; }
 .vc-stats { gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (min-width: 720px) { .vc-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (min-width: 1280px) { .vc-stats { grid-template-columns: repeat(9, minmax(0, 1fr)); } }

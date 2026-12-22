@@ -3,14 +3,17 @@
 //   R2 local privado. Sirve para probar la PWA y el motor de sincronización de punta a punta.
 // Uso: node dev/stack.mjs  (imprime las URL y las credenciales efímeras de los usuarios de prueba)
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import {Miniflare} from 'miniflare';
 import {startPostgres, USERS} from './pg.mjs';
 import {startSupabaseApi} from './supabase-api.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-export async function startStack({pgPort = 54329, apiPort = 54340, workerPort = 4620, alg = 'HS256', ttl = 3600, origins = [], maxPhotoBytes = 26214400, sessionCheckTtl = 0, bindings = {}} = {}) {
-  const db = await startPostgres({port: pgPort});
+export async function startStack({pgPort = 54329, apiPort = 54340, workerPort = 4620, alg = 'HS256', ttl = 3600, origins = [], maxPhotoBytes = 26214400, sessionCheckTtl = 0, bindings = {}, produccion = false} = {}) {
+  const db = await startPostgres({port: pgPort, ...(produccion ? {environment: 'produccion'} : {})});
+  // `produccion`: el esquema que tiene hoy el servidor operativo (migraciones + r3 + confirmación de archivo, docs/VISITAS_CONTINUIDAD.md).
+  if (produccion) for (const f of ['20261210000100_visitas_documentos.sql', '20261211000100_visitas_confirmacion_archivo.sql']) await db.db.query(fs.readFileSync(path.join(here, '../supabase/propuestas', f), 'utf8'));
   const api = await startSupabaseApi({dbUrl: db.url, port: apiPort, alg, ttl});
   const fileSecret = crypto.randomBytes(32).toString('hex');
   const mf = new Miniflare({

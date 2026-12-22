@@ -54,7 +54,18 @@ al número de reserva. En un teléfono lento podría pasarle a una persona. Ahor
 
 ## 5. Verificación
 
-@@RESULTADOS@@
+| Prueba | Resultado |
+|---|---|
+| Release Gate local (mismos pasos que GitHub), contra `main` | Aprobado |
+| Pruebas unitarias y de la App Maestra | 370 de 370, ninguna omitida |
+| Servidor aislado: Worker, permisos y PostgreSQL locales | 198 de 198, ninguna omitida |
+| 20 suites de navegador | 507 de 507. `qa-visitas-ux05-f2` pasó de 67 a 79 |
+| Convivencia, actualización y reversión con 1.10.0 (publicada) | 18 de 18 |
+| Convivencia, actualización y reversión con 1.11.0, 1.12.0 y 1.13.0 | 16 de 16 en cada una. Las 2 restantes solo aplican a 1.10.0 |
+| Actualización de la app instalada | 6 de 6 |
+
+Todo se ejecutó con el código final de esta entrega, que incluye F2.1 y F2.3. El Release Gate de GitHub solo se activa en PR
+hacia `main`; por eso aquí se informa el local.
 
 **Prueba que cambió de expectativa:** `qa-visitas-ux02` compara la lista exacta de secciones de la visita. Las seis anteriores
 siguen iguales y en el mismo orden; se agrega «Relacionados» al final.

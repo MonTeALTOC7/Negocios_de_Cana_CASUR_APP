@@ -2,6 +2,16 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.8 · Visitas de Campo 1.14.0 (candidata, sin publicar)
+
+- **Visitas 1.14.0 (MINOR): vincular desde los dos extremos (UX05 F2.2).** Ver `docs/VISITAS_UX05_F2_2.md`.
+  - **«Relacionados»** en visitas, hallazgos, seguimientos, atenciones y fotos: ver, agregar, cambiar y quitar.
+  - **«Agregar existente»** con búsqueda y selección múltiple. No copia registros y se puede deshacer.
+  - **Buscador completo:** se quitó el límite silencioso de 40.
+  - **Suertes distintas:** pregunta antes de vincular. Productores distintos: sigue sin permitirse.
+  - Al comparar dos versiones, los vínculos dicen con qué registro son y viene marcado el cambio más reciente.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
 ## App Maestra 1.7.7 · Visitas de Campo 1.13.0 (candidata, sin publicar)
 
 - **Visitas 1.13.0 (MINOR): eliminar y recuperar (UX05 F2.3).** Ver `docs/VISITAS_UX05_F2_3.md`.

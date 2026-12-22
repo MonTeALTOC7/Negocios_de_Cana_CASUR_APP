@@ -91,6 +91,13 @@ async function simultaneo(browser, T) {
       assert.equal(await run(nuevo, async (imp, id) => (await (await imp('store.js')).get('syncState', 'photos:' + id))?.blob, x.id), x.sha, 'la copia en la nube quedó confirmada'); await sync(viejo); assert.equal((await fileOf(nuevo, x.id)).sha, x.sha);
       await run(nuevo, async (imp, l) => { await (await imp('model.js')).recoverRecords(l); }, items); for (let i = 0; i < 3; i++) { await sync(nuevo); await sync(viejo); } assert.equal((await fileOf(viejo, x.id))?.sha, x.sha);
     });
+    await check('A9 · Varios registros vinculados de una vez en la versión nueva: la anterior los ve en la visita; lo que vincula la anterior se ve en la nueva', async () => {
+      const id = await run(nuevo, async (imp, a) => { const M = await imp('model.js'), s = await imp('store.js'), v = await M.createVisit({farmCode: a.farm, lotKeys: [a.key]}), f = []; for (let i = 0; i < 4; i++) f.push((await M.createFinding({context: await M.contextFor(a.farm, a.key), categoryId: 'plagas', observation: 'QA A9 ' + i})).id); await M.linkMany(f.slice(0, 3).map(id => ({store: 'findings', id})), 'visitId', v.id); return {v: v.id, f}; }, A);
+      const both = async () => { for (let i = 0; i < 2; i++) { await sync(nuevo); await sync(viejo); } }, inV = p => run(p, async (imp, v) => (await (await imp('model.js')).everything()).findings.filter(f => f.visitId === v).map(f => f.id).sort(), id.v), want = l => [...l].sort();
+      await both(); assert.deepEqual(await inV(viejo), want(id.f.slice(0, 3))); await viejo.evaluate(h => { location.hash = h; }, '#/visita/' + id.v); await viejo.waitForSelector(`a[href="#/hallazgo/${id.f[0]}"]`);
+      await run(viejo, async (imp, [f, v]) => { const M = await imp('model.js'); await M.linkRecord('findings', f[3], 'visitId', v); await M.linkRecord('findings', f[0], 'visitId', null); }, [id.f, id.v]); await sync(viejo); await sync(nuevo); await both(); assert.deepEqual(await inV(nuevo), want(id.f.slice(1))); assert.deepEqual(await inV(viejo), want(id.f.slice(1)));
+      const l = await run(nuevo, async (imp, id) => (await (await imp('store.js')).get('findings', id)).linkHistory.map(h => h.to ? 'vincula' : 'quita'), id.f[0]); assert.deepEqual(l, ['vincula', 'quita']);
+    });
   } finally { await S.stop(); SO.close(); SN.close(); }
 }
 

@@ -13,12 +13,13 @@ import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, F
 import * as R from './rules.js';
 import {civilDate, civilToday, civilAddDays, civilParts} from './dates.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
-import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, goneTag, planTag, bindLinks, agroContextHtml, stateLabel, changesHtml} from './components.js';
+import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, goneTag, planTag, agroContextHtml, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
 import {replaceUrl} from './nav.js';
 import {once, stateGuard, openDraft, draftNote, bindDraftNote, resumeHash} from './drafts.js';
 import {openLocation, saveWithCompare, gpsKept} from './views-edit.js';
 import {openRemove} from './views-trash.js';
+import {relatedHtml, bindRelated} from './views-links.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
 import {originalSha, originalSize, AVAILABILITY} from './photo-file.js';
@@ -470,7 +471,7 @@ export async function viewFinding(id) {
       <p class="vc-muted">${fdt(f.observedAt)} · ${f.gps?.source === 'device' ? `ubicación del teléfono ±${f.gps.accuracy} m` : 'sin ubicación GPS'}${f.severity?.source === 'tecnico' ? ` · Severidad evaluada ${esc(f.severity.value)}` : ''}${f.author ? ' · ' + esc(f.author) : ''}</p>
       <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
         ${!f.visitId ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify ${p ? 'hidden' : ''}>Identificar hacienda y suerte</button>` : ''}</p>
-      ${linksHtml({visit, allowVisit: true})}
+      ${relatedHtml('findings', f, {links: {visit}, counts: {'followups:findingId': fus.length, 'photos:findingId': allPh.length}})}
       ${retroNote(visit, rec, f.observedAt)}
       ${p ? agroContextHtml({producer: p, records: rec ? [rec] : [], at: f.observedAt, scope: f.lotKey ? 'suertes' : 'finca', histNote: false}) : ''}
       ${rec ? `<div class="vc-chips" style="margin:10px 0 0">${phenologyHtml(rec, f.observedAt, f.phenology?.corrected)}</div>` : ''}
@@ -496,7 +497,7 @@ export async function viewFinding(id) {
   void paintSync(el);
   bindPlan(el, {schedule: plan => M.scheduleFollowup('findings', f.id, plan), complete: d => M.completeScheduledFollowup('findings', f.id, d), cancel: d => M.cancelScheduledFollowup('findings', f.id, d), after: refresh,
     draft: {key: f.id, title: `Seguimiento · ${cat.label}`, hash: '#/hallazgo/' + f.id}});
-  bindLinks(el, 'findings', f, refresh);
+  bindRelated(el, 'findings', f, refresh);
   const draft = openDraft({form: 'nota-hallazgo', key: f.id, title: `Nota · ${cat.label}${p ? ' · ' + p.name : ''}`, hash: '#/hallazgo/' + f.id});
   draft.bind($('[data-note]', el).closest('.vc-grid2'), stateGuard(draft, f.status));
   await mountGallery($('[data-gal]', el), async () => M.liveBy('photos', 'findingId', f.id),
@@ -550,7 +551,8 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <label class="vc-field"><span>Comentario de la foto</span><textarea rows="3" data-caption placeholder="Opcional · aparece completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
       ${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
       ${changesHtml('photos', photo)}
-      <p class="vc-label">Vínculos <span class="vc-muted vc-small">(la foto se conserva; solo cambia a qué registro pertenece)</span></p>${linksHtml({visit, finding, allowVisit: true, allowFinding: true})}
+      ${relatedHtml('photos', photo, {links: {visit, finding, followup, allowFinding: true, allowFollowup: true}})}
+      <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
@@ -560,7 +562,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el); void paintSync(el);
-  bindLinks(el, 'photos', photo, refresh);
+  bindRelated(el, 'photos', photo, async () => { await view.flush?.(); await refresh(); });
   const label = () => labeledPhoto({photo, visit, finding: finding || (cat ? {category: cat.id} : null)});
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
   let timer = null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto

@@ -20,7 +20,7 @@ import {viewFollowupEdit} from './views-edit.js';
 import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
 
-export const VISITAS_VERSION = '1.13.0';
+export const VISITAS_VERSION = '1.14.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 

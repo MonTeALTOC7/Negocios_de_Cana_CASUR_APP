@@ -1,8 +1,8 @@
 # Visitas UX05 · F2: corregir, eliminar, recuperar y vincular
 
 **Estado (22-Dic-2026):** decisiones F2-D1, F2-D2 y F2-D3 **aceptadas** por el propietario. **F2.1 está programada** como
-candidata 1.12.0 (`docs/VISITAS_UX05_F2_1.md`) y **F2.3 como candidata 1.13.0** (`docs/VISITAS_UX05_F2_3.md`), ambas sin
-publicar. El propietario pidió adelantar la eliminación, así que F2.3 va antes que F2.2 e incluye las fotos (antes, F2.4). Parte de Visitas 1.11.0 (PR #85).
+candidata 1.12.0 (`docs/VISITAS_UX05_F2_1.md`) y **F2.3 como candidata 1.13.0** (`docs/VISITAS_UX05_F2_3.md`) y **F2.2 como
+candidata 1.14.0** (`docs/VISITAS_UX05_F2_2.md`), todas sin publicar. El propietario pidió adelantar la eliminación, así que F2.3 va antes que F2.2 e incluye las fotos (antes, F2.4). Parte de Visitas 1.11.0 (PR #85).
 Se revisó el código de 1.11.0, el de 1.10.0 y el esquema publicado en el repositorio. No se consultó producción.
 
 ## 1. Resumen

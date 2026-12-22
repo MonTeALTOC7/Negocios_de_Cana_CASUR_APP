@@ -16,6 +16,7 @@ import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
 import * as E from './edits.js';
 import * as T from './trash.js';
+import {lotGap} from './relations.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
@@ -302,24 +303,53 @@ export const cancelScheduledFollowup = (storeName, id, data = {}) => updatePlan(
    Nunca se crea una visita ni se duplica un registro: se cambia la relación del registro existente y queda trazada.
    Un hallazgo sin productor que se vincula a una visita adopta el contexto de la visita (identificación explícita). */
 const LINKABLE = {findings: ['visitId'], photos: ['visitId', 'findingId', 'followupId'], followups: ['visitId', 'findingId', 'attentionId']};
+const LINK_STORE = {visitId: 'visits', findingId: 'findings', followupId: 'followups', attentionId: 'followups'};
+/** El registro con su vínculo nuevo, o null si no cambia. Sin productor, adopta el contexto del destino. */
+function linkedRec(storeName, cur, field, target, {by, at, note = ''}) {
+  const targetStore = LINK_STORE[field]; if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
+  let next = R.link(cur, field, target?.id ?? null, {by, at, note}); if (!next) return null;
+  if (target && !(cur.producer?.code || cur.producerCode)) {
+    const ctx = targetStore === 'visits' ? contextOfVisit(target, cur.lotKey && target.lotKeys?.includes(cur.lotKey) ? cur.lotKey : target.lotKeys?.length === 1 ? target.lotKeys[0] : null)
+      : {producer: {...target.producer}, lotKey: target.lotKey ?? null, record: target.record ?? null, dataVersion: target.dataVersion ?? null};
+    next = {...next, ...ctx, producerCode: ctx.producer.code, ...(storeName === 'followups' ? {producerName: ctx.producer.name} : {}), draft: false};
+  }
+  return {...next, updatedAt: at, rev: (cur.rev || 0) + 1};
+}
 export async function linkRecord(storeName, id, field, targetId, {note = ''} = {}) {
-  if (!LINKABLE[storeName]?.includes(field)) throw Error('Vínculo no admitido');
-  const targetStore = {visitId: 'visits', findingId: 'findings', followupId: 'followups', attentionId: 'followups'}[field];
-  const target = targetId ? await store.get(targetStore, targetId) : null;
-  if (targetId && !target) throw Error('El registro de destino no existe en este teléfono.');
-  if (target && !R.isLive(target)) throw Error('Ese registro está en la papelera: recuperalo antes de vincularlo.');
-  if (targetId && targetStore === 'visits' && isIncompleteVisit(target)) throw Error('La visita no tiene productor: completala primero.');
-  const by = await author();
-  return alter(storeName, id, cur => {
-    if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
-    let next = R.link(cur, field, targetId, {by, at: nowIso(), note});
-    if (!next) return null;
-    if (target && !(cur.producer?.code || cur.producerCode)) {
-      const ctx = targetStore === 'visits' ? contextOfVisit(target, cur.lotKey && target.lotKeys?.includes(cur.lotKey) ? cur.lotKey : target.lotKeys?.length === 1 ? target.lotKeys[0] : null)
-        : {producer: {...target.producer}, lotKey: target.lotKey ?? null, record: target.record ?? null, dataVersion: target.dataVersion ?? null};
-      next = {...next, ...ctx, producerCode: ctx.producer.code, ...(storeName === 'followups' ? {producerName: ctx.producer.name} : {}), draft: false};
-    }
-    return {...next, updatedAt: nowIso(), rev: (cur.rev || 0) + 1};
+  await linkMany([{store: storeName, id}], field, targetId, {note}); return store.get(storeName, id);
+}
+/**
+ * Vincula (o desvincula, con `targetId` null) uno o varios registros en una sola operación: todos o ninguno.
+ * `extend`: si el destino es una visita, le agrega las suertes que le falten. Lo que ya estaba así no se escribe.
+ * Devuelve {items: [{store, id, from}], extended: [suertes]}; `items` sirve para relink («Deshacer»).
+ */
+export async function linkMany(items, field, targetId, {note = '', extend = false} = {}) {
+  const targetStore = LINK_STORE[field], list = [...new Map(items.map(i => [`${i.store}:${i.id}`, i])).values()];
+  for (const i of list) if (!LINKABLE[i.store]?.includes(field)) throw Error('Vínculo no admitido');
+  const {reader} = extend && targetStore === 'visits' ? await maestro() : {}, by = await author(), at = nowIso(), out = {items: [], extended: []};
+  await store.updateMany([...(targetId ? [[targetStore, targetId]] : []), ...list.map(i => [i.store, i.id])], curs => {
+    const target = targetId ? curs[0] : null, recs = targetId ? curs.slice(1) : curs, ops = []; out.items = []; out.extended = [];
+    if (targetId && !target) throw Error('El registro de destino no existe en este teléfono.');
+    if (target && !R.isLive(target)) throw Error('Ese registro está en la papelera: recuperalo antes de vincularlo.');
+    if (target && targetStore === 'visits' && isIncompleteVisit(target)) throw Error('La visita no tiene productor: completala primero.');
+    recs.forEach((cur, n) => {
+      const {store: s, id} = list[n]; if (!cur) throw Error('El registro ya no está en este teléfono.'); if (!R.isLive(cur)) throw inTrash(s, cur); if (targetId === id) throw Error('Un registro no se puede vincular consigo mismo.');
+      const next = linkedRec(s, cur, field, target, {by, at, note}); if (!next) return; ops.push([s, next]); out.items.push({store: s, id, from: cur[field] ?? null});
+      if (extend && targetStore === 'visits') out.extended.push(...lotGap(s, cur, 'visits', target));
+    });
+    out.extended = [...new Set(out.extended)].sort();
+    if (out.extended.length) { const to = [...target.lotKeys, ...out.extended], v = E.applyMove({store: 'visits', rec: target, from: target.lotKeys, to, extend: true}, {producer: target.producer, records: new Map(), dataVersion: reader.version().dataVersion, stage: () => null, resnap: false, snapshot: to.reduce((s, k) => withLotRecord(s, reader, k), target.masterSnapshot)}, {by, at, reason: 'Suerte agregada al vincular un registro'}); if (v) ops.push(['visits', v]); }
+    return ops;
+  });
+  return out;
+}
+/** Devuelve cada registro a donde estaba antes de linkMany. Si alguno ya cambió de lugar, no se toca nada. */
+export async function relink(field, items) {
+  const targets = [...new Set(items.map(i => i.from).filter(Boolean))], by = await author(), at = nowIso();
+  return store.updateMany([...targets.map(id => [LINK_STORE[field], id]), ...items.map(i => [i.store, i.id])], curs => {
+    const byId = new Map(curs.slice(0, targets.length).filter(Boolean).map(t => [t.id, t]));
+    return curs.slice(targets.length).map((cur, n) => { const i = items[n]; if (!cur || !R.isLive(cur)) throw Error('El registro ya no está disponible.');
+      if (i.from && !byId.has(i.from)) throw Error('El registro anterior ya no está en este teléfono.'); const next = R.link(cur, field, i.from, {by, at, note: 'Deshacer'}); return next && [i.store, {...next, updatedAt: at, rev: (cur.rev || 0) + 1}]; }).filter(Boolean);
   });
 }
 

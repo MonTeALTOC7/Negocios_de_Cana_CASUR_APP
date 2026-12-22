@@ -1216,3 +1216,10 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .is-selecting a[hidden] { display: none; }
 @media (min-width: 1024px) { .vc-selbar { bottom: 0; left: 236px; } .vc-has-selbar .vc-main { padding-bottom: 130px; } .vc-has-selbar .vc-toast { bottom: 110px; } }
 @media print { .vc-selbar { display: none; } }
+
+/* Relacionados y selector de registros existentes (F2.2) */
+.vc-rel { margin: 10px 0; } .vc-rel .vc-links { gap: 0; margin: 0; } .vc-rel .vc-linkrow { padding: 8px 0; border-top: 1px solid var(--line); }
+.vc-rel [data-rel] > span:first-child { flex: 1 1 calc(100% - 60px); } .vc-rel b { font-weight: 700; } .vc-rel .vc-linkrow > .vc-link { flex: 1 1 calc(100% - 90px); } .vc-rel .vc-btn--sm { min-height: 44px; }
+.vc-pick [data-pick-n]:focus { outline: 0; } .vc-pick__list { display: grid; } .vc-pick__row { cursor: pointer; } .vc-pick__row input { width: 24px; height: 24px; flex: none; accent-color: var(--p7); }
+.vc-pick .vc-item { min-height: 56px; } .vc-pick .vc-warn-text { color: var(--warn); }
+.vc-pick__foot { position: sticky; bottom: calc(-18px - var(--safe-b)); background: #fff; border-top: 1px solid var(--line); padding: 8px 0 calc(14px + var(--safe-b)); } .vc-pick__foot p { margin: 0 0 6px; }

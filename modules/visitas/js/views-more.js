@@ -11,7 +11,7 @@ import * as R from './rules.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {viewRequestNew, viewAttentionNew, freezeTarget, placeConfirmed, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
 import {supportsHtml, bindSupports} from './views-supports.js';
-import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, linksHtml, bindLinks, agroContextHtml, kindTag, stateLabel, changesHtml} from './components.js';
+import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, visitRow, stateChip, planHtml, bindPlan, agroContextHtml, kindTag, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {BACKUP_STATES, backupStateOf, refreshBackupIndex} from './photos.js';
 import * as SY from './sync.js';
@@ -28,6 +28,7 @@ import {once, openDraft, draftNote, bindDraftNote, cancelForm, stateGuard} from 
 import {openLocation, saveWithCompare, compareBox} from './views-edit.js';
 import {longText, isLong} from './texts.js';
 import {serverDiff} from './edits.js';
+import {relatedHtml, bindRelated} from './views-links.js';
 import {openRemove, removeAction, bindSelection, keptSelection, selectButton, trashCount} from './views-trash.js';
 import {mount, view, contextOf, chooseTarget, lotNum, retroNote, refresh, paintSync, showFollowupSheet} from './views-main.js';
 
@@ -143,13 +144,14 @@ export async function viewVisit(id) {
       ${others.length ? `<div class="vc-list">${others.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin solicitudes, compromisos ni atenciones.</p>'}
       <div class="vc-row-actions vc-row-actions--start">${nf('solicitud')}${nf('compromiso')}${nf('atencion', 'Atención')}</div></section>
     <section class="vc-card" data-vsec="evidencias"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias <span class="vc-count" data-count>${photos.length}</span></h2></div><p class="vc-muted vc-small" style="margin-bottom:8px">Las fotos tomadas aquí quedan vinculadas a la visita aunque no correspondan a un hallazgo.</p><div data-gal></div></section>
+    <section class="vc-card" data-vsec="relacionados">${relatedHtml('visits', v, {counts: {'findings:visitId': live.length, 'followups:visitId': fus.length, 'photos:visitId': photos.length}})}</section>
     <div class="vc-row-actions vc-no-print"><a class="vc-btn" href="#/informe/visita/${esc(v.id)}">${icon('report')}Informe</a>${v.status === 'abierta' ? `<button class="vc-btn vc-btn--primary" type="button" data-close>${icon('check')}Finalizar visita</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}<button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar visita</button></div>`);
   const draft = openDraft({form: 'visita-datos', key: v.id, title: `Observación de visita · ${v.producer.name}`, hash: '#/visita/' + v.id}), general = $('[data-g="notes"]', el).closest('[data-autosave]');
   if (draft.restored) { general.closest('details').open = true; general.insertAdjacentHTML('afterbegin', draftNote(draft)); }
   // La edición parte de la visita como estaba al empezar a escribir (también si se retoma el borrador más tarde).
   const past = draft.data?.extra?.base, opened = past ? {...v, general: {...v.general, notes: past.notes}, startedAt: past.startedAt, author: {...v.author, name: past.technician}} : v;
   draft.bind(general, {extra: () => ({base: {notes: opened.general?.notes ?? '', startedAt: opened.startedAt, technician: opened.author?.name ?? ''}})}); bindDraftNote(general, draft, () => void refresh());
-  hydrateGallery(el, photos);
+  hydrateGallery(el, photos); bindRelated(el, 'visits', v, async () => { draft.flush(); await refresh(); });
   await mountGallery($('[data-gal]', el), () => M.liveBy('photos', 'visitId', id), {visit: v, visitId: v.id, lotKey: lots.length === 1 ? lots[0].key : null,
     findingFor: p => live.find(f => f.id === p.findingId), recordFor: p => M.recordOf(v, p.lotKey), afterGallery: list => { $('[data-count]', el).textContent = list.length; }});
   el.addEventListener('click', async e => {
@@ -266,7 +268,7 @@ export async function viewFollowup(id) {
       <div class="vc-row-actions vc-row-actions--start" data-edit-actions><a class="vc-btn" href="#/editar/${esc(f.id)}" data-edit-open>${icon('edit')}Editar</a><button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button></div>
       ${attended ? `<p class="vc-note">${icon('info')}<span>Solicitud atendida: el insumo o servicio se entregó (total o parcialmente). La ejecución agronómica y su verificación son opcionales y se registran en la recomendación o en el hallazgo.</span></p>` : ''}
       ${f.kind === 'solicitud' ? requestDetailHtml(f) : f.kind === 'atencion' ? attentionDetailHtml(f) : ''}
-      ${linksHtml({visit, finding, attention, allowVisit: true, allowFinding: f.kind !== 'atencion', allowAttention: f.kind === 'solicitud'})}
+      ${relatedHtml('followups', f, {links: {visit, finding, attention, allowFinding: f.kind !== 'atencion', allowAttention: f.kind !== 'atencion'}, counts: {'followups:attentionId': fromAttention.length, 'photos:followupId': evidence.length}})}
       ${f.kind === 'atencion' ? `${fromAttention.length ? `<p class="vc-label" style="margin-top:10px">Registros de esta atención</p><div class="vc-list">${fromAttention.map(followupRow).join('')}</div>` : ''}
         ${f.producer?.code ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--sm" href="#/solicitud/nueva?atencion=${esc(f.id)}">${icon('clipboard')}Registrar solicitud</a><a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=compromiso&atencion=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : ''}` : ''}
       ${f.kind === 'compromiso' ? '' : planHtml(f)}
@@ -292,7 +294,7 @@ export async function viewFollowup(id) {
     draft: {key: f.id, title: `Seguimiento · ${KIND[f.kind].label}`, hash: '#/seguimiento/' + f.id}});
   const draft = openDraft({form: 'nota-registro', key: f.id, title: `Nota · ${KIND[f.kind].label}${f.producerName ? ' · ' + f.producerName : ''}`, hash: '#/seguimiento/' + f.id});
   draft.bind($('[data-note]', el).closest('.vc-grid2'), stateGuard(draft, f.state));
-  bindLinks(el, 'followups', f, refresh);
+  bindRelated(el, 'followups', f, refresh);
   bindSupports(el, f, refresh);
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-move-open]')) { draft.flush(); await openLocation('followups', f.id); return; }

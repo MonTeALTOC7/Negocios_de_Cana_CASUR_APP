@@ -1,6 +1,6 @@
 // UX05 F2 · corregir, eliminar y recuperar registros existentes. Datos sintéticos; servidor simulado dentro del navegador (nunca producción).
 // Uso: node tools/qa-visitas-ux05-f2.cjs BASE_URL OUT_DIR [secciones separadas por coma]
-// Secciones: ubicacion, visita, editor, textos, simultanea, conflicto, soportes (F2.1); eliminar, papelera, eliminado (F2.3).
+// Secciones: ubicacion, visita, editor, textos, simultanea, conflicto, soportes (F2.1); eliminar, papelera, eliminado (F2.3); vincular, vinculosync (F2.2).
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out, only] = process.argv.slice(2); if (!base || !out) throw Error('Uso: node tools/qa-visitas-ux05-f2.cjs BASE_URL OUT_DIR [secciones]');
 fs.mkdirSync(out, {recursive: true}); process.stdout.on('error', () => {});
@@ -298,7 +298,8 @@ async function eliminado(browser) {
 }
 
 /* ---------- Conflicto entre dos teléfonos (servidor simulado) ---------- */
-async function conflicto(browser) {
+/** Dos teléfonos contra el mismo servidor simulado, con la misma escena ya sincronizada. */
+async function pair(browser) {
   const db = new Map(); let seq = 0; const route = async r => { const u = new URL(r.request().url()), m = r.request().method();
     if (u.pathname === '/auth/login') return r.fulfill({json: {token: 't', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z', environment: 'pruebas', user: {id: 'u-qa', name: 'QA', role: 'tecnico'}}});
     if (u.pathname === '/v1/changes' && m === 'GET') { const s = +u.searchParams.get('since') || 0, l = [...db.values()].filter(c => c.seq > s).sort((a, b) => a.seq - b.seq); return r.fulfill({json: {changes: l, cursor: Math.max(s, ...l.map(c => c.seq)), hasMore: false}}); }
@@ -307,6 +308,10 @@ async function conflicto(browser) {
   const [A, B] = [await open(browser, {route}), await open(browser, {route})], sync = p => run(p, async imp => { const Y = await imp('sync.js'), s = await imp('store.js'), o = await s.all('outbox'); await s.putMany(o.map(x => ['outbox', {...x, nextAt: 0}]), {fromSync: true}); await Y.syncNow(); await Y.syncNow(); });
   for (const {p} of [A, B]) await run(p, async imp => { await (await imp('store.js')).setSetting('author', 'QA'); await (await imp('sync.js')).login('https://visitas.test', 'qa', 'x'); });
   const x = await scene(A.p); await run(B.p, async imp => { await (await imp('store.js')).setSetting('author', 'Técnico QA'); }); await sync(A.p); await sync(B.p);
+  return {A, B, x, sync, db};
+}
+async function conflicto(browser) {
+  const {A, B, x, sync, db} = await pair(browser);
   const edit = (p, patch) => run(p, async (imp, [id, patch]) => { const M = await imp('model.js'), f = await (await imp('store.js')).get('findings', id); await M.saveFinding({...f, ...patch}, f.rev); }, [x.f, patch]);
   const clash = async (a, b) => { await edit(A.p, a); await sync(A.p); await edit(B.p, b); await sync(B.p); await go(B.p, '#/inicio'); await go(B.p, '#/datos', '[data-resolve]'); };
   await check('Dos teléfonos editan lo mismo: «Comparar y elegir» une los textos y los dos quedan iguales', async () => {
@@ -336,6 +341,10 @@ async function soportes(browser) {
   const {ctx, p} = await open(browser), id = await run(p, async imp => { const M = await imp('model.js'), s = await imp('store.js'), {reader} = await (await imp('maestro.js')).maestro(); await s.setSetting('author', 'Técnico QA'); const f = await M.createFollowup({kind: 'solicitud', context: await M.contextFor('993', reader.lotsOf('993')[0].key), text: 'Fertilizante', extra: {category: 'fertilizantes', items: [{type: 'fertilizantes', name: 'UREA', quantity: 20, unit: 'qq'}]}}); await M.addReservation(f.id, {number: '45120', items: [{name: 'UREA', unit: 'qq', quantity: 10}]}); const r = (await s.get('followups', f.id)).reservations[0]; await M.addDelivery(f.id, r.id, {items: [{name: 'UREA', unit: 'qq', quantity: 4}]}); return f.id; });
   const res = async () => (await get(p, 'followups', id)).reservations[0], cell = () => p.locator('[data-supply] dd').allInnerTexts();
   await go(p, '#/seguimiento/' + id, '[data-res-edit]');
+  await check('Al abrir una hoja, el foco inicial no le quita el campo a quien ya está escribiendo', async () => {
+    const r = await p.evaluate(async () => { document.querySelector('[data-res-edit]').click(); const q = document.querySelector('[data-fix-q="0"]'); q.focus(); await new Promise(x => setTimeout(x, 250)); return document.activeElement === q; }); assert.equal(r, true); await p.locator('.vc-sheet [data-close]').last().click(); await p.waitForFunction(() => !document.querySelector('.vc-sheet'));
+    await p.click('[data-res-edit]'); await p.waitForFunction(() => document.activeElement?.closest('.vc-sheet')?.contains(document.activeElement)); await p.locator('.vc-sheet [data-close]').last().click(); await p.waitForFunction(() => !document.querySelector('.vc-sheet'));
+  });
   await check('Corregir una reserva: motivo obligatorio y nunca menos de lo entregado', async () => {
     await p.click('[data-res-edit]'); await p.fill('[data-fix-number]', '45121'); await p.fill('[data-fix-q="0"]', '3'); await p.click('[data-fix-save]'); assert.match(await toastText(p), /motivo/); await p.fill('.vc-sheet [data-why]', 'Número mal digitado'); await p.click('[data-fix-save]'); await p.waitForTimeout(250); assert.match(await toastText(p), /ya se entregaron 4/); await p.fill('[data-fix-q="0"]', '8'); await shot(p, 'corregir-reserva'); await p.click('[data-fix-save]'); await p.waitForFunction(() => !document.querySelector('.vc-sheet')); const r = await res(); assert.equal(r.number, '45121'); assert.equal(r.items[0].quantity, 8); assert.equal(r.revisions[0].previous.number, '45120'); await p.waitForFunction(() => /Corregida el[\s\S]*Número mal digitado[\s\S]*45120/.test(document.querySelector('[data-res]')?.innerText || ''));
   });
@@ -348,8 +357,76 @@ async function soportes(browser) {
   await ctx.close();
 }
 
+/* ---------- F2.2 · Vincular desde los dos extremos ---------- */
+/** Registros sueltos del mismo productor (sin visita), más uno de otra hacienda. */
+const loose = (p, x, count) => run(p, async (imp, [x, count]) => {
+  const M = await imp('model.js'), s = await imp('store.js'), P = await imp('photos.js'), {reader} = await (await imp('maestro.js')).maestro(), out = {f: []}, day = i => new Date(Date.parse('2026-11-30T15:00:00Z') - i * 864e5).toISOString();
+  for (let i = 0; i < count; i++) out.f.push((await M.createFinding({context: await M.contextFor('993', x.lots[0]), categoryId: 'plagas', observation: i === count - 1 ? 'Registro más antiguo de todos' : 'Suelto ' + i, observedAt: day(i)})).id);
+  out.far = (await M.createFinding({context: await M.contextFor('993', x.lots[2]), categoryId: 'malezas', observation: 'En otra suerte', observedAt: day(1)})).id;
+  const b = await (await imp('store.js')).get('photos', x.p1), {record} = await P.createPhotoRecord(new File([b.blob], 'y.jpg', {type: 'image/jpeg'}), {source: 'gallery', author: 'Técnico QA'}); await s.put('photos', record); out.p = record.id;
+  out.at = (await M.createFollowup({kind: 'atencion', context: await M.contextFor('993', x.lots[0]), text: 'Llamada del productor'})).id; out.s = (await M.createFollowup({kind: 'solicitud', context: await M.contextFor('993', x.lots[0]), text: 'Urea para la suerte'})).id; return out;
+}, [x, count]);
+const pickOpen = p => p.waitForSelector('[data-picker]'), sheetsGone = p => p.waitForFunction(() => !document.querySelector('.vc-sheet')), rel = (p, k) => p.locator(`[data-rel="${k}"] [data-rel-n]`).innerText();
+const strip = ({visitId, findingId, followupId, attentionId, linkHistory, rev, updatedAt, ...r}) => r;
+async function vincular(browser) {
+  const {ctx, p} = await open(browser), x = await scene(p), l = await loose(p, x, 60), h0 = await shas(p, [x.p1, x.p2, l.p]), t0 = await totals(p);
+  await check('«Agregar existente» en la visita: busca entre todos (más de 40), marca 20 y los vincula en un paso, sin copias', async () => {
+    const before = {}; for (const id of l.f) before[id] = await get(p, 'findings', id);
+    await go(p, '#/visita/' + x.v, '[data-related]'); assert.equal(await rel(p, 'findings:visitId'), '2'); await p.click('[data-rel-add="findings:visitId"]'); await pickOpen(p); assert.equal(await p.locator('[data-pick-check]').count(), 40); await p.waitForTimeout(120); assert.equal(await p.evaluate(() => document.activeElement.matches('input')), false, 'no abre el teclado'); assert.match(await p.innerText('[data-pick-n]'), /^61 registros/); assert.match(await p.innerText('[data-pick-more]'), /faltan 21/);
+    await p.fill('[data-pick-q]', 'antiguo'); assert.equal(await p.locator('[data-pick-check]').count(), 1); await p.locator('[data-pick-check]').check(); await p.fill('[data-pick-q]', 'suelto'); assert.match(await p.innerText('[data-pick-n]'), /59 de 61/); for (let i = 0; i < 19; i++) await p.locator('[data-pick-check]').nth(i).check(); assert.match(await p.innerText('[data-pick-ok]'), /Agregar 20/); await shot(p, 'agregar-existente');
+    await p.click('[data-pick-ok]'); await sheetsGone(p); await p.waitForFunction(() => document.querySelector('[data-rel="findings:visitId"] [data-rel-n]')?.innerText === '22'); assert.match(await toastText(p), /20 registros vinculados/); assert.deepEqual(await totals(p), t0); let n = 0; for (const id of l.f) { const r = await get(p, 'findings', id); assert.deepEqual(strip(r), strip(before[id])); if (r.visitId === x.v) { n++; assert.equal(r.rev, before[id].rev + 1); assert.deepEqual(r.linkHistory.map(h => [h.field, h.from, h.to, h.by]), [['visitId', null, x.v, 'Técnico QA']]); } else assert.equal(r.rev, before[id].rev); } assert.equal(n, 20);
+  });
+  await check('«Deshacer» devuelve los 20 a como estaban, en una operación y con historial', async () => {
+    await p.click('.vc-toast button:has-text("Deshacer")'); await p.waitForFunction(() => document.querySelector('[data-rel="findings:visitId"] [data-rel-n]')?.innerText === '2'); assert.equal((await get(p, 'findings', l.f[59])).visitId, null); assert.deepEqual((await get(p, 'findings', l.f[59])).linkHistory.map(h => h.to), [x.v, null]); assert.deepEqual(await totals(p), t0);
+  });
+  await check('Se ve igual desde los dos extremos; quitar varios desde la visita no elimina nada', async () => {
+    await go(p, '#/hallazgo/' + l.f[0], '[data-link="visitId"]'); await p.click('[data-link="visitId"]'); await pickOpen(p); await p.locator(`[data-pick="${x.v}"]`).click(); await p.waitForSelector('[data-unlink="visitId"]'); await clearToast(p); await go(p, '#/visita/' + x.v, '[data-related]'); assert.equal(await rel(p, 'findings:visitId'), '3'); assert.equal(await p.locator(`[data-vsec="hallazgos"] a[href="#/hallazgo/${l.f[0]}"]`).count(), 1); await p.locator('[data-related]').scrollIntoViewIfNeeded(); await shot(p, 'relacionados-visita');
+    await p.click('[data-rel-cut="findings:visitId"]'); await pickOpen(p); assert.equal(await p.locator('[data-pick-check]').count(), 3); await p.locator(`[data-pick-check="findings:${l.f[0]}"]`).check(); await p.click('[data-pick-ok]'); await sheetsGone(p); await p.waitForFunction(() => document.querySelector('[data-rel="findings:visitId"] [data-rel-n]')?.innerText === '2'); await go(p, '#/hallazgo/' + l.f[0], '[data-related]'); assert.equal(await p.locator('[data-unlink="visitId"]').count(), 0); assert.deepEqual(await totals(p), t0); await clearToast(p);
+  });
+  await check('Suertes distintas: pregunta; cerrar no vincula; «Vincular igual» respeta la suerte; «Agregar la suerte» amplía la visita', async () => {
+    const ask = async () => { await go(p, '#/inicio'); await go(p, '#/hallazgo/' + l.far, '[data-link="visitId"]'); await p.click('[data-link="visitId"]'); await pickOpen(p); await p.locator(`[data-pick="${x.v}"]`).click(); await p.waitForSelector('[data-ask]'); }, v0 = await get(p, 'visits', x.v), f0 = await get(p, 'findings', l.far);
+    await ask(); await shot(p, 'suertes-distintas'); await p.locator('.vc-sheet [data-close]').last().click(); await p.waitForTimeout(200); assert.deepEqual(await get(p, 'findings', l.far), f0); assert.deepEqual(await get(p, 'visits', x.v), v0);
+    await ask(); await p.click('[data-ask="link"]'); await p.waitForSelector('[data-unlink="visitId"]'); assert.equal((await get(p, 'findings', l.far)).lotKey, x.lots[2]); assert.deepEqual((await get(p, 'visits', x.v)).lotKeys, v0.lotKeys); await p.click('.vc-toast button:has-text("Deshacer")'); await p.waitForFunction(() => !document.querySelector('[data-unlink="visitId"]')); await clearToast(p);
+    await ask(); await p.click('[data-ask="extend"]'); await p.waitForSelector('[data-unlink="visitId"]'); const v = await get(p, 'visits', x.v); assert.deepEqual(v.lotKeys, [...v0.lotKeys, x.lots[2]]); assert.equal(v.rev, v0.rev + 1); assert.ok(v.masterSnapshot.records.some(r => r.key === x.lots[2])); await clearToast(p);
+    await run(p, async (imp, id) => { await (await imp('model.js')).linkRecord('findings', id, 'visitId', null); }, l.far); await run(p, async (imp, [v, k]) => { await (await imp('store.js')).update('visits', v, c => ({...c, lotKeys: k, rev: c.rev + 1})); }, [x.v, v0.lotKeys]); await ask(); await p.click('[data-ask="fix"]'); await p.waitForSelector('[data-move]'); assert.equal((await get(p, 'findings', l.far)).visitId, null); await p.locator('.vc-sheet [data-close]').last().click(); await sheetsGone(p);
+  });
+  await check('Una foto en una visita, un hallazgo y un seguimiento a la vez: es el mismo archivo y dice dónde está', async () => {
+    for (const [route, id, k] of [['visita', x.v, 'photos:visitId'], ['hallazgo', x.f, 'photos:findingId'], ['seguimiento', x.r, 'photos:followupId']]) { await go(p, `#/${route}/${id}`, `[data-rel-add="${k}"]`); const n0 = +await rel(p, k); await p.click(`[data-rel-add="${k}"]`); await pickOpen(p); await p.locator(`[data-pick-check="photos:${l.p}"]`).check(); if (route === 'hallazgo') await shot(p, 'agregar-foto'); await p.click('[data-pick-ok]'); await sheetsGone(p); await p.waitForFunction(([k, n]) => document.querySelector(`[data-rel="${k}"] [data-rel-n]`)?.innerText === String(n), [k, n0 + 1]); }
+    const r = await get(p, 'photos', l.p); assert.deepEqual([r.visitId, r.findingId, r.followupId], [x.v, x.f, x.r]); assert.equal(r.producer.code, '993', 'la foto sin identificar adopta la finca'); await go(p, '#/evidencia/' + l.p, '[data-related]'); for (const f of ['visitId', 'findingId', 'followupId']) assert.equal(await p.locator(`[data-unlink="${f}"]`).count(), 1, f); await p.locator('[data-related]').scrollIntoViewIfNeeded(); await clearToast(p); await shot(p, 'foto-en-tres-lugares'); assert.deepEqual(await totals(p), t0); assert.deepEqual(await shas(p, [x.p1, x.p2, l.p]), h0);
+  });
+  await check('Elegir algo que ya pertenece a otra visita lo avisa y dice de dónde sale', async () => {
+    const v2 = await run(p, async (imp, k) => (await (await imp('model.js')).createVisit({farmCode: '993', lotKeys: [k]})).id, x.lots[0]); await go(p, '#/visita/' + v2, '[data-related]'); await p.click('[data-rel-add="findings:visitId"]'); await pickOpen(p); await p.fill('[data-pick-q]', 'cabecera'); assert.match(await p.innerText('[data-pick-list]'), /Ahora en: Visita del/); await p.locator(`[data-pick-check="findings:${x.f}"]`).check(); assert.match(await p.innerText('[data-pick-sum]'), /1 deja el vínculo que tiene ahora/); await p.locator('.vc-sheet [data-close]').last().click(); await sheetsGone(p); assert.equal((await get(p, 'findings', x.f)).visitId, x.v);
+  });
+  await check('Atención: agregar una solicitud existente; desde la solicitud se ve la atención', async () => {
+    await go(p, '#/seguimiento/' + l.at, '[data-related]'); await p.click('[data-rel-add="followups:attentionId"]'); await pickOpen(p); await p.locator(`[data-pick-check="followups:${l.s}"]`).check(); await p.click('[data-pick-ok]'); await sheetsGone(p); await p.waitForFunction(() => document.querySelector('[data-rel="followups:attentionId"] [data-rel-n]')?.innerText === '1'); await go(p, '#/seguimiento/' + l.s, '[data-unlink="attentionId"]');
+  });
+  await check('Fallo a mitad, destino eliminado mientras se elige y otro productor: no cambia ningún registro', async () => {
+    const a = await dump(p), msg = (body, arg) => run(p, body, arg); assert.equal(await msg(async (imp, [ids, v]) => { const M = await imp('model.js'), real = IDBObjectStore.prototype.put; let i = 0; IDBObjectStore.prototype.put = function (...q) { if (++i === 3) throw new DOMException('QA', 'QuotaExceededError'); return real.apply(this, q); }; try { await M.linkMany(ids.map(id => ({store: 'findings', id})), 'visitId', v); return 'vinculó'; } catch { return 'falló'; } finally { IDBObjectStore.prototype.put = real; } }, [l.f.slice(0, 6), x.v]), 'falló'); assert.equal(await dump(p), a);
+    const o = await otherFarm(p), other = await run(p, async (imp, o) => { const M = await imp('model.js'); return (await M.createFinding({context: await M.contextFor(o.code, null), categoryId: 'plagas', observation: 'Otra finca'})).id; }, o); const b = await dump(p); assert.match(await msg(async (imp, [ids, v]) => { try { await (await imp('model.js')).linkMany(ids.map(id => ({store: 'findings', id})), 'visitId', v); return 'vinculó'; } catch (e) { return e.message; } }, [[l.f[1], other], x.v]), /productores distintos/); assert.equal(await dump(p), b);
+    await go(p, '#/hallazgo/' + l.f[2], '[data-link="visitId"]'); await p.click('[data-link="visitId"]'); await pickOpen(p); await run(p, async (imp, id) => { await (await imp('model.js')).removeRecords([{store: 'visits', id}]); }, x.v); const c = await dump(p); await p.locator(`[data-pick="${x.v}"]`).click(); await p.waitForTimeout(400); assert.match(await toastText(p), /papelera/); assert.equal(await dump(p), c); await run(p, async (imp, id) => { await (await imp('model.js')).recoverRecords([{store: 'visits', id}]); }, x.v);
+  });
+  await check('Botones y casillas del bloque y del selector: 44 px o más; nada se sale de la pantalla', async () => {
+    await go(p, '#/visita/' + x.v, '[data-related]'); const small = s => p.locator(s).evaluateAll(l => l.filter(b => b.offsetParent).map(b => [b.innerText.slice(0, 30), Math.round(b.getBoundingClientRect().height)]).filter(b => b[1] < 44)); assert.deepEqual(await small('[data-related] button'), []); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await p.click('[data-rel-add="followups:visitId"]').catch(() => {}); await p.waitForTimeout(300); if (await p.locator('[data-picker]').count()) { assert.deepEqual(await small('[data-picker] label.vc-item, [data-picker] button'), []); assert.equal(await p.evaluate(() => { const b = document.querySelector('.vc-sheet__body'); return b.scrollWidth <= b.clientWidth; }), true); }
+  });
+  await ctx.close();
+}
+
+async function vinculosync(browser) {
+  const {A, B, x, sync} = await pair(browser), l = await loose(A.p, x, 21); await sync(A.p); await sync(B.p);
+  await check('Dos teléfonos: 20 vínculos hechos en uno se ven igual en el otro, desde la visita y desde cada hallazgo', async () => {
+    const t0 = await totals(B.p); await run(A.p, async (imp, [ids, v]) => { await (await imp('model.js')).linkMany(ids.map(id => ({store: 'findings', id})), 'visitId', v); }, [l.f.slice(0, 20), x.v]); await sync(A.p); await sync(B.p); assert.deepEqual(await totals(B.p), t0);
+    for (const {p} of [A, B]) { await go(p, '#/inicio'); await go(p, '#/visita/' + x.v, '[data-related]'); assert.equal(await rel(p, 'findings:visitId'), '22'); await go(p, '#/hallazgo/' + l.f[3], '[data-unlink="visitId"]'); } for (const id of l.f) assert.deepEqual(await get(B.p, 'findings', id), await get(A.p, 'findings', id));
+  });
+  await check('Uno vincula y el otro escribe en el mismo registro: se pregunta, se puede unir y no se pierde ni el vínculo ni el texto', async () => {
+    const id = l.f[20]; await run(A.p, async (imp, [id, v]) => { await (await imp('model.js')).linkMany([{store: 'findings', id}], 'visitId', v); }, [id, x.v]); await sync(A.p); await run(B.p, async (imp, id) => { const M = await imp('model.js'), f = await (await imp('store.js')).get('findings', id); await M.saveFinding({...f, observation: 'Escrito en B'}, f.rev); }, id); await sync(B.p);
+    await go(B.p, '#/inicio'); await go(B.p, '#/datos', '[data-resolve]'); await B.p.click('[data-choice="merge"]'); await B.p.waitForSelector('[data-compare]'); await shot(B.p, 'conflicto-vinculo'); assert.equal(await B.p.locator('[data-cmp="observation"]').count(), 1); await B.p.locator('[data-cmp="observation"] input[value="mine"]').check(); assert.equal(await B.p.locator('[data-cmp="vinculos"] input[value="theirs"]').isChecked(), true, 'viene marcado el vínculo más reciente'); assert.match(await B.p.innerText('[data-cmp="vinculos"]'), /Sin vínculos[\s\S]*Visita del 01-Dic-2026/); await B.p.click('[data-cmp-ok]');
+    await B.p.waitForFunction(() => !document.querySelector('[data-resolve]')); await sync(B.p); await sync(A.p); const [a, b] = [await get(A.p, 'findings', id), await get(B.p, 'findings', id)]; assert.deepEqual(a, b); assert.deepEqual([a.observation, a.visitId], ['Escrito en B', x.v]); assert.equal(a.linkHistory.at(-1).to, x.v);
+  });
+  await A.ctx.close(); await B.ctx.close();
+}
+
 (async () => {
-  const F = {ubicacion, visita, editor, textos, simultanea, conflicto, soportes, eliminar, papelera, eliminado}, names = only ? only.split(',') : Object.keys(F), browser = await chromium.launch(), queue = [...names];
+  const F = {ubicacion, visita, editor, textos, simultanea, conflicto, soportes, eliminar, papelera, eliminado, vincular, vinculosync}, names = only ? only.split(',') : Object.keys(F), browser = await chromium.launch(), queue = [...names];
   await Promise.all([1, 2, 3].map(async () => { while (queue.length) { const k = queue.shift(); await F[k](browser).catch(e => { results.push(['FAIL', k, first(e)]); console.log('FAIL · sección ' + k + ' · ' + first(e)); }); } }));
   await check('Sin errores de página', async () => assert.deepEqual([...new Set(pageErrors)], []));
   await browser.close(); fs.writeFileSync(path.join(out, 'resultados.json'), JSON.stringify(results, null, 1));

@@ -58,7 +58,21 @@ revive ni las pierde, aunque las edite. Se resuelve al actualizar ese equipo.
 
 ## 6. Verificación
 
-@@RESULTADOS@@
+| Prueba | Resultado |
+|---|---|
+| Release Gate local (mismos pasos que GitHub), contra `main` | Aprobado |
+| Pruebas unitarias y de la App Maestra | 361 de 361, ninguna omitida |
+| Servidor aislado: Worker, permisos y PostgreSQL locales | 198 de 198, ninguna omitida |
+| 20 suites de navegador | 495 de 495. `qa-visitas-ux05-f2` pasó de 41 a 67 |
+| Convivencia, actualización y reversión con 1.10.0 (publicada) | 17 de 17 |
+| Convivencia, actualización y reversión con 1.11.0 y 1.12.0 | 15 de 15 en cada una. Las 2 restantes solo aplican a 1.10.0 |
+| Actualización de la app instalada | 6 de 6 |
+
+Las otras 19 suites de navegador se ejecutaron antes de los dos últimos ajustes: quitar el vínculo que quedó en otro
+productor al recuperar, y mostrar la fecha completa al seleccionar. Después se repitieron, con el código final, la suite de
+F2, las unitarias, el servidor, la convivencia y el Release Gate local.
+
+El Release Gate de GitHub solo se activa en PR hacia `main`; por eso aquí se informa el local.
 
 **Lo que estas pruebas no demuestran.** Todo se ejecutó en Chromium con pantalla de teléfono emulada y datos sintéticos.
 No se probó en un teléfono real ni se midió el consumo de producción.

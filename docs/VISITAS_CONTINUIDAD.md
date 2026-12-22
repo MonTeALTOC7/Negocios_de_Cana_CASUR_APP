@@ -18,6 +18,10 @@ repositorio.
 >
 > **Sobre F2.3:** App 1.7.8 · Visitas **1.14.0** (UX05 F2.2, vincular desde los dos extremos), rama
 > `claude/visitas-ux05-f2-2-vincular`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_2.md`.
+>
+> **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
+> `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
+> eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.
 
 Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
 

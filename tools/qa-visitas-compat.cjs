@@ -2,7 +2,7 @@
 //   A) Dos teléfonos A LA VEZ, uno con cada versión, contra el Worker, la RLS y PostgreSQL reales en local (dev/stack.mjs).
 //   B) Los dos ante registros de formato FUTURO (servidor simulado): qué conserva y qué pierde cada uno.
 //   C) Un teléfono que se ACTUALIZA de 1.10.0 a la nueva y vuelve atrás: IndexedDB, borradores, cachés y sin conexión.
-// Uso: node tools/qa-visitas-compat.cjs OUT_DIR [COMMIT_BASE] [secciones a,b,c]
+// Uso: node tools/qa-visitas-compat.cjs OUT_DIR [COMMIT_BASE] [secciones a,b,c,d]
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), cp = require('child_process'), crypto = require('crypto');
 const [out, BASE_SHA = '8e0612af1a064e206d236fba99187e541ff0da5d', only = 'a,b,c'] = process.argv.slice(2); if (!out) throw Error('Uso: node tools/qa-visitas-compat.cjs OUT_DIR [COMMIT_BASE] [secciones]');
 fs.mkdirSync(out, {recursive: true}); process.stdout.on('error', () => {});
@@ -101,6 +101,43 @@ async function simultaneo(browser, T) {
   } finally { await S.stop(); SO.close(); SN.close(); }
 }
 
+const PORTS = Number(process.env.QA_PORTS || 0);   // permite medir varias versiones a la vez
+/* D) ¿Puede un equipo ANTIGUO reactivar una foto eliminada desde el nuevo? Mide cada camino y lo informa; no supone el resultado. */
+async function reactivar(browser, T) {
+  let treeO = T.old; const SO = await serve(() => treeO), SN = await serve(() => T.neu), {startStack} = await import(path.join(repo, 'infra/visitas/dev/stack.mjs')), S = await startStack({pgPort: 54371 + PORTS, apiPort: 54372 + PORTS, workerPort: 4671 + PORTS, origins: [SO.origin, SN.origin]});
+  const device = async srv => { const ctx = await browser.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'}), p = await ctx.newPage(); p.setDefaultTimeout(20000); await p.goto(srv.url); await ready(p); return p; };
+  const enter = p => run(p, async (imp, [u, e, c]) => { await (await imp('store.js')).setSetting('author', 'QA'); await (await imp('sync.js')).login(u, e, c); }, [S.workerUrl, S.users.tecnicoA.email, S.users.tecnicoA.password]);
+  const remote = async id => { const [r] = (await S.db.db.query('select deleted, data from visitas.records where store = $1 and id = $2', ['photos', id])).rows; return {deleted: r.deleted, caption: r.data.caption, sha: r.data.sha256, kinds: (r.data.revisions || []).map(x => x.kind)}; };
+  const blobs = async () => Number((await S.db.db.query('select count(*) n from visitas.blobs')).rows[0].n), both = async (...l) => { for (let i = 0; i < 2; i++) for (const p of l) await sync(p); };
+  const del = (p, id) => run(p, async (imp, id) => { await (await imp('model.js')).removeRecords([{store: 'photos', id}], {reason: 'QA'}); }, id), alive = (p, id) => run(p, async (imp, id) => { const x = await (await imp('store.js')).get('photos', id); return x ? !x.deletedAt : null; }, id);
+  const edit = (p, id, caption) => run(p, async (imp, [id, caption]) => { await (await imp('store.js')).update('photos', id, c => ({...c, caption, rev: (c.rev || 0) + 1, updatedAt: new Date().toISOString()})); }, [id, caption]);
+  try {
+    const viejo = await device(SO), nuevo = await device(SN); await enter(viejo); await enter(nuevo); const shared = async name => { const x = await addPhoto(viejo, name); await both(viejo, nuevo); assert.equal((await fileOf(nuevo, x.id))?.sha, x.sha); return x; };
+    await check(`D1 · ${OLD} recibe la eliminación y después edita la foto: sigue eliminada`, async () => { const x = await shared('d1'); await del(nuevo, x.id); await both(nuevo, viejo); await edit(viejo, x.id, 'editada después'); await both(viejo, nuevo); assert.equal((await remote(x.id)).deleted, true); assert.equal(await alive(nuevo, x.id), false); });
+    const clash = async name => { const x = await shared(name); await edit(viejo, x.id, 'sin conexión'); await del(nuevo, x.id); await sync(nuevo); await sync(viejo); const st = await run(viejo, async (imp, id) => (await (await imp('store.js')).get('outbox', 'photos:' + id))?.status, x.id); assert.equal(st, 'conflicto', 'el servidor no la acepta sola'); assert.equal((await remote(x.id)).deleted, true); return x; };
+    await check(`D2 · ${OLD} la editó sin conexión: el servidor responde conflicto; mientras nadie decida, sigue eliminada`, async () => { const x = await clash('d2'); await both(viejo, nuevo); assert.equal((await remote(x.id)).deleted, true); assert.equal(await alive(nuevo, x.id), false); });
+    await check(`D3 · Conflicto en ${OLD}, «conservar la del servidor»: sigue eliminada`, async () => { const x = await clash('d3'); await run(viejo, async (imp, k) => { await (await imp('sync.js')).resolveConflict(k, 'server'); }, 'photos:' + x.id); await both(viejo, nuevo); assert.equal((await remote(x.id)).deleted, true); assert.equal(await alive(nuevo, x.id), false); });
+    await check(`D4 · Conflicto en ${OLD}, «conservar la del teléfono»`, async () => { const x = await clash('d4'), n = await blobs(); await run(viejo, async (imp, k) => { await (await imp('sync.js')).resolveConflict(k, 'mine'); }, 'photos:' + x.id); await both(viejo, nuevo); const r = await remote(x.id), l = await alive(nuevo, x.id); assert.equal(await blobs(), n); assert.equal(r.sha, x.sha); if (!r.deleted) assert.ok(!r.kinds.includes('eliminado'), 'la copia reactivada no trae la eliminación en su historial: se puede distinguir de una recuperación'); return `servidor: ${r.deleted ? 'sigue eliminada' : 'REACTIVADA'} · equipo nuevo: ${l ? 'REACTIVADA' : 'sigue eliminada'}`; });
+    const pack = p => run(p, async imp => { const b = await (await imp('backup.js')).buildBackup({scope: 'all'}); return Promise.all((b.parts || [b]).map(async x => [...new Uint8Array(await x.blob.arrayBuffer())])); }), unpack = (p, l) => run(p, async (imp, l) => (await (await imp('backup.js')).restoreBackup(l.map((b, i) => new File([new Uint8Array(b)], `r${i}.zip`)))).errors, l);
+    await check(`D5 · ${OLD} restaura un respaldo anterior a la eliminación, en el mismo equipo`, async () => { const x = await shared('d5'), z = await pack(viejo); await del(nuevo, x.id); await both(nuevo, viejo); assert.deepEqual(await unpack(viejo, z), []); await both(viejo, nuevo); const r = await remote(x.id); return `servidor: ${r.deleted ? 'sigue eliminada' : 'REACTIVADA'} · equipo nuevo: ${await alive(nuevo, x.id) ? 'REACTIVADA' : 'sigue eliminada'}`; });
+    await check(`D6 · Equipo vacío con ${OLD}: inicia sesión y restaura un respaldo anterior a la eliminación`, async () => { const x = await shared('d6'), z = await pack(viejo); await del(nuevo, x.id); await both(nuevo, viejo); const otro = await device(SO); await enter(otro); assert.deepEqual(await unpack(otro, z), []); await both(otro, nuevo); const r = await remote(x.id), st = await run(otro, async (imp, id) => (await (await imp('store.js')).get('outbox', 'photos:' + id))?.status || 'sin pendientes', x.id); return `servidor: ${r.deleted ? 'sigue eliminada' : 'REACTIVADA'} · equipo nuevo: ${await alive(nuevo, x.id) ? 'REACTIVADA' : 'sigue eliminada'} · en el equipo vacío: ${st}`; });
+    await check(`D7 · Volver a la papelera una foto reactivada: conserva el archivo y sus bytes`, async () => { const x = await clash('d7'); await run(viejo, async (imp, k) => { await (await imp('sync.js')).resolveConflict(k, 'mine'); }, 'photos:' + x.id); await both(viejo, nuevo); if (await alive(nuevo, x.id)) await del(nuevo, x.id); await both(nuevo, viejo); assert.equal((await remote(x.id)).deleted, true); assert.equal((await fileOf(nuevo, x.id)).sha, x.sha); });
+    await check(`D11 · Datos que ${OLD} no conoce en una foto (los dibujos de F3): sobreviven a una edición hecha en ${OLD}`, async () => {
+      const x = await shared('d11'), marks = [{t: 'flecha', p: [0.1, 0.2, 0.5, 0.6]}]; await run(nuevo, async (imp, [id, m]) => { await (await imp('store.js')).update('photos', id, c => ({...c, annotations: m, rev: c.rev + 1, updatedAt: new Date().toISOString()})); }, [x.id, marks]); await both(nuevo, viejo); await edit(viejo, x.id, 'texto en la anterior'); await both(viejo, nuevo);
+      const got = await run(nuevo, async (imp, id) => { const r = await (await imp('store.js')).get('photos', id); return [r.annotations, r.caption]; }, x.id); assert.deepEqual(got, [marks, 'texto en la anterior']); assert.equal((await fileOf(viejo, x.id)).sha, x.sha);
+    });
+    await check(`D8 · El equipo con ${OLD} se actualiza a ${NEW} ANTES de resolver: pregunta, y «Mantenerlo eliminado» la deja en la papelera con sus cambios`, async () => {
+      const x = await clash('d8'), y = await clash('d9'), z = await clash('d10'); treeO = T.neu; await viejo.reload(); await ready(viejo);
+      const open = async (id, choice) => { await viejo.goto(SO.url + '#/inicio'); await viejo.goto(SO.url + '#/datos'); await viejo.locator(`[data-resolve="photos:${id}"][data-choice="${choice}"]`).click(); };
+      assert.equal(await run(viejo, async (imp, id) => (await (await imp('store.js')).get('outbox', 'photos:' + id))?.status, x.id), 'conflicto', 'el conflicto sobrevive a la actualización');
+      await open(x.id, 'merge'); await viejo.getByRole('button', {name: /Mantenerlo eliminado/}).click(); await new Promise(r => setTimeout(r, 600)); await both(viejo, nuevo); const r = await remote(x.id); assert.equal(r.deleted, true); assert.equal(r.caption, 'sin conexión'); assert.equal(await alive(nuevo, x.id), false);
+      globalThis.D = {open, y, z};
+    });
+    await check(`D9 · Ya en ${NEW}, botón rápido «Conservar la del teléfono»`, async () => { const {open, y} = globalThis.D; await open(y.id, 'mine'); await new Promise(r => setTimeout(r, 1000)); const asked = await viejo.getByRole('button', {name: /Mantenerlo eliminado/}).count(); await both(viejo, nuevo); const r = await remote(y.id); return `¿avisa que estaba eliminada?: ${asked ? 'sí' : 'NO'} · servidor: ${r.deleted ? 'sigue eliminada' : 'REACTIVADA'} · historial: ${r.kinds.join(',') || 'vacío'}`; });
+    await check(`D10 · Ya en ${NEW}, «Recuperarlo con los cambios»: vuelve por decisión expresa`, async () => { const {open, z} = globalThis.D; await open(z.id, 'merge'); await viejo.getByRole('button', {name: /Recuperarlo con los cambios/}).click(); await new Promise(r => setTimeout(r, 600)); await both(viejo, nuevo); const r = await remote(z.id); assert.equal(r.deleted, false); assert.equal(r.sha, z.sha); return 'historial: ' + (r.kinds.join(',') || 'vacío'); });
+  } finally { await S.stop(); SO.close(); SN.close(); }
+}
+
 async function futuro(browser, T) {
   const SO = await serve(() => T.old), SN = await serve(() => T.neu), D = '2026-12-20T15:00:00.000Z', copy = sha('copia optimizada');
   const probe = async srv => { let feed = [], gets = 0; const puts = [], pushed = [], ctx = await browser.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
@@ -151,7 +188,7 @@ async function actualizacion(browser, T) {
   await ctx.close(); S.close();
 }
 (async () => {
-  const T = trees(), browser = await chromium.launch(), F = {a: simultaneo, b: futuro, c: actualizacion};
+  const T = trees(), browser = await chromium.launch(), F = {a: simultaneo, b: futuro, c: actualizacion, d: reactivar};
   await Promise.all(only.split(',').map(k => F[k](browser, T).catch(e => { results.push(['FAIL', 'sección ' + k, e.message]); console.log('FAIL · sección ' + k + ' · ' + String(e.message).slice(0, 400)); })));
   await browser.close(); fs.rmSync(T.dir, {recursive: true, force: true}); fs.writeFileSync(path.join(out, 'resultados.json'), JSON.stringify(results, null, 1));
   const ok = results.filter(r => r[0] === 'PASS').length; console.log(`${ok}/${results.length} PASS`); process.exit(ok === results.length ? 0 : 1);

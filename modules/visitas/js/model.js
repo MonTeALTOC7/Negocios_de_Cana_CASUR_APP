@@ -3,52 +3,88 @@
      1. Ubicación física del dispositivo (gps.fix)          4. Ubicación de cada foto/hallazgo (con procedencia)
      2. Suerte detectada por GPS (gps.detected)              5. Selección manual (destino fijado por el técnico)
      3. Finca/suerte OBJETO del registro (target)
-   La selección manual manda: el GPS nunca la cambia. Si discrepa, solo se informa. */
+   UX05 F1 (decisión D4): la ubicación actual confiable es el destino predeterminado. Solo la reemplaza un destino
+   EXPLÍCITO: el que el técnico fijó (vigente 4 h) o el del registro, suerte o mapa desde donde abrió el formulario. Una
+   selección anterior nunca decide sola: se muestra rotulada y hay que tocarla. Si el destino explícito contradice al
+   GPS, se pide confirmación antes de guardar (views-main.js `confirmPlace`). */
 import * as store from './store.js';
 import {civilDate, sameCivilDay} from './dates.js';
 import {maestro, snapshotFor, snapshotRecord, refreshMaestro, snapshotRecordOf, withLotRecord} from './maestro.js';
-import {gps, latestFix} from './geo.js';
+import {gps, latestFix, reliableLot} from './geo.js';
 import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
+/** Creación idempotente: si el identificador ya existe, devuelve el registro existente y no escribe nada. */
+async function createOnce(storeName, value) {
+  return await store.update(storeName, value.id, cur => cur ? null : value) || store.get(storeName, value.id);
+}
 
 /* ---------- Destino del registro ---------- */
-let target = null;   // {farmCode, lotKey|null, source: 'manual'}
+/** Vigencia de un destino fijado a mano (también el que quedó de 1.10.0). Es un mecanismo complementario: nunca una prioridad sobre el GPS. */
+export const PIN_MS = 4 * 3600000;
+let target = null;   // {farmCode, lotKey|null, source: 'manual', at}
 export async function loadTarget() { target = await store.getSetting('target', null); return target; }
 export async function setManualTarget(farmCode, lotKey = null) { target = farmCode ? {farmCode, lotKey, source: 'manual', at: nowIso()} : null; await store.setSetting('target', target); return target; }
 export const clearTarget = () => setManualTarget(null);
-/** Objeto del registro: manual si existe; si no, la suerte detectada de forma confiable por el GPS. */
-export async function resolveTarget() {
-  const {reader, byLotCode} = await maestro();
-  const det = gps.state === 'confiable' && gps.detected ? byLotCode.get(gps.detected.lotId) || null : null;
+/** 'vigente' · 'vencido' (hace más de 4 h: es historia, ya no decide) · null. */
+export function pinState(t = target, now = Date.now()) {
+  if (!t?.farmCode) return null;
+  const age = now - Date.parse(t.at || 0); return age >= 0 && age <= PIN_MS ? 'vigente' : 'vencido';
+}
+/**
+ * Destino de un registro nuevo. `context`: {farmCode, lotKey} explícito de la pantalla de origen (no se guarda).
+ * Devuelve {farmCode, farm, lotKey, record, source: 'contexto'|'manual'|'gps'|null, detected, discrepancy, pin, previous}.
+ * `detected` es siempre la ubicación FÍSICA actual (o null); `previous`, la selección que ya no decide sola.
+ */
+export async function resolveTarget({context = null} = {}) {
+  const {reader, byLotCode} = await maestro(), lotId = reliableLot();
+  const det = lotId ? byLotCode.get(lotId) || null : null;
   const detected = det ? {farmCode: det.identity.farmCode, lotKey: det.key, record: det} : null;
-  if (target) {
-    const rec = target.lotKey ? reader.byKey(target.lotKey) : null, farm = reader.farm(target.farmCode);
-    const discrepancy = detected && (detected.farmCode !== target.farmCode ? 'farm' : target.lotKey && detected.lotKey !== target.lotKey ? 'lot' : null);
-    return {farmCode: target.farmCode, farm, lotKey: target.lotKey, record: rec, source: 'manual', detected, discrepancy};
+  const pin = pinState(), chosen = context?.farmCode ? {...context, source: 'contexto'} : pin === 'vigente' ? {...target, source: 'manual'} : null;
+  const previous = target && pin !== 'vigente' && reader.farm(target.farmCode) ? {farmCode: target.farmCode, farm: reader.farm(target.farmCode), lotKey: target.lotKey, record: target.lotKey ? reader.byKey(target.lotKey) : null, at: target.at || null} : null;
+  const base = {detected, pin, pinnedAt: pin === 'vigente' ? target.at : null, previous};
+  if (chosen) {
+    const rec = chosen.lotKey ? reader.byKey(chosen.lotKey) : null, farm = reader.farm(chosen.farmCode);
+    const discrepancy = detected && (detected.farmCode !== chosen.farmCode ? 'farm' : chosen.lotKey && detected.lotKey !== chosen.lotKey ? 'lot' : null);
+    return {...base, farmCode: chosen.farmCode, farm, lotKey: chosen.lotKey || null, record: rec, source: chosen.source, discrepancy: discrepancy || null};
   }
-  if (detected) return {farmCode: detected.farmCode, farm: reader.farm(detected.farmCode), lotKey: detected.lotKey, record: det, source: 'gps', detected, discrepancy: null};
-  return {farmCode: null, farm: null, lotKey: null, record: null, source: null, detected: null, discrepancy: null};
+  if (detected) return {...base, farmCode: detected.farmCode, farm: reader.farm(detected.farmCode), lotKey: detected.lotKey, record: det, source: 'gps', discrepancy: null};
+  return {...base, farmCode: null, farm: null, lotKey: null, record: null, source: null, discrepancy: null};
+}
+/** Suertes posibles cuando la lectura es imprecisa o cae en un lindero: se ofrecen, nunca se asignan solas. */
+export async function nearbyLots(max = 3) {
+  if (reliableLot() || !latestFix(60000)) return [];
+  const {byLotCode} = await maestro();
+  return gps.candidates.map(c => ({record: byLotCode.get(c.lotId), inside: c.inside, edge: Math.round(c.edge)})).filter(c => c.record).slice(0, max);
+}
+/** Última suerte atendida por este técnico (registros guardados, no selecciones). Solo informa. */
+export async function lastAttended() {
+  const [visits, findings, followups, me] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), author()]);
+  const by = r => (typeof r.author === 'string' ? r.author : r.author?.name) || r.history?.[0]?.by || '';
+  const list = [...visits.map(v => ({r: v, producer: v.producer, lotKey: v.lotKeys?.length ? v.lotKeys[v.lotKeys.length - 1] : null})),
+    ...findings.map(f => ({r: f, producer: f.producer, lotKey: f.lotKey})), ...followups.map(f => ({r: f, producer: f.producer, lotKey: f.lotKey}))]
+    .filter(x => R.isLive(x.r) && x.producer?.code && x.lotKey && (!me || !by(x.r) || by(x.r) === me));
+  const last = list.sort((a, b) => String(b.r.createdAt).localeCompare(String(a.r.createdAt)))[0];
+  return last ? {farmCode: last.producer.code, name: last.producer.name, lotKey: last.lotKey, at: last.r.createdAt} : null;
 }
 
 /* ---------- Visitas ---------- */
 export async function author() { return store.getSetting('author', ''); }
 export async function openVisits() { return (await store.all('visits')).filter(v => v.status === 'abierta' && !v.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }
 /** Crea una visita (manual, retrospectiva o desde la detección GPS). La instantánea del Maestro se toma ahora. */
-export async function createVisit({farmCode, lotKeys = [], scope = lotKeys.length ? 'suertes' : 'finca', startedAt = nowIso(), lotSource = 'manual', followupOf = null}) {
+export async function createVisit({farmCode, lotKeys = [], scope = lotKeys.length ? 'suertes' : 'finca', startedAt = nowIso(), lotSource = 'manual', followupOf = null, id = null}) {
   await refreshMaestro();
   const {reader, resolution} = await maestro(), farm = reader.farm(farmCode);
   if (!farm) throw Error('Productor o finca no encontrado en el Maestro');
-  const visit = {id: store.newId('visita'), schema: 2, status: 'abierta', rev: 1, createdAt: nowIso(), updatedAt: nowIso(), startedAt, closedAt: null,
+  const visit = {id: id || store.newId('visita'), schema: 2, status: 'abierta', rev: 1, createdAt: nowIso(), updatedAt: nowIso(), startedAt, closedAt: null,
     author: {name: await author()}, producer: {code: farm.code, name: farm.name, zone: farm.zone}, scope, lotKeys: [...new Set(lotKeys)],
     lotSources: Object.fromEntries(lotKeys.map(k => [k, lotSource])), general: {}, masterSnapshot: snapshotFor(reader, resolution, farm.code, {scope, lotKeys}),
     deviceStart: latestFix(60000) ? {...latestFix(60000)} : null, followupOf, revisions: []};
   delete visit.deviceStart?.t;
-  await store.put('visits', visit);
-  return visit;
+  return createOnce('visits', visit);
 }
 /** Visita abierta del mismo productor y día; si no existe, se crea. La suerte se incorpora sin tocar lo anterior. */
 export async function ensureVisit(farmCode, lotKey, lotSource) {
@@ -109,16 +145,15 @@ const contextOfVisit = (visit, lotKey) => ({producer: {...visit.producer}, lotKe
 /* ---------- Hallazgos ---------- */
 /** Crea un hallazgo. Con `visit` queda vinculado a esa visita; sin ella es un hallazgo de campo INDEPENDIENTE, con su
     propio contexto (`context` de contextFor). Nunca se crea una visita para sostenerlo. */
-export async function createFinding({visit = null, context = null, lotKey = null, categoryId, observation = '', details = {}, severity = null, gpsFix = null, observedAt = nowIso(), draft = false}) {
+export async function createFinding({visit = null, context = null, lotKey = null, categoryId, observation = '', details = {}, severity = null, gpsFix = null, observedAt = nowIso(), draft = false, id = null}) {
   const ctx = visit ? contextOfVisit(visit, lotKey) : context || {producer: null, lotKey: null, record: null, dataVersion: null};
   const ph = phenology(ctx.record, observedAt);
   const loc = gpsFix ? {lat: gpsFix.lat, lon: gpsFix.lon, accuracy: gpsFix.accuracy, at: gpsFix.at, source: 'device'} : {source: 'none'};
-  const f = {id: store.newId('hallazgo'), schema: 3, visitId: visit?.id || null, producer: ctx.producer, producerCode: ctx.producer?.code ?? null, lotKey: ctx.lotKey,
+  const f = {id: id || store.newId('hallazgo'), schema: 3, visitId: visit?.id || null, producer: ctx.producer, producerCode: ctx.producer?.code ?? null, lotKey: ctx.lotKey,
     record: ctx.record, dataVersion: ctx.dataVersion, author: await author(), category: categoryId, createdAt: nowIso(), updatedAt: nowIso(), rev: 1,
     observedAt, observation, details, severity, gps: loc, phenology: ph?.stage ? {computed: ph.stage, ageDays: ph.ageDays, type: ph.type, corrected: null} : null,
     status: STATES.hallazgo[0], draft: draft || !ctx.producer, history: [{state: STATES.hallazgo[0], at: nowIso(), note: ''}]};
-  await store.put('findings', f);
-  return f;
+  return createOnce('findings', f);
 }
 /** Identifica (o corrige) el productor y la suerte de un hallazgo independiente o borrador; queda en el historial. */
 export async function setFindingContext(id, farmCode, lotKey = null) {
@@ -144,25 +179,27 @@ export const saveFinding = async (f, baseRev, {reason = ''} = {}) => store.putCh
 /** Borrado lógico reversible (deshacer). Las fotos asociadas NO se borran. */
 export const softDeleteFinding = id => store.update('findings', id, cur => ({...cur, deletedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1}));
 export const restoreFinding = id => store.update('findings', id, cur => { const {deletedAt, ...rest} = cur; return {...rest, updatedAt: nowIso(), rev: cur.rev + 1}; });
+/** ¿El mismo cambio acaba de registrarse? (toque o evento repetido): no se duplica en el historial. */
+const repeated = (cur, state, note) => { const h = (cur.history || []).at(-1); return !!h && h.state === state && (h.note || '') === (note || '') && Date.now() - Date.parse(h.at) < 3000; };
 export async function setFindingState(id, state, note = '') {
   const by = await author();
-  return store.update('findings', id, cur => cur.status === state && !note ? null : {...cur, status: state, updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state, at: nowIso(), note, by}]});
+  return store.update('findings', id, cur => (cur.status === state && !note) || repeated(cur, state, note) ? null : {...cur, status: state, updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state, at: nowIso(), note, by}]});
 }
 /** Registro rápido de un toque. Por omisión es un hallazgo INDEPENDIENTE (no crea ni reutiliza visitas) con el GPS
     reciente si existe. Con `visitId` se agrega a esa visita formal; si es de otro día (retrospectiva) toma su fecha y
     NO recibe la ubicación actual del teléfono. */
-export async function quickFinding(categoryId, {visitId = null} = {}) {
-  const t = await resolveTarget();
+export async function quickFinding(categoryId, {visitId = null, id = null, target: shown = null} = {}) {
+  const t = shown || await resolveTarget();   // `shown`: el destino que el técnico está viendo al tocar
   if (visitId) {
     const visit = await store.get('visits', visitId); if (!visit) throw Error('La visita no existe en este teléfono.');
     if (isIncompleteVisit(visit)) throw Object.assign(Error('Esta visita no tiene productor: completala primero.'), {code: 'INCOMPLETE_VISIT'});
     const lotKey = t.farmCode === visit.producer.code && t.lotKey && (visit.scope === 'finca' || visit.lotKeys.includes(t.lotKey)) ? t.lotKey : visit.lotKeys.length === 1 ? visit.lotKeys[0] : null;
     const today = sameDay(visit.startedAt, nowIso());
-    const finding = await createFinding({visit, lotKey, categoryId, gpsFix: today ? latestFix(30000) : null, observedAt: today ? nowIso() : visit.startedAt});
+    const finding = await createFinding({id, visit, lotKey, categoryId, gpsFix: today ? latestFix(30000) : null, observedAt: today ? nowIso() : visit.startedAt});
     return {visit, finding, target: t};
   }
   if (!t.farmCode) throw Object.assign(Error('Elegí una finca o activá la ubicación'), {code: 'NO_TARGET'});
-  const finding = await createFinding({context: await contextFor(t.farmCode, t.lotKey), categoryId, gpsFix: latestFix(30000)});
+  const finding = await createFinding({id, context: await contextFor(t.farmCode, t.lotKey), categoryId, gpsFix: latestFix(30000)});
   return {visit: null, finding, target: t};
 }
 
@@ -171,7 +208,7 @@ export async function quickFinding(categoryId, {visitId = null} = {}) {
 /** Recomendación, solicitud, compromiso o atención al productor. Emitir NO crea pendientes: un seguimiento solo existe
     si se pasa `followup` (activado por el usuario) o si es un compromiso. `lotKeys` admite varias suertes.
     Una atención «general» puede no tener productor (solo se sincroniza con perfiles que el servidor autorice). */
-export async function createFollowup({kind, visit = null, finding = null, findingId = null, context = null, lotKey = null, lotKeys = null, text = '', extra = {}, relatedTo = null, followup = null}) {
+export async function createFollowup({kind, visit = null, finding = null, findingId = null, context = null, lotKey = null, lotKeys = null, text = '', extra = {}, relatedTo = null, followup = null, id = null}) {
   if (!STATES[kind]) throw Error('Tipo de registro no admitido: ' + kind);
   const by = await author(), initial = STATES[kind][0];
   finding ??= findingId ? await store.get('findings', findingId) : null;
@@ -179,18 +216,17 @@ export async function createFollowup({kind, visit = null, finding = null, findin
   const producer = finding?.producer || visit?.producer || context?.producer || null;
   if (!producer?.code && kind !== 'atencion') throw Error('Indicá el productor antes de registrar el seguimiento.');
   const keys = [...new Set((lotKeys || []).filter(Boolean))], primary = keys[0] ?? lotKey ?? finding?.lotKey ?? context?.lotKey ?? null;
-  let f = {id: store.newId(kind), schema: 4, kind, visitId: visit?.id || finding?.visitId || null, findingId: finding?.id || null, producer: producer?.code ? {...producer} : null, producerCode: producer?.code ?? null, producerName: producer?.name ?? null,
+  let f = {id: id || store.newId(kind), schema: 4, kind, visitId: visit?.id || finding?.visitId || null, findingId: finding?.id || null, producer: producer?.code ? {...producer} : null, producerCode: producer?.code ?? null, producerName: producer?.name ?? null,
     lotKey: producer?.code ? primary : null, ...(keys.length > 1 ? {lotKeys: keys, scope: {type: 'suertes'}} : {}), text, priority: null, responsible: '', dueDate: '', notes: '', ...extra, relatedTo, state: initial,
     createdAt: nowIso(), updatedAt: nowIso(), rev: 1, history: [{state: initial, at: nowIso(), note: 'Registrada', by}]};
   if (!producer?.code) f.scope = {type: 'general'};
   if (followup) f = R.activateFollowup(f, followup, {by});
-  await store.put('followups', f);
-  return f;
+  return createOnce('followups', f);
 }
 export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);
 export async function setFollowupState(id, state, note = '', evidence = null) {
   const by = await author();
-  return store.update('followups', id, cur => cur.state === state && !note && !evidence ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
+  return store.update('followups', id, cur => (cur.state === state && !note && !evidence) || repeated(cur, state, note) ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
     history: [...(cur.history || []), {state, at: nowIso(), note, by, visitId: evidence?.visitId || null}]});
 }
 /** Vencido: SOLO compromisos explícitos o seguimientos activados por el usuario (ver rules.js). */
@@ -233,13 +269,23 @@ export async function linkRecord(storeName, id, field, targetId, {note = ''} = {
 }
 
 /* ---------- Consultas ---------- */
-/** Todos los registros vivos. Nada se descarta por estar incompleto: las visitas sin productor se informan aparte. */
+/** Todos los registros vivos. Nada se descarta por estar incompleto: las visitas sin productor se informan aparte.
+    Un registro eliminado (`deletedAt`, o `removedFromVisit` en los seguimientos) no aparece en consultas, informes ni
+    indicadores; sigue guardado y se obtiene con `deletedRecords()` para auditoría y papelera. */
 export async function everything() {
   const [visits, findings, followups, photos] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos')]);
-  const live = visits.filter(v => !v.deletedAt);
+  const live = visits.filter(R.isLive);
   return {visits: live.filter(v => !isIncompleteVisit(v)), incompleteVisits: live.filter(isIncompleteVisit),
-    findings: findings.filter(f => !f.deletedAt), followups: followups.filter(f => !f.removedFromVisit), photos};
+    findings: findings.filter(R.isLive), followups: followups.filter(R.isLive), photos: photos.filter(R.isLive)};
 }
+/** Registros eliminados que se conservan (auditoría y papelera). */
+export async function deletedRecords() {
+  const names = ['visits', 'findings', 'followups', 'photos'], lists = await Promise.all(names.map(n => store.all(n)));
+  return Object.fromEntries(names.map((n, i) => [n, lists[i].filter(r => !R.isLive(r))]));
+}
+export const isLive = R.isLive;
+/** Registros vivos por índice (fotos de un hallazgo, seguimientos de una visita…). */
+export const liveBy = async (storeName, index, value) => (await store.byIndex(storeName, index, value)).filter(R.isLive);
 export const categoryLabel = id => category(id).label;
 /** Productores atendidos en un conjunto de registros: visitas formales, hallazgos independientes y evidencias. */
 export function attendedProducers({visits = [], findings = [], photos = []}) {
@@ -250,23 +296,25 @@ export function attendedProducers({visits = [], findings = [], photos = []}) {
 export {snapshotRecord};
 
 /* ---------- Reservas y entregas SIAGRI (registro manual, trazable) ---------- */
-export async function addReservation(followupId, {number, date, items, note = ''}) {
+export async function addReservation(followupId, {number, date, items, note = '', id = null}) {
   const n = String(number || '').trim(); if (!n) throw Error('Indicá el número de reserva de SIAGRI.');
   const list = (items || []).filter(i => Number(i.quantity) > 0).map(i => ({code: i.code || null, name: i.name || '', unit: i.unit || '', quantity: Number(i.quantity)}));
   if (!list.length) throw Error('Indicá al menos un concepto con cantidad reservada.');
   const by = await author(), at = nowIso();
   return store.update('followups', followupId, cur => {
     if (!cur || cur.kind !== 'solicitud') throw Error('Solo las solicitudes llevan reservas.');
+    if (id && (cur.reservations || []).some(r => r.id === id)) return null;   // ya guardada por este mismo formulario
     if ((cur.reservations || []).some(r => !r.removedAt && !r.annulledAt && r.number === n)) throw Error(`La reserva ${n} ya está registrada en esta solicitud.`);
-    const res = {id: store.newId('reserva'), number: n, date: date || civilDate(at), items: list, deliveries: [], note: String(note).trim(), createdAt: at, by};
+    const res = {id: id || store.newId('reserva'), number: n, date: date || civilDate(at), items: list, deliveries: [], note: String(note).trim(), createdAt: at, by};
     return {...cur, reservations: [...(cur.reservations || []), res], updatedAt: at, rev: cur.rev + 1, history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva SIAGRI ${n} registrada`}]};
   });
 }
-export async function addDelivery(followupId, reservationId, {date, items, note = ''}) {
+export async function addDelivery(followupId, reservationId, {date, items, note = '', id = null}) {
   const by = await author(), at = nowIso();
   return store.update('followups', followupId, cur => {
     const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
-    const list = R.validateDelivery(res, items, cur), del = {id: store.newId('entrega'), date: date || civilDate(at), items: list, note: String(note).trim(), createdAt: at, by};
+    if (id && (res.deliveries || []).some(d => d.id === id)) return null;   // ya guardada por este mismo formulario
+    const list = R.validateDelivery(res, items, cur), del = {id: id || store.newId('entrega'), date: date || civilDate(at), items: list, note: String(note).trim(), createdAt: at, by};
     const next = {...res, deliveries: [...(res.deliveries || []), del]};
     return {...cur, reservations: cur.reservations.map(r => r.id === reservationId ? next : r), updatedAt: at, rev: cur.rev + 1,
       history: [...(cur.history || []), {state: cur.state, at, by, note: `Entrega de la reserva ${res.number}: ${list.map(i => `${i.quantity} ${i.unit} ${i.name}`.replace(/ +/g, ' ').trim()).join(', ')} (${R.reservationState(next, cur)})`}]};

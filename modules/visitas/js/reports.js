@@ -8,6 +8,7 @@ import {agroCard, ageLabel} from './agro.js';
 import {locationLabel, backupStateOf} from './photos.js';
 import {placeText} from './labels.js';
 import {workbook} from './xlsx.js';
+import {originalSha} from './photo-file.js';
 import {civilDate} from './dates.js';
 import {snapshotRecords, snapshotRecordOf} from './snapshot.js';
 import * as E from './report-engine.js';
@@ -15,7 +16,10 @@ import {docType, docStatus, DOC_MODES} from './documents.js';
 import * as D from './dossier-metrics.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
 let O = E.DEFAULT_OPTIONS;
-export function renderReport(build, data, opts) { const prev = O; O = E.normalizeOptions(opts); try { return build(data); } finally { O = prev; } }
+/** Lo eliminado no aparece en ningún informe ordinario ni exportación, aunque la pantalla lo entregue por error. */
+const LISTS = ['visits', 'findings', 'followups', 'photos', 'followPhotos', 'derived'];
+export const liveData = d => { const out = {...d}; for (const k of LISTS) if (Array.isArray(out[k])) out[k] = out[k].filter(R.isLive); if (out.all) out.all = liveData(out.all); return out; };
+export function renderReport(build, data, opts) { const prev = O; O = E.normalizeOptions(opts); try { return build(liveData(data)); } finally { O = prev; } }
 const isOverdue = r => R.isOverdue(r);
 const st = x => esc(isOverdue(x) ? 'Vencido' : stateOf(x.kind, x.state));
 const dueCell = x => R.dueOf(x) ? fdate(R.dueOf(x)) : R.requiredDateOf(x) ? 'Requerida ' + fdate(R.requiredDateOf(x)) : '—';
@@ -51,7 +55,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
   const used = new Set([...visited.map(r => r.key), ...findings.map(f => f.lotKey).filter(Boolean)]);
   const lots = recs.filter(r => used.has(r.key));
   const hl = new Set(lots.map(r => r.identity.lotCode)), labels = new Map(lots.map(r => [r.identity.lotCode, r.identity.lot]));
-  const fusBy = k => followups.filter(f => f.kind === k && !f.removedFromVisit);
+  const fusBy = k => followups.filter(f => f.kind === k && R.isLive(f));
   const row = (...c) => `<tr>${c.map(td).join('')}</tr>`;
   const lotTable = lots.length ? `<h2>Suertes visitadas · dato registrado en la visita</h2><table><thead><tr><th>Suerte</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>Estado</th></tr></thead><tbody>
     ${lots.map(r => { const c = agroCard(r, visit.startedAt); return row(esc(r.identity.lot), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), esc(c.state || '—')); }).join('')}</tbody></table>` : '';
@@ -64,7 +68,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
     ${general.length ? `<p>${general.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</p>` : ''}
     ${findings.length ? `<h2>Hallazgos</h2>${[...findings].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => {
       const ph = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)), det = filledDetails(f.category, f.details);
-      const linked = followups.filter(x => x.findingId === f.id && !x.removedFromVisit);
+      const linked = followups.filter(x => x.findingId === f.id && R.isLive(x));
       return `<section class="vc-report__finding"><p><strong>${esc(category(f.category).label)}</strong> · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'} · ${fdate(f.observedAt)}${f.severity?.source === 'tecnico' ? ' · Severidad ' + esc(f.severity.value) : ''} · Estado: ${esc(stateOf('hallazgo', f.status))}</p>
         ${f.observation ? `<p>${esc(f.observation)}</p>` : ''}${det.length ? `<p>${det.map(d => `${esc(d.label)}: <strong>${esc(d.value)}</strong>`).join(' · ')}</p>` : ''}
         ${linked.map(x => `<p class="vc-report__rec"><strong>${esc(KIND[x.kind].label)}:</strong> ${esc(x.text || '—')} <em>(${esc(stateOf(x.kind, x.state))})</em></p>`).join('')}
@@ -95,7 +99,7 @@ function histHtml(visit, lots, current, currentVersion) {
 const origin = x => x.visitId ? 'Visita formal' : 'Hallazgo de campo';
 const pname = x => x.producer?.name || x.producerName || 'Sin identificar';
 function findingBlock(f, followups, photos) {
-  const ph = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)), det = filledDetails(f.category, f.details), linked = followups.filter(x => x.findingId === f.id && !x.removedFromVisit);
+  const ph = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)), det = filledDetails(f.category, f.details), linked = followups.filter(x => x.findingId === f.id && R.isLive(x));
   return `<section class="vc-report__finding"><p><strong>${esc(category(f.category).label)}</strong> · ${esc(pname(f))} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'} · ${fdate(f.observedAt)} · ${origin(f)}${f.severity?.source === 'tecnico' ? ' · Severidad ' + esc(f.severity.value) : ''} · Estado: ${esc(stateOf('hallazgo', f.status))}</p>
     ${f.observation ? `<p>${esc(f.observation)}</p>` : ''}${f.diagnosis ? `<p><strong>Diagnóstico o hipótesis:</strong> ${esc(f.diagnosis)}</p>` : ''}${det.length ? `<p>${det.map(d => `${esc(d.label)}: <strong>${esc(d.value)}</strong>`).join(' · ')}</p>` : ''}
     ${linked.map(x => `<p class="vc-report__rec"><strong>${esc(KIND[x.kind].label)}:</strong> ${esc(x.text || '—')} <em>(${esc(stateOf(x.kind, x.state))})</em></p>`).join('')}
@@ -158,7 +162,7 @@ export function producerReportHtml({farm, records, version = {}, visits, finding
   const full = O.detail !== 'resumido', inP = iso => { const d = civilDate(iso || ''); return !!d && d >= (period.from || '') && d <= period.to; };
   const agro = D.agronomicSummary(records, {version}), g = D.gestionKpis({visits, findings, followups, photos}, period), farmSys = D.farmSystem(records), recBy = new Map(records.map(r => [r.key, r]));
   const V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));
-  const FU = followups.filter(f => !f.removedFromVisit && (inP(f.attendedAt || f.createdAt) || R.isRealPending(f)));
+  const FU = followups.filter(f => R.isLive(f) && (inP(f.attendedAt || f.createdAt) || R.isRealPending(f)));
   const lastAt = key => [...visits.filter(v => v.scope === 'finca' || (v.lotKeys || []).includes(key)).map(v => v.startedAt), ...findings.filter(f => f.lotKey === key).map(f => f.observedAt)].sort().pop();
   const tenure = [...new Set(records.map(r => r.farm?.tenure).filter(Boolean))].join(' / ');
   const lotsShown = full ? records : records.filter(r => H.some(f => f.lotKey === r.key));
@@ -235,7 +239,7 @@ export function evidencePhotoReportHtml({photo: p, labeled = null, finding = nul
     ${img ? `<figure class="vc-report__evidence"><img src="${blobUrl(img)}" alt="Evidencia de campo"></figure>` : '<p>Original no disponible en este teléfono.</p>'}
     <h2>Datos de la evidencia</h2>${kv([['Fecha y hora', `${fdate(at)} ${ftime(at)}`], ['Productor', esc(pname(p))], ['Hacienda', esc(p.producer?.code || '')], ['Suerte', p.lotKey ? esc(lotNum(p.lotKey)) : 'Finca completa'],
       ['Ubicación', esc(placeText(p.location).text)], ['Origen', photoOrigin(p)], ['Hallazgo', finding ? esc(category(finding.category).label) : ''], ['Visita', visit ? fdate(visit.startedAt) : ''],
-      ['Seguimiento', followup ? esc(`${KIND[followup.kind].label}: ${followup.text || ''}`) : ''], ['Comentario', esc(p.caption || '')], ['SHA-256 del original', p.sha256 ? `<code>${esc(p.sha256)}</code>` : '']])}
+      ['Seguimiento', followup ? esc(`${KIND[followup.kind].label}: ${followup.text || ''}`) : ''], ['Comentario', esc(p.caption || '')], ['SHA-256 del original', originalSha(p) ? `<code>${esc(originalSha(p))}</code>` : '']])}
     ${footer()}</article>`;
 }
 /** Informe de atención al productor: medio, acuerdos y lo que se derivó de ella (solicitudes, compromisos). */
@@ -275,7 +279,8 @@ export function requestReportHtml({request: f, attention = null, visit = null, f
 }
 
 /* ---------- Exportaciones ---------- */
-export function excelExport({visits, findings, followups, photos}) {
+export function excelExport(data) {
+  const {visits, findings, followups, photos} = liveData(data);
   return workbook([
     {name: 'Visitas formales', rows: [['Fecha', 'Hora', 'Código', 'Productor', 'Zona', 'Alcance', 'Suertes', 'Técnico', 'Estado', 'Generación del Maestro', 'ID'],
       ...visits.map(v => [fdate(v.startedAt), ftime(v.startedAt), v.producer?.code, v.producer?.name, v.producer?.zone, v.scope === 'finca' ? 'Finca completa' : 'Suertes', (v.lotKeys || []).map(lotNum).join(', '), v.author?.name, v.status, v.masterSnapshot?.dataVersion, v.id])]},
@@ -287,7 +292,8 @@ export function excelExport({visits, findings, followups, photos}) {
       ...photos.map(p => [fdate(p.takenAt || p.addedAt), p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida', p.producer?.code ?? '', pname(p), lotNum(p.lotKey), p.caption, locationLabel(p.location), p.location?.lat ?? '', p.location?.lon ?? '', p.visitId || '', p.findingId || '', p.followupId || '', backupStateOf(p), p.sha256, p.id])]},
   ]);
 }
-export function geojsonExport({findings, photos}) {
+export function geojsonExport(data) {
+  const {findings, photos} = liveData(data);
   const feat = (loc, props) => ({type: 'Feature', geometry: {type: 'Point', coordinates: [loc.lon, loc.lat]}, properties: props});
   return new Blob([JSON.stringify({type: 'FeatureCollection', features: [
     ...findings.filter(f => f.gps?.source === 'device').map(f => feat(f.gps, {tipo: 'hallazgo', origen: origin(f), id: f.id, fecha: f.observedAt, categoria: category(f.category).label, productor: pname(f), suerte: lotNum(f.lotKey), estado: f.status, precision_m: f.gps.accuracy})),

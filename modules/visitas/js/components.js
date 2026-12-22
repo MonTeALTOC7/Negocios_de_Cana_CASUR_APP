@@ -4,11 +4,13 @@ import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName
 import {agroCard, ageLabel, STAGES} from './agro.js';
 import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
 import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel} from './rules.js';
-import {BACKUP_STATES, backupStateOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
+import {AVAILABILITY} from './photo-file.js';
+import {BACKUP_STATES, backupStateOf, availabilityOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
 import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
 import * as store from './store.js';
 import {snapshotRecordOf} from './snapshot.js';
 import {author, everything, linkRecord} from './model.js';
+import {once, openDraft} from './drafts.js';
 const isOverdue = overdueOf;
 
 /* ---------- Ficha agronómica compacta ---------- */
@@ -66,8 +68,8 @@ const shortDate = iso => { const d = fdate(iso); return d && d.endsWith('-' + ne
 /** UX03 · Miniatura identificable: etapa, suerte y fecha, estado GPS, respaldo y disponibilidad del original. */
 export function photoTile(p, {i = 0, href = null} = {}) {
   const st = photoStage(p), gp = photoGps(p), lot = p.lotKey ? 'S. ' + String(p.lotKey).split('|')[1] : p.producer ? 'Finca' : 'Sin identificar';
-  const when = p.takenAt || p.addedAt, img = p.thumb || p.blob ? `<img alt="" loading="lazy" data-src-photo="${esc(p.id)}">` : '<span class="vc-ph__missing">Original no disponible</span>';
-  const orig = !p.blob && p.thumb ? '<i class="is-warn">Solo miniatura</i>' : '';
+  const when = p.takenAt || p.addedAt, img = p.thumb || p.blob ? `<img alt="" loading="lazy" data-src-photo="${esc(p.id)}">` : `<span class="vc-ph__missing">${esc(AVAILABILITY[availabilityOf(p)].label)}</span>`;
+  const orig = !p.blob && p.thumb ? `<i class="is-warn" title="${esc(AVAILABILITY[availabilityOf(p)].label)}">Solo miniatura</i>` : '';
   const body = `${img}<span class="vc-ph__stage" data-stage="${st}">${STAGE_LABEL[st]}</span>
     <span class="vc-ph__id"><b>${esc(lot)}</b> · ${esc(shortDate(when))}</span>
     <span class="vc-ph__tag">${gp === 'gps' ? '<i>GPS</i>' : gp === 'aprox' ? '<i class="is-warn">GPS aprox.</i>' : ''}${backupStateOf(p) === 'confirmada' ? '<i>Respaldada</i>' : ''}${orig}</span>`;
@@ -139,7 +141,7 @@ export function openViewer(photos, start, ctx) {
     onDownload: async (p, mode) => { if (!p.blob) return; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
     onShare: async (p, mode) => { if (!p.blob) return; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
     describe: p => [[(p.producer || ctx.visit?.producer)?.name, p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), 'Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(),
-      fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], !p.blob ? 'Original no disponible en este dispositivo' : '', p.caption].filter(Boolean).map(esc).join(' · '),
+      fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], !p.blob ? AVAILABILITY[availabilityOf(p)].label : '', p.caption].filter(Boolean).map(esc).join(' · '),
     variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
   });
 }
@@ -181,16 +183,18 @@ export function planHtml(r) {
 }
 /** Conecta planHtml. `api` = {schedule(plan), complete(data), cancel(data), after()} */
 export function bindPlan(root, api) {
+  const box = root.querySelector('.vc-planbox'), draft = api.draft && box ? openDraft({form: 'plan', ...api.draft}) : null;
+  if (draft) { if (draft.restored) box.open = true; draft.bind(box); }
   root.addEventListener('click', async e => {
     const b = e.target.closest('[data-plan]'); if (!b) return;
     const v = sel => root.querySelector(sel)?.value?.trim() || '';
-    try {
+    await once('plan:' + (api.draft?.key || ''), async () => { try {
       if (b.dataset.plan === 'save') await api.schedule({dueDate: v('[data-plan-due]'), reason: v('[data-plan-reason]'), responsible: v('[data-plan-resp]'), priority: v('[data-plan-prio]') || null});
       else if (b.dataset.plan === 'done') await api.complete({note: v('[data-plan-note]')});
       else await api.cancel({note: v('[data-plan-note]')});
       toast(b.dataset.plan === 'save' ? 'Seguimiento programado' : b.dataset.plan === 'done' ? 'Seguimiento realizado' : 'Seguimiento retirado');
-      await api.after?.();
-    } catch (err) { toast(err.message, {kind: 'error'}); }
+      draft?.done(); await api.after?.();
+    } catch (err) { toast(err.message, {kind: 'error'}); } }, b);
   });
 }
 /** Cronología real del hallazgo (sustituye la barra de etapas obligatoria). */

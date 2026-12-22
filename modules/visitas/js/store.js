@@ -277,7 +277,7 @@ export async function dataGeneration() { return (await get('settings', 'dataGen'
 /** Evaluación de solo lectura (interfaz, antes del flujo de retirada). */
 export async function removalCheck() {
   const {snap, owner} = await readSnapshot();
-  return evaluateRemoval(snap, {mode: 'preview', drafts: listPending(), currentKey: ownerKey(owner)});
+  return evaluateRemoval(snap, {mode: 'preview', drafts: unsavedForms(), currentKey: ownerKey(owner)});
 }
 const countAll = async tx => (await Promise.all(PERSONAL_STORES.map(n => req(tx.objectStore(n).count())))).reduce((a, b) => a + b, 0);
 const coded = (message, code, extra = {}) => Object.assign(Error(message), {code, ...extra});
@@ -335,7 +335,7 @@ export function endSessionTx() {
   return serial(async () => {
     const db = await openStore(), tx = db.transaction([...PERSONAL_STORES, 'settings'], 'readwrite'), st = tx.objectStore('settings');
     const [syncRec, ownerRec, seq] = await Promise.all(['sync', 'deviceOwner', 'authSeq'].map(k => req(st.get(k))));
-    const previous = syncRec?.value || null, owner = ownerRec?.value || null, now = new Date().toISOString(), count = await countAll(tx) + listPending().length;
+    const previous = syncRec?.value || null, owner = ownerRec?.value || null, now = new Date().toISOString(), count = await countAll(tx) + unsavedForms().length;
     if (previous) st.put({key: 'sync', value: {...previous, token: null, refreshToken: null, expiresAt: null, epoch: null, sessionEnded: true, endedAt: now}, updatedAt: now});
     st.put({key: 'authSeq', value: (seq?.value || 0) + 1, updatedAt: now});
     st.delete('removalAuth');
@@ -386,7 +386,7 @@ export function wipePersonalData({authId, now = Date.now()} = {}) {
       if (problem) fail(coded('No se retiraron los datos: ' + problem + '.', 'AUTH_INVALID', {reason: problem}));
       else if (key !== boundOwner) fail(staleTab());
       else {
-        verdict = evaluateRemoval(snap, {mode: 'final', drafts: listPending(), currentKey: key, evidence: auth.evidence, local: auth.local});
+        verdict = evaluateRemoval(snap, {mode: 'final', drafts: unsavedForms(), currentKey: key, evidence: auth.evidence, local: auth.local});
         if (!verdict.ok) fail(coded('Hay datos que todavía no pueden recuperarse fuera de este equipo', 'PENDING', {verdict}));
         else {
           for (const s of ['visits', 'findings', 'followups', 'photos', 'outbox', 'syncState']) tx.objectStore(s).clear();
@@ -444,3 +444,20 @@ export function keepPending(id, data) { try { localStorage.setItem(PENDING + id,
 export function readPending(id) { try { return JSON.parse(localStorage.getItem(PENDING + id) || 'null'); } catch { return null; } }
 export function clearPending(id) { try { localStorage.removeItem(PENDING + id); } catch { /* sin almacenamiento */ } }
 export function listPending() { try { return Object.keys(localStorage).filter(k => k.startsWith(PENDING)).map(k => k.slice(PENDING.length)); } catch { return []; } }
+
+/* Borradores de formularios (UX05 F1). Síncronos en localStorage: se guardan en cada cambio y sobreviven a cerrar,
+   reiniciar o actualizar la app. Cada uno queda ligado a la identidad dueña del equipo; los guardados antes de iniciar
+   sesión pasan, como los registros, al primer usuario que entra. Cuentan como datos del equipo: impiden retirar los
+   datos o que entre otra persona mientras no se terminen o se descarten. */
+const DRAFT = 'casur-visitas-borrador:';
+export function putDraft(d) { try { localStorage.setItem(DRAFT + d.id, JSON.stringify({...d, owner: boundOwner ?? null})); return true; } catch { return false; } }
+export function deleteDraft(id) { try { localStorage.removeItem(DRAFT + id); } catch { /* sin almacenamiento */ } }
+function allDrafts() {
+  try { return Object.keys(localStorage).filter(k => k.startsWith(DRAFT)).map(k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }).filter(d => d?.id); } catch { return []; }
+}
+const mine = d => d.owner === null || d.owner === undefined || d.owner === (boundOwner ?? null);
+export function getDraft(id) { try { const d = JSON.parse(localStorage.getItem(DRAFT + id) || 'null'); return d && mine(d) ? d : null; } catch { return null; } }
+/** Borradores visibles para la identidad de esta pestaña, del más reciente al más antiguo. */
+export const listDrafts = () => allDrafts().filter(mine).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+/** Todo lo escrito y todavía no guardado (de cualquier identidad): copias de emergencia y borradores. */
+export const unsavedForms = () => [...listPending(), ...allDrafts().map(d => 'borrador:' + d.id)];

@@ -8,6 +8,7 @@ import * as M from './model.js';
 import * as R from './rules.js';
 import * as D from './documents.js';
 import * as store from './store.js';
+import {once, openDraft, draftNote, bindDraftNote} from './drafts.js';
 import {coverageIndex, ownerKey, declaredFingerprint} from './protection.js';
 
 const qty = (n, u) => n === null || n === undefined || n === '' ? '—' : `${Number(n).toLocaleString('es-NI', {maximumFractionDigits: 3})} ${u || ''}`.trim();
@@ -109,29 +110,36 @@ function deliveryForm(res, f) {
     <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-d-save>${icon('check')}Guardar entrega</button></div></div>`;
 }
 
+/** Hoja con borrador: si se recuperó, se avisa; «Descartar» la cierra y lo elimina. */
+function withDraft(s, draft) {
+  if (draft.restored) s.body.insertAdjacentHTML('afterbegin', draftNote(draft));
+  draft.bind(s.body); bindDraftNote(s.body, draft, () => s.close());
+}
 /** Comportamiento de las secciones. `after` vuelve a pintar la vista. */
 export function bindSupports(el, f, after) {
   let mode = 'app';
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-res-add]')) {
-      const s = sheet(reservationForm(f), {title: 'Nueva reserva SIAGRI'});
+      const draft = openDraft({form: 'reserva', key: f.id, title: 'Reserva SIAGRI sin guardar', hash: '#/seguimiento/' + f.id});
+      const s = sheet(reservationForm(f), {title: 'Nueva reserva SIAGRI', onClose: () => draft.leave()}); withDraft(s, draft);
       s.body.addEventListener('click', async ev => {
         if (!ev.target.closest('[data-r-save]')) return;
         const items = R.itemsOf(f), q = $$('[data-r-q]', s.body).map(i => i.value);
         const list = items.length ? items.map((i, n) => ({code: i.code, name: i.name, unit: R.measureOf(i).unit, quantity: q[n]})) : [{name: $('[data-r-name]', s.body).value.trim(), unit: $('[data-r-unit]', s.body).value.trim(), quantity: q[0]}];
-        try { await M.addReservation(f.id, {number: $('[data-r-number]', s.body).value, date: $('[data-r-date]', s.body).value, items: list, note: $('[data-r-note]', s.body).value}); s.close(); toast('Reserva registrada'); await after(); }
-        catch (err) { toast(err.message, {kind: 'error'}); }
+        await once('reserva:' + f.id, async () => { try { const id = draft.rid('reserva'); draft.mark(); draft.flush(); await M.addReservation(f.id, {id, number: $('[data-r-number]', s.body).value, date: $('[data-r-date]', s.body).value, items: list, note: $('[data-r-note]', s.body).value}); draft.done(); s.close(); toast('Reserva registrada'); await after(); }
+        catch (err) { toast(err.message, {kind: 'error'}); } }, ev.target.closest('[data-r-save]'));
       });
     }
     const da = e.target.closest('[data-del-add]');
     if (da) {
       const res = R.reservationsOf(f).find(r => r.id === da.dataset.delAdd), t = R.reservationTotals(res, f).filter(x => x.pending > 0);
-      const s = sheet(deliveryForm(res, f), {title: `Entrega · reserva ${res.number}`});
+      const draft = openDraft({form: 'entrega', key: res.id, title: `Entrega de la reserva ${res.number} sin guardar`, hash: '#/seguimiento/' + f.id});
+      const s = sheet(deliveryForm(res, f), {title: `Entrega · reserva ${res.number}`, onClose: () => draft.leave()}); withDraft(s, draft);
       s.body.addEventListener('click', async ev => {
         if (!ev.target.closest('[data-d-save]')) return;
         const q = $$('[data-d-q]', s.body).map(i => i.value), items = t.map((x, n) => ({code: x.code, name: x.name, unit: x.unit, quantity: q[n]}));
-        try { await M.addDelivery(f.id, res.id, {date: $('[data-d-date]', s.body).value, items, note: $('[data-d-note]', s.body).value}); s.close(); toast('Entrega registrada'); await after(); }
-        catch (err) { toast(err.message, {kind: 'error'}); }
+        await once('entrega:' + res.id, async () => { try { const id = draft.rid('entrega'); draft.mark(); draft.flush(); await M.addDelivery(f.id, res.id, {id, date: $('[data-d-date]', s.body).value, items, note: $('[data-d-note]', s.body).value}); draft.done(); s.close(); toast('Entrega registrada'); await after(); }
+        catch (err) { toast(err.message, {kind: 'error'}); } }, ev.target.closest('[data-d-save]'));
       });
     }
     const an = e.target.closest('[data-res-annul]');

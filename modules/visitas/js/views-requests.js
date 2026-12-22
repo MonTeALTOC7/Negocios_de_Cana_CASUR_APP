@@ -11,7 +11,9 @@ import * as R from './rules.js';
 import {maestro} from './maestro.js';
 import {ACTIVE_REQUEST_TYPES, requestType, UNITS, PRIORITY, MEDIUMS, category} from './catalog.js';
 import {SIAGRI_PRODUCTS, SIAGRI_LABORS, SIAGRI_SOURCE} from './catalog-siagri.js';
-import {mount, chooseTarget, lotNum} from './views-main.js';
+import {mount, chooseTarget, lotNum, confirmPlace, contextOf, placeQuery} from './views-main.js';
+import {replaceUrl} from './nav.js';
+import {once, openDraft, draftNote, bindDraftNote, cancelForm} from './drafts.js';
 import {agroContextHtml, kindTag} from './components.js';
 
 /** UX02: icono por medio de atención (mismo orden que MEDIUMS). */
@@ -24,13 +26,27 @@ async function originContext(params, {allowGeneral = false, title}) {
   const visit = params.get('visita') ? await store.get('visits', params.get('visita')) : finding?.visitId ? await store.get('visits', finding.visitId) : null;
   const attention = params.get('atencion') ? await store.get('followups', params.get('atencion')) : null;
   let producer = finding?.producer || visit?.producer || attention?.producer || null, lotKeys = finding?.lotKey ? [finding.lotKey] : visit?.lotKeys?.length === 1 ? [...visit.lotKeys] : attention?.lotKeys || (attention?.lotKey ? [attention.lotKey] : []);
-  if (!producer && !(attention && allowGeneral)) {
-    const t = params.get('elegir') ? {} : await M.resolveTarget().catch(() => ({}));
+  let explicit = null;   // destino elegido por el técnico (no heredado de un registro ni tomado del GPS)
+  if (!producer && !(attention && allowGeneral) && params.get('general') !== '1') {
+    const t = params.get('elegir') ? {} : await M.resolveTarget({context: contextOf(params)}).catch(() => ({}));
     const c = t.farmCode ? {farmCode: t.farmCode, lotKey: t.lotKey} : await chooseTarget({title, allowDraft: allowGeneral});
     if (!c) return null;
+    if (!c.draft && t.source !== 'gps') explicit = {farmCode: c.farmCode, lotKey: c.lotKey};
+    freezeTarget(params, c.draft ? null : c);
     if (!c.draft) { const ctx = await M.contextFor(c.farmCode, c.lotKey); producer = ctx.producer; lotKeys = ctx.lotKey ? [ctx.lotKey] : []; }
   }
-  return {finding, visit, attention, producer, lotKeys};
+  return {finding, visit, attention, producer, lotKeys, explicit};
+}
+/** El destino queda CONGELADO en la dirección del formulario: ni el GPS ni otra selección lo cambian después, y al
+ *  recargar o continuar un borrador se retoma el mismo. `c` null = registro general, sin finca. */
+export function freezeTarget(params, c) {
+  const q = new URLSearchParams(params), keep = params.get('borrador'); for (const k of ['finca', 'suerte', 'elegir', 'general', 'borrador']) q.delete(k);
+  replaceUrl(`${location.hash.split('?')[0]}?${[c ? placeQuery(c.farmCode, c.lotKey) : 'general=1', q.toString(), keep && 'borrador=' + encodeURIComponent(keep)].filter(Boolean).join('&')}`);
+}
+/** Antes de guardar: un destino elegido que contradice al GPS se confirma. Devuelve false si el técnico quiere revisar. */
+export async function placeConfirmed(explicit, what) {
+  if (!explicit) return true;
+  return !!await confirmPlace(await M.resolveTarget({context: explicit}).catch(() => null), {what, fixed: true});
 }
 const lotsOf = async code => code ? (await maestro()).reader.lotsOf(code).filter(r => r.state.presence !== 'absent') : [];
 const lotPicker = (recs, sel) => recs.length ? `<div class="vc-field"><span>Suertes <span class="vc-muted vc-small">(ninguna = finca completa; podés marcar varias)</span></span><div class="vc-opts vc-opts--wrap" data-lots>${recs.map(r => `<label class="vc-chipcheck"><input type="checkbox" value="${esc(r.key)}" ${sel.includes(r.key) ? 'checked' : ''}><span>${esc(r.identity.lot)}</span></label>`).join('')}</div></div>` : '';
@@ -80,7 +96,8 @@ export async function viewRequestNew(params) {
   const preType = params.get('tipo') && requestType(params.get('tipo')).id === params.get('tipo') ? params.get('tipo') : 'fertilizantes';
   const fixed = finding || visit || attention;
   const sel = recs.filter(r => ctx.lotKeys.includes(r.key));
-  const el = mount(`<section class="vc-card vc-form vc-reqform"><div class="vc-card__head"><div style="min-width:0">${kindTag('solicitud')}<h1>Nueva solicitud</h1></div></div>
+  const draft = openDraft({form: 'solicitud', store: 'followups', main: 'solicitud', title: `Solicitud · ${producer.name}`, params});
+  const el = mount(`<section class="vc-card vc-form vc-reqform"><div class="vc-card__head"><div style="min-width:0">${kindTag('solicitud')}<h1>Nueva solicitud</h1></div></div>${draftNote(draft)}
     ${agroContextHtml({producer, records: sel, at: today(), scope: sel.length ? 'suertes' : 'finca'})}
     <p class="vc-muted vc-small">Registrá lo que pide el productor. Recibir una solicitud no te obliga a darle seguimiento.${fixed ? ` Origen: ${finding ? 'hallazgo ' + esc(category(finding.category).label) : attention ? 'atención del ' + fdate(attention.attendedAt || attention.createdAt) : 'visita del ' + fdate(visit.startedAt)}.` : ''}</p>
     ${recs.length ? `<section class="vc-fsec"><h3 class="vc-fsec__t">${icon('layers')}Suertes</h3>${lotPicker(recs, ctx.lotKeys)}</section>` : ''}
@@ -101,7 +118,7 @@ export async function viewRequestNew(params) {
     ${planBlock()}
     ${datalists()}
     <p class="vc-muted vc-small">Catálogo de referencia: ${esc(SIAGRI_SOURCE.file)} (corte ${fdate(SIAGRI_SOURCE.cutoff)}). No hay integración automática con SIAGRI.</p>
-    <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar solicitud</button></div></section>`);
+    <div class="vc-row-actions"><button class="vc-btn" type="button" data-cancel>Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar solicitud</button></div></section>`);
   const items = $('[data-items]', el);
   el.addEventListener('change', e => {
     if (e.target.matches('[data-plan-on]')) $('[data-plan-fields]', el).hidden = !e.target.checked;
@@ -109,28 +126,34 @@ export async function viewRequestNew(params) {
     if (e.target.matches('[data-i="type"]')) { const row = e.target.closest('[data-item]'), i = Number(row.dataset.item); const keep = $('[data-i="name"]', row)?.value || ''; row.outerHTML = itemRow(i, e.target.value); const nr = $(`[data-item="${i}"]`, items); const n = $('[data-i="name"]', nr); if (n) n.value = keep; paintSource(nr); }
   });
   el.addEventListener('input', e => { if (e.target.matches('[data-i="name"]')) paintSource(e.target.closest('[data-item]')); });
+  const count = () => { $('[data-items-n]', el).textContent = $$('[data-item]', items).length; };
+  draft.bind(el, {extra: () => ({types: $$('[data-i="type"]', items).map(x => x.value)}),
+    restore: x => { if (x.types?.length) { items.innerHTML = x.types.map((t, i) => itemRow(i, t)).join(''); count(); } }});
+  bindDraftNote(el, draft, () => void viewRequestNew(params));
   el.addEventListener('click', async e => {
-    const count = () => { $('[data-items-n]', el).textContent = $$('[data-item]', items).length; };
-    if (e.target.closest('[data-add-item]')) { const n = $$('[data-item]', items).length, last = $$('[data-i="type"]', items).at(-1)?.value || preType; items.insertAdjacentHTML('beforeend', itemRow(n, last)); count(); $(`[data-item="${n}"] [data-i="name"]`, items)?.focus(); return; }
-    if (e.target.closest('[data-del-item]')) { const rows = $$('[data-item]', items); if (rows.length > 1) { e.target.closest('[data-item]').remove(); $$('[data-item]', items).forEach((r, i) => { r.dataset.item = i; $('.vc-concept__n', r).textContent = i + 1; }); count(); } return; }
+    if (e.target.closest('[data-cancel]')) { void cancelForm(draft); return; }
+    if (e.target.closest('[data-add-item]')) { const n = $$('[data-item]', items).length, last = $$('[data-i="type"]', items).at(-1)?.value || preType; items.insertAdjacentHTML('beforeend', itemRow(n, last)); count(); draft.mark(); $(`[data-item="${n}"] [data-i="name"]`, items)?.focus(); return; }
+    if (e.target.closest('[data-del-item]')) { const rows = $$('[data-item]', items); if (rows.length > 1) { e.target.closest('[data-item]').remove(); $$('[data-item]', items).forEach((r, i) => { r.dataset.item = i; $('.vc-concept__n', r).textContent = i + 1; }); count(); draft.mark(); } return; }
     if (!e.target.closest('[data-save]')) return;
-    const btn = e.target.closest('[data-save]');
-    try {
+    await once('solicitud:' + draft.id, async () => { try {
       const list = readItems(el), text = $('[data-text]', el).value.trim();
       if (!list.some(i => i.name) && !text) { toast('Indicá al menos un concepto o el detalle de la solicitud'); return; }
       const extra = {items: list, category: list[0]?.type || preType}; for (const i of $$('[data-x]', el)) if (i.value !== '') extra[i.dataset.x] = i.value;
       const assoc = $('input[name="assoc"]:checked', el)?.value || (fixed ? 'origen' : 'independiente');
-      btn.disabled = true;
+      if (!await placeConfirmed(ctx.explicit, 'la solicitud')) return;
+      // Identificadores estables: repetir el guardado (doble toque, reintento tras un corte) no duplica ninguno.
+      const vid = draft.rid('visita'), aid = draft.rid('atencion'), sid = draft.rid('solicitud'); draft.mark(); draft.flush();
       let linkVisit = visit;
       if (assoc === 'visita') linkVisit = await store.get('visits', $('[data-visit]', el).value);
-      if (assoc === 'nueva-visita') linkVisit = await M.createVisit({farmCode: producer.code, lotKeys: readLots(el)});
+      if (assoc === 'nueva-visita') linkVisit = await M.createVisit({id: vid, farmCode: producer.code, lotKeys: readLots(el)});
       const summary = text || R.itemsSummary(list, t => requestType(t).label);
       let att = attention;
-      if (assoc === 'atencion') att = await M.createFollowup({kind: 'atencion', context: {producer}, lotKeys: readLots(el), text: 'Solicitud: ' + summary, extra: {medium: $('[data-medium]', el).value, attendedAt: today()}});
-      const f = await M.createFollowup({kind: 'solicitud', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text: summary, extra: {...extra, association: assoc, attentionId: att?.id || null}, followup: readPlan(el)});
+      if (assoc === 'atencion') att = await M.createFollowup({id: aid, kind: 'atencion', context: {producer}, lotKeys: readLots(el), text: 'Solicitud: ' + summary, extra: {medium: $('[data-medium]', el).value, attendedAt: today()}});
+      const f = await M.createFollowup({id: sid, kind: 'solicitud', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text: summary, extra: {...extra, association: assoc, attentionId: att?.id || null}, followup: readPlan(el)});
+      draft.done();
       toast(assoc === 'nueva-visita' ? 'Solicitud y visita registradas' : assoc === 'atencion' ? 'Solicitud y atención registradas' : 'Solicitud registrada');
       location.hash = '#/seguimiento/' + f.id;
-    } catch (err) { toast(err.message, {kind: 'error'}); btn.disabled = false; }
+    } catch (err) { toast(err.message, {kind: 'error'}); } }, e.target.closest('[data-save]'));
   });
 }
 
@@ -140,7 +163,8 @@ export async function viewAttentionNew(params) {
   const {visit, finding, producer} = ctx, recs = await lotsOf(producer?.code);
   const visits = producer ? (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12) : [];
   const sel = recs.filter(r => ctx.lotKeys.includes(r.key));
-  const el = mount(`<section class="vc-card vc-form vc-attform"><div class="vc-card__head"><div style="min-width:0">${kindTag('atencion')}<h1>${producer ? esc(producer.name) : 'General (sin finca)'}</h1></div></div>
+  const draft = openDraft({form: 'atencion', store: 'followups', main: 'atencion', title: `Atención · ${producer?.name || 'General'}`, params});
+  const el = mount(`<section class="vc-card vc-form vc-attform"><div class="vc-card__head"><div style="min-width:0">${kindTag('atencion')}<h1>${producer ? esc(producer.name) : 'General (sin finca)'}</h1></div></div>${draftNote(draft)}
     ${producer ? agroContextHtml({producer, records: sel, at: today(), scope: sel.length ? 'suertes' : 'finca'}) : `<p class="vc-note">${icon('info')}<span>Atención general, sin finca: no se asocia a un productor ni a una suerte.</span></p>`}
     <p class="vc-muted vc-small">Registrá una atención por cualquier medio. No cuenta como visita de campo.${producer ? '' : ' Sin productor, el registro queda en el teléfono y solo se sincroniza si el servidor autoriza registros generales a tu perfil.'}</p>
     <section class="vc-fsec"><h3 class="vc-fsec__t">${icon('atencion')}Medio y fecha</h3>
@@ -156,24 +180,32 @@ export async function viewAttentionNew(params) {
       ${[['independiente', 'Independiente'], ['visita', 'Asociar a una visita existente'], ['despues', 'Vincular después']].map(([v, l], i) => `<label class="vc-radio"><input type="radio" name="assoc" value="${v}" ${i === 0 ? 'checked' : ''} ${v === 'visita' && !visits.length ? 'disabled' : ''}><span>${l}</span></label>`).join('')}
       <div data-assoc-visit hidden><label class="vc-field"><span>Visita</span><select data-visit>${visits.map(v => `<option value="${esc(v.id)}">Visita del ${fdate(v.startedAt)}</option>`).join('')}</select></label></div></fieldset>` : ''}
     ${producer ? planBlock() : ''}
-    <div class="vc-row-actions"><button class="vc-btn" type="button" onclick="history.back()">Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar atención</button></div></section>`);
+    <div class="vc-row-actions"><button class="vc-btn" type="button" data-cancel>Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-save>${icon('check')}Guardar atención</button></div></section>`);
+  const setMedium = m => $$('[data-medium]', el).forEach(b => { const on = b.dataset.medium === m; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-checked', String(on)); });
+  const medium = () => $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro';
   el.addEventListener('click', async e => {
-    const mb = e.target.closest('[data-medium]'); if (mb) { $$('[data-medium]', el).forEach(b => { b.setAttribute('aria-pressed', String(b === mb)); b.setAttribute('aria-checked', String(b === mb)); }); return; }
+    if (e.target.closest('[data-cancel]')) { void cancelForm(draft); return; }
+    const mb = e.target.closest('[data-medium]'); if (mb) { setMedium(mb.dataset.medium); draft.mark(); return; }
     if (!e.target.closest('[data-save]')) return;
     const text = $('[data-text]', el).value.trim(); if (!text) { toast('Escribí el tema o resumen'); $('[data-text]', el).focus(); return; }
-    const when = $('[data-when]', el).value, extra = {medium: $('[data-medium][aria-pressed="true"]', el)?.dataset.medium || 'Otro', attendedAt: fromLocalInput(when) || today()};
+    const when = $('[data-when]', el).value, extra = {medium: medium(), attendedAt: fromLocalInput(when) || today()};
     for (const i of $$('[data-x]', el)) if (i.value.trim()) extra[i.dataset.x] = i.value.trim();
     const assoc = $('input[name="assoc"]:checked', el)?.value || (visit || finding ? 'origen' : 'independiente');
     const linkVisit = assoc === 'visita' ? await store.get('visits', $('[data-visit]', el).value) : visit;
-    try {
-      const f = await M.createFollowup({kind: 'atencion', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text, extra: {...extra, association: assoc}, followup: producer ? readPlan(el) : null});
-      toast('Atención registrada'); location.hash = '#/seguimiento/' + f.id;
-    } catch (err) { toast(err.message, {kind: 'error'}); }
+    await once('atencion:' + draft.id, async () => { try {
+      // Una atención por teléfono u oficina no depende de dónde está el técnico; una «en campo» de hoy, sí.
+      if (extra.medium === 'Campo' && Math.abs(Date.now() - Date.parse(extra.attendedAt)) < 12 * 3600000 && !await placeConfirmed(ctx.explicit, 'la atención')) return;
+      const id = draft.rid('atencion'); draft.mark(); draft.flush();
+      const f = await M.createFollowup({id, kind: 'atencion', visit: linkVisit, finding, context: {producer}, lotKeys: readLots(el), text, extra: {...extra, association: assoc}, followup: producer ? readPlan(el) : null});
+      draft.done(); toast('Atención registrada'); location.hash = '#/seguimiento/' + f.id;
+    } catch (err) { toast(err.message, {kind: 'error'}); } }, e.target.closest('[data-save]'));
   });
   el.addEventListener('change', e => {
     if (e.target.matches('[data-plan-on]')) $('[data-plan-fields]', el).hidden = !e.target.checked;
     if (e.target.name === 'assoc') $('[data-assoc-visit]', el).hidden = e.target.value !== 'visita';
   });
+  draft.bind(el, {extra: () => ({medium: medium()}), restore: x => x.medium && setMedium(x.medium)});
+  bindDraftNote(el, draft, () => void viewAttentionNew(params));
 }
 
 /* ---------- Bloques de detalle (usados en la ficha del registro) ---------- */

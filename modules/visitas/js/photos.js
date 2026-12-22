@@ -11,17 +11,21 @@
 import {newId, all, getSetting} from './store.js';
 import {coverageIndex, photoBackupState, ownerKey} from './protection.js';
 import {latestFix, readOnce} from './geo.js';
+import {photoAvailability} from './photo-file.js';
 
 export const BACKUP_STATES = {local: 'Solo en el teléfono', exportada: 'En un respaldo descargado', confirmada: 'Respaldo confirmado',
   restaurada: 'Restaurada desde respaldo', 'no-disponible': 'No disponible en este dispositivo'};
 /* Estado de respaldo de una foto: se DERIVA de la evidencia local (registros de respaldos generados y comprobados) y
    ya no se escribe en la foto (1.6.1 F0-R1): comprobar o exportar un respaldo no cambia la foto, su revisión ni la cola.
    `refreshBackupIndex` se llama al cambiar de pantalla; `backupStateOf` es síncrono para la interfaz. */
-let backupCov = null;
+let backupCov = null, downloads = new Map();
 export async function refreshBackupIndex() {
   try { const [backups, owner] = await Promise.all([all('backups'), getSetting('deviceOwner', null)]); backupCov = coverageIndex(backups, ownerKey(owner)); } catch { backupCov = null; }
+  downloads = new Map((await all('syncState').catch(() => [])).filter(s => s.download).map(s => [s.key, s.download]));
   return backupCov;
 }
+/** Disponibilidad del archivo de una foto en este teléfono (síncrono; claves de AVAILABILITY en photo-file.js). */
+export const availabilityOf = p => photoAvailability(p, downloads.get('photos:' + p.id) || null);
 export const backupStateOf = p => photoBackupState(p, backupCov);
 /* Asociación de una lectura del teléfono a la foto (cuando la cámara no escribió GPS):
    - solo lecturas a ≤ 30 s de la captura (antes de abrir la cámara o al volver);

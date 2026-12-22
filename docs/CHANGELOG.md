@@ -2,6 +2,17 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.5 · Visitas de Campo 1.11.0 (candidata, sin publicar)
+
+- **Visitas 1.11.0 (MINOR): base segura y campo confiable (UX05 F0–F1).** Ver `docs/VISITAS_UX05_F0_F1.md`.
+  - **Ubicación:** el GPS reciente y confiable decide el destino. Lo fijado a mano vale 4 horas y, si contradice al GPS,
+    se confirma antes de guardar.
+  - **Registro:** un formulario crea un solo registro. Borradores en todos los formularios operativos.
+  - **Navegación:** Atrás cierra primero hojas, menús y visores. Las listas y el mapa vuelven como estaban.
+  - **Fotos:** reintentos con límite, motivo visible y «Reintentar». El archivo local nunca se descarta.
+  - **Compatibilidad:** entiende los formatos futuros sin escribirlos; cada envío identifica la versión del equipo.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
 ## Operación · 19-Dic-2026 · Visitas en producción (Zafra 2026/2027) · sin cambio de versión
 
 - Puesta en producción del backend de Visitas, sin cambios de código ni de versión (PR #84). Ver

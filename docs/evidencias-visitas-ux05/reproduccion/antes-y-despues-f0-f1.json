@@ -1,0 +1,255 @@
+{
+ "nota": "defectos.cjs con las dos versiones, mismos datos sintéticos (se omitió R8, factibilidad de copias, propia de F3). En 1.11.0, «hallazgo: 0» y «compromiso: 0» son correctos: la app pide elegir o confirmar el lugar antes de guardar.",
+ "1.10.0": {
+  "R1 destino guardado hace 82 días vs GPS en otra hacienda": {
+   "gpsEn": {
+    "farm": "125",
+    "key": "125|02",
+    "anchor": [
+     -85.829774,
+     11.499576
+    ]
+   },
+   "resuelto": {
+    "gps": "confiable",
+    "detected": "12502",
+    "targetFarm": "993",
+    "targetLot": "993|21",
+    "source": "manual",
+    "discrepancy": "farm"
+   },
+   "hallazgoCreado": {
+    "n": 1,
+    "farm": "993",
+    "lot": "993|21",
+    "gps": {
+     "lat": 11.499576699999999,
+     "lon": -85.829774
+    }
+   }
+  },
+  "R2 registros creados con dos toques a 40 ms (esperado 1)": {
+   "recomendacion": 1,
+   "hallazgo": 0,
+   "atencion": 1,
+   "visita": 2,
+   "compromiso": 1
+  },
+  "R3 Atrás con una hoja abierta": {
+   "antes": [
+    "#/registrar",
+    14
+   ],
+   "conHoja": [
+    "#/registrar",
+    14
+   ],
+   "hojasAbiertas": 1,
+   "trasAtras": "#/inicio",
+   "hojasTrasAtras": 1
+  },
+  "R4 contexto al volver": {
+   "prodAntes": {
+    "q": "san",
+    "filas": 17,
+    "y": 900
+   },
+   "prodDespues": {
+    "q": "",
+    "filas": 25,
+    "y": 0
+   },
+   "atencion": {
+    "avisoAlSalir": 0,
+    "textoAlVolver": ""
+   }
+  },
+  "R4b mapa al volver": {
+   "antes": {
+    "sel": "Suerte 05\ncódigo 99305",
+    "card": true,
+    "tiles": [
+     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17140"
+    ],
+    "head": "PANSACO · Cód. finca 993",
+    "labels": [
+     "S. 05",
+     "S. 01",
+     "S. 04",
+     "S. 06",
+     "S. 07"
+    ]
+   },
+   "despues": {
+    "sel": "Suerte 21\ncódigo 99321",
+    "card": true,
+    "tiles": [
+     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17138"
+    ],
+    "head": "PANSACO · Cód. finca 993",
+    "labels": [
+     "S. 21",
+     "S. 23",
+     "S. 22",
+     "S. 24",
+     "S. 18"
+    ]
+   }
+  },
+  "R5 descargas pedidas por ciclo para una ficha sin archivo en la nube (404)": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "R6 categoría, etiqueta y cuota agotada": {
+   "categoriaTrasQuitar": "malezas",
+   "original": {
+    "bytes": 4757939,
+    "sha": "ok",
+    "dim": "4000x3000"
+   },
+   "etiquetada": {
+    "bytes": 1179305,
+    "tipo": "image/jpeg",
+    "dim": "2048x1913"
+   },
+   "sync": {
+    "status": "error",
+    "error": "Almacenamiento de fotos originales lleno (límite de 8 GB). La foto queda guardada en el teléfono; avisá a la administración."
+   },
+   "fichaEnviada": false
+  },
+  "R7 el cliente 1.10.0 ante borrados de seguimientos/fotos hechos por una versión futura": {
+   "seguimientoBorradoVisible": true,
+   "fotoBorradaVisible": true
+  },
+  "errores de página": []
+ },
+ "1.11.0": {
+  "R1 destino guardado hace 82 días vs GPS en otra hacienda": {
+   "gpsEn": {
+    "farm": "125",
+    "key": "125|02",
+    "anchor": [
+     -85.829774,
+     11.499576
+    ]
+   },
+   "resuelto": {
+    "gps": "confiable",
+    "detected": "12502",
+    "targetFarm": "125",
+    "targetLot": "125|02",
+    "source": "gps",
+    "discrepancy": null
+   },
+   "hallazgoCreado": {
+    "n": 1,
+    "farm": "125",
+    "lot": "125|02",
+    "gps": {
+     "lat": 11.499576699999999,
+     "lon": -85.829774
+    }
+   }
+  },
+  "R2 registros creados con dos toques a 40 ms (esperado 1)": {
+   "recomendacion": 1,
+   "hallazgo": 0,
+   "atencion": 1,
+   "visita": 1,
+   "compromiso": 0
+  },
+  "R3 Atrás con una hoja abierta": {
+   "antes": [
+    "#/registrar",
+    14
+   ],
+   "conHoja": [
+    "#/registrar",
+    15
+   ],
+   "hojasAbiertas": 1,
+   "trasAtras": "#/registrar",
+   "hojasTrasAtras": 0
+  },
+  "R4 contexto al volver": {
+   "prodAntes": {
+    "q": "san",
+    "filas": 17,
+    "y": 900
+   },
+   "prodDespues": {
+    "q": "san",
+    "filas": 17,
+    "y": 900
+   },
+   "atencion": {
+    "avisoAlSalir": 0,
+    "textoAlVolver": "Texto largo escrito en campo"
+   }
+  },
+  "R4b mapa al volver": {
+   "antes": {
+    "sel": "Suerte 05\ncódigo 99305",
+    "card": true,
+    "tiles": [
+     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17140"
+    ],
+    "head": "PANSACO · Cód. finca 993",
+    "labels": [
+     "S. 05",
+     "S. 01",
+     "S. 04",
+     "S. 06",
+     "S. 07"
+    ]
+   },
+   "despues": {
+    "sel": "Suerte 05\ncódigo 99305",
+    "card": true,
+    "tiles": [
+     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/30652/17140"
+    ],
+    "head": "PANSACO · Cód. finca 993",
+    "labels": [
+     "S. 05",
+     "S. 01",
+     "S. 04",
+     "S. 06",
+     "S. 07"
+    ]
+   }
+  },
+  "R5 descargas pedidas por ciclo para una ficha sin archivo en la nube (404)": [
+   1,
+   0,
+   0,
+   0
+  ],
+  "R6 categoría, etiqueta y cuota agotada": {
+   "categoriaTrasQuitar": null,
+   "original": {
+    "bytes": 4781312,
+    "sha": "ok",
+    "dim": "4000x3000"
+   },
+   "etiquetada": {
+    "bytes": 1188549,
+    "tipo": "image/jpeg",
+    "dim": "2048x1913"
+   },
+   "sync": {
+    "status": "error",
+    "error": "Almacenamiento de fotos originales lleno (límite de 8 GB). La foto queda guardada en el teléfono; avisá a la administración."
+   },
+   "fichaEnviada": false
+  },
+  "R7 el cliente 1.10.0 ante borrados de seguimientos/fotos hechos por una versión futura": {
+   "seguimientoBorradoVisible": false,
+   "fotoBorradaVisible": false
+  },
+  "errores de página": []
+ }
+}

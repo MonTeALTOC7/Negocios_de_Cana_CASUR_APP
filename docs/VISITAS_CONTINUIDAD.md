@@ -4,6 +4,11 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
+> **Candidata en revisión (22-Dic-2026):** App Maestra 1.7.5 · Visitas **1.11.0** (UX05 F0–F1, base segura y campo
+> confiable). Sin publicar ni merge; producción sigue en 1.7.4 · 1.10.0. Ver `docs/VISITAS_UX05_F0_F1.md` (incluye
+> cómo revertir y cómo controlar equipos antiguos antes de escribir formatos nuevos) y la auditoría
+> `docs/VISITAS_UX05_AUDITORIA.md`.
+
 Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
 
 <details><summary>Historial de este encabezado</summary>

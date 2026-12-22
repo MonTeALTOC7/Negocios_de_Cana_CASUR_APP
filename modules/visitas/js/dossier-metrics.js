@@ -150,7 +150,8 @@ const reached = (r, kind, states, inP) => (r.history || []).some(h => h.state &&
  *  (vencidos, obligaciones vigentes, hallazgos sin cierre) describen el estado ACTUAL, no el del período: el historial
  *  no permite reconstruir con certeza un estado pasado y no se finge. */
 export function gestionKpis({visits = [], findings = [], followups = [], photos = []} = {}, period = periodRange('todo'), {day = R.today()} = {}) {
-  const inP = inPeriod(period), fu = followups.filter(f => !f.removedFromVisit && !f.deletedAt);
+  visits = visits.filter(R.isLive); findings = findings.filter(R.isLive); photos = photos.filter(R.isLive);
+  const inP = inPeriod(period), fu = followups.filter(R.isLive);
   const K = R.indicators({visits, findings, followups, photos}, {from: period.from || '', to: period.to || '9999-12-31', day});
   const pick = list => ({n: list.length, ids: list.map(x => x.id)});
   const V = visits.filter(v => inP(v.startedAt)), H = findings.filter(f => inP(f.observedAt)), P = photos.filter(p => inP(p.takenAt || p.addedAt));

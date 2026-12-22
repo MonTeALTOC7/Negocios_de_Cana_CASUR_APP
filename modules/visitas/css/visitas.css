@@ -1102,3 +1102,29 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
   .vc-report-wrap, .vc-main { display: block; }
 }
 @media (min-width: 700px) { .vc-report table { display: table; } }
+
+/* ---------- UX05 F0–F1: ubicación actual ≠ destino ≠ última suerte; borradores; confirmaciones ---------- */
+.vc-loc__k, .vc-dest small { display: block; font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: var(--ink-3); }
+.vc-dest { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 8px; min-width: 0; }
+.vc-dest > div { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.vc-dest b { font-size: .92rem; overflow-wrap: anywhere; }
+.vc-dest span { font-size: .78rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.vc-dest .vc-link { min-height: 44px; padding: 0 8px; }
+.vc-dest .vc-icon-btn { width: 44px; height: 44px; }
+.vc-near { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.vc-loc--rich .vc-loc__k, .vc-loc--rich .vc-dest small, .vc-loc--rich .vc-dest span { color: #C6DAE0; }
+.vc-loc--rich .vc-dest { border-top-color: rgba(255,255,255,.18); }
+.vc-loc--rich .vc-dest .vc-link, .vc-loc--rich .vc-dest .vc-icon-btn { color: #fff; background: none; }
+.vc-ask { display: grid; gap: 8px; margin-top: 12px; }
+.vc-ask .vc-btn { height: auto; min-height: 52px; padding: 8px 14px; justify-content: flex-start; text-align: left; white-space: normal; }
+.vc-ask .vc-btn small { display: block; font-weight: 500; opacity: .85; }
+.vc-ask__dl { display: grid; gap: 6px; margin: 8px 0 0; }
+.vc-ask__dl div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+.vc-ask__dl dt { color: var(--ink-3); font-size: .82rem; } .vc-ask__dl dd { margin: 0; font-weight: 600; }
+.vc-draft { align-items: center; margin-bottom: 8px; } .vc-draft > span { flex: 1; min-width: 0; }
+.vc-unavail { margin: 6px 0 8px; padding-left: 18px; font-size: .84rem; }
+.vc-filters .vc-link { min-height: 36px; border: 0; background: none; color: var(--p6); padding: 0 8px; }
+.vc-link[hidden] { display: none; }
+[aria-busy="true"].vc-btn { opacity: .6; }
+[data-drafts]:empty { display: none; }
+@media (max-width: 560px) { [data-draft-id] { flex-wrap: wrap; } [data-draft-id] .vc-item__body { flex: 1 1 100%; } [data-draft-id] .vc-btn { flex: 1; } }

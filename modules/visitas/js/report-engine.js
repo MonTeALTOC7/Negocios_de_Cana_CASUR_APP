@@ -73,9 +73,10 @@ export function chronologyTable(events, {order = 'asc', empty = ''} = {}) {
 const CREATED = {recomendacion: 'Recomendación emitida', solicitud: 'Solicitud recibida', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'};
 /** Cronología de una visita: inicio, hallazgos, registros y su gestión, evidencias y cierre. */
 export function visitEvents({visit, findings = [], followups = [], photos = [], kindLabel = k => k, stateLabel = (k, s) => s}) {
+  photos = photos.filter(p => !p.deletedAt); findings = findings.filter(f => !f.deletedAt);   // lo eliminado no se informa
   const ev = [{at: visit.startedAt, label: 'Inicio de la visita'}];
   for (const f of findings) ev.push({at: f.observedAt, label: 'Hallazgo registrado', text: f.categoryLabel || '', note: f.lotLabel || ''});
-  for (const x of followups.filter(x => !x.removedFromVisit)) {
+  for (const x of followups.filter(x => !x.removedFromVisit && !x.deletedAt)) {
     ev.push({at: x.attendedAt || x.createdAt, label: CREATED[x.kind] || kindLabel(x.kind), text: x.text || ''});
     for (const h of (x.history || []).slice(1)) ev.push({at: h.at, label: `${kindLabel(x.kind)}: ${stateLabel(x.kind, h.state)}`, note: h.note || '', by: h.by || ''});
     for (const h of x.followup?.history || []) ev.push({at: h.at, label: `Seguimiento ${h.action}`, note: [h.dueDate ? 'para el ' + fdate(h.dueDate) : '', h.reason || h.note || ''].filter(Boolean).join(' · ')});

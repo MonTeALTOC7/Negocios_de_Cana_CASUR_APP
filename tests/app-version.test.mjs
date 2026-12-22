@@ -29,7 +29,7 @@ test("Maestro de Suertes muestra V1.8.3 de forma consistente sin alterar otros m
   assert.match(registry, /name: 'Maestro de Suertes'[\s\S]*?version: 'V1\.8\.3'/);
   assert.match(productionVersion, /^V1\.8\.3 CASUR/m);
   assert.equal(productionPackage.version, "1.8.3");
-  assert.match(index, /id="appVersion">v1\.7\.5</);
+  assert.match(index, /id="appVersion">v1\.7\.6</);
   assert.match(versions, /tch: '2\.8\.1'/);
 });
 

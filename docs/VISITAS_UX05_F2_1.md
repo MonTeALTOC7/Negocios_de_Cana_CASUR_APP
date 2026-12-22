@@ -71,7 +71,7 @@ bloquea el envío.
 | Prueba | Resultado |
 |---|---|
 | Release Gate local (mismos pasos que GitHub), contra `main` | Aprobado |
-| Pruebas unitarias y de la App Maestra | 349 de 349, ninguna omitida |
+| Pruebas unitarias y de la App Maestra | 350 de 350, ninguna omitida |
 | Servidor aislado: Worker, permisos y PostgreSQL locales | 198 de 198, ninguna omitida |
 | 20 suites de navegador | 469 de 469. La nueva, `qa-visitas-ux05-f2`, tiene 41 |
 | Convivencia, actualización y reversión con 1.10.0 (publicada) | 15 de 15 |
@@ -81,9 +81,17 @@ bloquea el envío.
 
 El Release Gate de GitHub solo se activa en PR hacia `main`; por eso aquí se informa el local.
 
-**Un fallo intermitente.** La prueba existente «refresh tardío después de cerrar sesión» (`visitas-f0r1-chromium`) falló una vez
-mientras corrían otras suites a la vez. Depende de tiempos de 250 a 800 ms. Pasó en todas las repeticiones siguientes y no se
-modificó. No se demostró la causa; la explicación más probable es la carga de la máquina.
+**Fallo intermitente de cierre de sesión: causa demostrada y corregida.** Era un defecto de la prueba, no de la app.
+
+- **Causa.** Iniciar sesión programa sola una sincronización a los 300 ms. La prueba abría una segunda pestaña y después
+  preparaba la carrera. Si abrirla tardaba más de 300 ms, la cola ya se había enviado, no quedaba nada que renovar y el
+  ciclo terminaba bien.
+- **Evidencia.** Al retrasar la segunda pestaña 400 ms, falla siempre. De 54 ejecuciones con traza, las 5 con el resultado
+  fallido tenían el envío automático terminado antes; en las 49 correctas no había ocurrido.
+- **La app se probó aparte.** Se cerró la sesión en 88 instantes distintos del ciclo, desde la misma pestaña y desde otra. En
+  ninguno revivió la sesión, se enviaron datos después ni se vació la cola pendiente.
+- **Corrección.** La prueba espera a que la petición esté en vuelo, no un tiempo fijo. Se agregó otra que cierra la sesión en
+  cada una de las 5 fases, desde ambas pestañas. Pasaron 36 de 36 bajo carga, y fallan si se quita la protección.
 
 **Pruebas que cambiaron de expectativa**, porque cambió el comportamiento:
 

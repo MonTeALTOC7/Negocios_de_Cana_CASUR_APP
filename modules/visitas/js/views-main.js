@@ -13,11 +13,12 @@ import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, F
 import * as R from './rules.js';
 import {civilDate, civilToday, civilAddDays, civilParts} from './dates.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
-import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, planTag, bindLinks, agroContextHtml, stateLabel, changesHtml} from './components.js';
+import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, linksHtml, goneTag, planTag, bindLinks, agroContextHtml, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
 import {replaceUrl} from './nav.js';
 import {once, stateGuard, openDraft, draftNote, bindDraftNote, resumeHash} from './drafts.js';
 import {openLocation, saveWithCompare, gpsKept} from './views-edit.js';
+import {openRemove} from './views-trash.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
 import {originalSha, originalSize, AVAILABILITY} from './photo-file.js';
@@ -215,7 +216,7 @@ export async function viewHome() {
   catch (e) { $('[data-kpis]', el).outerHTML = errorCard('No se pudieron leer los registros de este teléfono', e); return; }
   const render = per => {
     const from = since(per), inP = iso => !!iso && civilDate(iso) >= from;
-    const visits = data.visits.filter(v => inP(v.startedAt)), field = data.findings.filter(f => !f.visitId && inP(f.observedAt)), photos = data.photos.filter(p => inP(p.takenAt || p.addedAt));
+    const visits = data.visits.filter(v => inP(v.startedAt)), field = data.findings.filter(f => (!f.visitId || data.goneVisits.has(f.visitId)) && inP(f.observedAt)), photos = data.photos.filter(p => inP(p.takenAt || p.addedAt));
     const attended = M.attendedProducers({visits, findings: data.findings.filter(f => inP(f.observedAt)), photos});
     const K = R.indicators(data, {from});
     const empty = !data.visits.length && !data.findings.length && !data.photos.length && !data.followups.length;
@@ -266,10 +267,9 @@ const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', 
 const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo'), context = contextOf(params);   // destino explícito de la pantalla de origen
-  let finding = editing ? await store.get('findings', editing) : null;
-  if (editing && !finding) throw Error('El hallazgo no existe en este teléfono.');
+  let finding = editing ? await M.getLive('findings', editing, 'El hallazgo no existe en este teléfono.') : null;
   let visit = finding?.visitId ? await store.get('visits', finding.visitId) : null;
-  const intoVisit = !finding && params.get('visita') ? await store.get('visits', params.get('visita')) : null;   // registrar dentro de una visita formal
+  const intoVisit = !finding && params.get('visita') ? await M.getLive('visits', params.get('visita'), 'La visita no existe en este teléfono.') : null;   // registrar dentro de una visita formal
   const favs = await store.getSetting('favorites', DEFAULT_FAVORITES), recents = await store.getSetting('recentCats', []);
   const el = mount(`<section class="vc-ctx" data-target></section>
     <section class="vc-card" data-cats-card ${finding ? 'hidden' : ''}></section><section data-form></section>`);
@@ -460,7 +460,7 @@ export function retroNote(visit, record, at) {
 
 /* ---------- Hallazgo ---------- */
 export async function viewFinding(id) {
-  const f = await store.get('findings', id); if (!f || f.deletedAt) throw Error('El hallazgo no existe o fue eliminado.');
+  const f = await M.getLive('findings', id, 'El hallazgo no existe en este teléfono.');
   const visit = f.visitId ? await store.get('visits', f.visitId) : null, rec = f.record || M.recordOf(visit, f.lotKey), cat = category(f.category), p = M.producerOf(f);
   const fus = await M.liveBy('followups', 'findingId', f.id);
   const details = filledDetails(f.category, f.details), allPh = await M.liveBy('photos', 'findingId', f.id);
@@ -468,14 +468,14 @@ export async function viewFinding(id) {
     <section class="vc-card vc-fhead" style="${famVars(f.category)}"><div class="vc-card__head">${familyBadge(f.category)}<span class="vc-chips">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
       <h1>${p ? `${esc(p.name)} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</h1>
       <p class="vc-muted">${fdt(f.observedAt)} · ${f.gps?.source === 'device' ? `ubicación del teléfono ±${f.gps.accuracy} m` : 'sin ubicación GPS'}${f.severity?.source === 'tecnico' ? ` · Severidad evaluada ${esc(f.severity.value)}` : ''}${f.author ? ' · ' + esc(f.author) : ''}</p>
-      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a></span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
+      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
         ${!f.visitId ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify ${p ? 'hidden' : ''}>Identificar hacienda y suerte</button>` : ''}</p>
       ${linksHtml({visit, allowVisit: true})}
       ${retroNote(visit, rec, f.observedAt)}
       ${p ? agroContextHtml({producer: p, records: rec ? [rec] : [], at: f.observedAt, scope: f.lotKey ? 'suertes' : 'finca', histNote: false}) : ''}
       ${rec ? `<div class="vc-chips" style="margin:10px 0 0">${phenologyHtml(rec, f.observedAt, f.phenology?.corrected)}</div>` : ''}
       ${gpsKept('findings', f)}
-      <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn" href="#/registrar?hallazgo=${esc(f.id)}">${icon('edit')}Ampliar o editar</a>${p ? `<button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button>` : ''}<button class="vc-btn vc-btn--primary" type="button" data-card-img>${icon('report')}Ficha de seguimiento</button><a class="vc-btn" href="#/informe/hallazgo/${esc(f.id)}">${icon('print')}Informe</a></div></section>
+      <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn" href="#/registrar?hallazgo=${esc(f.id)}">${icon('edit')}Ampliar o editar</a>${p ? `<button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button>` : ''}<button class="vc-btn vc-btn--primary" type="button" data-card-img>${icon('report')}Ficha de seguimiento</button><a class="vc-btn" href="#/informe/hallazgo/${esc(f.id)}">${icon('print')}Informe</a><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2><span class="vc-secnum">1</span>Lo observado</h2></div>
       ${f.observation ? longText(f.observation, {label: 'Observación'}) : '<p class="vc-muted">Sin observación escrita.</p>'}
       ${f.diagnosis ? longText(f.diagnosis, {label: 'Diagnóstico', cls: 'vc-prose vc-diag', lead: 'Diagnóstico o hipótesis:'}) : ''}
@@ -487,7 +487,7 @@ export async function viewFinding(id) {
       ${p ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--soft" href="#/seguimiento/nuevo?tipo=recomendacion&hallazgo=${esc(f.id)}">${icon('plus')}Recomendación</a><a class="vc-btn" href="#/seguimiento/nuevo?tipo=solicitud&hallazgo=${esc(f.id)}">${icon('clipboard')}Solicitud</a><a class="vc-btn" href="#/seguimiento/nuevo?tipo=compromiso&hallazgo=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : '<p class="vc-muted vc-small">Identificá la hacienda para registrar recomendaciones.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2><span class="vc-secnum">3</span>Estado del hallazgo y cronología</h2><span class="vc-muted vc-small">Seguimiento y verificación son opcionales</span></div>
       <div class="vc-grid2"><label class="vc-field"><span>Estado del hallazgo</span><select data-state>${stateOptions('hallazgo', f.status).map(s => `<option ${s === stateOf('hallazgo', f.status) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota</span><textarea data-note rows="1" placeholder="Opcional"></textarea></label></div>
-      <div class="vc-row-actions"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button><button class="vc-btn vc-btn--primary" type="button" data-apply>Registrar estado</button></div>
+      <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-apply>Registrar estado</button></div>
       ${p ? planHtml(f) : ''}
       <p class="vc-label" style="margin-top:12px">Cronología</p>${chronologyHtml(f, {followups: fus, photos: allPh})}${changesHtml('findings', f)}</section>
     <p class="vc-syncline" data-sync="findings:${esc(f.id)}"></p>
@@ -505,7 +505,7 @@ export async function viewFinding(id) {
     if (e.target.closest('[data-move-open]')) { await openLocation('findings', f.id); return; }
     if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await refresh(); } }
     if (e.target.closest('[data-apply]')) { const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await once('estado:' + f.id, async () => { await M.setFindingState(f.id, st, note); draft.done(); toast('Estado registrado'); await refresh(); }, e.target.closest('[data-apply]')); }
-    if (e.target.closest('[data-delete]')) { await once('borrar:' + f.id, () => M.softDeleteFinding(f.id)); draft.done(); location.hash = '#/gestion?k=hallazgos'; toast('Hallazgo eliminado (sus fotos se conservan)', {actions: [{label: 'Deshacer', run: async () => { await M.restoreFinding(f.id); location.hash = '#/hallazgo/' + f.id; }}]}); }
+    if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'findings', id: f.id}], {after: async () => { draft.done(); location.hash = f.visitId && R.isLive(visit) ? '#/visita/' + f.visitId : '#/gestion?k=hallazgos'; }}); return; }
     if (e.target.closest('[data-card-img]')) { const btn = e.target.closest('[data-card-img]'); btn.disabled = true; try { await showFollowupSheet(f.id); } finally { btn.disabled = false; } }
   });
 }
@@ -513,7 +513,7 @@ export async function viewFinding(id) {
 /** Ficha de seguimiento técnico (imagen) de un hallazgo: se abre desde el hallazgo y desde los registros vinculados a él. */
 export async function showFollowupSheet(findingId) {
   try {
-    const f = await store.get('findings', findingId); if (!f || f.deletedAt) throw Error('El hallazgo no existe o fue eliminado.');
+    const f = await M.getLive('findings', findingId, 'El hallazgo no existe en este teléfono.');
     const visit = f.visitId ? await store.get('visits', f.visitId) : null, rec = f.record || M.recordOf(visit, f.lotKey), cat = category(f.category), p = M.producerOf(f);
     const fus = await M.liveBy('followups', 'findingId', f.id), photos = await M.liveBy('photos', 'findingId', f.id);
     const lots = visit?.masterSnapshot ? snapshotLotCodes(visit.masterSnapshot) : rec ? [rec.identity.lotCode] : [];
@@ -528,7 +528,7 @@ export async function showFollowupSheet(findingId) {
 
 /* ---------- Evidencia (una foto): identificar, comentar, etiquetar, compartir, convertir en hallazgo ---------- */
 export async function viewEvidenceItem(id, params = new URLSearchParams()) {
-  let photo = await store.get('photos', id); if (!photo || photo.deletedAt) throw Error(photo ? 'La fotografía fue eliminada.' : 'La fotografía no existe en este teléfono.');
+  let photo = await M.getLive('photos', id, 'La fotografía no existe en este teléfono.');
   const avail = photo.blob ? null : await SY.availabilityOf(photo), av = AVAILABILITY[avail];
   const group = (params.get('grupo') || '').split(',').filter(Boolean);
   const finding = photo.findingId ? await store.get('findings', photo.findingId) : null, visit = photo.visitId ? await store.get('visits', photo.visitId) : null;
@@ -542,7 +542,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original">` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
       <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)</p>
       ${av ? `<p class="vc-note ${avail === 'por-descargar' || avail === 'solo-origen' ? '' : 'vc-note--warn'}" data-avail="${avail}">${icon(av.retry ? 'alert' : 'info')}<span>${esc(av.label)}.${photo.thumb ? ' Se muestra la miniatura.' : ''}</span>${av.retry ? '<button class="vc-btn vc-btn--sm" type="button" data-retry-photo>Reintentar</button>' : ''}</p>` : ''}
-      ${linked ? `<p class="vc-origin-line">${icon('info')}<span>Vinculada a ${finding ? `<a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : followup ? `<a class="vc-link" href="#/seguimiento/${esc(followup.id)}">${esc(KIND[followup.kind].label)}</a>` : `<a class="vc-link" href="#/visita/${esc(visit.id)}">la visita del ${fdate(visit.startedAt)}</a>`}</span></p>` : ''}
+      ${linked ? `<p class="vc-origin-line">${icon('info')}<span>Vinculada a ${finding ? `<a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : followup ? `<a class="vc-link" href="#/seguimiento/${esc(followup.id)}">${esc(KIND[followup.kind].label)}</a>` : `<a class="vc-link" href="#/visita/${esc(visit.id)}">la visita del ${fdate(visit.startedAt)}</a>`}${goneTag(finding || followup || visit)}</span></p>` : ''}
     </section>
     <section class="vc-card vc-form" data-autosave>
       ${p ? `<div class="vc-target"><span class="vc-item__ic">${icon('pin')}</span><div class="vc-target__body"><strong>${esc(p.name)}</strong><span class="vc-muted">${photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}` : 'Finca completa'}</span></div><button class="vc-btn vc-btn--sm" type="button" data-move-open>Corregir</button></div>${gpsKept('photos', photo)}` : ''}
@@ -555,7 +555,8 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
-      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
+      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el); void paintSync(el);
@@ -577,13 +578,14 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   view.cleanup.push(() => { view.flush = null; });
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-move-open]')) { await openLocation('photos', id); return; }
+    if (e.target.closest('[data-delete]')) { await openRemove([{store: 'photos', id}], {after: async () => { const live = [[finding, 'hallazgo'], [followup, 'seguimiento'], [visit, 'visita']].find(([r]) => R.isLive(r)); location.hash = live ? `#/${live[1]}/${live[0].id}` : '#/evidencias'; }}); return; }
     if (e.target.closest('[data-open]') && photo.blob) openViewer([photo], 0, {visit, findingFor: () => finding, author: finding?.author});
     const rt = e.target.closest('[data-retry-photo]');
     if (rt) { await once('foto:' + id, async () => { const x = await SY.retryDownloads([id]); toast((await store.get('photos', id))?.blob ? 'Fotografía descargada' : x.status === 'offline' ? 'Sin conexión: probá de nuevo cuando haya señal' : AVAILABILITY[await SY.availabilityOf(photo)]?.label || 'No se pudo descargar'); }, rt); await refresh(); return; }
     if (e.target.closest('[data-identify]')) {
       const c = await chooseTarget({title: 'Hacienda y suerte de la foto'}); if (!c?.farmCode) return;
       await view.flush?.(); const ctx = await M.contextFor(c.farmCode, c.lotKey);
-      await store.update('photos', id, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
+      await M.alter('photos', id, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
       toast('Evidencia identificada'); await refresh(); return;
     }
     const vb = e.target.closest('[data-variant]');
@@ -619,9 +621,10 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
         const cur = await store.get('photos', id); if (cur?.findingId) return {id: cur.findingId};   // ya convertida: se abre el mismo hallazgo
         const ctx = p ? {producer: p, lotKey: photo.lotKey, record: photo.record, dataVersion: photo.dataVersion} : null;
         const exact = String(photo.location?.source || '').startsWith('device') && !photo.location.approximate;   // la ubicación de cámara (EXIF) queda en la foto
-        const made = await M.createFinding({id: fromPhoto, context: ctx, categoryId: catId, observation: photo.caption || '', observedAt: photo.takenAt || photo.addedAt, draft: !p,
+        const old = await store.get('findings', fromPhoto);   // si el hallazgo anterior de esta foto está en la papelera, se crea uno nuevo
+        const made = await M.createFinding({id: old && !R.isLive(old) ? store.newId('hallazgo') : fromPhoto, context: ctx, categoryId: catId, observation: photo.caption || '', observedAt: photo.takenAt || photo.addedAt, draft: !p,
           gpsFix: exact ? {lat: photo.location.lat, lon: photo.location.lon, accuracy: photo.location.accuracy, at: photo.location.at || photo.takenAt} : null});
-        await store.update('photos', id, x => x.findingId === made.id ? null : {...x, findingId: made.id, updatedAt: new Date().toISOString(), rev: (x.rev || 0) + 1});
+        await M.alter('photos', id, x => x.findingId === made.id ? null : {...x, findingId: made.id, updatedAt: new Date().toISOString(), rev: (x.rev || 0) + 1});
         return made;
       }, e.target.closest('[data-to-finding]'));
       if (!f) return;

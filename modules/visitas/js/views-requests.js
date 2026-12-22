@@ -23,9 +23,9 @@ const MEDIUM_ICON = {Campo: 'pin', Oficina: 'office', 'Teléfono': 'phone', What
 const today = () => new Date().toISOString();
 /** Productor y suertes del registro: los del hallazgo, la visita o la atención de origen; si no, el destino actual o elegido. */
 async function originContext(params, {allowGeneral = false, title}) {
-  const finding = params.get('hallazgo') ? await store.get('findings', params.get('hallazgo')) : null;
-  const visit = params.get('visita') ? await store.get('visits', params.get('visita')) : finding?.visitId ? await store.get('visits', finding.visitId) : null;
-  const attention = params.get('atencion') ? await store.get('followups', params.get('atencion')) : null;
+  const finding = params.get('hallazgo') ? await M.getLive('findings', params.get('hallazgo')) : null;
+  const visit = params.get('visita') ? await M.getLive('visits', params.get('visita')) : finding?.visitId ? await store.get('visits', finding.visitId) : null;
+  const attention = params.get('atencion') ? await M.getLive('followups', params.get('atencion')) : null;
   let producer = finding?.producer || visit?.producer || attention?.producer || null, lotKeys = finding?.lotKey ? [finding.lotKey] : visit?.lotKeys?.length === 1 ? [...visit.lotKeys] : attention?.lotKeys || (attention?.lotKey ? [attention.lotKey] : []);
   let explicit = null;   // destino elegido por el técnico (no heredado de un registro ni tomado del GPS)
   if (!producer && !(attention && allowGeneral) && params.get('general') !== '1') {

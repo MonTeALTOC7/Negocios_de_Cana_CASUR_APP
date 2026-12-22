@@ -2,6 +2,18 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.7 · Visitas de Campo 1.13.0 (candidata, sin publicar)
+
+- **Visitas 1.13.0 (MINOR): eliminar y recuperar (UX05 F2.3).** Ver `docs/VISITAS_UX05_F2_3.md`.
+  - **Eliminar y recuperar** visitas, hallazgos, recomendaciones, solicitudes, compromisos, atenciones y fotos. Lo asociado se
+    conserva, salvo que se marque. Se guarda todo o nada.
+  - **Papelera** en Datos y respaldos, con quién, cuándo y por qué. No libera espacio.
+  - **Selección múltiple** en Gestión, Evidencias, Visitas y Papelera, con «Ver parecidos» para revisar duplicados.
+  - **Permiso:** autor o administrador, controlado en la app.
+  - Lo eliminado no reaparece solo si otro equipo lo editó: se pregunta y no se pierde lo escrito.
+  - La anulación de reservas y entregas se puede deshacer.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
 ## App Maestra 1.7.6 · Visitas de Campo 1.12.0 (candidata, sin publicar)
 
 - **Visitas 1.12.0 (MINOR): corregir registros existentes (UX05 F2.1).** Ver `docs/VISITAS_UX05_F2_1.md`.

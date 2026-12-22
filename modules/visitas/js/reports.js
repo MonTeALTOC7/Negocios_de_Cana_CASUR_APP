@@ -17,10 +17,13 @@ import * as D from './dossier-metrics.js';
 import {correctionNote} from './changes.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
 let O = E.DEFAULT_OPTIONS;
+/* Visitas en la papelera: sus hallazgos y seguimientos siguen vigentes y se informan como registros de campo. */
+let GONE = new Set();
+const inVisit = x => !!x.visitId && !GONE.has(x.visitId);
 /** Lo eliminado no aparece en ningún informe ordinario ni exportación, aunque la pantalla lo entregue por error. */
 const LISTS = ['visits', 'findings', 'followups', 'photos', 'followPhotos', 'derived'];
 export const liveData = d => { const out = {...d}; for (const k of LISTS) if (Array.isArray(out[k])) out[k] = out[k].filter(R.isLive); if (out.all) out.all = liveData(out.all); return out; };
-export function renderReport(build, data, opts) { const prev = O; O = E.normalizeOptions(opts); try { return build(liveData(data)); } finally { O = prev; } }
+export function renderReport(build, data, opts) { const prev = O, was = GONE; O = E.normalizeOptions(opts); GONE = data.goneVisits || GONE; try { return build(liveData(data)); } finally { O = prev; GONE = was; } }
 const isOverdue = r => R.isOverdue(r);
 const st = x => esc(isOverdue(x) ? 'Vencido' : stateOf(x.kind, x.state));
 const dueCell = x => R.dueOf(x) ? fdate(R.dueOf(x)) : R.requiredDateOf(x) ? 'Requerida ' + fdate(R.requiredDateOf(x)) : '—';
@@ -100,7 +103,7 @@ function histHtml(visit, lots, current, currentVersion) {
 }
 /** Si la ubicación se corrigió después, el informe lo dice (dónde estaba y por qué). */
 const correction = (storeName, r) => { const t = correctionNote(storeName, r); return t ? `<p class="vc-report__note" data-correction>${esc(t)}</p>` : ''; };
-const origin = x => x.visitId ? 'Visita formal' : 'Hallazgo de campo';
+const origin = x => inVisit(x) ? 'Visita formal' : 'Hallazgo de campo';
 const pname = x => x.producer?.name || x.producerName || 'Sin identificar';
 function findingBlock(f, followups, photos) {
   const ph = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)), det = filledDetails(f.category, f.details), linked = followups.filter(x => x.findingId === f.id && R.isLive(x));
@@ -113,7 +116,7 @@ function findingBlock(f, followups, photos) {
 /** Hallazgo individual (de visita o de campo) con su seguimiento y evidencias antes/después. */
 export function findingReportHtml({finding: f, visit = null, followups, photos, followPhotos = [], features = []}) {
   const rec = f.record || snapshotRecordOf(visit?.masterSnapshot, f.lotKey), c = rec ? agroCard(rec, f.observedAt) : null;
-  return `<article class="${E.docClass(O)}">${header(`${f.visitId ? 'Hallazgo de visita formal' : 'Hallazgo de campo'} · ${category(f.category).label}`, [`${pname(f)}${f.producer?.code ? ' · Hacienda ' + f.producer.code : ''}`, [f.lotKey ? `Suerte ${lotNum(f.lotKey)}${rec ? ' · código ' + rec.identity.lotCode : ''}` : 'Finca completa', `${fdate(f.observedAt)} ${ftime(f.observedAt)}`, f.author ? `Técnico: ${f.author}` : ''].filter(Boolean).join(' · ')])}
+  return `<article class="${E.docClass(O)}">${header(`${inVisit(f) ? 'Hallazgo de visita formal' : 'Hallazgo de campo'} · ${category(f.category).label}`, [`${pname(f)}${f.producer?.code ? ' · Hacienda ' + f.producer.code : ''}`, [f.lotKey ? `Suerte ${lotNum(f.lotKey)}${rec ? ' · código ' + rec.identity.lotCode : ''}` : 'Finca completa', `${fdate(f.observedAt)} ${ftime(f.observedAt)}`, f.author ? `Técnico: ${f.author}` : ''].filter(Boolean).join(' · ')])}
     ${O.map && features.length && rec ? E.farmMapSvg(features, {highlight: new Set([rec.identity.lotCode]), labels: new Map([[rec.identity.lotCode, rec.identity.lot]]), points: mapPoints({findings: [f], photos: [...photos, ...followPhotos]})}) : ''}
     ${c ? `<p>${esc([c.variety ? 'Variedad ' + c.variety : '', c.age !== null ? 'Edad ' + ageLabel(c.age) : '', c.area !== null ? fnum(c.area) + ' ha' : '', c.irrigation, f.phenology?.corrected || c.phenology?.stage ? `${f.phenology?.corrected || c.phenology.stage} (${f.phenology?.corrected ? 'corregida en campo' : 'probable por edad'})` : ''].filter(Boolean).join(' · '))}</p>` : ''}
     <h2>1 · Observado</h2>${findingBlock(f, followups, photos)}
@@ -193,11 +196,11 @@ export function producerReportHtml({farm, records, version = {}, visits, finding
     registros del alcance (sin recortar por fecha) para los indicadores; las tablas usan lo del período. */
 export function periodReportHtml({from, to, visits, findings, followups, photos = [], byTechnician = false, all = null, applied = []}) {
   const period = D.periodRange('rango', {from, to}), scope = all || {visits, findings, followups, photos};
-  const field = findings.filter(f => !f.visitId), K = R.indicators(scope, {from, to});
+  const field = findings.filter(f => !inVisit(f)), K = R.indicators(scope, {from, to});
   const byCat = Object.entries(findings.reduce((a, f) => (a[f.category] = (a[f.category] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1]);
   const pend = [...scope.followups, ...scope.findings, ...scope.visits].filter(R.isRealPending);
   const tech = () => { const m = new Map(), add = (who, k) => { const key = who || 'Sin técnico indicado'; const o = m.get(key) || {visitas: 0, campo: 0, visita: 0, seguimientos: 0}; o[k]++; m.set(key, o); };
-    visits.forEach(v => add(v.author?.name, 'visitas')); findings.forEach(f => add(f.author, f.visitId ? 'visita' : 'campo'));
+    visits.forEach(v => add(v.author?.name, 'visitas')); findings.forEach(f => add(f.author, inVisit(f) ? 'visita' : 'campo'));
     followups.forEach(f => (f.history || []).slice(1).filter(h => civilDate(h.at) >= from && civilDate(h.at) <= to).forEach(h => add(h.by, 'seguimientos')));
     return `<h2>Gestión por técnico</h2><table><thead><tr><th>Técnico</th><th>Visitas formales</th><th>Hallazgos en visitas</th><th>Hallazgos de campo</th><th>Seguimientos registrados</th></tr></thead><tbody>${[...m].map(([k, o]) => row(esc(k), o.visitas, o.visita, o.campo, o.seguimientos)).join('')}</tbody></table>
       <p class="vc-report__note">Actividad técnica registrada; no es una medida de productividad agrícola ni una clasificación de productores.</p>`; };
@@ -205,7 +208,7 @@ export function periodReportHtml({from, to, visits, findings, followups, photos 
     ${gestionBlock(D.gestionKpis(scope, period), 'Indicadores del período · actividad registrada')}
     ${byTechnician ? tech() : ''}
     ${situationTable(D.agronomicSituation(findings, scope.followups))}
-    ${byCat.length ? `<h2>Hallazgos por categoría y origen</h2><table><thead><tr><th>Categoría</th><th>En visitas formales</th><th>De campo</th></tr></thead><tbody>${byCat.map(([c]) => row(esc(category(c).label), findings.filter(f => f.category === c && f.visitId).length, findings.filter(f => f.category === c && !f.visitId).length)).join('')}</tbody></table>` : ''}
+    ${byCat.length ? `<h2>Hallazgos por categoría y origen</h2><table><thead><tr><th>Categoría</th><th>En visitas formales</th><th>De campo</th></tr></thead><tbody>${byCat.map(([c]) => row(esc(category(c).label), findings.filter(f => f.category === c && inVisit(f)).length, findings.filter(f => f.category === c && !inVisit(f)).length)).join('')}</tbody></table>` : ''}
     ${visits.length ? `<h2>Visitas formales</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suertes</th><th>Hallazgos</th><th>Técnico</th></tr></thead><tbody>${[...visits].sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map(v => row(fdate(v.startedAt), esc(v.producer.name), esc(v.scope === 'finca' ? 'Finca completa' : v.lotKeys.map(lotNum).join(', ')), findings.filter(f => f.visitId === v.id).length, esc(v.author?.name || '—'))).join('')}</tbody></table>` : ''}
     ${field.length ? `<h2>Hallazgos de campo (sin visita formal)</h2><table><thead><tr><th>Fecha</th><th>Productor</th><th>Suerte</th><th>Categoría</th><th>Estado</th><th>Técnico</th></tr></thead><tbody>${[...field].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => row(fdate(f.observedAt), esc(pname(f)), esc(lotNum(f.lotKey) || 'Finca'), esc(category(f.category).label), esc(stateOf('hallazgo', f.status)), esc(f.author || '—'))).join('')}</tbody></table>` : ''}
     ${supplyTable(scope.followups.filter(f => f.kind === 'solicitud' && civilDate(f.createdAt) >= from && civilDate(f.createdAt) <= to))}
@@ -227,7 +230,7 @@ export function pendingReportHtml({followups, findings, visits = [], mode = 'tod
 /** Evidencias fotográficas de un período, por productor y origen. */
 export function evidenceReportHtml({from, to, photos, applied = []}) {
   const groups = Object.entries(photos.reduce((a, p) => { const k = p.producer?.name || 'Sin identificar'; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => a[0].localeCompare(b[0]));
-  const kind = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida';
+  const kind = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : inVisit(p) ? 'Visita formal' : 'Evidencia rápida';
   return `<article class="${E.docClass(O)}">${header('Evidencias fotográficas', [`Del ${fdate(from)} al ${fdate(to)}`, applied.length ? 'Filtros: ' + applied.join(' · ') : '', `${photos.length} fotografías originales`])}
     ${groups.map(([name, list]) => `<h2>${esc(name)}</h2>${photoGrid(list, p => [kind(p), p.lotKey ? 'Suerte ' + lotNum(p.lotKey) : ''].filter(Boolean).join(' · '))}`).join('') || '<p>Sin fotografías en el período.</p>'}
     ${footer()}</article>`;
@@ -235,7 +238,7 @@ export function evidenceReportHtml({from, to, photos, applied = []}) {
 
 /* ---------- Productos documentales individuales (desde la ficha de cada registro) ---------- */
 const kv = pairs => `<dl class="vc-report__kv">${pairs.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const photoOrigin = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida';
+const photoOrigin = p => p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : inVisit(p) ? 'Visita formal' : 'Evidencia rápida';
 /** Evidencia de campo: la foto etiquetada (regenerada desde el original) con su ficha; el original no se modifica. */
 export function evidencePhotoReportHtml({photo: p, labeled = null, finding = null, visit = null, followup = null}) {
   const img = labeled || p.blob || p.thumb, at = p.takenAt || p.addedAt;
@@ -284,23 +287,25 @@ export function requestReportHtml({request: f, attention = null, visit = null, f
 
 /* ---------- Exportaciones ---------- */
 export function excelExport(data) {
-  const {visits, findings, followups, photos} = liveData(data);
+  const was = GONE; GONE = data.goneVisits || new Set(); try { return excelBook(liveData(data)); } finally { GONE = was; }
+}
+function excelBook({visits, findings, followups, photos}) {
   return workbook([
     {name: 'Visitas formales', rows: [['Fecha', 'Hora', 'Código', 'Productor', 'Zona', 'Alcance', 'Suertes', 'Técnico', 'Estado', 'Generación del Maestro', 'ID'],
       ...visits.map(v => [fdate(v.startedAt), ftime(v.startedAt), v.producer?.code, v.producer?.name, v.producer?.zone, v.scope === 'finca' ? 'Finca completa' : 'Suertes', (v.lotKeys || []).map(lotNum).join(', '), v.author?.name, v.status, v.masterSnapshot?.dataVersion, v.id])]},
     {name: 'Hallazgos', rows: [['Fecha', 'Origen', 'Código', 'Productor', 'Suerte', 'Código de suerte', 'Categoría', 'Observación', 'Diagnóstico o hipótesis', 'Detalles', 'Severidad evaluada', 'Etapa probable', 'Etapa corregida', 'Estado', 'Técnico', 'Latitud', 'Longitud', 'Precisión (m)', 'Visita', 'ID'],
       ...findings.map(f => [fdate(f.observedAt), origin(f), f.producer?.code ?? '', pname(f), lotNum(f.lotKey) || 'Finca', f.record?.identity?.lotCode ?? '', category(f.category).label, f.observation, f.diagnosis || '', filledDetails(f.category, f.details).map(d => `${d.label}: ${d.value}`).join(' · '), f.severity?.source === 'tecnico' ? f.severity.value : '', f.phenology?.computed, f.phenology?.corrected, stateOf('hallazgo', f.status), f.author || '', f.gps?.source === 'device' ? f.gps.lat : '', f.gps?.source === 'device' ? f.gps.lon : '', f.gps?.source === 'device' ? f.gps.accuracy : '', f.visitId || '', f.id])]},
     {name: 'Seguimiento', rows: [['Tipo', 'Emitido', 'Origen', 'Código', 'Productor', 'Suerte', 'Detalle', 'Producto o servicio', 'Cantidad', 'Unidad', 'Área (ha)', 'Prioridad', 'Responsable', 'Fecha del compromiso', 'Fecha requerida por el productor', 'Seguimiento programado', 'Seguimiento realizado', 'Estado', 'Vencido', 'Medio', 'Hallazgo', 'Visita', 'ID'],
-      ...followups.map(f => [KIND[f.kind].label, fdate(f.createdAt), f.visitId ? 'Visita formal' : 'Campo', f.producerCode, pname(f), lotNum(f.lotKey), f.text, [f.category ? requestType(f.category).label : '', f.product].filter(Boolean).join(' · '), f.quantity ?? '', f.unit, f.area ?? '', f.priority, f.responsible, f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : '', R.requiredDateOf(f) ? fdate(R.requiredDateOf(f)) : '', R.plannedFollowup(f) ? (R.plannedFollowup(f).dueDate ? fdate(R.plannedFollowup(f).dueDate) : 'Sí') : '', f.followup?.doneAt ? fdate(f.followup.doneAt) : '', stateOf(f.kind, f.state), isOverdue(f) ? 'Sí' : '', f.medium || '', f.findingId || '', f.visitId || '', f.id])]},
+      ...followups.map(f => [KIND[f.kind].label, fdate(f.createdAt), inVisit(f) ? 'Visita formal' : 'Campo', f.producerCode, pname(f), lotNum(f.lotKey), f.text, [f.category ? requestType(f.category).label : '', f.product].filter(Boolean).join(' · '), f.quantity ?? '', f.unit, f.area ?? '', f.priority, f.responsible, f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : '', R.requiredDateOf(f) ? fdate(R.requiredDateOf(f)) : '', R.plannedFollowup(f) ? (R.plannedFollowup(f).dueDate ? fdate(R.plannedFollowup(f).dueDate) : 'Sí') : '', f.followup?.doneAt ? fdate(f.followup.doneAt) : '', stateOf(f.kind, f.state), isOverdue(f) ? 'Sí' : '', f.medium || '', f.findingId || '', f.visitId || '', f.id])]},
     {name: 'Fotos', rows: [['Fecha', 'Origen', 'Código', 'Productor', 'Suerte', 'Comentario', 'Ubicación', 'Latitud', 'Longitud', 'Visita', 'Hallazgo', 'Seguimiento', 'Respaldo', 'SHA-256', 'ID'],
-      ...photos.map(p => [fdate(p.takenAt || p.addedAt), p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : p.visitId ? 'Visita formal' : 'Evidencia rápida', p.producer?.code ?? '', pname(p), lotNum(p.lotKey), p.caption, locationLabel(p.location), p.location?.lat ?? '', p.location?.lon ?? '', p.visitId || '', p.findingId || '', p.followupId || '', backupStateOf(p), p.sha256, p.id])]},
+      ...photos.map(p => [fdate(p.takenAt || p.addedAt), p.followupId ? 'Seguimiento' : p.findingId ? 'Hallazgo' : inVisit(p) ? 'Visita formal' : 'Evidencia rápida', p.producer?.code ?? '', pname(p), lotNum(p.lotKey), p.caption, locationLabel(p.location), p.location?.lat ?? '', p.location?.lon ?? '', p.visitId || '', p.findingId || '', p.followupId || '', backupStateOf(p), p.sha256, p.id])]},
   ]);
 }
 export function geojsonExport(data) {
-  const {findings, photos} = liveData(data);
+  const {findings, photos} = liveData(data), gone = data.goneVisits || new Set();
   const feat = (loc, props) => ({type: 'Feature', geometry: {type: 'Point', coordinates: [loc.lon, loc.lat]}, properties: props});
   return new Blob([JSON.stringify({type: 'FeatureCollection', features: [
-    ...findings.filter(f => f.gps?.source === 'device').map(f => feat(f.gps, {tipo: 'hallazgo', origen: origin(f), id: f.id, fecha: f.observedAt, categoria: category(f.category).label, productor: pname(f), suerte: lotNum(f.lotKey), estado: f.status, precision_m: f.gps.accuracy})),
+    ...findings.filter(f => f.gps?.source === 'device').map(f => feat(f.gps, {tipo: 'hallazgo', origen: origin(gone.has(f.visitId) ? {...f, visitId: null} : f), id: f.id, fecha: f.observedAt, categoria: category(f.category).label, productor: pname(f), suerte: lotNum(f.lotKey), estado: f.status, precision_m: f.gps.accuracy})),
     ...photos.filter(p => p.location && p.location.source !== 'none' && Number.isFinite(p.location.lat)).map(p => feat(p.location, {tipo: 'foto', id: p.id, fecha: p.takenAt || p.addedAt, productor: pname(p), suerte: lotNum(p.lotKey), origen_ubicacion: p.location.source, aproximada: !!p.location.approximate, precision_m: p.location.accuracy ?? null, sha256: p.sha256})),
   ]}, null, 1)], {type: 'application/geo+json'});
 }

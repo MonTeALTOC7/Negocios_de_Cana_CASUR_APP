@@ -18,8 +18,9 @@ import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from '.
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 import {viewFollowupEdit} from './views-edit.js';
 import {initTexts} from './texts.js';
+import {viewDeleted, viewTrash} from './views-trash.js';
 
-export const VISITAS_VERSION = '1.12.0';
+export const VISITAS_VERSION = '1.13.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -45,7 +46,7 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({
 const NAV = [['inicio', 'home', 'Inicio'], ['mapa', 'map', 'Mapa'], ['registrar', 'plus', 'Registrar'], ['productores', 'users', 'Productores'], ['gestion', 'gestion', 'Gestión']];
 const MORE = [['evidencias', 'evidence', 'Evidencias', 'Fotografías rápidas, de hallazgos, de visitas y de seguimiento'], ['visitas', 'calendar', 'Visitas formales', 'Visitas registradas y en curso'],
   ['nueva', 'plus', 'Nueva visita formal', 'Desde la oficina o retrospectiva'], ['informes', 'report', 'Informes', 'Gestión, técnico, pendientes, evidencias, Excel y GeoJSON'],
-  ['datos', 'settings', 'Datos y respaldos', 'Configuración, almacenamiento, respaldos y sincronización']];
+  ['datos', 'settings', 'Datos y respaldos', 'Configuración, almacenamiento, respaldos y sincronización'], ['papelera', 'trash', 'Papelera', 'Registros eliminados que se pueden recuperar']];
 const DESK = [['Consultas', MORE.filter(m => ['evidencias', 'visitas', 'informes'].includes(m[0]))], ['Sistema', MORE.filter(m => m[0] === 'datos')]];
 function renderNav() {
   $('#nav').innerHTML = `<p class="vc-nav__group">Trabajo</p>` + NAV.map(([id, ic, label]) => id === 'registrar'
@@ -74,7 +75,7 @@ const ROUTES = {
   visitas: () => viewVisits(), nueva: (_, p) => viewNewVisit(p), visita: id => viewVisit(id),
   solicitud: (id, p) => id === 'nueva' ? viewRequestNew(p) : go('#/seguimiento/' + id), atencion: (id, p) => id === 'nueva' ? viewAttentionNew(p) : go('#/seguimiento/' + id),
   seguimiento: (id, p) => id === 'nuevo' ? viewFollowupNew(p) : id ? viewFollowup(id) : go('#/gestion?k=' + (p.get('k') || 'recomendacion')),
-  editar: id => viewFollowupEdit(id),
+  editar: id => viewFollowupEdit(id), papelera: (_, p) => viewTrash(p),
   productor: (id, p) => viewProducer(id, p), informes: () => viewReports(), informe: (id, p, rest) => viewReport(id, rest, p), datos: () => viewData(),
 };
 async function route() {
@@ -95,14 +96,15 @@ async function route() {
     }
     releaseUrls(); releaseView(); beginView(); state.shown = location.hash;
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
-    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias'}[name] || name;
+    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', papelera: 'datos'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.
     const locked = !!(await store.getSetting('localLock', null).catch(() => null));
     document.body.toggleAttribute('data-locked', locked); state.locking = false; if (locked) forgetViews();
     if (locked && name !== 'datos') { go('#/datos'); return; }
     await refreshBackupIndex();   // estado de respaldo de las fotos: derivado de la evidencia local
-    try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
+    // Un registro que está en la papelera se abre en su ficha de recuperación (también desde enlaces y borradores).
+    try { await Promise.resolve().then(() => (ROUTES[name] || ROUTES.inicio)(id, params, rest)).catch(e => { if (e.code === 'DELETED' && e.store && e.id) return viewDeleted(e.store, e.id); throw e; }); }
     catch (e) {
       // Diagnóstico comprensible y verificable: nunca se borran datos para «arreglar» una pantalla.
       console.error('[Visitas] Error al abrir #/' + path, e);
@@ -259,9 +261,9 @@ async function recoverPending(ids) {
     const p = store.readPending(id); if (!p?.data) { store.clearPending(id); continue; }
     // Solo se recupera lo que ese formulario editaba: la suerte, el estado o los vínculos cambiados después se respetan.
     try {
-      const cur = await store.get('findings', id); if (!cur || !M.isLive(cur)) { if (!cur) store.clearPending(id); continue; }
+      const cur = await store.get('findings', id); if (!cur) { store.clearPending(id); continue; }
       const {base, ...typed} = p.data, mine = {...cur, ...Object.fromEntries(M.EDITABLE.findings.filter(k => k in typed).map(k => [k, typed[k]]))};
-      await M.saveEdit('findings', base ? {...cur, ...base} : cur, mine, {choice: {}}); store.clearPending(id); ok++;
+      await M.saveEdit('findings', base ? {...cur, ...base} : cur, mine, {choice: {}, deleted: 'keep'}); store.clearPending(id); if (M.isLive(cur)) ok++;
     }
     catch (e) { toast('No se pudo recuperar: ' + e.message, {kind: 'error'}); }
   }

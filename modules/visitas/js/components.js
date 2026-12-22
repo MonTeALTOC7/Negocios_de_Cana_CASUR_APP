@@ -3,7 +3,7 @@ import {icon} from './icons.js';
 import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName, toast, sheet, confirmBox} from './ui.js';
 import {agroCard, ageLabel, STAGES} from './agro.js';
 import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
-import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel} from './rules.js';
+import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel, isLive} from './rules.js';
 import {AVAILABILITY} from './photo-file.js';
 import {BACKUP_STATES, backupStateOf, availabilityOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
 import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
@@ -124,11 +124,12 @@ export async function addPhotos(files, source, capture, ctx) {
   const added = [];
   ctx.busy = true; document.body.setAttribute('aria-busy', 'true');
   try {
+    const by = await author().catch(() => '');
     for (const file of files) {
       const c = photoContext(ctx);
-      const {record, refine} = await createPhotoRecord(file, {visitId: ctx.visitId || null, findingId: ctx.findingId || null, followupId: ctx.followupId || null, lotKey: c.lotKey, producer: c.producer, record: c.record, dataVersion: c.dataVersion, caption: ctx.caption || '', source, role: ctx.role || 'inicial', capture});
+      const {record, refine} = await createPhotoRecord(file, {visitId: ctx.visitId || null, findingId: ctx.findingId || null, followupId: ctx.followupId || null, lotKey: c.lotKey, producer: c.producer, record: c.record, dataVersion: c.dataVersion, caption: ctx.caption || '', source, role: ctx.role || 'inicial', capture, author: by});
       await store.put('photos', record); added.push(record);
-      refine?.then(loc => loc && store.update('photos', record.id, cur => cur && (!cur.location || cur.location.source === 'none' || cur.location.source.startsWith('device')) ? {...cur, location: loc} : null)).then(() => ctx.onChange?.()).catch(() => {});
+      refine?.then(loc => loc && store.update('photos', record.id, cur => cur && isLive(cur) && (!cur.location || cur.location.source === 'none' || cur.location.source.startsWith('device')) ? {...cur, location: loc} : null)).then(() => ctx.onChange?.()).catch(() => {});
     }
   } catch (e) { toast('No se pudo guardar la foto: ' + e.message, {kind: 'error'}); }
   finally { ctx.busy = false; document.body.removeAttribute('aria-busy'); }
@@ -208,18 +209,20 @@ export function chronologyHtml(finding, ctx = {}) {
 export function changesHtml(storeName, rec) {
   const list = changeList(storeName, rec); if (!list.length) return '';
   const val = t => isLong(t) ? `<span class="vc-chg__long" tabindex="0">${esc(t)}</span>` : `<span>${esc(t)}</span>`;
-  const head = c => c.kind === 'ubicacion' ? 'Ubicación corregida' : c.kind === 'edicion-simultanea' ? 'Edición simultánea' : c.afterClose ? 'Corrección después del cierre' : 'Edición';
+  const head = c => c.kind === 'eliminado' ? 'Eliminado' : c.kind === 'recuperado' ? 'Recuperado' : c.kind === 'ubicacion' ? 'Ubicación corregida' : c.kind === 'edicion-simultanea' ? 'Edición simultánea' : c.afterClose ? 'Corrección después del cierre' : 'Edición';
   return `<details class="vc-details" data-changes><summary>${icon('clock')}Historial de cambios (${list.length})${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-changes">${list.map(c => `<li><p><b>${head(c)}</b> <span class="vc-muted vc-small">${fdt(c.at)}${c.by ? ' · ' + esc(c.by) : ''}</span></p>
     ${c.items.map(i => i.after === null ? `<p class="vc-chg"><span class="vc-chg__k">${esc(i.label)}</span><span>Versión que no quedó: ${val(i.before)}</span></p>` : `<p class="vc-chg"><span class="vc-chg__k">${esc(i.label)}</span><span><span class="vc-chg__a">Antes</span> ${val(i.before)}</span><span><span class="vc-chg__a">Después</span> ${val(i.after)}</span></p>`).join('')}
     ${c.reason ? `<p class="vc-small"><span class="vc-chg__a">Motivo</span> ${esc(c.reason)}</p>` : ''}</li>`).join('')}</ol></div></details>`;
 }
+/** El registro vinculado está en la papelera: el vínculo se conserva y su enlace permite recuperarlo. */
+export const goneTag = r => r && !isLive(r) ? ` <span class="vc-tag vc-tag--warn" data-gone>${icon('trash')}En la papelera</span>` : '';
 /** Bloque de vínculos (visita, hallazgo) con acciones explícitas de vincular / desvincular. */
 export function linksHtml({visit = null, finding = null, attention = null, allowVisit = true, allowFinding = false, allowAttention = false} = {}) {
-  const row = (label, cur, href, field) => `<div class="vc-linkrow"><span class="vc-muted vc-small">${label}</span>${cur ? `<a class="vc-link" href="${href}">${esc(cur)}</a>` : '<span class="vc-muted">Sin vincular</span>'}
+  const row = (label, cur, href, field, rec) => `<div class="vc-linkrow"><span class="vc-muted vc-small">${label}</span>${cur ? `<a class="vc-link" href="${href}">${esc(cur)}</a>${goneTag(rec)}` : '<span class="vc-muted">Sin vincular</span>'}
     <button class="vc-btn vc-btn--sm" type="button" data-link="${field}">${cur ? 'Cambiar' : 'Vincular'}</button>${cur ? `<button class="vc-btn vc-btn--sm" type="button" data-unlink="${field}">Desvincular</button>` : ''}</div>`;
-  return `<div class="vc-links">${allowVisit ? row('Visita', visit ? 'Visita del ' + fdate(visit.startedAt) : '', visit ? '#/visita/' + visit.id : '', 'visitId') : ''}
-    ${allowFinding ? row('Hallazgo', finding ? category(finding.category).label + ' · ' + fdate(finding.observedAt) : '', finding ? '#/hallazgo/' + finding.id : '', 'findingId') : ''}
-    ${allowAttention ? row('Atención', attention ? `${attention.medium || 'Atención'} · ${fdate(attention.attendedAt || attention.createdAt)}` : '', attention ? '#/seguimiento/' + attention.id : '', 'attentionId') : ''}</div>`;
+  return `<div class="vc-links">${allowVisit ? row('Visita', visit ? 'Visita del ' + fdate(visit.startedAt) : '', visit ? '#/visita/' + visit.id : '', 'visitId', visit) : ''}
+    ${allowFinding ? row('Hallazgo', finding ? category(finding.category).label + ' · ' + fdate(finding.observedAt) : '', finding ? '#/hallazgo/' + finding.id : '', 'findingId', finding) : ''}
+    ${allowAttention ? row('Atención', attention ? `${attention.medium || 'Atención'} · ${fdate(attention.attendedAt || attention.createdAt)}` : '', attention ? '#/seguimiento/' + attention.id : '', 'attentionId', attention) : ''}</div>`;
 }
 /** Acciones de vincular / desvincular (registro existente, sin duplicar). Elige entre registros del mismo productor. */
 export function bindLinks(el, storeName, rec, after) {
@@ -253,14 +256,14 @@ export function compareHtml(before, after, {title = ''} = {}) {
 }
 
 /* ---------- Filas ---------- */
-export function findingRow(f, {visit, photos = [], followups = null} = {}) {
+export function findingRow(f, {visit, photos = [], followups = null, gone = null} = {}) {
   const cat = category(f.category), lot = f.lotKey ? `Suerte ${f.lotKey.split('|')[1]}` : 'Finca completa';
   const thumbs = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)).slice(0, 3);
   const sev = f.severity?.source === 'tecnico' ? f.severity.value : '';
   return `<a class="vc-finding" href="#/hallazgo/${esc(f.id)}" style="${famVars(f.category)}">
     <div class="vc-finding__top"><span class="vc-fam-ic">${icon(cat.icon)}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(cat.label)}${sev ? ` <span class="vc-sevtag" data-v="${esc(sev)}">${esc(sev)}</span>` : ''}</span><span class="vc-item__sub">${esc([(f.producer || visit?.producer)?.name || 'Por identificar', lot, fdate(f.observedAt)].filter(Boolean).join(' · '))}</span>
-        <span class="vc-origin">${f.visitId ? 'Visita formal' : 'Hallazgo de campo'}</span></span>
+        <span class="vc-origin">${f.visitId && !gone?.has(f.visitId) ? 'Visita formal' : 'Hallazgo de campo'}</span></span>
       <span class="vc-item__side">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
     ${f.observation ? `<p class="vc-finding__obs">${esc(f.observation)}</p>` : ''}
     ${thumbs.length ? `<span class="vc-thumbs">${thumbs.map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>`;

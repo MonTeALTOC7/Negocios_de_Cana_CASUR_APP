@@ -1,7 +1,8 @@
 # Visitas UX05 · F2: corregir, eliminar, recuperar y vincular
 
 **Estado (22-Dic-2026):** decisiones F2-D1, F2-D2 y F2-D3 **aceptadas** por el propietario. **F2.1 está programada** como
-candidata 1.12.0, sin publicar (`docs/VISITAS_UX05_F2_1.md`). F2.2, F2.3 y F2.4 no se iniciaron. Parte de Visitas 1.11.0 (PR #85).
+candidata 1.12.0 (`docs/VISITAS_UX05_F2_1.md`) y **F2.3 como candidata 1.13.0** (`docs/VISITAS_UX05_F2_3.md`), ambas sin
+publicar. El propietario pidió adelantar la eliminación, así que F2.3 va antes que F2.2 e incluye las fotos (antes, F2.4). Parte de Visitas 1.11.0 (PR #85).
 Se revisó el código de 1.11.0, el de 1.10.0 y el esquema publicado en el repositorio. No se consultó producción.
 
 ## 1. Resumen
@@ -11,11 +12,11 @@ F2 se divide en cuatro entregas. Cada una es una PR que se puede probar y public
 | Entrega | Resuelve | Versión propuesta | ¿Depende de que todos los equipos tengan 1.11.0? |
 |---|---|---|---|
 | **F2.1 Editar y corregir** | Registros en la suerte equivocada; textos que no se pueden corregir | 1.12.0 | No |
-| **F2.2 Vincular** | Relaciones que solo se ven desde un lado | 1.13.0 | No |
-| **F2.3 Eliminar y recuperar** visitas, hallazgos y seguimientos, uno o **varios a la vez** | Eliminar solo existe para hallazgos; no hay papelera; los duplicados se quitan uno por uno | 1.14.0 | No |
-| **F2.4 Eliminar y recuperar fotos** | Fotos equivocadas o repetidas | 1.15.0 | **Sí** |
+| **F2.2 Vincular** | Relaciones que solo se ven desde un lado | 1.14.0 | No |
+| **F2.3 Eliminar y recuperar** visitas, hallazgos y seguimientos, uno o **varios a la vez** | Eliminar solo existe para hallazgos; no hay papelera; los duplicados se quitan uno por uno | 1.13.0 | No |
+| **F2.4 Eliminar y recuperar fotos** | Fotos equivocadas o repetidas | Incluida en 1.13.0 | No para usarla. Un equipo en 1.10.0 la seguirá viendo hasta actualizarse |
 
-**Por qué este orden.** Corregir la suerte es la primera prioridad que fijaste y hoy obliga a rehacer el registro. Los
+**Orden original** (el vigente es F2.1, F2.3, F2.2)**.** Corregir la suerte es la primera prioridad que fijaste y hoy obliga a rehacer el registro. Los
 vínculos van antes que la eliminación porque la pantalla de eliminar debe mostrar qué está relacionado.
 
 **Sin costo adicional.** No hace falta migrar la base local (sigue en v5) ni Supabase, y no cambian el Worker ni R2.
@@ -118,9 +119,9 @@ La excepción posible son los permisos por usuario (decisión F2-D3).
 | Hallazgo | Respeta `deletedAt` (probado) | Se puede entregar |
 | Visita | Respeta `deletedAt` en sus consultas (leído en el código) | Se puede entregar, con prueba propia en F2.3 |
 | Recomendación, solicitud, compromiso, atención | Ignora `deletedAt` en listas; respeta `removedFromVisit` | Se escriben **los dos campos** (probado) |
-| Foto | **La sigue mostrando** en Evidencias y fichas | F2.4 espera a que todos los equipos tengan 1.11.0 o superior |
+| Foto | **La sigue mostrando** en Evidencias y fichas | Es solo visual: no la revive ni la pierde (probado). Se resuelve al actualizar ese equipo |
 
-**Control para F2.4:** la consulta de solo lectura `08_clientes.sql` más la confirmación visual en cada equipo. Un equipo
+**Para saber si queda algún equipo en 1.10.0:** la consulta de solo lectura `08_clientes.sql` más la confirmación visual en cada equipo. Un equipo
 que solo consulta no aparece en esa lista.
 
 ### Se acepta si

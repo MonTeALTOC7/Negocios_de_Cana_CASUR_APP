@@ -70,7 +70,7 @@ export function mergeVersions({base, mine, theirs, keys, choice = {}, by = '', a
    campos editables uno por uno y el resto por grupos con sentido propio. El historial de los dos se une siempre. */
 export const GROUPS = {lugar: {label: 'Finca y suerte', keys: ['producer', 'producerCode', 'producerName', 'lotKey', 'lotKeys', 'scope', 'lotSources', 'record', 'dataVersion', 'masterSnapshot']},
   estado: {label: 'Estado', keys: ['status', 'state', 'closedAt', 'draft']}, vinculos: {label: 'Vínculos', keys: ['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo']},
-  seguimiento: {label: 'Seguimiento programado', keys: ['followup']}, reservas: {label: 'Reservas y entregas', keys: ['reservations']}, eliminado: {label: 'Eliminación', keys: ['deletedAt', 'removedFromVisit']}};
+  seguimiento: {label: 'Seguimiento programado', keys: ['followup']}, reservas: {label: 'Reservas y entregas', keys: ['reservations']}, eliminado: {label: 'Eliminación', keys: ['deletedAt', 'removedFromVisit', 'deletedBy', 'deleteReason']}};
 const union = (a, b) => { const seen = new Set(), out = []; for (const x of [...(a || []), ...(b || [])]) { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); out.push(x); } } return out.sort((x, y) => String(x.at || '').localeCompare(String(y.at || ''))); };
 /** Qué difiere entre lo de este teléfono y lo del servidor: {fields: [editables], groups: [grupos]}. */
 export const serverDiff = (mine, theirs, keys) => ({fields: diffKeys(mine, theirs, keys), groups: Object.keys(GROUPS).filter(g => diffKeys(mine, theirs, GROUPS[g].keys).length)});
@@ -97,7 +97,7 @@ export const codeOf = r => r?.producer?.code || r?.producerCode || null;
 export const keyOf = (s, r) => `${s}:${r.id}`;
 /** Suertes que declara un registro. */
 export const lotsOf = (storeName, r) => storeName === 'visits' ? (r.scope === 'finca' ? [] : [...(r.lotKeys || [])]) : R.scopeOf(r).lotKeys;
-const LINKS = {visits: {followupOf: null}, findings: {visitId: 'visits'}, followups: {visitId: 'visits', findingId: 'findings', attentionId: 'followups', relatedTo: null}, photos: {visitId: 'visits', findingId: 'findings', followupId: 'followups'}};
+export const LINKS = {visits: {followupOf: null}, findings: {visitId: 'visits'}, followups: {visitId: 'visits', findingId: 'findings', attentionId: 'followups', relatedTo: null}, photos: {visitId: 'visits', findingId: 'findings', followupId: 'followups'}};
 /** Registros VIVOS que cuelgan de uno (y los que cuelgan de esos), en orden y sin repetir. `data`: {visits, findings, followups, photos}. */
 export function dependents(storeName, rec, data) {
   const out = new Map(), queue = [[storeName, rec]], FIELD = {visits: 'visitId', findings: 'findingId'};
@@ -229,6 +229,20 @@ export function annulDelivery(f, resId, id, {by = '', at, reason}) {
   const res = findRes(f, resId), del = liveDeliveries(res).find(d => d.id === id); if (!del) throw Error('Entrega no encontrada.');
   const why = needReason(reason);
   return {next: putRes(f, {...res, deliveries: res.deliveries.map(d => d.id === id ? {...d, removedAt: at, annulledAt: at, annulledBy: by, annulNote: why} : d)}), note: `Entrega de la reserva ${res.number} anulada: ${why}`};
+}
+/** Deshace la anulación de una reserva: vuelve a contar, con sus entregas. La anulación queda en el historial de la reserva. */
+export function restoreReservation(f, id, {by = '', at}) {
+  const res = (f?.reservations || []).find(r => r.id === id); if (!res) throw Error('Reserva no encontrada.'); if (!res.annulledAt) return null;
+  if (f.reservations.some(r => r.id !== id && !r.removedAt && !r.annulledAt && r.number === res.number)) throw Error(`La reserva ${res.number} ya está registrada de nuevo en esta solicitud: anulá esa antes de deshacer.`);
+  const {annulledAt, annulledBy, annulNote, ...rest} = res;
+  return {next: putRes(f, {...rest, revisions: [...(res.revisions || []), {at, by, kind: 'anulacion-deshecha', reason: '', changed: ['annulledAt'], previous: {annulledAt, annulledBy: annulledBy || '', annulNote: annulNote || ''}}]}), note: `Anulación de la reserva ${res.number} deshecha`};
+}
+/** Deshace la anulación de una entrega, si todavía cabe en lo reservado. */
+export function restoreDelivery(f, resId, id, {by = '', at}) {
+  const res = findRes(f, resId), del = (res.deliveries || []).find(d => d.id === id); if (!del) throw Error('Entrega no encontrada.'); if (!del.annulledAt) return null;
+  R.validateDelivery(res, del.items, f);
+  const {removedAt, annulledAt, annulledBy, annulNote, ...rest} = del;
+  return {next: putRes(f, {...res, deliveries: res.deliveries.map(d => d.id === id ? {...rest, revisions: [...(del.revisions || []), {at, by, kind: 'anulacion-deshecha', reason: '', changed: ['annulledAt'], previous: {annulledAt, annulledBy: annulledBy || '', annulNote: annulNote || ''}}]} : d)}), note: `Anulación de una entrega de la reserva ${res.number} deshecha`};
 }
 /** Conceptos con reserva vigente que la edición quitaría o cambiaría de nombre o unidad: primero se corrige la reserva. */
 export function orphanReserved(f, items) {

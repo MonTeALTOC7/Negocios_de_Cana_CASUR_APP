@@ -44,7 +44,7 @@ export function sheet(html, {title = '', onClose = null, wide = false} = {}) {
   const close = () => { if (dismiss()) onClose?.(); };
   host.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
   host.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  setTimeout(() => host.querySelector('input,select,textarea,button:not([data-close])')?.focus?.({preventScroll: true}), 60);
+  setTimeout(() => (host.querySelector('[data-autofocus]') || host.querySelector('input,select,textarea,button:not([data-close])'))?.focus?.({preventScroll: true}), 60);
   return {host, body: host.querySelector('.vc-sheet__body'), close, dismiss};
 }
 export function confirmBox(text, {ok = 'Aceptar', cancel = 'Cancelar', danger = false} = {}) {

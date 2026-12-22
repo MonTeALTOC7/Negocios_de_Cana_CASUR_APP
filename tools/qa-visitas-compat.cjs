@@ -75,6 +75,22 @@ async function simultaneo(browser, T) {
       // La versión anterior edita después el mismo registro: conserva el historial nuevo que no conoce.
       await run(viejo, async (imp, id) => { const M = await imp('model.js'), f = await (await imp('store.js')).get('findings', id); await M.saveFinding({...f, observation: 'Escrito en la versión anterior'}, f.rev); }, id.f); await sync(viejo); await sync(nuevo); const f = await run(nuevo, async (imp, id) => (await imp('store.js')).get('findings', id), id.f); assert.equal(f.observation, 'Escrito en la versión anterior'); assert.ok(f.revisions.some(r => r.kind === 'ubicacion')); assert.equal(f.lotKey, to);
     });
+    await check('A7 · Eliminar visita, recomendación y foto en la versión nueva: la anterior las oculta, conserva lo asociado y al recuperarlas las vuelve a mostrar', async () => {
+      const id = await run(nuevo, async (imp, a) => { const M = await imp('model.js'), s = await imp('store.js'), P = await imp('photos.js'), v = await M.createVisit({farmCode: a.farm, lotKeys: [a.key]}), {finding: f} = await M.quickFinding('malezas', {visitId: v.id}), r = await M.createFollowup({kind: 'recomendacion', visit: v, finding: f, text: 'QA A7'});
+        const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(0, 0, 20, 20); const b = await new Promise(x => c.toBlob(x, 'image/jpeg')), {record} = await P.createPhotoRecord(new File([b], 'a7.jpg', {type: 'image/jpeg'}), {source: 'gallery', visitId: v.id, producer: v.producer, lotKey: a.key}); await s.put('photos', record); return {v: v.id, f: f.id, r: r.id, p: record.id}; }, A);
+      const both = async () => { for (let i = 0; i < 2; i++) { await sync(nuevo); await sync(viejo); } }, see = p => run(p, async (imp, id) => { const e = await (await imp('model.js')).everything(); return ['visits', 'findings', 'followups', 'photos'].map((k, i) => e[k].some(x => x.id === [id.v, id.f, id.r, id.p][i])); }, id);
+      await both(); assert.deepEqual(await see(viejo), [true, true, true, true]); const items = [{store: 'visits', id: id.v}, {store: 'followups', id: id.r}, {store: 'photos', id: id.p}];
+      await run(nuevo, async (imp, l) => { await (await imp('model.js')).removeRecords(l, {reason: 'QA'}); }, items); await both(); assert.deepEqual(await see(nuevo), [false, true, false, false]); const old = await see(viejo); assert.deepEqual(old.slice(0, 3), [false, true, false]);
+      for (const h of ['#/gestion', '#/evidencias', '#/hallazgo/' + id.f, '#/visitas']) { await viejo.evaluate(x => { location.hash = x; }, h); await viejo.waitForTimeout(400); assert.equal(await viejo.locator('.vc-card--error').count(), 0, h); }
+      // La versión anterior cambia la foto eliminada: no la revive.
+      await run(viejo, async (imp, p) => { await (await imp('store.js')).update('photos', p, c => ({...c, caption: 'desde la anterior', rev: c.rev + 1, updatedAt: new Date().toISOString()})); }, id.p); await sync(viejo); await sync(nuevo); assert.equal((await see(nuevo))[3], false);
+      await run(nuevo, async (imp, l) => { await (await imp('model.js')).recoverRecords(l); }, items); await both(); assert.deepEqual(await see(viejo), [true, true, true, true]); assert.deepEqual(await see(nuevo), [true, true, true, true]); return `la anterior ${old[3] ? 'todavía muestra' : 'oculta'} la foto eliminada`;
+    });
+    await check('A8 · Foto eliminada antes de subirse: el original llega igual a la nube y, al recuperarla, el otro equipo la recibe con sus bytes', async () => {
+      const x = await addPhoto(nuevo, 'eliminada-antes-de-subir'), items = [{store: 'photos', id: x.id}]; await run(nuevo, async (imp, l) => { await (await imp('model.js')).removeRecords(l); }, items); await sync(nuevo); await sync(nuevo);
+      assert.equal(await run(nuevo, async (imp, id) => (await (await imp('store.js')).get('syncState', 'photos:' + id))?.blob, x.id), x.sha, 'la copia en la nube quedó confirmada'); await sync(viejo); assert.equal((await fileOf(nuevo, x.id)).sha, x.sha);
+      await run(nuevo, async (imp, l) => { await (await imp('model.js')).recoverRecords(l); }, items); for (let i = 0; i < 3; i++) { await sync(nuevo); await sync(viejo); } assert.equal((await fileOf(viejo, x.id))?.sha, x.sha);
+    });
   } finally { await S.stop(); SO.close(); SN.close(); }
 }
 

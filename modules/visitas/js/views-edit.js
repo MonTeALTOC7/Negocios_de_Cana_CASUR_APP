@@ -2,7 +2,7 @@
    «Corregir ubicación» para cualquier registro; comparación de dos versiones; correcciones de reservas y entregas.
    Las reglas están en edits.js y model.js; aquí solo se muestra qué va a cambiar y se confirma. */
 import {icon} from './icons.js';
-import {$, $$, esc, fdate, fdt, toast, sheet, confirmBox, localInput, fromLocalInput} from './ui.js';
+import {$, $$, esc, fdate, fdt, toast, sheet, askBox, confirmBox, localInput, fromLocalInput} from './ui.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import * as E from './edits.js';
@@ -48,6 +48,14 @@ export async function saveWithCompare(storeName, base, mine, {reason = '', silen
   const quiet = () => typeof silent === 'function' ? silent() : silent;   // se consulta al momento: se puede estar saliendo
   try { return await M.saveEdit(storeName, base, mine, {reason, choice: quiet() ? {} : null}); }
   catch (e) {
+    if (e.code === 'DELETED') {   // se eliminó mientras se editaba: nunca reaparece sin que alguien lo decida
+      if (quiet()) return M.saveEdit(storeName, base, mine, {reason, choice: {}, deleted: 'keep'});
+      const c = e.current, pick = await askBox(`<p>Este registro se eliminó el ${fdt(c.deletedAt || c.updatedAt)}${c.deletedBy ? ' (' + esc(c.deletedBy) + ')' : ''} mientras lo editabas.${c.deleteReason ? ' Motivo: ' + esc(c.deleteReason) : ''}</p>`, [
+        {id: 'recover', label: 'Recuperarlo con mis cambios', sub: 'Vuelve a las listas y a los informes', kind: 'primary'},
+        {id: 'keep', label: 'Dejarlo en la papelera', sub: 'Lo que escribiste se guarda con él, por si se recupera'}], {title: 'El registro está en la papelera'});
+      if (!pick) return undefined;
+      const r = await M.saveEdit(storeName, base, mine, {reason, choice: {}, deleted: pick}); if (pick === 'keep') location.hash = '#/papelera'; return r;
+    }
     if (e.code !== 'CONFLICT') throw e;
     if (quiet()) return M.saveEdit(storeName, base, mine, {reason, choice: {}});
     const choice = await compareBox(storeName, {mine, theirs: e.current, fields: e.conflicts}); if (!choice) return undefined;
@@ -57,10 +65,10 @@ export async function saveWithCompare(storeName, base, mine, {reason = '', silen
 
 /* ---------- Corregir la ubicación ---------- */
 const TYPE = {visits: ['visita formal', 'visitas formales'], findings: ['hallazgo', 'hallazgos'], followups: ['seguimiento', 'seguimientos'], photos: ['foto', 'fotos']};
-const nameOf = (s, r) => s === 'visits' ? `Visita del ${fdate(r.startedAt)}` : s === 'findings' ? `${category(r.category).label} · ${fdate(r.observedAt)}` : s === 'photos' ? `Foto del ${fdate(r.takenAt || r.addedAt)}` : `${KIND[r.kind]?.label || 'Registro'} · ${String(r.text || '').slice(0, 80)}`;
+export const nameOf = (s, r) => s === 'visits' ? `Visita del ${fdate(r.startedAt)}` : s === 'findings' ? `${category(r.category).label} · ${fdate(r.observedAt)}` : s === 'photos' ? `Foto del ${fdate(r.takenAt || r.addedAt)}` : `${KIND[r.kind]?.label || 'Registro'} · ${String(r.text || '').slice(0, 80)}`;
 const lots = keys => !keys.length ? 'Finca completa' : (keys.length > 1 ? 'Suertes ' : 'Suerte ') + [...keys].sort(byLot).map(lotNum).join(', ');
 const low = t => t.charAt(0).toLowerCase() + t.slice(1);   // solo la inicial: la suerte «02A» conserva su letra
-const countText = list => Object.entries(TYPE).map(([s, [one, many]]) => { const n = list.filter(c => c.store === s).length; return n ? plural(n, one, many) : ''; }).filter(Boolean).join(', ');
+export const countText = list => Object.entries(TYPE).map(([s, [one, many]]) => { const n = list.filter(c => c.store === s).length; return n ? plural(n, one, many) : ''; }).filter(Boolean).join(', ');
 /** Abre «Corregir ubicación» de un registro. `after`: qué pintar al terminar. */
 export async function openLocation(storeName, id, after = refresh) {
   await view.flush?.();
@@ -146,7 +154,7 @@ export const gpsKept = (storeName, r) => { const g = storeName === 'photos' ? (p
 
 /* ---------- Editor de recomendación, solicitud, compromiso y atención ---------- */
 export async function viewFollowupEdit(id) {
-  const saved = await store.get('followups', id); if (!saved || !R.isLive(saved)) throw Error(saved ? 'El registro fue eliminado.' : 'Registro no encontrado.');
+  const saved = await M.getLive('followups', id, 'Registro no encontrado.');
   const kind = saved.kind, title = `Edición · ${KIND[kind].label}${saved.producerName ? ' · ' + saved.producerName : ''}`;
   const draft = openDraft({form: 'editar-registro', key: id, title, hash: '#/editar/' + id});
   // La base es el registro como estaba al EMPEZAR a editar (también si se retoma un borrador días después).

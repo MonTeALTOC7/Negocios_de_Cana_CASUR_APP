@@ -103,6 +103,7 @@ async function thumbOf(file) {
 }
 
 /* ---------- Identidad actual ---------- */
+export const identityKey = async () => { const {key, locked} = await identity(); return locked ? null : key; };
 async function identity() {
   const [owner, lock, deviceId] = await Promise.all([store.getSetting('deviceOwner', null), store.getSetting('localLock', null), store.getSetting('deviceId', null)]);
   return {owner, key: ownerKey(owner), locked: !!lock, deviceId};

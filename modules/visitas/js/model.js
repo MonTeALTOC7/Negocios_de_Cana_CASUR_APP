@@ -15,12 +15,21 @@ import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
 import * as E from './edits.js';
+import * as T from './trash.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
 /** Creación idempotente: si el identificador ya existe, devuelve el registro existente y no escribe nada. */
 async function createOnce(storeName, value) {
   return await store.update(storeName, value.id, cur => cur ? null : value) || store.get(storeName, value.id);
+}
+
+/** Cambia un registro VIVO. Uno que está en la papelera no se modifica sin que nadie lo note: primero se recupera. */
+const inTrash = (storeName, rec) => Object.assign(Error('Este registro está en la papelera. Recuperalo para seguir trabajando en él.'), {code: 'DELETED', store: storeName, id: rec.id, current: rec});
+export const alter = (storeName, id, fn) => store.update(storeName, id, cur => { if (cur && !R.isLive(cur)) throw inTrash(storeName, cur); return fn(cur); });
+/** Para las pantallas: el registro vivo, o un error que lleva a su ficha de recuperación. */
+export async function getLive(storeName, id, missing = 'El registro no existe en este teléfono.') {
+  const rec = await store.get(storeName, id); if (!rec) throw Error(missing); if (!R.isLive(rec)) throw inTrash(storeName, rec); return rec;
 }
 
 /* ---------- Destino del registro ---------- */
@@ -97,7 +106,7 @@ export async function ensureVisit(farmCode, lotKey, lotSource) {
 }
 export async function addLotToVisit(visitId, lotKey, lotSource = 'manual') {
   const {reader} = await maestro();
-  return store.update('visits', visitId, cur => {
+  return alter('visits', visitId, cur => {
     if (cur.lotKeys.includes(lotKey)) return null;
     // Si la suerte no estaba completa en la instantánea, se agrega desde el Maestro vigente (con su propia procedencia).
     const next = {...cur, scope: 'suertes', lotKeys: [...cur.lotKeys, lotKey], lotSources: {...cur.lotSources, [lotKey]: lotSource}, masterSnapshot: withLotRecord(cur.masterSnapshot, reader, lotKey), updatedAt: nowIso(), rev: cur.rev + 1};
@@ -116,15 +125,15 @@ export async function saveVisit(visit, baseRev, {reason = ''} = {}) {
   }
   return store.putChecked('visits', E.assertFits('visits', next), baseRev);
 }
-export async function closeVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'cerrada', closedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1})); }
-export async function reopenVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'abierta', updatedAt: nowIso(), rev: cur.rev + 1, revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['status'], previous: {status: 'cerrada'}}]})); }
+export async function closeVisit(id) { return alter('visits', id, cur => ({...cur, status: 'cerrada', closedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1})); }
+export async function reopenVisit(id) { return alter('visits', id, cur => ({...cur, status: 'abierta', updatedAt: nowIso(), rev: cur.rev + 1, revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['status'], previous: {status: 'cerrada'}}]})); }
 export function recordOf(visit, lotKey) { return snapshotRecordOf(visit?.masterSnapshot, lotKey); }
 export {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, visitBytes, needsSnapshotCompaction, compactVisit, repairOversizedVisits} from './snapshot.js';
 /** Visita sin productor: borrador heredado de VC01 («Nueva visita» la creaba vacía). Se conserva y se puede completar. */
 export const isIncompleteVisit = v => !v?.producer?.code;
 export async function completeVisitProducer(id, farmCode, lotKeys = []) {
   const {reader, resolution} = await maestro(), farm = reader.farm(farmCode); if (!farm) throw Error('Productor no encontrado en el Maestro');
-  return store.update('visits', id, cur => ({...cur, producer: {code: farm.code, name: farm.name, zone: farm.zone}, masterSnapshot: cur.masterSnapshot || snapshotFor(reader, resolution, farm.code, {scope: lotKeys.length ? 'suertes' : cur.scope || 'finca', lotKeys: lotKeys.length ? lotKeys : cur.lotKeys || []}),
+  return alter('visits', id, cur => ({...cur, producer: {code: farm.code, name: farm.name, zone: farm.zone}, masterSnapshot: cur.masterSnapshot || snapshotFor(reader, resolution, farm.code, {scope: lotKeys.length ? 'suertes' : cur.scope || 'finca', lotKeys: lotKeys.length ? lotKeys : cur.lotKeys || []}),
     lotKeys: lotKeys.length ? lotKeys : cur.lotKeys || [], scope: lotKeys.length ? 'suertes' : cur.scope || 'finca', updatedAt: nowIso(), rev: cur.rev + 1,
     revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['producer'], previous: {producer: null}}]}));
 }
@@ -159,7 +168,7 @@ export async function createFinding({visit = null, context = null, lotKey = null
 /** Identifica (o corrige) el productor y la suerte de un hallazgo independiente o borrador; queda en el historial. */
 export async function setFindingContext(id, farmCode, lotKey = null) {
   const ctx = await contextFor(farmCode, lotKey);
-  return store.update('findings', id, cur => {
+  return alter('findings', id, cur => {
     if (cur.visitId) throw Error('Un hallazgo de una visita toma el productor de la visita.');
     const ph = phenology(ctx.record, cur.observedAt);
     return {...cur, ...ctx, producerCode: ctx.producer.code, draft: false, phenology: ph?.stage ? {computed: ph.stage, ageDays: ph.ageDays, type: ph.type, corrected: cur.phenology?.corrected ?? null} : null,
@@ -181,14 +190,11 @@ export async function traced(storeName, next, reason = '') {
   return E.assertFits(storeName, trace(storeName, await store.get(storeName, next.id), next, {by: await author(), reason}));
 }
 export const saveFinding = async (f, baseRev, {reason = ''} = {}) => store.putChecked('findings', await traced('findings', {...f, updatedAt: nowIso()}, reason), baseRev);
-/** Borrado lógico reversible (deshacer). Las fotos asociadas NO se borran. */
-export const softDeleteFinding = id => store.update('findings', id, cur => ({...cur, deletedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1}));
-export const restoreFinding = id => store.update('findings', id, cur => { const {deletedAt, ...rest} = cur; return {...rest, updatedAt: nowIso(), rev: cur.rev + 1}; });
 /** ¿El mismo cambio acaba de registrarse? (toque o evento repetido): no se duplica en el historial. */
 const repeated = (cur, state, note) => { const h = (cur.history || []).at(-1); return !!h && h.state === state && (h.note || '') === (note || '') && Date.now() - Date.parse(h.at) < 3000; };
 export async function setFindingState(id, state, note = '') {
   const by = await author();
-  return store.update('findings', id, cur => (cur.status === state && !note) || repeated(cur, state, note) ? null : {...cur, status: state, updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state, at: nowIso(), note, by}]});
+  return alter('findings', id, cur => (cur.status === state && !note) || repeated(cur, state, note) ? null : {...cur, status: state, updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state, at: nowIso(), note, by}]});
 }
 /** Registro rápido de un toque. Por omisión es un hallazgo INDEPENDIENTE (no crea ni reutiliza visitas) con el GPS
     reciente si existe. Con `visitId` se agrega a esa visita formal; si es de otro día (retrospectiva) toma su fecha y
@@ -196,7 +202,7 @@ export async function setFindingState(id, state, note = '') {
 export async function quickFinding(categoryId, {visitId = null, id = null, target: shown = null} = {}) {
   const t = shown || await resolveTarget();   // `shown`: el destino que el técnico está viendo al tocar
   if (visitId) {
-    const visit = await store.get('visits', visitId); if (!visit) throw Error('La visita no existe en este teléfono.');
+    const visit = await getLive('visits', visitId, 'La visita no existe en este teléfono.');
     if (isIncompleteVisit(visit)) throw Object.assign(Error('Esta visita no tiene productor: completala primero.'), {code: 'INCOMPLETE_VISIT'});
     const lotKey = t.farmCode === visit.producer.code && t.lotKey && (visit.scope === 'finca' || visit.lotKeys.includes(t.lotKey)) ? t.lotKey : visit.lotKeys.length === 1 ? visit.lotKeys[0] : null;
     const today = sameDay(visit.startedAt, nowIso());
@@ -239,16 +245,21 @@ export const unflat = (storeName, r) => { if (storeName !== 'visits') return r; 
 /**
  * Guarda una edición sin perder nada. `base`: el registro como se abrió; `mine`: con lo escrito. Si otro equipo u otra
  * ventana lo cambió mientras tanto, une lo que no se contradice; lo que cambiaron los dos se rechaza con CONFLICT
- * ({current, conflicts}) hasta que se elija (`choice`, edits.js mergeVersions). Devuelve el registro, o null si no hubo cambios.
+ * ({current, conflicts}) hasta que se elija (`choice`, edits.js mergeVersions). Si el registro se eliminó mientras tanto, se
+ * rechaza con DELETED hasta que se elija `deleted`. Devuelve el registro, o null si no hubo cambios.
  */
-export async function saveEdit(storeName, base, mine, {reason = '', choice = null} = {}) {
+export async function saveEdit(storeName, base, mine, {reason = '', choice = null, deleted = null} = {}) {
   const by = await author(), keys = EDITABLE[storeName], at = nowIso(), b = flat(storeName, base), m = flat(storeName, mine);
-  return store.update(storeName, base.id, raw => {
-    if (!raw || !R.isLive(raw)) throw Error('El registro fue eliminado en otro equipo. Copiá lo que escribiste antes de salir.');
+  return store.update(storeName, base.id, raw0 => {
+    if (!raw0) throw Error('El registro ya no está en este teléfono. Copiá lo que escribiste antes de salir.');
+    // Se eliminó mientras se editaba: no reaparece solo. `deleted`: 'recover' (recuperarlo con los cambios) o 'keep' (los
+    // cambios se guardan y sigue en la papelera).
+    if (!R.isLive(raw0) && !deleted) throw Object.assign(inTrash(storeName, raw0), {message: 'El registro se eliminó mientras lo editabas.'});
+    const raw = !R.isLive(raw0) && deleted === 'recover' ? T.recoverRecord(storeName, raw0, {by, at}) : raw0;
     const cur = flat(storeName, raw), {conflicts} = E.threeWay(b, m, cur, keys);
     if (conflicts.length && !choice) throw Object.assign(Error('El registro cambió mientras lo editabas.'), {code: 'CONFLICT', current: raw, conflicts});
     const r = E.mergeVersions({base: b, mine: m, theirs: cur, keys, choice: choice || {}, by, at});
-    if (!r.lost.length && !E.diffKeys(cur, r.value, keys).length) return null;
+    if (!r.lost.length && !E.diffKeys(cur, r.value, keys).length) return raw === raw0 ? null : raw;
     const next = unflat(storeName, r.value);
     if (storeName === 'visits') {
       const changed = E.diffKeys(raw, next, ['startedAt', 'general', 'author']), closed = raw.status === 'cerrada';
@@ -261,7 +272,7 @@ export async function saveEdit(storeName, base, mine, {reason = '', choice = nul
 /** Comentario y categoría de una foto (guardado automático). El archivo y la ubicación no se tocan. */
 export async function savePhotoInfo(id, {caption, category: cat} = {}) {
   const by = await author();
-  return store.update('photos', id, cur => {
+  return alter('photos', id, cur => {
     if (!cur) return null; const next = {...cur, ...(caption === undefined ? {} : {caption}), ...(cat === undefined ? {} : {category: cat})};
     return E.diffKeys(cur, next, ['caption', 'category']).length ? E.assertFits('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}) : null;
   });
@@ -269,7 +280,7 @@ export async function savePhotoInfo(id, {caption, category: cat} = {}) {
 export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);
 export async function setFollowupState(id, state, note = '', evidence = null) {
   const by = await author();
-  return store.update('followups', id, cur => (cur.state === state && !note && !evidence) || repeated(cur, state, note) ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
+  return alter('followups', id, cur => (cur.state === state && !note && !evidence) || repeated(cur, state, note) ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
     history: [...(cur.history || []), {state, at: nowIso(), note, by, visitId: evidence?.visitId || null}]});
 }
 /** Vencido: SOLO compromisos explícitos o seguimientos activados por el usuario (ver rules.js). */
@@ -281,7 +292,7 @@ const PLAN_STORES = new Set(['findings', 'followups', 'visits']);
 async function updatePlan(storeName, id, fn) {
   if (!PLAN_STORES.has(storeName)) throw Error('Almacén no admitido');
   const by = await author();
-  return store.update(storeName, id, cur => ({...fn(cur, {by, at: nowIso()}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}));
+  return alter(storeName, id, cur => ({...fn(cur, {by, at: nowIso()}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}));
 }
 export const scheduleFollowup = (storeName, id, plan) => updatePlan(storeName, id, (cur, who) => R.activateFollowup(cur, plan, who));
 export const completeScheduledFollowup = (storeName, id, data = {}) => updatePlan(storeName, id, (cur, who) => R.completeFollowup(cur, data, who));
@@ -295,10 +306,11 @@ export async function linkRecord(storeName, id, field, targetId, {note = ''} = {
   if (!LINKABLE[storeName]?.includes(field)) throw Error('Vínculo no admitido');
   const targetStore = {visitId: 'visits', findingId: 'findings', followupId: 'followups', attentionId: 'followups'}[field];
   const target = targetId ? await store.get(targetStore, targetId) : null;
-  if (targetId && (!target || target.deletedAt)) throw Error('El registro de destino no existe en este teléfono.');
+  if (targetId && !target) throw Error('El registro de destino no existe en este teléfono.');
+  if (target && !R.isLive(target)) throw Error('Ese registro está en la papelera: recuperalo antes de vincularlo.');
   if (targetId && targetStore === 'visits' && isIncompleteVisit(target)) throw Error('La visita no tiene productor: completala primero.');
   const by = await author();
-  return store.update(storeName, id, cur => {
+  return alter(storeName, id, cur => {
     if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
     let next = R.link(cur, field, targetId, {by, at: nowIso(), note});
     if (!next) return null;
@@ -355,6 +367,37 @@ export async function correctLocation(storeName, id, dest, {selected = new Set()
 const codeOfVisit = v => v && R.isLive(v) ? v.producer?.code || null : null;
 const staleMove = () => Object.assign(Error('Algún registro cambió mientras revisabas la corrección. No se modificó nada: revisá de nuevo.'), {code: 'CONFLICT'});
 
+/* ---------- Eliminar y recuperar (F2.3) ----------
+   Una operación, uno o muchos registros: todos o ninguno. Solo se escribe lo elegido; los relacionados no cambian. */
+export async function whoAmI() {
+  const [name, cfg] = await Promise.all([author(), store.getSetting('sync', null)]), user = cfg?.user || null;
+  return {signed: !!user?.id, admin: user?.role === 'admin', names: [name, user?.name].filter(Boolean), by: name || user?.name || ''};
+}
+const uniqueKeys = items => [...new Map(items.map(i => [`${i.store}:${i.id}`, [i.store, i.id]])).values()];
+const staleTrash = () => Object.assign(Error('Algún registro cambió mientras lo revisabas. No se modificó nada: revisá de nuevo.'), {code: 'CONFLICT'});
+/** `items`: [{store, id}] · `seen`: {id: revisión que se mostró}. Devuelve {at, items} (para «Deshacer»). */
+export async function removeRecords(items, {reason = '', seen = null} = {}) {
+  const keys = uniqueKeys(items), who = await whoAmI(), data = await allData(), at = nowIso(); if (!keys.length) return {at, items: []};
+  const ops = await store.updateMany(keys, curs => curs.map((cur, n) => {
+    const [s, id] = keys[n]; if (!cur || !R.isLive(cur) || (seen && id in seen && (cur.rev || 0) !== seen[id])) throw staleTrash();
+    const no = T.blockReason(s, cur, who, data); if (no) throw Error(no);
+    return [s, T.removeRecord(s, cur, {by: who.by, at, reason})];
+  }));
+  return {at, items: ops.map(([s, v]) => ({store: s, id: v.id}))};
+}
+/** Recupera. Lo que ya estaba vivo no se toca (un «Deshacer» repetido no escribe nada). */
+export async function recoverRecords(items, {seen = null} = {}) {
+  const keys = uniqueKeys(items), who = await whoAmI(), data = await allData(), at = nowIso(); if (!keys.length) return {at, items: []};
+  const ops = await store.updateMany(keys, curs => curs.map((cur, n) => {
+    const [s, id] = keys[n]; if (!cur || (seen && id in seen && (cur.rev || 0) !== seen[id])) throw staleTrash(); if (R.isLive(cur)) return null;
+    const p = T.permission(s, cur, who, data); if (!p.ok) throw Error(`Lo registró ${p.author}: solo puede recuperarlo quien lo registró, quien lo eliminó o un administrador.`);
+    return [s, T.recoverRecord(s, cur, {by: who.by, at, unlink: T.foreignLinks(s, cur, data)})];
+  }).filter(Boolean));
+  return {at, items: ops.map(([s, v]) => ({store: s, id: v.id}))};
+}
+export const softDeleteFinding = id => removeRecords([{store: 'findings', id}]);
+export const restoreFinding = id => recoverRecords([{store: 'findings', id}]);
+
 /* ---------- Consultas ---------- */
 /** Todos los registros vivos. Nada se descarta por estar incompleto: las visitas sin productor se informan aparte.
     Un registro eliminado (`deletedAt`, o `removedFromVisit` en los seguimientos) no aparece en consultas, informes ni
@@ -363,7 +406,8 @@ export async function everything() {
   const [visits, findings, followups, photos] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos')]);
   const live = visits.filter(R.isLive);
   return {visits: live.filter(v => !isIncompleteVisit(v)), incompleteVisits: live.filter(isIncompleteVisit),
-    findings: findings.filter(R.isLive), followups: followups.filter(R.isLive), photos: photos.filter(R.isLive)};
+    findings: findings.filter(R.isLive), followups: followups.filter(R.isLive), photos: photos.filter(R.isLive),
+    goneVisits: new Set(visits.filter(v => !R.isLive(v)).map(v => v.id))};   // visitas en la papelera: sus registros siguen vigentes
 }
 /** Registros eliminados que se conservan (auditoría y papelera). */
 export async function deletedRecords() {
@@ -388,7 +432,7 @@ export async function addReservation(followupId, {number, date, items, note = ''
   const list = (items || []).filter(i => Number(i.quantity) > 0).map(i => ({code: i.code || null, name: i.name || '', unit: i.unit || '', quantity: Number(i.quantity)}));
   if (!list.length) throw Error('Indicá al menos un concepto con cantidad reservada.');
   const by = await author(), at = nowIso();
-  return store.update('followups', followupId, cur => {
+  return alter('followups', followupId, cur => {
     if (!cur || cur.kind !== 'solicitud') throw Error('Solo las solicitudes llevan reservas.');
     if (id && (cur.reservations || []).some(r => r.id === id)) return null;   // ya guardada por este mismo formulario
     if ((cur.reservations || []).some(r => !r.removedAt && !r.annulledAt && r.number === n)) throw Error(`La reserva ${n} ya está registrada en esta solicitud.`);
@@ -398,7 +442,7 @@ export async function addReservation(followupId, {number, date, items, note = ''
 }
 export async function addDelivery(followupId, reservationId, {date, items, note = '', id = null}) {
   const by = await author(), at = nowIso();
-  return store.update('followups', followupId, cur => {
+  return alter('followups', followupId, cur => {
     const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
     if (id && (res.deliveries || []).some(d => d.id === id)) return null;   // ya guardada por este mismo formulario
     const list = R.validateDelivery(res, items, cur), del = {id: id || store.newId('entrega'), date: date || civilDate(at), items: list, note: String(note).trim(), createdAt: at, by};
@@ -410,7 +454,7 @@ export async function addDelivery(followupId, reservationId, {date, items, note 
 export async function annulReservation(followupId, reservationId, note) {
   const why = String(note || '').trim(); if (!why) throw Error('Indicá el motivo de la anulación.');
   const by = await author(), at = nowIso();
-  return store.update('followups', followupId, cur => {
+  return alter('followups', followupId, cur => {
     const res = (cur?.reservations || []).find(r => r.id === reservationId); if (!res) throw Error('Reserva no encontrada.');
     return {...cur, reservations: cur.reservations.map(r => r.id === reservationId ? {...r, annulledAt: at, annulledBy: by, annulNote: why} : r), updatedAt: at, rev: cur.rev + 1,
       history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva ${res.number} anulada: ${why}`}]};
@@ -419,7 +463,7 @@ export async function annulReservation(followupId, reservationId, note) {
 /* Corregir o anular con motivo (F2.1). Las reglas están en edits.js; cada corrección deja el valor anterior. */
 async function supportEdit(followupId, fn) {
   const by = await author(), at = nowIso();
-  return store.update('followups', followupId, cur => {
+  return alter('followups', followupId, cur => {
     if (!cur) throw Error('Registro no encontrado.');
     const r = fn(cur, {by, at}); if (!r) return null;
     return E.assertFits('followups', {...r.next, updatedAt: at, rev: (cur.rev || 0) + 1, history: [...(cur.history || []), {state: cur.state, at, by, note: r.note}]});
@@ -428,3 +472,5 @@ async function supportEdit(followupId, fn) {
 export const editReservation = (fid, id, data, reason) => supportEdit(fid, (cur, w) => E.editReservation(cur, id, data, {...w, reason}));
 export const editDelivery = (fid, resId, id, data, reason) => supportEdit(fid, (cur, w) => E.editDelivery(cur, resId, id, data, {...w, reason}));
 export const annulDelivery = (fid, resId, id, reason) => supportEdit(fid, (cur, w) => E.annulDelivery(cur, resId, id, {...w, reason}));
+export const restoreReservation = (fid, id) => supportEdit(fid, (cur, w) => E.restoreReservation(cur, id, w));
+export const restoreDelivery = (fid, resId, id) => supportEdit(fid, (cur, w) => E.restoreDelivery(cur, resId, id, w));

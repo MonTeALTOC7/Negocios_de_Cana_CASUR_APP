@@ -21,6 +21,7 @@ import {tenureOf} from './views-map.js';
 import * as D from './dossier-metrics.js';
 import * as DOC from './documents.js';
 import {longText} from './texts.js';
+import {bindSelection, keptSelection, removeAction, selectButton} from './views-trash.js';
 
 const byDate = (a, b) => String(b).localeCompare(String(a));
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
@@ -29,7 +30,7 @@ const codeOf = x => M.producerOf(x)?.code ?? x?.producerCode ?? null;
 /** Todo lo de un productor: visitas formales y registros independientes (por su propio productor). */
 async function dossierData(code) {
   const d = await M.everything();
-  return {visits: d.visits.filter(v => v.producer.code === code), findings: d.findings.filter(f => codeOf(f) === code), followups: d.followups.filter(f => codeOf(f) === code), photos: d.photos.filter(p => codeOf(p) === code)};
+  return {visits: d.visits.filter(v => v.producer.code === code), findings: d.findings.filter(f => codeOf(f) === code), followups: d.followups.filter(f => codeOf(f) === code), photos: d.photos.filter(p => codeOf(p) === code), goneVisits: d.goneVisits};
 }
 const tabsHtml = (tabs, cur) => `<nav class="vc-tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === cur}">${l}${n ? `<span class="vc-tabs__n">${n}</span>` : ''}</button>`).join('')}</nav>`;
 /** Miniaturas que abren la evidencia (identificar, comentar, etiquetar y compartir). */
@@ -367,7 +368,7 @@ export async function viewLot(key) {
       <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--primary" href="#/registrar?accion=hallazgo&${placeQuery(code, key)}" data-reg>${icon('hallazgo')}Hallazgo en esta suerte</a><label class="vc-btn" data-capture data-here-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
         <a class="vc-btn" href="#/nueva?finca=${esc(code)}&suerte=${encodeURIComponent(key)}">${icon('calendar')}Visita formal</a><a class="vc-btn" href="#/mapa?finca=${esc(code)}&suerte=${encodeURIComponent(key)}">${icon('map')}Mapa</a></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('alert')}Hallazgos</h2><span class="vc-muted vc-small">${plural(findings.length, 'registrado')}</span></div>
-      ${findings.length ? `<div class="vc-stack">${findings.map(f => findingRow(f, {photos: d.photos, followups})).join('')}</div>` : '<p class="vc-muted">Sin hallazgos en esta suerte.</p>'}</section>
+      ${findings.length ? `<div class="vc-stack">${findings.map(f => findingRow(f, {photos: d.photos, followups, gone: d.goneVisits})).join('')}</div>` : '<p class="vc-muted">Sin hallazgos en esta suerte.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('recomendacion')}Recomendaciones, solicitudes y compromisos</h2></div>${followups.length ? `<div class="vc-list">${followups.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin seguimiento registrado.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Evidencias</h2><span class="vc-muted vc-small">${photos.length}</span></div>${photos.length ? group(photos) : '<p class="vc-muted">Sin fotografías de esta suerte.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales</h2></div>${visits.length ? `<div class="vc-list">${visits.map(v => visitRow(v, {findings: d.findings.filter(f => f.visitId === v.id && f.lotKey === key).length, photos: d.photos.filter(p => p.visitId === v.id && p.lotKey === key).length})).join('')}</div>` : '<p class="vc-muted">Sin visitas formales a esta suerte.</p>'}</section>`);
@@ -391,9 +392,9 @@ export async function viewGestion(params) {
   if (k === 'vencidos') { k = 'todos'; f = 'vencidos'; }
   const kept = recallView('gestion', {explicit: params.has('k') || params.has('f')});
   if (kept) ({k, f, q, origin, since, medium, zone} = {k, f, q, origin, since, medium, zone, ...kept});
-  keepView('gestion', () => ({k, f, q, origin, since, medium, zone}));
+  let sel = null; keepView('gestion', () => ({k, f, q, origin, since, medium, zone, sel: sel?.state() || null}));
   const el = mount(`<section class="vc-card vc-pagehead"><div class="vc-card__head"><div><h1>Gestión técnica</h1><p class="vc-muted">Problemas observados y lo que se recomendó, solicitó y acordó</p></div><a class="vc-btn vc-btn--sm vc-btn--primary" href="#/registrar">${icon('plus')}Registrar</a></div>
-    ${tabsHtml(GKINDS, k)}
+    ${tabsHtml(GKINDS, k)}<div class="vc-row-actions vc-row-actions--start" style="margin:8px 0 0">${selectButton}</div>
     <div class="vc-toolbar vc-toolbar--wrap" style="margin-top:10px"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" placeholder="Productor, suerte o texto" data-q data-casur-query></label>
       <div class="vc-seg" role="group" aria-label="Estado">${GFILTERS.map(([x, l]) => `<button type="button" data-f="${x}" aria-pressed="${x === f}">${l}</button>`).join('')}</div>
       <select class="vc-input vc-input--pill" data-origin aria-label="Origen"><option value="">Visitas y campo</option><option value="campo">Solo hallazgos de campo</option><option value="visita">Solo de visitas formales</option></select>
@@ -403,21 +404,23 @@ export async function viewGestion(params) {
     <div class="vc-stack" data-list></div>`, 'vc-main--wide');
   const paintFilters = () => { for (const [a, v] of [['q', q], ['origin', origin], ['since', since], ['zone', zone], ['medium', medium]]) { const c = $(`[data-${a}]`, el); if (c.value !== v) c.value = v; } $$('[data-f]', el).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === f))); };
   paintFilters();
+  const inVisit = x => !!x.visitId && !data.goneVisits.has(x.visitId);   // una visita en la papelera no cuenta como origen
   const match = (x, ...texts) => !q || texts.join(' ').toLowerCase().includes(q.toLowerCase());
   const render = () => {
     const list = $('[data-list]', el); $('[data-reset]', el).hidden = !(q || origin || since || medium || zone || f !== 'todos');
     if (k === 'hallazgos') {
       const items = data.findings.filter(x => passFilter(x, f) && (!since || String(x.observedAt) >= since) && (!zone || x.producer?.zone === zone)
-        && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producer?.name || '', x.producer?.code || '', lotNum(x.lotKey), x.observation, x.diagnosis || '', category(x.category).label)).sort((a, b) => byDate(a.observedAt, b.observedAt));
-      list.innerHTML = items.map(x => findingRow(x, {photos: data.photos})).join('') || `<p class="vc-empty">Sin hallazgos con estos filtros.</p>`;
+        && (!origin || (origin === 'campo' ? !inVisit(x) : inVisit(x))) && match(x, x.producer?.name || '', x.producer?.code || '', lotNum(x.lotKey), x.observation, x.diagnosis || '', category(x.category).label)).sort((a, b) => byDate(a.observedAt, b.observedAt));
+      list.innerHTML = items.map(x => findingRow(x, {photos: data.photos, gone: data.goneVisits})).join('') || `<p class="vc-empty">Sin hallazgos con estos filtros.</p>`;
       hydrate(list, data.photos);
     } else {
       const items = data.followups.filter(x => (k === 'todos' || x.kind === k) && passFilter(x, f) && (!since || String(x.attendedAt || x.createdAt) >= since) && (!medium || x.medium === medium) && (!zone || x.producer?.zone === zone)
-        && (!origin || (origin === 'campo' ? !x.visitId : !!x.visitId)) && match(x, x.producerName || '', x.producerCode || '', lotNum(x.lotKey), x.text, x.responsible || '')).sort((a, b) => (R.dueOf(a) || '9').localeCompare(R.dueOf(b) || '9') || byDate(a.createdAt, b.createdAt));
+        && (!origin || (origin === 'campo' ? !inVisit(x) : inVisit(x))) && match(x, x.producerName || '', x.producerCode || '', lotNum(x.lotKey), x.text, x.responsible || '')).sort((a, b) => (R.dueOf(a) || '9').localeCompare(R.dueOf(b) || '9') || byDate(a.createdAt, b.createdAt));
       list.innerHTML = items.length ? `<section class="vc-card"><div class="vc-list">${items.map(followupRow).join('')}</div></section>` : `<p class="vc-empty">${f === 'agenda' ? 'Nada programado: los registros no generan pendientes por sí solos.' : f === 'vencidos' ? 'Nada vencido.' : 'Sin registros con estos filtros.'}</p>`;
     }
-    replaceUrl(`#/gestion?k=${k}&f=${f}`);
+    replaceUrl(`#/gestion?k=${k}&f=${f}`); sel?.paint();
   };
+  sel = bindSelection(el, {list: () => $('[data-list]', el), records: () => k === 'hallazgos' ? data.findings.map(rec => ({store: 'findings', rec})) : data.followups.filter(x => k === 'todos' || x.kind === k).map(rec => ({store: 'followups', rec})), action: removeAction, kept: keptSelection(kept)});
   el.addEventListener('click', e => {
     const tb = e.target.closest('[data-tab]'); if (tb) { k = tb.dataset.tab; $$('[data-tab]', el).forEach(x => x.setAttribute('aria-selected', String(x === tb))); render(); }
     if (e.target.closest('[data-reset]')) { q = origin = since = medium = zone = ''; f = 'todos'; paintFilters(); render(); return; }
@@ -438,10 +441,10 @@ export async function viewEvidence(params) {
   let prod = params.get('productor') || '', kind = '', backup = '', only = params.get('f') || '';
   const kept = recallView('evidencias', {explicit: params.has('productor') || params.has('f')});
   if (kept) ({prod, kind, backup, only} = {prod, kind, backup, only, ...kept});
-  keepView('evidencias', () => ({prod, kind, backup, only}));
+  let picker = null; keepView('evidencias', () => ({prod, kind, backup, only, sel: picker?.state() || null}));
   const producers = [...M.attendedProducers(data).values()].sort((a, b) => a.name.localeCompare(b.name));
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Evidencias</h1><p class="vc-muted">Fotografías originales: rápidas, de hallazgos, de visitas y de seguimiento</p></div>
-      <label class="vc-btn vc-btn--sm vc-btn--primary" data-capture>${icon('camera')}Nueva<input type="file" accept="image/*" capture="environment" data-evidence hidden></label></div>
+      <label class="vc-btn vc-btn--sm vc-btn--primary" data-capture>${icon('camera')}Nueva<input type="file" accept="image/*" capture="environment" data-evidence hidden></label></div>${data.photos.length ? `<div class="vc-row-actions vc-row-actions--start" style="margin:0 0 8px">${selectButton}</div>` : ''}
     <div class="vc-filters" style="margin-bottom:10px"><button type="button" data-only="" aria-pressed="${!only}">Todas</button><button type="button" data-only="sin-identificar" aria-pressed="${only === 'sin-identificar'}">Sin identificar</button><button class="vc-link" type="button" data-reset hidden>Limpiar filtros</button></div>
     <div class="vc-grid3"><label class="vc-field"><span>Productor</span><select data-prod><option value="">Todos</option>${producers.map(p => `<option value="${esc(p.code)}" ${p.code === prod ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label class="vc-field"><span>Origen</span><select data-kind><option value="">Todo</option>${KINDS.map(x => `<option ${x === kind ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
@@ -457,8 +460,9 @@ export async function viewEvidence(params) {
         return `<section class="vc-card"><div class="vc-card__head"><div style="min-width:0"><h2 class="vc-truncate">${p ? esc(p.name) : 'Sin identificar'}</h2><p class="vc-muted">${fdate(day)} · ${plural(list.length, 'fotografía')}</p></div>${p ? `<a href="#/productor/${esc(p.code)}?tab=evidencias">Expediente</a>` : ''}</div>
           ${KINDS.map(x => group(list.filter(ph => photoKind(ph) === x).sort((a, b) => byDate(when(b), when(a))), x === 'Visita' ? 'De visitas formales' : x === 'Hallazgo' ? 'De hallazgos' : x === 'Seguimiento' ? 'Del seguimiento' : x === 'Verificación' ? 'De verificación' : 'Evidencias rápidas')).join('')}</section>`; }).join('')
         : '<p class="vc-empty">Sin fotografías con estos filtros.</p>');
-    hydrate($('[data-list]', el), data.photos);
+    hydrate($('[data-list]', el), data.photos); picker?.paint();
   };
+  picker = bindSelection(el, {list: () => $('[data-list]', el), records: () => data.photos.map(rec => ({store: 'photos', rec})), action: removeAction, kept: keptSelection(kept)});
   el.addEventListener('change', e => { if (e.target.matches('[data-prod]')) prod = e.target.value; if (e.target.matches('[data-kind]')) kind = e.target.value; if (e.target.matches('[data-backup]')) backup = e.target.value; if (e.target.matches('select')) render(); });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-reset]')) { prod = kind = backup = only = ''; for (const x of $$('select', el)) x.value = ''; $$('[data-only]', el).forEach(x => x.setAttribute('aria-pressed', String(!x.dataset.only))); render(); return; }

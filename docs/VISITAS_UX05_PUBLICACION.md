@@ -52,3 +52,29 @@ conviene más corregirlo y publicar hacia adelante.
 | **Control de eliminación por nombre**, no por identidad comprobada en el servidor | Suficiente con un solo usuario operativo. Ver `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md` |
 | **Consumo real de los planes gratuitos** | No se agregan servicios ni llamadas nuevas. El consumo real solo se ve en los paneles de Cloudflare y Supabase |
 
+## Pruebas ejecutadas antes de publicar
+
+Todas en entornos aislados, con datos sintéticos. Código probado: `d50504a`. El commit posterior solo agrega este registro
+y un reintento de puerto en una herramienta de desarrollo; los archivos publicados son idénticos.
+
+| Control | Resultado |
+|---|---|
+| Release Gate local y de GitHub | En verde |
+| Pruebas unitarias | 372 de 372, ninguna omitida |
+| Servidor de prueba (PostgreSQL, permisos, Worker, R2 local, respaldo) | 198 de 198, ninguna omitida |
+| 20 recorridos de navegador | 524 de 524 |
+| Compatibilidad con 1.10.0, 1.11.0, 1.12.0, 1.13.0 y 1.14.0, con el esquema documentado de producción | 142 de 142 |
+| Reversión real: 1.10.0 → 1.14.1 → paquete de reversión | 7 de 7 |
+| Actualización con dos ventanas abiertas y un hallazgo a medias | 6 de 6 |
+| App Maestra 1.7.4 instalada → 1.7.9, con un borrador de TCH | Conserva el borrador y funciona sin conexión |
+
+**Qué se comprobó sobre los datos:**
+
+- Al actualizar, los registros, la cola pendiente, los documentos y los respaldos quedan idénticos. IndexedDB sigue en v5.
+- Lo que quedó pendiente en la 1.10.0 se envía después de actualizar, una sola vez y con el original byte a byte.
+- Las fotografías conservan su huella SHA-256 al editar, eliminar, recuperar, resolver conflictos, actualizar y revertir.
+- Los datos creados con la 1.14.1, incluidas las fotos en la papelera, siguen idénticos después de revertir.
+
+**Incidencia de las pruebas:** una ejecución del servidor se detuvo porque el sistema había ocupado uno de los puertos de la
+prueba. No era un defecto de la aplicación. Se corrigió la herramienta y se repitió completa.
+

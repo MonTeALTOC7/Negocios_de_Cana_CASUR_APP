@@ -9,7 +9,10 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 export const PREFIX = 'Negocios_de_Cana_CASUR_APP';
-export const HEADERS = '/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n'
+// Aislamiento: el navegador bloquea toda conexión fuera de la propia preview ANTES de abrirla (ni siquiera sale la consulta
+// previa CORS). Ninguna credencial escrita en una preview puede llegar al servidor operativo. No modifica la aplicación.
+export const CSP = "connect-src 'self' data: blob:; form-action 'self'";
+export const HEADERS = `/*\n  Content-Security-Policy: ${CSP}\n` + '  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n'
   + `/${PREFIX}/sw.js\n  Cache-Control: no-cache\n/${PREFIX}/core/versions/runtime-assets.json\n  Cache-Control: no-cache\n/${PREFIX}/__preview.json\n  Cache-Control: no-store\n`;
 export const REDIRECTS = `/  /${PREFIX}/  302\n`;
 const TEXT = /\.(?:html|css|js|mjs|svg|webmanifest)$/;

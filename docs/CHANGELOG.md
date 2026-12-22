@@ -2,6 +2,18 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.7.6 · Visitas de Campo 1.12.0 (candidata, sin publicar)
+
+- **Visitas 1.12.0 (MINOR): corregir registros existentes (UX05 F2.1).** Ver `docs/VISITAS_UX05_F2_1.md`.
+  - **«Corregir ubicación»** en visitas, hallazgos, seguimientos y fotos: vista previa, asociados marcados, motivo obligatorio
+    si cambia la finca, y una sola escritura (todo o nada). El GPS original y los archivos de las fotos no cambian.
+  - **Editor** para recomendación, solicitud, compromiso y atención. Reservas y entregas se corrigen o anulan con motivo.
+  - **Textos largos:** «Ver completo», «Copiar» y editor amplio en todos los cuadros de texto.
+  - **Historial** con antes, después, quién y por qué. Los informes dicen si la ubicación se corrigió.
+  - **Edición simultánea:** se unen los cambios que no se contradicen y se comparan los que sí. Ningún texto se pierde.
+  - **Vista previa:** el acceso al servidor se rechaza antes de enviar la contraseña.
+  - Sin cambios en la base local (v5), el servidor, R2 ni otros módulos.
+
 ## App Maestra 1.7.5 · Visitas de Campo 1.11.0 (candidata, sin publicar)
 
 - **Visitas 1.11.0 (MINOR): base segura y campo confiable (UX05 F0–F1).** Ver `docs/VISITAS_UX05_F0_F1.md`.

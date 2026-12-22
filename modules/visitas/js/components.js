@@ -11,6 +11,8 @@ import * as store from './store.js';
 import {snapshotRecordOf} from './snapshot.js';
 import {author, everything, linkRecord} from './model.js';
 import {once, openDraft} from './drafts.js';
+import {changeList} from './changes.js';
+import {isLong} from './texts.js';
 const isOverdue = overdueOf;
 
 /* ---------- Ficha agronómica compacta ---------- */
@@ -201,6 +203,15 @@ export function bindPlan(root, api) {
 export function chronologyHtml(finding, ctx = {}) {
   const ev = chronology(finding, ctx);
   return `<ol class="vc-history vc-chrono">${ev.map(e => `<li data-type="${esc(e.type)}"><span>${fdt(e.at)}</span><strong>${esc(e.label)}</strong>${e.text || e.note || e.by ? `<em>${esc([e.text, e.note, e.by].filter(Boolean).join(' · '))}</em>` : ''}</li>`).join('')}</ol>`;
+}
+/** Historial de cambios en lenguaje claro: antes, después, quién y por qué. */
+export function changesHtml(storeName, rec) {
+  const list = changeList(storeName, rec); if (!list.length) return '';
+  const val = t => isLong(t) ? `<span class="vc-chg__long" tabindex="0">${esc(t)}</span>` : `<span>${esc(t)}</span>`;
+  const head = c => c.kind === 'ubicacion' ? 'Ubicación corregida' : c.kind === 'edicion-simultanea' ? 'Edición simultánea' : c.afterClose ? 'Corrección después del cierre' : 'Edición';
+  return `<details class="vc-details" data-changes><summary>${icon('clock')}Historial de cambios (${list.length})${icon('chevron')}</summary><div class="vc-details__body"><ol class="vc-changes">${list.map(c => `<li><p><b>${head(c)}</b> <span class="vc-muted vc-small">${fdt(c.at)}${c.by ? ' · ' + esc(c.by) : ''}</span></p>
+    ${c.items.map(i => i.after === null ? `<p class="vc-chg"><span class="vc-chg__k">${esc(i.label)}</span><span>Versión que no quedó: ${val(i.before)}</span></p>` : `<p class="vc-chg"><span class="vc-chg__k">${esc(i.label)}</span><span><span class="vc-chg__a">Antes</span> ${val(i.before)}</span><span><span class="vc-chg__a">Después</span> ${val(i.after)}</span></p>`).join('')}
+    ${c.reason ? `<p class="vc-small"><span class="vc-chg__a">Motivo</span> ${esc(c.reason)}</p>` : ''}</li>`).join('')}</ol></div></details>`;
 }
 /** Bloque de vínculos (visita, hallazgo) con acciones explícitas de vincular / desvincular. */
 export function linksHtml({visit = null, finding = null, attention = null, allowVisit = true, allowFinding = false, allowAttention = false} = {}) {

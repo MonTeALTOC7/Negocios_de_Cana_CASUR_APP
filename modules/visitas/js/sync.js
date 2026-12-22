@@ -24,6 +24,8 @@ import {DOC_SYNC} from './documents.js';
 import {remoteSha, canUpload, isLocalOnly, mergeLocalFile, keepConfirmation, shouldDownload, downloadFailure, photoAvailability} from './photo-file.js';
 import {clientTag} from './formats.js';
 import {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, jsonBytes, repairOversizedVisits} from './snapshot.js';
+import {mergeServer, assertFits} from './edits.js';
+import {EDITABLE, flat, unflat} from './model.js';
 
 export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
@@ -100,10 +102,11 @@ async function postLogin(base, username, password) {
  */
 export async function login(endpoint, username, password) {
   const base = String(endpoint || '').trim().replace(/\/+$/, '');
+  // Vista previa: se rechaza ANTES de enviar nada. Ni la contraseña ni un aviso previo salen del navegador.
+  if (isPreview()) throw fail('Esta es una vista previa: el acceso al servidor está desactivado y no se envió ningún dato. Usá la app instalada para trabajar con tu cuenta.', 'PREVIEW');
   if (!validBase(base)) throw fail('El servidor debe usar HTTPS (o ser local, solo para desarrollo).', 'CONFIG');
   const authSeq0 = await store.authSequence();   // antes de enviar credenciales: cualquier cierre o inicio posterior la invalida
   const {s, user, environment} = await postLogin(base, username, password);
-  if (isPreview() && environment === 'produccion') { void revoke(base, s.token); throw fail('Esta es una vista previa: no se conecta con los datos de producción. Usá la app instalada para trabajar con tu cuenta.', 'PREVIEW'); }
   const epoch = store.newId('sesion');
   let out;
   try { out = await store.claimOwner({base, user, environment, session: {token: s.token, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null}, authSeq0, drafts: store.unsavedForms().length, newEpoch: epoch}); }
@@ -583,10 +586,18 @@ export async function retryDownloads(ids = null) {
 export async function availabilityOf(photo) { return photoAvailability(photo, (await store.get('syncState', 'photos:' + photo.id))?.download || null); }
 
 /** Resolver un conflicto: conservar la versión del teléfono (se reenvía sobre la del servidor) o adoptar la del servidor. */
-export async function resolveConflict(key, choice) {
+export async function resolveConflict(key, choice, picks = {}) {
   const o = await store.get('outbox', key); if (!o || o.status !== 'conflicto') return;
   const epoch = (await config())?.epoch ?? null;
-  if (choice === 'mine') {
+  if (choice === 'merge' && o.remote) {
+    // F2.1: se elige campo por campo. Lo que no queda pasa al historial del registro y el resultado se envía sobre la
+    // revisión del servidor que se comparó.
+    const local = await store.get(o.store, o.id); if (!local) return;
+    const by = await store.getSetting('author', ''), rev = Math.max(local.rev || 0, o.remoteRev || 0) + 1;
+    const merged = {...unflat(o.store, mergeServer(flat(o.store, local), flat(o.store, o.remote), EDITABLE[o.store], picks, {by})), rev};
+    const value = assertFits(o.store, o.store === 'photos' ? keepLocalPhoto(merged, local) : o.store === 'visits' ? keepLocalVisit(merged, local) : merged);
+    await store.putMany([[o.store, value], ['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, rev, deleted: !!value.deletedAt, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null, remoteRev: null}]], {fromSync: true, epoch});
+  } else if (choice === 'mine') {
     await store.putMany([['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null}]], {fromSync: true, epoch});
   } else if (o.remote) {
     if (!validRev(o.remoteRev)) throw fail('La versión del servidor no tiene una revisión válida: sincronizá de nuevo.', 'HTTP');

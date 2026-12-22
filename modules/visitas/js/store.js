@@ -239,6 +239,23 @@ export function update(store, key, fn, {fromSync = false, epoch} = {}) {
     return result;
   });
 }
+/** Lectura-modificación-escritura de VARIOS registros en una sola transacción: todo o nada (F2.1). `keys`: [[almacén, id], …];
+ *  `fn(actuales)` recibe los valores guardados en ese orden y devuelve [[almacén, valor], …] (vacío: no escribe) o lanza. Si
+ *  la app se cierra o una escritura falla a la mitad, no queda ningún cambio. */
+export function updateMany(keys, fn) {
+  return serial(async () => {
+    const names = [...new Set(keys.map(([s]) => s))], sync = names.some(s => SYNC_STORES.has(s));
+    const ops = await guardedWrite(sync ? [...names, 'outbox'] : names, {touches: true}, async tx => {
+      const list = fn((await Promise.all(keys.map(([s, k]) => req(tx.objectStore(s).get(k))))).map(x => x ?? null));
+      if (!list?.length) return SKIP;
+      for (const [s, v] of list) { tx.objectStore(s).put(v); if (SYNC_STORES.has(s)) tx.objectStore('outbox').put(outboxEntry(s, v)); }
+      return list;
+    });
+    if (ops === SKIP) return [];
+    announce(ops);
+    return ops;
+  });
+}
 /** Quita la entrada de la cola solo si sigue correspondiendo a la revisión confirmada (atómico frente a escrituras
  *  nuevas) y si la sesión que recibió la confirmación sigue vigente. */
 export function deleteOutboxIf(key, rev, {epoch} = {}) {

@@ -9,6 +9,9 @@ repositorio.
 > cómo revertir y cómo controlar equipos antiguos antes de escribir formatos nuevos) y la auditoría
 > `docs/VISITAS_UX05_AUDITORIA.md`. Dictamen: `docs/VISITAS_UX05_DICTAMEN.md`. Prueba en Android:
 > `docs/VISITAS_UX05_VALIDACION_ANDROID.md`. Siguiente etapa: `docs/VISITAS_UX05_F2_PLAN.md`.
+>
+> **Sobre ella (22-Dic-2026):** App 1.7.6 · Visitas **1.12.0** (UX05 F2.1, corregir registros existentes), en una rama
+> independiente basada en `aff6254`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_1.md`. F2.2, F2.3 y F2.4 no se iniciaron.
 
 Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
 

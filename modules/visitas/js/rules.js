@@ -122,7 +122,7 @@ export const scopeLabel = (r, lotNum = k => String(k).split('|')[1]) => {
    Un vínculo cambia solo el campo de relación (`visitId`, `findingId`, `followupId`) del registro existente: el id,
    las fechas, el autor y las fotos se conservan. Cada cambio queda en `linkHistory`. */
 export function link(record, field, value, {by = '', at = new Date().toISOString(), note = ''} = {}) {
-  if (!['visitId', 'findingId', 'followupId', 'attentionId'].includes(field)) throw Error('Vínculo no admitido: ' + field);
+  if (!['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(field)) throw Error('Vínculo no admitido: ' + field);
   const from = record[field] ?? null, to = value || null;
   if (from === to) return null;
   return {...record, [field]: to, linkHistory: [...(record.linkHistory || []), {field, from, to, at, by, note}]};
@@ -137,14 +137,17 @@ export function canLink(record, target) {
 
 /* ---------- Cronología flexible ----------
    Lo que realmente ocurrió, en orden; sin etapas supuestas ni barra «Observado → … → Verificado». */
+/** Nota de una entrada del historial. Las que no son un cambio de estado llevan `event` (su título); la nota lo repite al
+ *  inicio porque las versiones anteriores solo muestran la nota. */
+export const eventNote = h => { const n = h.note || ''; return h.event && n.startsWith(h.event + ': ') ? n.slice(h.event.length + 2) : n; };
 export function chronology(finding, {followups = [], photos = [], visits = []} = {}) {
   const ev = []; photos = photos.filter(isLive);
   if (!finding) return ev;
   ev.push({at: finding.observedAt || finding.createdAt, type: 'hallazgo', label: 'Hallazgo registrado', id: finding.id});
-  for (const h of (finding.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: h.state ? `Estado: ${stateOf('hallazgo', h.state)}` : 'Actualización', note: h.note || '', by: h.by || ''});
+  for (const h of (finding.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: h.event || (h.state ? `Estado: ${stateOf('hallazgo', h.state)}` : 'Actualización'), note: eventNote(h), by: h.by || ''});
   for (const f of followups.filter(x => x.findingId === finding.id && isLive(x))) {
     ev.push({at: f.createdAt, type: f.kind, label: ({recomendacion: 'Recomendación emitida', solicitud: 'Solicitud recibida', compromiso: 'Compromiso acordado', atencion: 'Atención al productor'})[f.kind] || 'Registro', text: f.text || '', id: f.id});
-    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: `${({recomendacion: 'Recomendación', solicitud: 'Solicitud', compromiso: 'Compromiso'})[f.kind] || 'Registro'}: ${stateOf(f.kind, h.state)}`, note: h.note || '', id: f.id});
+    for (const h of (f.history || []).slice(1)) ev.push({at: h.at, type: 'estado', label: `${({recomendacion: 'Recomendación', solicitud: 'Solicitud', compromiso: 'Compromiso'})[f.kind] || 'Registro'}: ${h.event ? h.event.toLowerCase() : stateOf(f.kind, h.state)}`, note: eventNote(h), id: f.id});
   }
   for (const rec of [finding, ...followups.filter(x => x.findingId === finding.id)]) for (const h of rec.followup?.history || [])
     ev.push({at: h.at, type: 'seguimiento', label: ({activado: 'Seguimiento programado', reprogramado: 'Seguimiento reprogramado', realizado: 'Seguimiento realizado', 'sin seguimiento': 'Seguimiento retirado'})[h.action] || 'Seguimiento', note: [h.dueDate ? 'para el ' + h.dueDate : '', h.reason || h.note || ''].filter(Boolean).join(' · ')});

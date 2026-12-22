@@ -367,9 +367,11 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/registrar?hallazgo=' + findingId); await ready(page); await page.waitForSelector('[data-f="observation"]');
     await page.focus('[data-f="observation"]');                       // la pestaña A está editando (no se refresca sola)
     await other.fill('[data-f="observation"]', 'Versión de la pestaña B'); await other.waitForTimeout(1500);
-    await page.fill('[data-f="observation"]', 'Versión de la pestaña A (vieja)'); await page.waitForTimeout(1500);
+    await page.fill('[data-f="observation"]', 'Versión de la pestaña A (vieja)'); await page.waitForSelector('[data-compare]');
     const f = await db(page, (s, id) => s.get('findings', id), findingId); assert.equal(f.observation, 'Versión de la pestaña B');
-    assert.match(await page.locator('#toast').innerText(), /cambió en otra ventana/);
+    // Desde 1.12.0 (UX05 F2.1) no se recarga la otra versión perdiendo lo escrito: se muestran las dos y se elige.
+    assert.match(await page.locator('[data-compare]').innerText(), /pestaña A \(vieja\)[\s\S]*pestaña B/); await page.locator('[data-compare] input[value="theirs"]').check(); await page.click('[data-cmp-ok]'); await page.waitForTimeout(500);
+    const g = await db(page, (s, id) => s.get('findings', id), findingId); assert.equal(g.observation, 'Versión de la pestaña B'); assert.ok(g.revisions.some(r => r.previous.observation === 'Versión de la pestaña A (vieja)'), 'la descartada queda en el historial');
     await other.close();
   });
   let parts = [];

@@ -20,6 +20,7 @@ import {replaceUrl, keepView, recallView} from './nav.js';
 import {tenureOf} from './views-map.js';
 import * as D from './dossier-metrics.js';
 import * as DOC from './documents.js';
+import {longText} from './texts.js';
 
 const byDate = (a, b) => String(b).localeCompare(String(a));
 const plural = (n, s, p = s + 's') => `${n} ${n === 1 ? s : p}`;
@@ -217,7 +218,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
         ${situationHtml(D.agronomicSituation(P.findings, followups, {recordOf: k => recByKey.get(k), farmSys}))}
         <section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda del productor</h2></div>${due.length ? `<div class="vc-list">${due.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record, {photos}) : visitRow(a.record)).join('')}</div>` : '<p class="vc-muted">Sin compromisos ni seguimientos programados.</p>'}</section>
         ${visits[0] ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Última visita formal</h2></div><div class="vc-list">${visitRow(visits[0], {findings: findings.filter(f => f.visitId === visits[0].id).length, photos: photos.filter(p => p.visitId === visits[0].id).length})}</div>
-          ${visits[0].general?.notes ? `<p class="vc-quote">${esc(visits[0].general.notes)}</p>` : ''}</section>` : ''}`;
+          ${visits[0].general?.notes ? longText(visits[0].general.notes, {label: 'Observación general', cls: 'vc-quote'}) : ''}</section>` : ''}`;
     },
     suertes: () => {
       const states = [...new Set(records.map(r => r.state.operationalState).filter(Boolean))].sort();

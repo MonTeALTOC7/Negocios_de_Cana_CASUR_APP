@@ -25,16 +25,20 @@ export function supplyHtml(f, {focus = null} = {}) {
   </div>`).join('')}</div>`;
 }
 
+/** Correcciones de una reserva o entrega: qué decía antes y por qué se cambió. */
+const fixes = r => (r.revisions || []).map(v => { const p = v.previous || {}; return `<span class="vc-muted vc-small vc-res__fix">Corregida el ${fdate(v.at)}: ${esc(v.reason || '')} (antes: ${esc(['number' in p ? 'n.º ' + p.number : '', 'date' in p ? fdate(p.date) : '', 'items' in p ? (p.items || []).map(i => `${qty(i.quantity, i.unit)} ${i.name}`).join(', ') : '', 'note' in p ? 'nota «' + (p.note || 'vacía') + '»' : ''].filter(Boolean).join(' · '))})</span>`; }).join('');
 function reservationsHtml(f) {
   const list = R.reservationsOf(f), open = list.filter(r => !r.annulledAt && R.reservationState(r, f) !== 'Entregada').length;
   return `<section class="vc-card" data-res-card><div class="vc-card__head"><h2>${icon('reserva')}Reservas y entregas</h2><span class="vc-tag vc-hide-sm" data-res-sync title="Las reservas y entregas SIAGRI son datos de la solicitud: se sincronizan con ella. Sus documentos adjuntos, no.">Datos de la solicitud</span><button class="vc-btn vc-btn--sm" type="button" data-res-add>${icon('plus')}Reserva</button></div>
     ${supplyHtml(f)}
-    ${list.length ? `<p class="vc-muted vc-small vc-res__count">${list.length} reserva${list.length === 1 ? '' : 's'}${open ? ` · ${open} con entregas pendientes` : ''}</p><div class="vc-list" data-res-list>${list.map(r => { const st = R.reservationState(r, f), t = R.reservationTotals(r, f), pend = t.filter(x => x.pending > 0), dels = (r.deliveries || []).filter(d => !d.removedAt);
+    ${list.length ? `<p class="vc-muted vc-small vc-res__count">${list.length} reserva${list.length === 1 ? '' : 's'}${open ? ` · ${open} con entregas pendientes` : ''}</p><div class="vc-list" data-res-list>${list.map(r => { const st = R.reservationState(r, f), t = R.reservationTotals(r, f), pend = t.filter(x => x.pending > 0), dels = (r.deliveries || []).filter(d => !d.removedAt), voided = (r.deliveries || []).filter(d => d.annulledAt), line = d => esc(d.items.map(i => `${qty(i.quantity, i.unit || t.find(x => x.name === i.name)?.unit)} · ${i.name}`).join(', '));
       return `<details class="vc-res" data-res="${esc(r.id)}" ${st !== 'Entregada' && !r.annulledAt ? 'open' : ''}><summary class="vc-res__head"><span class="vc-res__ic">${icon('reserva')}</span><strong>Reserva ${esc(r.number)}</strong><span class="vc-tag ${resTone(st)}" data-res-state>${esc(st)}</span><span class="vc-muted vc-small">${fdate(r.date)}${dels.length ? ` · ${dels.length} entrega${dels.length === 1 ? '' : 's'}` : ''}${!r.annulledAt && pend.length ? ` · pendiente ${esc(pend.map(x => qty(x.pending, x.unit)).join(', '))}` : ''}</span></summary>
         <ul class="vc-res__items">${t.map(x => `<li>${esc(x.name || x.code || 'Concepto')}: reservado <strong>${esc(qty(x.reserved, x.unit))}</strong> · entregado <strong>${esc(qty(x.delivered, x.unit))}</strong>${r.annulledAt ? '' : ` · ${x.pending ? `<strong class="vc-warn-text">pendiente ${esc(qty(x.pending, x.unit))}</strong>` : 'sin pendiente'}`}</li>`).join('')}</ul>
-        ${dels.length ? `<ol class="vc-history">${dels.map(d => `<li><span>${fdate(d.date)}</span><strong>${icon('entrega')}Entrega</strong><em>${esc(d.items.map(i => `${qty(i.quantity, i.unit || t.find(x => x.name === i.name)?.unit)} · ${i.name}`).join(', '))}${d.note ? ' · ' + esc(d.note) : ''}${d.by ? ' · ' + esc(d.by) : ''}</em></li>`).join('')}</ol>` : ''}
+        ${dels.length ? `<ol class="vc-history">${dels.map(d => `<li><span>${fdate(d.date)}</span><strong>${icon('entrega')}Entrega</strong><em>${line(d)}${d.note ? ' · ' + esc(d.note) : ''}${d.by ? ' · ' + esc(d.by) : ''}</em>${fixes(d)}${r.annulledAt ? '' : `<span class="vc-res__acts"><button class="vc-link" type="button" data-dlv-edit="${esc(d.id)}" data-of="${esc(r.id)}">Corregir</button><button class="vc-link" type="button" data-dlv-annul="${esc(d.id)}" data-of="${esc(r.id)}">Anular</button></span>`}</li>`).join('')}</ol>` : ''}
+        ${voided.length ? `<ul class="vc-res__void" data-voided>${voided.map(d => `<li><s>${fdate(d.date)} · ${line(d)}</s><span>Entrega anulada el ${fdate(d.annulledAt)}: ${esc(d.annulNote || '')}${d.annulledBy ? ' · ' + esc(d.annulledBy) : ''}</span></li>`).join('')}</ul>` : ''}
+        ${fixes(r)}
         ${r.by ? `<p class="vc-muted vc-small">Registrada por ${esc(r.by)}${r.note ? ' · ' + esc(r.note) : ''}</p>` : r.note ? `<p class="vc-muted vc-small">${esc(r.note)}</p>` : ''}
-        ${r.annulledAt ? `<p class="vc-muted vc-small">Anulada el ${fdate(r.annulledAt)}: ${esc(r.annulNote || '')}</p>` : `<div class="vc-row-actions vc-row-actions--start">${st !== 'Entregada' ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-del-add="${esc(r.id)}">${icon('entrega')}Registrar entrega</button>` : ''}<button class="vc-btn vc-btn--sm" type="button" data-res-annul="${esc(r.id)}">Anular</button></div>`}
+        ${r.annulledAt ? `<p class="vc-muted vc-small">Anulada el ${fdate(r.annulledAt)}: ${esc(r.annulNote || '')}</p>` : `<div class="vc-row-actions vc-row-actions--start">${st !== 'Entregada' ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-del-add="${esc(r.id)}">${icon('entrega')}Registrar entrega</button>` : ''}<button class="vc-btn vc-btn--sm" type="button" data-res-edit="${esc(r.id)}">${icon('edit')}Corregir</button><button class="vc-btn vc-btn--sm" type="button" data-res-annul="${esc(r.id)}">Anular</button></div>`}
       </details>`; }).join('')}</div>` : '<p class="vc-empty">Sin reservas registradas.</p>'}
     <details class="vc-res__help"><summary class="vc-muted vc-small">Cómo se registran</summary><p class="vc-muted vc-small">Registro manual de los números de SIAGRI (sin integración automática). Una solicitud puede tener varias reservas y cada reserva varias entregas parciales. La entrega no implica que la labor se haya ejecutado. Las labores medidas por superficie se registran en hectáreas.</p></details></section>`;
 }
@@ -100,6 +104,20 @@ function reservationForm(f) {
     <label class="vc-field"><span>Nota (opcional)</span><input data-r-note></label>
     <div class="vc-row-actions"><button class="vc-btn vc-btn--primary" type="button" data-r-save>${icon('check')}Guardar reserva</button></div></div>`;
 }
+const reasonField = '<label class="vc-field"><span>Motivo de la corrección <span class="vc-muted vc-small">(obligatorio)</span></span><textarea rows="2" data-why></textarea></label>';
+/** Corregir una reserva: sus conceptos y los solicitados que no tenía. Lo ya entregado es el mínimo. */
+const fixLines = (res, f) => { const t = R.reservationTotals(res, f), own = t.map(x => ({code: x.code, name: x.name, unit: x.unit, value: x.reserved, min: x.delivered})), has = new Set(t.map(x => x.key));
+  return [...own, ...R.requestSupply(f).filter(x => x.requested !== null && !has.has(x.key)).map(x => ({code: x.key.startsWith('c:') ? x.key.slice(2, x.key.lastIndexOf('|')) : null, name: x.name, unit: x.unit, value: '', min: 0}))]; };
+const qtyInput = (x, n, hint, attrs = '') => `<label class="vc-field vc-field--inline"><span>${esc(x.name || x.code || 'Concepto')}${hint ? ` <span class="vc-muted vc-small">(${esc(hint)})</span>` : ''}</span><input type="number" min="0" step="any" data-fix-q="${n}" value="${x.value}" ${attrs}><span class="vc-muted">${esc(x.unit || '')}</span></label>`;
+const fixForm = (head, lines, note, label) => `<div class="vc-form">${head}<p class="vc-label">${label}</p>${lines}<label class="vc-field"><span>Nota (opcional)</span><textarea rows="1" data-fix-note>${esc(note || '')}</textarea></label>${reasonField}
+    <div class="vc-row-actions"><button class="vc-btn" type="button" data-close>Cancelar</button><button class="vc-btn vc-btn--primary" type="button" data-fix-save>${icon('check')}Guardar corrección</button></div></div>`;
+/** Pide el motivo de una anulación. Devuelve el texto o null. */
+function askReason(title, text, ok) {
+  return new Promise(resolve => {
+    const s = sheet(`<div class="vc-form"><p>${esc(text)}</p><label class="vc-field"><span>Motivo <span class="vc-muted vc-small">(obligatorio)</span></span><textarea rows="2" data-why></textarea></label><div class="vc-row-actions"><button class="vc-btn" type="button" data-close>Cancelar</button><button class="vc-btn vc-btn--danger" type="button" data-why-ok>${esc(ok)}</button></div></div>`, {title, onClose: () => resolve(null)});
+    s.body.addEventListener('click', e => { if (!e.target.closest('[data-why-ok]')) return; const t = $('[data-why]', s.body).value.trim(); if (!t) { toast('Escribí el motivo'); $('[data-why]', s.body).focus(); return; } s.dismiss(); resolve(t); });
+  });
+}
 function deliveryForm(res, f) {
   const t = R.reservationTotals(res, f).filter(x => x.pending > 0);
   // El resumen de cantidades queda visible (fijo arriba) mientras se registra la entrega.
@@ -118,6 +136,14 @@ function withDraft(s, draft) {
 /** Comportamiento de las secciones. `after` vuelve a pintar la vista. */
 export function bindSupports(el, f, after) {
   let mode = 'app';
+  const fixSheet = ({form, key, title, id, html, save}) => {
+    const draft = openDraft({form, key, title: title + ' sin guardar', hash: '#/seguimiento/' + id}), s = sheet(html, {title, onClose: () => draft.leave()}); withDraft(s, draft);
+    s.body.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-fix-save]'); if (!b) return; const g = q => $(q, s.body).value, why = g('[data-why]').trim();
+      if (!why) { toast('Escribí el motivo de la corrección'); $('[data-why]', s.body).focus(); return; }
+      await once(form + ':' + key, async () => { try { const r = await save(g, why); draft.done(); s.close(); toast(r ? 'Corrección guardada' : 'Sin cambios'); await after(); } catch (err) { toast(err.message, {kind: 'error', ms: 6000}); } }, b);
+    });
+  };
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-res-add]')) {
       const draft = openDraft({form: 'reserva', key: f.id, title: 'Reserva SIAGRI sin guardar', hash: '#/seguimiento/' + f.id});
@@ -144,8 +170,29 @@ export function bindSupports(el, f, after) {
     }
     const an = e.target.closest('[data-res-annul]');
     if (an) {
-      const why = prompt('Motivo de la anulación de la reserva:'); if (!why) return;
-      try { await M.annulReservation(f.id, an.dataset.resAnnul, why); toast('Reserva anulada (queda en el historial)'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); }
+      const res = R.reservationsOf(f).find(r => r.id === an.dataset.resAnnul), n = (res?.deliveries || []).filter(d => !d.removedAt).length;
+      const why = await askReason('Anular la reserva ' + (res?.number || ''), n ? `Tiene ${n} entrega${n === 1 ? '' : 's'} registrada${n === 1 ? '' : 's'}, que también deja${n === 1 ? '' : 'n'} de contar. La reserva queda a la vista como anulada.` : 'Deja de contar en la solicitud y queda a la vista como anulada.', 'Anular reserva'); if (!why) return;
+      await once('anular:' + an.dataset.resAnnul, async () => { try { await M.annulReservation(f.id, an.dataset.resAnnul, why); toast('Reserva anulada (queda en el historial)'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }, an);
+    }
+    const re = e.target.closest('[data-res-edit]');
+    if (re) {
+      const res = R.reservationsOf(f).find(r => r.id === re.dataset.resEdit), lines = fixLines(res, f);
+      fixSheet({form: 'corregir-reserva', key: res.id, title: `Corregir reserva ${res.number}`, id: f.id,
+        html: fixForm(`<div class="vc-grid2"><label class="vc-field"><span>Número de reserva SIAGRI</span><input data-fix-number inputmode="numeric" value="${esc(res.number)}"></label><label class="vc-field"><span>Fecha</span><input type="date" data-fix-date value="${esc(res.date)}"></label></div>`, lines.map((x, n) => qtyInput(x, n, x.min ? `ya entregado ${qty(x.min, x.unit)}` : '')).join(''), res.note, 'Cantidades reservadas'),
+        save: (g, why) => M.editReservation(f.id, res.id, {number: g('[data-fix-number]'), date: g('[data-fix-date]'), items: lines.map((x, n) => ({code: x.code, name: x.name, unit: x.unit, quantity: g(`[data-fix-q="${n}"]`)})), note: g('[data-fix-note]')}, why)});
+    }
+    const de = e.target.closest('[data-dlv-edit]'), dn = e.target.closest('[data-dlv-annul]');
+    if (de || dn) {
+      const b = de || dn, res = R.reservationsOf(f).find(r => r.id === b.dataset.of), del = res.deliveries.find(d => d.id === (b.dataset.dlvEdit || b.dataset.dlvAnnul));
+      if (dn) {
+        const why = await askReason('Anular entrega', `Entrega del ${fdate(del.date)} de la reserva ${res.number}. Deja de contar y lo entregado vuelve a quedar pendiente.`, 'Anular entrega'); if (!why) return;
+        await once('anular:' + del.id, async () => { try { await M.annulDelivery(f.id, res.id, del.id, why); toast('Entrega anulada (queda en el historial)'); await after(); } catch (err) { toast(err.message, {kind: 'error'}); } }, dn); return;
+      }
+      const rest = R.reservationTotals({...res, deliveries: res.deliveries.filter(d => d.id !== del.id)}, f), mine = new Map(R.reservationTotals({...res, deliveries: [del]}, f).map(x => [x.key, x.delivered]));
+      const lines = rest.filter(x => x.pending > 0 || mine.get(x.key)).map(x => ({code: x.code, name: x.name, unit: x.unit, value: mine.get(x.key) || '', max: x.pending}));
+      fixSheet({form: 'corregir-entrega', key: del.id, title: `Corregir entrega · reserva ${res.number}`, id: f.id,
+        html: fixForm(`<label class="vc-field"><span>Fecha de entrega</span><input type="date" data-fix-date value="${esc(del.date)}"></label>`, lines.map((x, n) => qtyInput(x, n, `hasta ${qty(x.max, x.unit)}`, `max="${x.max}"`)).join(''), del.note, 'Cantidades entregadas'),
+        save: (g, why) => M.editDelivery(f.id, res.id, del.id, {date: g('[data-fix-date]'), items: lines.map((x, n) => ({code: x.code, name: x.name, unit: x.unit, quantity: g(`[data-fix-q="${n}"]`)})), note: g('[data-fix-note]')}, why)});
     }
     const md = e.target.closest('[data-doc-mode]');
     if (md && !md.disabled) { mode = md.dataset.docMode; for (const b of $$('[data-doc-mode]', el)) b.setAttribute('aria-pressed', String(b === md)); }

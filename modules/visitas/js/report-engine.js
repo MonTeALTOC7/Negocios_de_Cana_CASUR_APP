@@ -6,6 +6,7 @@
    - Cronología flexible: los eventos que existan, en orden ascendente o descendente; sin etapas supuestas.
    - Impresión en color o en escala de grises; la legibilidad no depende del color (números, grosores, tramas). */
 import {gpsCase} from './label-model.js';
+import {eventNote} from './rules.js';
 import {civilParts} from './dates.js';
 
 export const REPORT_TYPES = [
@@ -78,11 +79,11 @@ export function visitEvents({visit, findings = [], followups = [], photos = [], 
   for (const f of findings) ev.push({at: f.observedAt, label: 'Hallazgo registrado', text: f.categoryLabel || '', note: f.lotLabel || ''});
   for (const x of followups.filter(x => !x.removedFromVisit && !x.deletedAt)) {
     ev.push({at: x.attendedAt || x.createdAt, label: CREATED[x.kind] || kindLabel(x.kind), text: x.text || ''});
-    for (const h of (x.history || []).slice(1)) ev.push({at: h.at, label: `${kindLabel(x.kind)}: ${stateLabel(x.kind, h.state)}`, note: h.note || '', by: h.by || ''});
+    for (const h of (x.history || []).slice(1)) ev.push({at: h.at, label: `${kindLabel(x.kind)}: ${h.event ? h.event.toLowerCase() : stateLabel(x.kind, h.state)}`, note: eventNote(h), by: h.by || ''});
     for (const h of x.followup?.history || []) ev.push({at: h.at, label: `Seguimiento ${h.action}`, note: [h.dueDate ? 'para el ' + fdate(h.dueDate) : '', h.reason || h.note || ''].filter(Boolean).join(' · ')});
   }
   if (photos.length) { const first = photos.reduce((a, p) => (p.takenAt || p.addedAt) < (a.takenAt || a.addedAt) ? p : a); ev.push({at: first.takenAt || first.addedAt, label: `${photos.length} evidencia${photos.length === 1 ? '' : 's'} fotográfica${photos.length === 1 ? '' : 's'}`}); }
-  for (const r of visit.revisions || []) ev.push({at: r.at, label: r.afterClose ? 'Edición posterior al cierre' : 'Edición', note: r.reason || '', by: r.by || ''});
+  for (const r of visit.revisions || []) ev.push({at: r.at, label: r.kind === 'ubicacion' ? 'Ubicación corregida' : r.afterClose ? 'Edición posterior al cierre' : 'Edición', note: r.reason || '', by: r.by || ''});
   if (visit.closedAt) ev.push({at: visit.closedAt, label: 'Visita finalizada'});
   return ev;
 }

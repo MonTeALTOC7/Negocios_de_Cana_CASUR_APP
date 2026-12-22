@@ -16,8 +16,10 @@ import {viewMap} from './views-map.js';
 import {viewVisits, viewNewVisit, viewVisit, viewFollowupNew, viewFollowup, viewReports, viewReport, viewData, datosShownSession, sessionKey} from './views-more.js';
 import {viewProducers, viewProducer, viewLot, viewGestion, viewEvidence} from './views-dossier.js';
 import {viewRequestNew, viewAttentionNew} from './views-requests.js';
+import {viewFollowupEdit} from './views-edit.js';
+import {initTexts} from './texts.js';
 
-export const VISITAS_VERSION = '1.11.0';
+export const VISITAS_VERSION = '1.12.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -72,6 +74,7 @@ const ROUTES = {
   visitas: () => viewVisits(), nueva: (_, p) => viewNewVisit(p), visita: id => viewVisit(id),
   solicitud: (id, p) => id === 'nueva' ? viewRequestNew(p) : go('#/seguimiento/' + id), atencion: (id, p) => id === 'nueva' ? viewAttentionNew(p) : go('#/seguimiento/' + id),
   seguimiento: (id, p) => id === 'nuevo' ? viewFollowupNew(p) : id ? viewFollowup(id) : go('#/gestion?k=' + (p.get('k') || 'recomendacion')),
+  editar: id => viewFollowupEdit(id),
   productor: (id, p) => viewProducer(id, p), informes: () => viewReports(), informe: (id, p, rest) => viewReport(id, rest, p), datos: () => viewData(),
 };
 async function route() {
@@ -92,7 +95,7 @@ async function route() {
     }
     releaseUrls(); releaseView(); beginView(); state.shown = location.hash;
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
-    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias'}[name] || name;
+    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.
     const locked = !!(await store.getSetting('localLock', null).catch(() => null));
@@ -246,7 +249,7 @@ async function boot() {
   try { const {reader, resolution} = await maestro(); $('#vcMaster').textContent = `Maestro ${reader.version().dataVersion}${resolution.effective === 'local' ? ' · local' : ''}`; }
   catch { $('#vcMaster').textContent = 'Maestro no disponible sin conexión todavía'; }
   void autoGps();
-  initSync({version: VISITAS_VERSION}); syncChip();
+  initTexts(); initSync({version: VISITAS_VERSION}); syncChip();
   await route();
   window.CASUR_VISITAS_READY = true; document.dispatchEvent(new Event('casur-visitas-ready'));
 }
@@ -254,7 +257,12 @@ async function recoverPending(ids) {
   let ok = 0;
   for (const id of ids) {
     const p = store.readPending(id); if (!p?.data) { store.clearPending(id); continue; }
-    try { const cur = await store.get('findings', id); if (cur) { await M.saveFinding({...cur, ...p.data}, cur.rev); store.clearPending(id); ok++; } else store.clearPending(id); }
+    // Solo se recupera lo que ese formulario editaba: la suerte, el estado o los vínculos cambiados después se respetan.
+    try {
+      const cur = await store.get('findings', id); if (!cur || !M.isLive(cur)) { if (!cur) store.clearPending(id); continue; }
+      const {base, ...typed} = p.data, mine = {...cur, ...Object.fromEntries(M.EDITABLE.findings.filter(k => k in typed).map(k => [k, typed[k]]))};
+      await M.saveEdit('findings', base ? {...cur, ...base} : cur, mine, {choice: {}}); store.clearPending(id); ok++;
+    }
     catch (e) { toast('No se pudo recuperar: ' + e.message, {kind: 'error'}); }
   }
   if (ok) { toast(`${ok} cambio${ok > 1 ? 's' : ''} recuperado${ok > 1 ? 's' : ''}`); await route(); }

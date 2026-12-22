@@ -1,6 +1,7 @@
 # Visitas UX05 · F2: corregir, eliminar, recuperar y vincular
 
-**Estado:** plan definitivo para aprobación. **Nada de F2 está programado.** Parte de Visitas 1.11.0 (PR #85).
+**Estado (22-Dic-2026):** decisiones F2-D1, F2-D2 y F2-D3 **aceptadas** por el propietario. **F2.1 está programada** como
+candidata 1.12.0, sin publicar (`docs/VISITAS_UX05_F2_1.md`). F2.2, F2.3 y F2.4 no se iniciaron. Parte de Visitas 1.11.0 (PR #85).
 Se revisó el código de 1.11.0, el de 1.10.0 y el esquema publicado en el repositorio. No se consultó producción.
 
 ## 1. Resumen
@@ -11,7 +12,7 @@ F2 se divide en cuatro entregas. Cada una es una PR que se puede probar y public
 |---|---|---|---|
 | **F2.1 Editar y corregir** | Registros en la suerte equivocada; textos que no se pueden corregir | 1.12.0 | No |
 | **F2.2 Vincular** | Relaciones que solo se ven desde un lado | 1.13.0 | No |
-| **F2.3 Eliminar y recuperar** visitas, hallazgos y seguimientos | Eliminar solo existe para hallazgos; no hay papelera | 1.14.0 | No |
+| **F2.3 Eliminar y recuperar** visitas, hallazgos y seguimientos, uno o **varios a la vez** | Eliminar solo existe para hallazgos; no hay papelera; los duplicados se quitan uno por uno | 1.14.0 | No |
 | **F2.4 Eliminar y recuperar fotos** | Fotos equivocadas o repetidas | 1.15.0 | **Sí** |
 
 **Por qué este orden.** Corregir la suerte es la primera prioridad que fijaste y hoy obliga a rehacer el registro. Los
@@ -41,6 +42,8 @@ La excepción posible son los permisos por usuario (decisión F2-D3).
 4. **Al eliminar un registro no se tocan los relacionados.** Recuperarlo devuelve los vínculos tal como estaban.
 5. **Un formulario, un registro**, con borrador y con las garantías de identidad de 1.11.0.
 6. **Nada se corrige solo.** Los registros históricos no se modifican: la app ofrece la corrección y vos decidís.
+7. **Todo registro operativo** (visita, hallazgo, recomendación, solicitud, compromiso, atención, reserva, entrega y foto) debe poder editarse, eliminarse, recuperarse y vincularse. El cuadro de § 13 muestra en qué entrega se completa cada uno.
+8. **Las fotos originales no se convierten ni se recomprimen.** Ninguna corrección, vínculo, eliminación o recuperación reescribe el archivo: la huella SHA-256 debe ser la misma.
 
 ## 4. F2.1 · Editar y corregir
 
@@ -100,6 +103,12 @@ La excepción posible son los permisos por usuario (decisión F2-D3).
 - **Papelera** en Datos y respaldos: por tipo, finca y fecha, con quién lo eliminó y cuándo. «Recuperar» desde ahí o con «Deshacer».
 - **Los relacionados** muestran «visita eliminada» y ofrecen recuperarla.
 - **Solicitudes con reservas vigentes:** exigen anular la reserva primero, para que los saldos no cambien sin explicación.
+- **Selección múltiple para duplicados:** en Gestión, Evidencias, Visitas y la papelera, «Seleccionar» permite marcar varios
+  registros y eliminarlos o recuperarlos en una sola operación, todo o nada. Antes de confirmar muestra cuáles son y qué tienen
+  asociado, para no eliminar por error el que tiene las fotos. La app puede señalar registros parecidos (mismo tipo, suerte y
+  texto, con minutos de diferencia); **nunca elimina ni une nada por su cuenta**.
+- **Eliminar una visita no elimina sus hallazgos, fotos ni seguimientos.** Quedan donde estaban y conservan el vínculo, por si se
+  recupera. Si querés eliminar también alguno, se marca aparte: vienen **sin marcar**.
 - **Conflicto:** si un equipo sin conexión edita lo que otro eliminó, se pregunta: recuperar con los cambios, mantener eliminado o ver ambos. Nada reaparece solo.
 
 ### Compatibilidad con equipos en 1.10.0
@@ -120,6 +129,19 @@ que solo consulta no aparece en esa lista.
 - Lo eliminado sale de listas, indicadores, PDF, Excel y GeoJSON, y vuelve al recuperarlo.
 - El ZIP de respaldo incluye lo eliminado, y restaurarlo no lo revive.
 - Los archivos de fotos siguen en el teléfono y en R2 con la misma huella.
+
+### La papelera no es liberación de espacio
+
+Son dos mecanismos distintos y la interfaz los mostrará en lugares y con palabras distintas.
+
+| | Papelera (F2.3 y F2.4) | Liberación de almacenamiento en la nube (F7, sin autorizar) |
+|---|---|---|
+| Para qué | Quitar de la vista un registro equivocado o repetido | Recuperar espacio en R2 |
+| Qué cambia | La ficha se marca como eliminada | Se retira la copia del archivo en la nube |
+| Archivos de fotos | Siguen en el teléfono y en R2 | Se conservan en el teléfono o en un respaldo comprobado, o no se libera |
+| ¿Se puede deshacer? | Siempre, desde la papelera | No sin volver a subir el original |
+| ¿Libera espacio? | **No, y la pantalla lo dice** | Sí |
+| Autorización | Autor o administrador (F2-D3) | Específica del propietario (D9) |
 
 ## 7. Permisos
 
@@ -163,10 +185,22 @@ confirmaron leyendo el código.
 Igual que en 1.11.0: publicar hacia adelante el código anterior con un número de App mayor. Una versión anterior muestra
 los registros corregidos y respeta las eliminaciones según la tabla de § 6. No hay datos que deshacer.
 
-## 12. Decisiones que necesito
+## 12. Decisiones aceptadas
 
-| | Pregunta | Recomendación |
+Aceptadas por el propietario el 22-Dic-2026, tal como se recomendaron.
+
+| | Pregunta | Decisión |
 |---|---|---|
 | **F2-D1** | ¿El motivo es obligatorio al corregir finca o suerte? | **Obligatorio al cambiar de finca, opcional al cambiar de suerte.** El cambio de finca altera informes de dos productores; pedirlo siempre haría más lento el uso en campo |
 | **F2-D2** | Al corregir la suerte de un hallazgo, ¿sus fotos y seguimientos vienen marcados? | **Marcados, con la lista a la vista.** Casi siempre van juntos. El riesgo es confirmar sin leer; por eso se muestra cuántos y cuáles |
 | **F2-D3** | ¿Quién puede eliminar? | **El autor y el administrador**, controlado en la app. Es suficiente con un usuario; con más técnicos habría que llevarlo al servidor |
+
+## 13. Qué queda disponible en cada entrega
+
+| Registro | Editar y corregir ubicación | Vincular | Eliminar y recuperar |
+|---|---|---|---|
+| Visita | F2.1 | F2.2 | F2.3 |
+| Hallazgo | F2.1 | F2.2 | F2.3 (hoy: eliminar y «Deshacer» unos segundos) |
+| Recomendación, solicitud, compromiso, atención | F2.1 | F2.2 | F2.3 |
+| Reserva y entrega | F2.1 (corregir) | Pertenecen a su solicitud | F2.1 (anular con motivo). Volver atrás una anulación: F2.3 |
+| Foto | Descripción y categoría: ya existía. Ubicación: F2.1 | F2.2 | F2.4 |

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {PREFIX} from './build-preview.mjs';
+import {PREFIX, CSP} from './build-preview.mjs';
 
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : null; };
 const base = new URL(arg('url')); const dir = path.resolve(arg('dir')); const sha = arg('sha');
@@ -26,6 +26,11 @@ const root = await fetch(base, {redirect: 'manual'});
 if (![301, 302, 307, 308].includes(root.status) || !String(root.headers.get('location')).includes(PREFIX)) throw Error('La raíz no redirige a la aplicación');
 const appRes = await get(app);
 if (!/noindex/i.test(appRes.headers.get('x-robots-tag') || '')) throw Error('Falta X-Robots-Tag noindex');
+
+for (const url of [app, new URL('modules/visitas/', app), new URL('sw.js', app)]) {
+  const csp = (await get(url)).headers.get('content-security-policy');
+  if (csp !== CSP) throw Error(`Falta el aislamiento de red (Content-Security-Policy) en ${url}: ${csp}`);
+}
 
 const files = [];
 const walk = d => { for (const e of fs.readdirSync(d, {withFileTypes: true})) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : files.push(path.relative(dir, p).split(path.sep).join('/')); } };

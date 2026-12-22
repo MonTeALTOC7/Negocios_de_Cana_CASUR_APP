@@ -14,6 +14,7 @@ import {snapshotRecords, snapshotRecordOf} from './snapshot.js';
 import * as E from './report-engine.js';
 import {docType, docStatus, DOC_MODES} from './documents.js';
 import * as D from './dossier-metrics.js';
+import {correctionNote} from './changes.js';
 /* Opciones de impresión vigentes (color/gris, orden de la cronología, fotos y mapa): las fija renderReport. */
 let O = E.DEFAULT_OPTIONS;
 /** Lo eliminado no aparece en ningún informe ordinario ni exportación, aunque la pantalla lo entregue por error. */
@@ -62,6 +63,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
   const general = Object.entries(visit.general || {}).filter(([k, v]) => v && k !== 'notes');
   return `<article class="${E.docClass(O)}" data-doc="visita">${header('Informe de visita formal', [`${visit.producer?.name || 'Sin productor'} · Hacienda ${visit.producer?.code || '—'}`, [visit.producer?.zone, `${fdate(visit.startedAt)} ${ftime(visit.startedAt)}`, visit.author?.name ? `Técnico: ${visit.author.name}` : ''].filter(Boolean).join(' · ')])}
     ${O.map && features.length ? E.farmMapSvg(features, {highlight: hl, labels, points: mapPoints({findings, photos})}) : ''}
+    ${correction('visits', visit)}
     ${lotTable}
     ${histHtml(visit, lots, current, currentVersion)}
     ${visit.general?.notes ? `<h2>Observación general</h2><p>${esc(visit.general.notes)}</p>` : ''}
@@ -71,7 +73,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
       const linked = followups.filter(x => x.findingId === f.id && R.isLive(x));
       return `<section class="vc-report__finding"><p><strong>${esc(category(f.category).label)}</strong> · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'} · ${fdate(f.observedAt)}${f.severity?.source === 'tecnico' ? ' · Severidad ' + esc(f.severity.value) : ''} · Estado: ${esc(stateOf('hallazgo', f.status))}</p>
         ${f.observation ? `<p>${esc(f.observation)}</p>` : ''}${det.length ? `<p>${det.map(d => `${esc(d.label)}: <strong>${esc(d.value)}</strong>`).join(' · ')}</p>` : ''}
-        ${linked.map(x => `<p class="vc-report__rec"><strong>${esc(KIND[x.kind].label)}:</strong> ${esc(x.text || '—')} <em>(${esc(stateOf(x.kind, x.state))})</em></p>`).join('')}
+        ${correction('findings', f)}${linked.map(x => `<p class="vc-report__rec"><strong>${esc(KIND[x.kind].label)}:</strong> ${esc(x.text || '—')} <em>(${esc(stateOf(x.kind, x.state))})</em></p>`).join('')}
         ${photoGrid(ph)}</section>`;
     }).join('')}` : ''}
     ${(() => { const own = photos.filter(p => !p.findingId && !p.followupId && (p.thumb || p.blob)); return own.length && O.photos ? `<h2>Evidencias de la visita</h2>${photoGrid(own)}` : ''; })()}
@@ -96,6 +98,8 @@ function histHtml(visit, lots, current, currentVersion) {
     ${diffs.length ? `<table data-hist><thead><tr><th>Suerte</th><th>Dato</th><th>Histórico (visita)</th><th>Vigente (Maestro actual)</th></tr></thead><tbody>${diffs.map(({r, d}) => row(esc(r.identity.lot), esc(d.label), fmt(d.field, d.historical), fmt(d.field, d.current))).join('')}</tbody></table>`
       : cur.size && lots.length ? '<p class="vc-report__note">El dato registrado coincide con el Maestro vigente en variedad, área, riego, corte y fechas de las suertes visitadas.</p>' : ''}`;
 }
+/** Si la ubicación se corrigió después, el informe lo dice (dónde estaba y por qué). */
+const correction = (storeName, r) => { const t = correctionNote(storeName, r); return t ? `<p class="vc-report__note" data-correction>${esc(t)}</p>` : ''; };
 const origin = x => x.visitId ? 'Visita formal' : 'Hallazgo de campo';
 const pname = x => x.producer?.name || x.producerName || 'Sin identificar';
 function findingBlock(f, followups, photos) {
@@ -103,7 +107,7 @@ function findingBlock(f, followups, photos) {
   return `<section class="vc-report__finding"><p><strong>${esc(category(f.category).label)}</strong> · ${esc(pname(f))} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'} · ${fdate(f.observedAt)} · ${origin(f)}${f.severity?.source === 'tecnico' ? ' · Severidad ' + esc(f.severity.value) : ''} · Estado: ${esc(stateOf('hallazgo', f.status))}</p>
     ${f.observation ? `<p>${esc(f.observation)}</p>` : ''}${f.diagnosis ? `<p><strong>Diagnóstico o hipótesis:</strong> ${esc(f.diagnosis)}</p>` : ''}${det.length ? `<p>${det.map(d => `${esc(d.label)}: <strong>${esc(d.value)}</strong>`).join(' · ')}</p>` : ''}
     ${linked.map(x => `<p class="vc-report__rec"><strong>${esc(KIND[x.kind].label)}:</strong> ${esc(x.text || '—')} <em>(${esc(stateOf(x.kind, x.state))})</em></p>`).join('')}
-    ${photoGrid(ph)}</section>`;
+    ${correction('findings', f)}${photoGrid(ph)}</section>`;
 }
 
 /** Hallazgo individual (de visita o de campo) con su seguimiento y evidencias antes/después. */

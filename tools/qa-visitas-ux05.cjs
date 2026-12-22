@@ -329,12 +329,12 @@ async function identidad(browser) {
     await silentOwner(p, {id: 'u-beto', name: 'Beto QA', environment: 'pruebas', endpoint: 'https://visitas.test'}); const q = await tab(ctx); assert.doesNotMatch(await toastText(q), /sin guardar de la sesión anterior/);
     assert.deepEqual(await run(q, async imp => { const s = await imp('store.js'); s.clearPending('hallazgo-ana'); return [s.listPending(), !!s.readPending('hallazgo-ana')]; }), [[], false]); assert.match(Object.values(await raw(q)).join(), /De Ana/); await ctx.close();
   });
-  await check('Vista previa: se identifica en pantalla y rechaza una sesión de producción sin tocar los datos', async () => {
+  await check('Vista previa: se identifica en pantalla y el acceso se rechaza sin enviar nada al servidor', async () => {
     const H = 'https://pr-85.casur-maestro-ux-review.pages.dev/', ctx = await browser.newContext(mobile); let out = 0;
     await ctx.route(H + '**', async r => { const x = await ctx.request.get(new URL(r.request().url().slice(H.length), base).href); await r.fulfill({response: x}); });
-    await ctx.route(/^https:\/\/visitas\.test\//, r => { if (/logout/.test(r.request().url())) out++; return r.fulfill({json: {token: 't', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z', environment: 'produccion', user: users.ana}}); });
+    await ctx.route(/^https:\/\/visitas\.test\//, r => { out++; return r.fulfill({json: {token: 't', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z', environment: 'produccion', user: users.ana}}); });
     const p = await ctx.newPage(); p.setDefaultTimeout(12000); await p.goto(H + 'modules/visitas/'); await ready(p); await p.waitForFunction(() => /VISTA PREVIA/.test(document.querySelector('#envBadge').innerText)); await p.screenshot({path: path.join(out_, 'vista-previa.png')});
-    assert.equal(await login(p, 'ana'), 'PREVIEW'); await p.waitForTimeout(200); assert.equal(out, 1, 'la sesión se cierra en el servidor'); assert.equal(await run(p, async imp => (await imp('store.js')).getSetting('deviceOwner', null)), null); await ctx.close();
+    assert.equal(await login(p, 'ana'), 'PREVIEW'); await p.waitForTimeout(200); assert.equal(out, 0, 'ni la contraseña ni un aviso previo salen del navegador'); await go(p, '#/datos', '[data-preview-note]'); assert.equal(await p.locator('[data-sync-login]').count(), 0, 'no se ofrece escribir la contraseña'); assert.equal(await run(p, async imp => (await imp('store.js')).getSetting('deviceOwner', null)), null); await ctx.close();
   });
   await check('Marca de identidad vieja (tras usar 1.10.0): se corrige sola y no bloquea a la persona correcta', async () => {
     const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); await p.evaluate(() => localStorage.setItem('casur-visitas-identidad', 'otra|x|y')); await write(p, 'Con marca vieja'); await p.waitForTimeout(500);

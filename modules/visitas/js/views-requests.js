@@ -15,6 +15,7 @@ import {mount, chooseTarget, lotNum, confirmPlace, contextOf, placeQuery} from '
 import {replaceUrl} from './nav.js';
 import {once, openDraft, draftNote, bindDraftNote, cancelForm} from './drafts.js';
 import {agroContextHtml, kindTag} from './components.js';
+import {longText} from './texts.js';
 
 /** UX02: icono por medio de atención (mismo orden que MEDIUMS). */
 const MEDIUM_ICON = {Campo: 'pin', Oficina: 'office', 'Teléfono': 'phone', WhatsApp: 'chat', 'Reunión': 'users', Otro: 'more'};
@@ -48,7 +49,7 @@ export async function placeConfirmed(explicit, what) {
   if (!explicit) return true;
   return !!await confirmPlace(await M.resolveTarget({context: explicit}).catch(() => null), {what, fixed: true});
 }
-const lotsOf = async code => code ? (await maestro()).reader.lotsOf(code).filter(r => r.state.presence !== 'absent') : [];
+export const lotsOf = async code => code ? (await maestro()).reader.lotsOf(code).filter(r => r.state.presence !== 'absent') : [];
 const lotPicker = (recs, sel) => recs.length ? `<div class="vc-field"><span>Suertes <span class="vc-muted vc-small">(ninguna = finca completa; podés marcar varias)</span></span><div class="vc-opts vc-opts--wrap" data-lots>${recs.map(r => `<label class="vc-chipcheck"><input type="checkbox" value="${esc(r.key)}" ${sel.includes(r.key) ? 'checked' : ''}><span>${esc(r.identity.lot)}</span></label>`).join('')}</div></div>` : '';
 const readLots = el => $$('[data-lots] input:checked', el).map(i => i.value);
 const planBlock = () => `<label class="vc-check"><input type="checkbox" data-plan-on> <span>Programar seguimiento <span class="vc-muted vc-small">(opcional: solo así aparece en la agenda)</span></span></label>
@@ -57,10 +58,10 @@ const readPlan = el => $('[data-plan-on]', el)?.checked ? {dueDate: $('[data-pla
 
 /* ---------- Conceptos de una solicitud ---------- */
 const catalogFor = type => { const t = requestType(type); return t.group === 'insumo' ? SIAGRI_PRODUCTS.filter(p => !p.types.length || type === 'insumos' || p.types.includes(type)) : []; };
-function itemRow(i, type) {
-  const t = requestType(type), group = t.group;
+export function itemRow(i, type) {
+  const t = requestType(type), group = t.group, types = ACTIVE_REQUEST_TYPES.some(r => r.id === type) ? ACTIVE_REQUEST_TYPES : [t, ...ACTIVE_REQUEST_TYPES];   // un tipo de versiones anteriores se conserva
   return `<div class="vc-concept" data-item="${i}"><div class="vc-concept__head"><span class="vc-concept__n">${i + 1}</span>
-      <select class="vc-input vc-input--pill" data-i="type" aria-label="Tipo de concepto">${ACTIVE_REQUEST_TYPES.map(r => `<option value="${r.id}" ${r.id === type ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
+      <select class="vc-input vc-input--pill" data-i="type" aria-label="Tipo de concepto">${types.map(r => `<option value="${r.id}" ${r.id === type ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
       <button class="vc-icon-btn" type="button" data-del-item aria-label="Quitar concepto">${icon('x')}</button></div>
     ${group === 'labor' ? `<label class="vc-field"><span>Labor</span><input data-i="name" list="vc-labors" placeholder="Labor del catálogo o descripción"></label>`
       : `<label class="vc-field"><span>${group === 'insumo' ? 'Producto' : 'Descripción'}</span><input data-i="name" ${group === 'insumo' ? `list="vc-prod-${esc(type)}"` : ''} placeholder="${group === 'insumo' ? 'Escribí y elegí del catálogo, o a mano' : 'Opcional'}"></label>`}
@@ -69,19 +70,18 @@ function itemRow(i, type) {
       <label class="vc-field"><span>Unidad</span><select class="vc-input" data-i="unit">${UNITS.map(u => `<option>${u}</option>`).join('')}</select></label>` : ''}
       <label class="vc-field"><span>Área (ha)</span><input type="number" inputmode="decimal" step="any" min="0" data-i="area"></label></div></div>`;
 }
-const datalists = () => `<datalist id="vc-labors">${Object.entries(SIAGRI_LABORS).map(([c, n]) => `<option value="${esc(n)}" label="${esc(c)}"></option>`).join('')}</datalist>
+export const datalists = () => `<datalist id="vc-labors">${Object.entries(SIAGRI_LABORS).map(([c, n]) => `<option value="${esc(n)}" label="${esc(c)}"></option>`).join('')}</datalist>
   ${ACTIVE_REQUEST_TYPES.filter(t => t.group === 'insumo').map(t => `<datalist id="vc-prod-${t.id}">${catalogFor(t.id).map(p => `<option value="${esc(p.name)}" label="${esc(p.code)}"></option>`).join('')}</datalist>`).join('')}`;
-function readItems(el) {
-  return $$('[data-item]', el).map(row => {
-    const v = k => $(`[data-i="${k}"]`, row)?.value ?? '';
-    const type = v('type'), group = requestType(type).group, name = v('name').trim();
-    const laborCode = group === 'labor' ? Object.entries(SIAGRI_LABORS).find(([, n]) => n.toLowerCase() === name.toLowerCase())?.[0] || null : null;
-    const it = R.normalizeItem({type, name, quantity: v('quantity'), unit: v('unit'), area: v('area')}, group === 'insumo' ? SIAGRI_PRODUCTS : []);
-    if (group === 'labor') { it.labor = laborCode; it.source = laborCode ? 'catalogo' : name ? 'manual' : null; it.name = laborCode ? SIAGRI_LABORS[laborCode] : name; }
-    return it;
-  }).filter(i => i.name || i.quantity !== null || i.area !== null || i.type);
+export function readItem(row) {
+  const v = k => $(`[data-i="${k}"]`, row)?.value ?? '';
+  const type = v('type'), group = requestType(type).group, name = v('name').trim();
+  const laborCode = group === 'labor' ? Object.entries(SIAGRI_LABORS).find(([, n]) => n.toLowerCase() === name.toLowerCase())?.[0] || null : null;
+  const it = R.normalizeItem({type, name, quantity: v('quantity'), unit: v('unit'), area: v('area')}, group === 'insumo' ? SIAGRI_PRODUCTS : []);
+  if (group === 'labor') { it.labor = laborCode; it.source = laborCode ? 'catalogo' : name ? 'manual' : null; it.name = laborCode ? SIAGRI_LABORS[laborCode] : name; }
+  return it;
 }
-function paintSource(row) {
+const readItems = el => $$('[data-item]', el).map(readItem).filter(i => i.name || i.quantity !== null || i.area !== null || i.type);
+export function paintSource(row) {
   const type = $('[data-i="type"]', row).value, group = requestType(type).group, name = $('[data-i="name"]', row)?.value.trim() || '', box = $('[data-src]', row);
   if (!box) return;
   const hit = group === 'insumo' ? SIAGRI_PRODUCTS.find(p => p.name.toLowerCase() === name.toLowerCase()) : group === 'labor' ? Object.entries(SIAGRI_LABORS).find(([, n]) => n.toLowerCase() === name.toLowerCase()) : null;
@@ -110,7 +110,7 @@ export async function viewRequestNew(params) {
     <details class="vc-details"><summary>${icon('clipboard')}Más datos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary><div class="vc-details__body"><div class="vc-grid2">
       <label class="vc-field"><span>Fecha requerida por el productor</span><input type="date" data-x="requiredDate"></label>
       <label class="vc-field"><span>Prioridad</span><select data-x="priority"><option value="">Sin definir</option>${PRIORITY.map(p => `<option>${p}</option>`).join('')}</select></label>
-      <label class="vc-field"><span>Responsable de gestionarla</span><input data-x="responsible"></label><label class="vc-field"><span>Observaciones</span><input data-x="notes"></label></div></div></details>
+      <label class="vc-field"><span>Responsable de gestionarla</span><input data-x="responsible"></label></div><label class="vc-field"><span>Observaciones</span><textarea data-x="notes" rows="2"></textarea></label></div></details>
     ${fixed ? '' : `<fieldset class="vc-assoc"><legend class="vc-label">Asociación</legend>
       ${[['independiente', 'Independiente'], ['visita', 'Asociar a una visita existente'], ['nueva-visita', 'Registrar también una visita de campo'], ['atencion', 'Registrar una atención al productor'], ['despues', 'Vincular después']].map(([v, l], i) => `<label class="vc-radio"><input type="radio" name="assoc" value="${v}" ${i === 0 ? 'checked' : ''} ${v === 'visita' && !visits.length ? 'disabled' : ''}><span>${l}${v === 'visita' && !visits.length ? ' <span class="vc-muted vc-small">(sin visitas de este productor)</span>' : ''}</span></label>`).join('')}
       <div data-assoc-visit hidden><label class="vc-field"><span>Visita</span><select data-visit>${visits.map(v => `<option value="${esc(v.id)}">Visita del ${fdate(v.startedAt)}${v.status === 'abierta' ? ' · en curso' : ''}</option>`).join('')}</select></label></div>
@@ -215,5 +215,5 @@ export function requestDetailHtml(f) {
 }
 export function attentionDetailHtml(f) {
   return `<dl class="vc-agro vc-agro--compact"><div><dt>Medio</dt><dd>${esc(f.medium || '—')}</dd></div><div><dt>Fecha</dt><dd>${fdt(f.attendedAt || f.createdAt)}</dd></div>${f.participants ? `<div><dt>Participantes</dt><dd>${esc(f.participants)}</dd></div>` : ''}</dl>
-    ${f.agreements ? `<p class="vc-prose"><strong>Acuerdos:</strong> ${esc(f.agreements)}</p>` : ''}`;
+    ${f.agreements ? longText(f.agreements, {label: 'Acuerdos', lead: 'Acuerdos:'}) : ''}`;
 }

@@ -15,12 +15,12 @@ function captured(source, pattern, label) {
   return value;
 }
 
-test("la versión 1.7.5 coincide en la fuente canónica, el SW y el fallback HTML", () => {
+test("la versión 1.7.6 coincide en la fuente canónica, el SW y el fallback HTML", () => {
   const canonical = captured(versions, /export const APP_VERSION = ['"]([^'"]+)['"];/, "APP_VERSION canónica");
   const sw = captured(serviceWorker, /const APP_VERSION = ['"]([^'"]+)['"];/, "APP_VERSION del Service Worker");
   const fallback = captured(index, /id="appVersion">v([^<]+)</, "versión fallback de index.html");
-  assert.equal(canonical, "1.7.5");
-  assert.deepEqual([canonical, sw, fallback], ["1.7.5", "1.7.5", "1.7.5"]);
+  assert.equal(canonical, "1.7.6");
+  assert.deepEqual([canonical, sw, fallback], ["1.7.6", "1.7.6", "1.7.6"]);
 });
 
 test("Maestro de Suertes muestra V1.8.3 de forma consistente sin alterar otros módulos", () => {

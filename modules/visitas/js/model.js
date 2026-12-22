@@ -14,6 +14,7 @@ import {gps, latestFix, reliableLot} from './geo.js';
 import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
+import * as E from './edits.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
@@ -107,13 +108,13 @@ export async function addLotToVisit(visitId, lotKey, lotSource = 'manual') {
 /** Guarda una visita. Si está CERRADA, la edición se permite y queda trazada: qué cambió, valores previos, quién, cuándo
     y el motivo (opcional). La visita no se reabre ni pierde su fecha de cierre. */
 export async function saveVisit(visit, baseRev, {reason = ''} = {}) {
-  const cur = await store.get('visits', visit.id);
-  const next = {...visit, updatedAt: nowIso()};
-  if (cur?.status === 'cerrada') {
-    const keys = ['startedAt', 'scope', 'lotKeys', 'general', 'author', 'medium', 'followup'], changed = keys.filter(k => JSON.stringify(cur[k]) !== JSON.stringify(next[k]));
-    if (changed.length) next.revisions = [...(cur.revisions || []), {rev: (cur.rev || 0) + 1, at: nowIso(), by: await author() || next.author?.name || '', changed, reason: String(reason || '').trim(), afterClose: true, previous: Object.fromEntries(changed.map(k => [k, cur[k]]))}];
+  const cur = await store.get('visits', visit.id), by = await author();
+  let next = {...visit, updatedAt: nowIso()};
+  if (cur && (cur.status === 'cerrada' || settled(cur))) {
+    const changed = E.diffKeys(cur, next, ['startedAt', 'scope', 'lotKeys', 'general', 'author', 'medium', 'followup']), closed = cur.status === 'cerrada';
+    if (changed.length) next = E.withRevision(cur, next, {by: by || next.author?.name || '', at: nowIso(), changed, reason, extra: closed ? {afterClose: true} : {}});
   }
-  return store.putChecked('visits', next, baseRev);
+  return store.putChecked('visits', E.assertFits('visits', next), baseRev);
 }
 export async function closeVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'cerrada', closedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1})); }
 export async function reopenVisit(id) { return store.update('visits', id, cur => ({...cur, status: 'abierta', updatedAt: nowIso(), rev: cur.rev + 1, revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['status'], previous: {status: 'cerrada'}}]})); }
@@ -165,15 +166,19 @@ export async function setFindingContext(id, farmCode, lotKey = null) {
       updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state: cur.status, at: nowIso(), note: `Identificado: ${ctx.producer.name}${ctx.lotKey ? ' · suerte ' + ctx.lotKey.split('|')[1] : ''}`}]};
   });
 }
-/* Edición trazable: un registro ya consolidado (no borrador y con más de 30 min) guarda qué cambió y el valor previo. */
-const TRACKED = {findings: ['category', 'observation', 'details', 'severity', 'lotKey', 'lotKeys', 'scope', 'observedAt', 'diagnosis', 'phenology'],
-  followups: ['text', 'category', 'lotKey', 'lotKeys', 'scope', 'items', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements']};
+/* Edición trazable: un registro ya consolidado (no borrador y con más de 30 min) guarda qué cambió y el valor previo. Los
+   guardados automáticos seguidos de una misma edición son un solo cambio (edits.js). */
+const TRACKED = {findings: ['category', 'observation', 'details', 'severity', 'lotKey', 'lotKeys', 'scope', 'observedAt', 'diagnosis', 'phenology', 'author'],
+  followups: ['text', 'category', 'lotKey', 'lotKeys', 'scope', 'items', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
+  photos: ['caption', 'category']};
+const settled = r => !r.draft && Date.now() - Date.parse(r.createdAt || r.addedAt || 0) >= 30 * 60000;
+function trace(storeName, cur, next, {by, reason = '', at = nowIso()}) {
+  if (!cur || !settled(cur)) return next;
+  const changed = E.diffKeys(cur, next, TRACKED[storeName]);
+  return changed.length ? E.withRevision({...cur, revisions: next.revisions || cur.revisions}, next, {by, at, reason, changed, merge: true}) : next;
+}
 export async function traced(storeName, next, reason = '') {
-  const cur = await store.get(storeName, next.id);
-  if (!cur || cur.draft || Date.now() - Date.parse(cur.createdAt || 0) < 30 * 60000) return next;
-  const changed = TRACKED[storeName].filter(k => JSON.stringify(cur[k] ?? null) !== JSON.stringify(next[k] ?? null));
-  if (!changed.length) return next;
-  return {...next, revisions: [...(cur.revisions || []), {rev: (cur.rev || 0) + 1, at: nowIso(), by: await author(), changed, reason: String(reason || '').trim(), previous: Object.fromEntries(changed.map(k => [k, cur[k] ?? null]))}]};
+  return E.assertFits(storeName, trace(storeName, await store.get(storeName, next.id), next, {by: await author(), reason}));
 }
 export const saveFinding = async (f, baseRev, {reason = ''} = {}) => store.putChecked('findings', await traced('findings', {...f, updatedAt: nowIso()}, reason), baseRev);
 /** Borrado lógico reversible (deshacer). Las fotos asociadas NO se borran. */
@@ -223,6 +228,44 @@ export async function createFollowup({kind, visit = null, finding = null, findin
   if (followup) f = R.activateFollowup(f, followup, {by});
   return createOnce('followups', f);
 }
+/* ---------- Editores (F2.1) ----------
+   Campos que cambia cada editor. La ubicación, los vínculos y el estado tienen su propia acción. */
+export const EDITABLE = {findings: ['category', 'observation', 'diagnosis', 'details', 'severity', 'author', 'observedAt', 'phenology'],
+  followups: ['text', 'items', 'category', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
+  visits: ['notes', 'startedAt', 'technician'], photos: ['caption', 'category']};
+/** Una visita se compara y se une por sus campos editables, no por el objeto que los contiene. */
+export const flat = (storeName, r) => storeName === 'visits' && r ? {...r, notes: r.general?.notes ?? '', technician: r.author?.name ?? ''} : r;
+export const unflat = (storeName, r) => { if (storeName !== 'visits') return r; const {notes, technician, ...v} = r; return {...v, general: {...v.general, notes}, author: {...v.author, name: technician}}; };
+/**
+ * Guarda una edición sin perder nada. `base`: el registro como se abrió; `mine`: con lo escrito. Si otro equipo u otra
+ * ventana lo cambió mientras tanto, une lo que no se contradice; lo que cambiaron los dos se rechaza con CONFLICT
+ * ({current, conflicts}) hasta que se elija (`choice`, edits.js mergeVersions). Devuelve el registro, o null si no hubo cambios.
+ */
+export async function saveEdit(storeName, base, mine, {reason = '', choice = null} = {}) {
+  const by = await author(), keys = EDITABLE[storeName], at = nowIso(), b = flat(storeName, base), m = flat(storeName, mine);
+  return store.update(storeName, base.id, raw => {
+    if (!raw || !R.isLive(raw)) throw Error('El registro fue eliminado en otro equipo. Copiá lo que escribiste antes de salir.');
+    const cur = flat(storeName, raw), {conflicts} = E.threeWay(b, m, cur, keys);
+    if (conflicts.length && !choice) throw Object.assign(Error('El registro cambió mientras lo editabas.'), {code: 'CONFLICT', current: raw, conflicts});
+    const r = E.mergeVersions({base: b, mine: m, theirs: cur, keys, choice: choice || {}, by, at});
+    if (!r.lost.length && !E.diffKeys(cur, r.value, keys).length) return null;
+    const next = unflat(storeName, r.value);
+    if (storeName === 'visits') {
+      const changed = E.diffKeys(raw, next, ['startedAt', 'general', 'author']), closed = raw.status === 'cerrada';
+      const out = changed.length && (closed || settled(raw)) ? E.withRevision({...raw, revisions: next.revisions}, next, {by: by || next.author?.name || '', at, changed, reason, extra: closed ? {afterClose: true} : {}}) : next;
+      return E.assertFits(storeName, {...out, updatedAt: at, rev: (raw.rev || 0) + 1});
+    }
+    return E.assertFits(storeName, {...trace(storeName, raw, next, {by, reason, at}), updatedAt: at, rev: (raw.rev || 0) + 1});
+  });
+}
+/** Comentario y categoría de una foto (guardado automático). El archivo y la ubicación no se tocan. */
+export async function savePhotoInfo(id, {caption, category: cat} = {}) {
+  const by = await author();
+  return store.update('photos', id, cur => {
+    if (!cur) return null; const next = {...cur, ...(caption === undefined ? {} : {caption}), ...(cat === undefined ? {} : {category: cat})};
+    return E.diffKeys(cur, next, ['caption', 'category']).length ? E.assertFits('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}) : null;
+  });
+}
 export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);
 export async function setFollowupState(id, state, note = '', evidence = null) {
   const by = await author();
@@ -267,6 +310,50 @@ export async function linkRecord(storeName, id, field, targetId, {note = ''} = {
     return {...next, updatedAt: nowIso(), rev: (cur.rev || 0) + 1};
   });
 }
+
+/* ---------- Corregir la ubicación (F2.1) ----------
+   Un registro que quedó en la suerte o la finca equivocada se corrige EN SITIO: mismo id, una revisión más, valor anterior
+   y motivo en su historial. Lo que se mueve con él, los vínculos que se quitan y la visita que se amplía se escriben en UNA
+   transacción. No se tocan la lectura del GPS ni los archivos de las fotos. */
+const allData = async () => { const n = ['visits', 'findings', 'followups', 'photos'], l = await Promise.all(n.map(x => store.all(x))); return Object.fromEntries(n.map((x, i) => [x, l[i]])); };
+export {allData};
+export async function correctLocation(storeName, id, dest, {selected = new Set(), map = {}, reason = '', extendVisit = true, seen = null} = {}) {
+  await refreshMaestro();
+  const {reader, resolution} = await maestro(), farm = reader.farm(dest.farmCode); if (!farm) throw Error('Productor no encontrado en el Maestro.');
+  const data = await allData(), rec = data[storeName].find(r => r.id === id); if (!rec || !R.isLive(rec)) throw Error('El registro ya no está disponible.');
+  const plan = E.planMove(storeName, rec, dest, data, {selected, map}), why = String(reason || '').trim();
+  if (plan.farmChange && plan.from && !why) throw Object.assign(Error('Indicá el motivo del cambio de finca.'), {code: 'REASON'});
+  if (plan.asks.length) throw Object.assign(Error('Indicá a qué suerte pasan los registros de la suerte ' + plan.asks.map(k => k.split('|')[1]).join(', ') + '.'), {code: 'MAP', asks: plan.asks});
+  const by = await author(), at = nowIso(), producer = {code: farm.code, name: farm.name, zone: farm.zone};
+  const visit = storeName !== 'visits' && rec.visitId ? data.visits.find(v => v.id === rec.visitId) : null, extend = extendVisit ? E.visitToExtend(storeName, rec, dest, visit) : [];
+  // Instantánea agronómica de la suerte correcta: la de la visita (misma generación que vio el técnico) o el Maestro vigente.
+  const records = new Map(); for (const c of plan.changes) for (const k of c.to) if (!records.has(k)) { const r = reader.byKey(k); if (r && r.identity.farmCode === farm.code) records.set(k, (codeOfVisit(visit) === farm.code && recordOf(visit, k)) || snapshotRecord(r)); }
+  const unknown = plan.changes.flatMap(c => c.stays || c.leaves ? [] : c.to).filter(k => !records.has(k) && k.split('|')[0] !== farm.code); if (unknown.length) throw Error('Hay suertes que no pertenecen a esta finca.');
+  const ctx = {producer, records, dataVersion: reader.version().dataVersion, stage: (r, t) => { const ph = phenology(r, t); return ph?.stage ? {computed: ph.stage, ageDays: ph.ageDays, type: ph.type} : null; }};
+  if (storeName === 'visits') {
+    const keys = plan.changes[0].to, widen = !keys.length && rec.scope !== 'finca'; ctx.resnap = plan.farmChange || widen;
+    ctx.snapshot = ctx.resnap ? snapshotFor(reader, resolution, farm.code, {scope: keys.length ? 'suertes' : 'finca', lotKeys: keys}) : keys.reduce((s, k) => withLotRecord(s, reader, k), rec.masterSnapshot);
+  }
+  const work = plan.changes.map(c => ({c, key: [c.store, c.rec.id], rev: c.rec.rev || 0})), docs = [];
+  if (extend.length) work.push({key: ['visits', visit.id], rev: visit.rev || 0, c: {store: 'visits', rec: visit, from: visit.lotKeys, to: [...visit.lotKeys, ...extend], extend: true}});
+  // Los soportes documentales (solo locales) siguen al registro: su ficha declara el mismo productor.
+  if (plan.farmChange) { const ids = new Set(plan.changes.filter(c => c.store === 'followups' && !c.stays && !c.leaves).map(c => c.rec.id)); if (ids.size) docs.push(...(await store.all('documents')).filter(d => d.recordStore === 'followups' && ids.has(d.recordId))); }
+  for (const w of work) if (seen && w.key[1] in seen && seen[w.key[1]] !== w.rev) throw staleMove();
+  const written = await store.updateMany([...work.map(w => w.key), ...docs.map(d => ['documents', d.id])], cur => {
+    const out = [];
+    work.forEach((w, i) => {
+      if (!cur[i] || (cur[i].rev || 0) !== w.rev) throw staleMove();
+      const mine = w.c.extend ? {...ctx, producer: visit.producer, resnap: false, snapshot: w.c.to.reduce((s, k) => withLotRecord(s, reader, k), cur[i].masterSnapshot)} : {...ctx, ...(w.c.main ? {} : {resnap: false, snapshot: null})};
+      const next = E.applyMove({...w.c, rec: cur[i]}, mine, {by, at, reason: w.c.extend ? why || 'Suerte agregada al corregir un registro de la visita' : why});
+      if (next) out.push([w.key[0], next]);
+    });
+    docs.forEach((d, i) => { const x = cur[work.length + i]; if (x) out.push(['documents', {...x, producerCode: producer.code, producerName: producer.name, updatedAt: at, rev: (x.rev || 0) + 1}]); });
+    return out;
+  });
+  return {plan, written: written.length, records: written.filter(([s]) => s !== 'documents').length};
+}
+const codeOfVisit = v => v && R.isLive(v) ? v.producer?.code || null : null;
+const staleMove = () => Object.assign(Error('Algún registro cambió mientras revisabas la corrección. No se modificó nada: revisá de nuevo.'), {code: 'CONFLICT'});
 
 /* ---------- Consultas ---------- */
 /** Todos los registros vivos. Nada se descarta por estar incompleto: las visitas sin productor se informan aparte.
@@ -329,3 +416,15 @@ export async function annulReservation(followupId, reservationId, note) {
       history: [...(cur.history || []), {state: cur.state, at, by, note: `Reserva ${res.number} anulada: ${why}`}]};
   });
 }
+/* Corregir o anular con motivo (F2.1). Las reglas están en edits.js; cada corrección deja el valor anterior. */
+async function supportEdit(followupId, fn) {
+  const by = await author(), at = nowIso();
+  return store.update('followups', followupId, cur => {
+    if (!cur) throw Error('Registro no encontrado.');
+    const r = fn(cur, {by, at}); if (!r) return null;
+    return E.assertFits('followups', {...r.next, updatedAt: at, rev: (cur.rev || 0) + 1, history: [...(cur.history || []), {state: cur.state, at, by, note: r.note}]});
+  });
+}
+export const editReservation = (fid, id, data, reason) => supportEdit(fid, (cur, w) => E.editReservation(cur, id, data, {...w, reason}));
+export const editDelivery = (fid, resId, id, data, reason) => supportEdit(fid, (cur, w) => E.editDelivery(cur, resId, id, data, {...w, reason}));
+export const annulDelivery = (fid, resId, id, reason) => supportEdit(fid, (cur, w) => E.annulDelivery(cur, resId, id, {...w, reason}));

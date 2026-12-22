@@ -52,6 +52,35 @@ consultó ni modificó producción, el Worker, R2 ni otros módulos.
 
 ![Móvil: borrador recuperado, salir del formulario y borradores en Inicio](evidencias-visitas-ux05/f0-f1/movil-borradores.jpg)
 
+### Segunda revisión: borradores sin espacio e identidad
+
+La auditoría independiente encontró que un borrador que el teléfono **no** pudo guardar se informaba como guardado y
+permitía actualizar la app. Se corrigió junto con el aislamiento entre personas. Las pruebas nuevas se ejecutaron
+también contra la primera entrega (`286fc18`): **15 fallan allí** y todas pasan ahora.
+
+| Situación | Antes (`286fc18`) | Ahora | Dónde |
+|---|---|---|---|
+| Sin espacio y se instala una actualización | Se daba por guardado y la app se reiniciaba | La actualización se **cancela** y lo explica. Al liberar espacio, se instala y el texto vuelve | `app.js` `checkpoint` |
+| Sin espacio y se cambia de pantalla | «Lo escrito quedó como borrador» | Pregunta antes de salir. «Quedarme» deja el formulario intacto | `app.js` `route` |
+| Sin espacio y «Conservar como borrador» | Salía y se perdía | No sale y lo avisa | `drafts.js` `cancelForm` |
+| Sin espacio y se cierra una reserva o entrega | Se perdía | Sigue disponible mientras la app esté abierta, con aviso | `drafts.js`, `store.js` |
+| Sin espacio, en general | Un aviso de 4 segundos | Aviso fijo con «Reintentar», y se reintenta solo | `drafts.js` `paintAlert` |
+| Edición reciente de un hallazgo, sin espacio para la copia de emergencia | Se perdía al salir o actualizar | Se guarda antes. Si tampoco se puede, no se actualiza y se avisa | `views-main.js` |
+| Dos personas con el mismo formulario en el mismo equipo | Se pisaban | Cada una tiene su propio espacio | `store.js` `slot` |
+| Ventana vieja, con otra persona ya dentro | Podía escribir, leer y borrar borradores | No escribe, no lee y no borra | `store.js` `identityCurrent` |
+| Ventana congelada que no recibió el aviso | Seguía operando | Se detecta al volver a la app y se cierra lo que estaba a la vista | `app.js` `recheck` |
+| Sesión cerrada en otra ventana, con una hoja abierta | La hoja quedaba a la vista | Se guarda a nombre de su dueño, se cierra y vuelve cuando esa persona entra | `app.js` `lockScreen` |
+| Copia de emergencia de otra persona | Se ofrecía «Recuperar» | No se ofrece, no se lee y no se borra | `store.js` |
+| Lo escrito antes del primer inicio de sesión | Quedaba sin dueño | Pasa a nombre de quien entra | `store.js` `adoptForms` |
+| Atrás mientras un informe todavía carga | El informe volvía a ponerse encima (1 de 20 intentos) | Se respeta Atrás (0 de 37, con procesador normal y 4 veces más lento) | `nav.js` `replaceUrl` |
+
+**Cómo se decide que algo quedó guardado:** se escribe y se vuelve a leer. Solo si coincide se informa como guardado.
+
+**Vista previa.** En direcciones `pages.dev` la app muestra «VISTA PREVIA» y rechaza una sesión de producción. No cambia
+nada en la aplicación publicada.
+
+![Sin espacio: aviso fijo, pregunta al salir y ventana desactualizada](evidencias-visitas-ux05/f0-f1/movil-sin-espacio.jpg)
+
 ## 3. Significado de `sha256` y `originalSha256` (D1)
 
 | | Histórico (hasta 1.10.0) y **lo que 1.11.0 escribe** | Futuro (F3/F4): 1.11.0 lo **lee**, no lo escribe |
@@ -85,16 +114,20 @@ consultó ni modificó producción, el Worker, R2 ni otros módulos.
 |---|---|
 | Unitarias e integración de la App (`tests/`) | **335 de 335**, 0 omitidas. Eran 323: se agregan 12 |
 | Backend de Visitas (`infra/visitas/tests/`) | **198 de 198** |
-| Recorridos de Visitas en Chromium (21 suites) | **429 de 429** comprobaciones |
-| · Nueva `qa-visitas-ux05` | 33 de 33: integridad, GPS, navegación, borradores y fotos |
-| · Nueva `qa-visitas-compat` | 13 de 13: convivencia, formatos futuros, actualización y reversión |
+| Recorridos de Visitas en Chromium (21 suites) | **448 de 448** comprobaciones |
+| · Nueva `qa-visitas-ux05` | 51 de 51: integridad, GPS, navegación, borradores, falta de espacio, identidad y fotos |
+| · Nueva `qa-visitas-compat` | 14 de 14: convivencia, formatos futuros, actualización (también sin espacio) y reversión |
 | Control de publicación local (`release-gate-local.sh`) | OK |
 
 **Doble toque:** 6 formularios con toques a 0, 30, 80, 150 y 300 ms, con procesador normal y 6 veces más lento: 60
 combinaciones, siempre un solo registro. También con la app recargada a 0, 5, 20 y 60 ms de tocar «Guardar».
 
-**Una corrida intermedia del backend falló** por tiempo de espera de PostgreSQL mientras el equipo de pruebas estaba
-sobrecargado por otras suites. Repetida sin esa carga, pasó completa.
+**Falta de espacio:** las pruebas llenan de verdad el almacenamiento del navegador hasta que rechaza la escritura; no
+simulan el error. La actualización cancelada se probó con el service worker real.
+
+**Corridas intermedias del backend.** Tres no terminaron bien por el entorno de pruebas, no por la aplicación: PostgreSQL
+tardó en arrancar con otras suites en marcha, o dos pruebas pidieron el mismo puerto. El backend y los recorridos con
+servidor real comparten puertos: deben ejecutarse por separado. En la corrida final, solo, pasó completo.
 
 ### Antes y después
 
@@ -151,6 +184,8 @@ instala Chromium: allí las suites de navegador se omiten y lo indican, como ant
 - **Sin prueba en teléfonos reales.** Todo se ejecutó en Chromium. Falta un Android de gama media: GPS en movimiento, botón Atrás físico, cámara, cierre de la app por el sistema y poca memoria.
 - **Cuota de la nube agotada.** Los demás registros se envían, pero la ficha de esa foto **sigue esperando su archivo**. Enviarla antes haría que cada 1.10.0 pidiera ese archivo sin fin. Se resuelve en F4.
 - **Las fotos elegidas en un formulario no van en el borrador.** Los borradores guardan textos y selecciones. Las fotos se guardan como registros en cuanto se toman, sin depender de un formulario.
+- **Teléfono sin espacio.** Lo escrito se conserva solo mientras la app siga abierta. Android puede cerrarla sin avisar: por eso el aviso pide guardar el registro o liberar espacio.
+- **Edición simultánea de un hallazgo.** Si otro equipo lo cambia mientras se escribe, se recarga la otra versión y se pierde lo escrito. Ya ocurre en 1.10.0. Se corrige en F2.1.
 - **Borradores e identidad.** Viven en el teléfono, no se sincronizan ni entran en el ZIP. Cuentan como datos pendientes: impiden retirar los datos del equipo hasta terminarlos o descartarlos.
 - **La memoria de pantallas** dura mientras la ventana sigue abierta.
 - **El cambio de hacienda dentro de un formulario** abierto es siempre manual.
@@ -164,21 +199,10 @@ instala Chromium: allí las suites de navegador se omiten y lo indican, como ant
 
 Terminar o descartar los borradores antes de revertir evita que queden ocultos.
 
-## 8. F2 preparada: edición, eliminación, papelera y vínculos
+## 8. F2: edición, eliminación, recuperación y vínculos
 
-| Pieza | Ya disponible en 1.11.0 | Falta en F2 |
-|---|---|---|
-| Lectura de eliminados en todas las entidades | Sí | Papelera, con relaciones y restauración |
-| Informes e indicadores sin eliminados | Sí | — |
-| Guardado que no duplica y borradores | Sí | Aplicarlos a los editores nuevos |
-| Eliminar seguimientos | — | Escribir `deletedAt` **y** `removedFromVisit: true`: 1.10.0 respeta el segundo (probado) |
-| Eliminar fotos | — | 1.10.0 las seguiría mostrando. **Exige todos los equipos en 1.11.0** |
-| Editar recomendaciones, solicitudes, compromisos y atenciones | — | No depende de los equipos: usa el formato actual con historial |
-| Vincular desde los dos extremos, con aviso de suertes distintas | — | No depende de los equipos |
-
-**Propuesta:** entregar primero edición, vínculos y eliminación de seguimientos, y dejar la eliminación de fotos detrás
-de su interruptor hasta confirmar los equipos. Ventaja: resuelve antes lo más pedido. Riesgo: durante ese período la
-eliminación no será igual en todas las entidades, y la pantalla debe decirlo.
+Plan definitivo en `docs/VISITAS_UX05_F2_PLAN.md`. Esta versión ya deja listo lo que F2 necesita: lectura de eliminados en
+todas las entidades, guardado que no duplica y borradores con identidad.
 
 ## 9. Decisiones del propietario
 

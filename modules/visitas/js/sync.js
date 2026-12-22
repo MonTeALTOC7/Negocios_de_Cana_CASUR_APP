@@ -80,6 +80,8 @@ export async function localDataDetail() {
 export async function localDataCount() { return Object.values(await localDataDetail()).reduce((a, b) => a + b, 0); }
 /** Identidad dueña de los datos locales (o null). */
 export async function currentOwnerKey() { return ownerKey(await store.getSetting('deviceOwner', null)); }
+/** Vista previa de una candidata (Cloudflare Pages): para probar con datos propios de este navegador, nunca con producción. */
+export const isPreview = () => typeof location !== 'undefined' && /\.pages\.dev$/.test(location.hostname || '');
 const validBase = base => /^https:\/\/[^/\s]+|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
 async function postLogin(base, username, password) {
   const r = await tracked(base + '/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})});
@@ -101,6 +103,7 @@ export async function login(endpoint, username, password) {
   if (!validBase(base)) throw fail('El servidor debe usar HTTPS (o ser local, solo para desarrollo).', 'CONFIG');
   const authSeq0 = await store.authSequence();   // antes de enviar credenciales: cualquier cierre o inicio posterior la invalida
   const {s, user, environment} = await postLogin(base, username, password);
+  if (isPreview() && environment === 'produccion') { void revoke(base, s.token); throw fail('Esta es una vista previa: no se conecta con los datos de producción. Usá la app instalada para trabajar con tu cuenta.', 'PREVIEW'); }
   const epoch = store.newId('sesion');
   let out;
   try { out = await store.claimOwner({base, user, environment, session: {token: s.token, refreshToken: s.refreshToken || null, expiresAt: s.expiresAt || null}, authSeq0, drafts: store.unsavedForms().length, newEpoch: epoch}); }
@@ -180,7 +183,7 @@ export async function prepareRemoval({files = [], username = '', password = '', 
     onProgress({phase: 'huellas'});
     const own = snapshot.snap.documents.filter(d => d.ownerKey === key);
     const local = await removalFingerprints(own, {deviceId: snapshot.deviceId});
-    const verdict = evaluateRemoval(snapshot.snap, {mode: 'final', drafts: store.listPending(), currentKey: key, evidence: zip.evidence, local});
+    const verdict = evaluateRemoval(snapshot.snap, {mode: 'final', drafts: store.ownForms(), currentKey: key, evidence: zip.evidence, local});
     if (!verdict.ok) return {ok: false, verdict, message: removalText(verdict), zip: zip.report, completion};
     const auth = {id: store.newId('retirada'), ownerKey: key, deviceId: snapshot.deviceId, epoch, gen: snapshot.gen, stamp: snapshot.stamp, createdAt: at,
       expiresAt: new Date(Date.now() + AUTH_TTL_MS).toISOString(), evidence: zip.evidence, local,

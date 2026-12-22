@@ -250,7 +250,7 @@ export async function viewHome() {
 /** Formularios empezados y no guardados: se continúan o se descartan, siempre de forma explícita. */
 function renderDrafts(box) {
   const list = store.listDrafts();
-  box.innerHTML = list.length ? `<section class="vc-card vc-card--pending" data-drafts-card><div class="vc-card__head"><h2>${icon('edit')}Borradores sin guardar</h2><span class="vc-chip vc-chip--warn">${list.length}</span></div><div class="vc-list">${list.map(d => `<div class="vc-item" data-draft-id="${esc(d.id)}"><span class="vc-item__body"><span class="vc-item__title">${esc(d.title || 'Formulario')}</span><span class="vc-item__sub">Escrito ${esc(relTime(d.at))}</span></span><button class="vc-btn vc-btn--sm" type="button" data-drop>Descartar</button><a class="vc-btn vc-btn--sm vc-btn--primary" href="${esc(resumeHash(d))}">Continuar</a></div>`).join('')}</div></section>` : '';
+  box.innerHTML = list.length ? `<section class="vc-card vc-card--pending" data-drafts-card><div class="vc-card__head"><h2>${icon('edit')}Borradores sin guardar</h2><span class="vc-chip vc-chip--warn">${list.length}</span></div><div class="vc-list">${list.map(d => `<div class="vc-item" data-draft-id="${esc(d.id)}"><span class="vc-item__body"><span class="vc-item__title">${esc(d.title || 'Formulario')}</span><span class="vc-item__sub">${d.unsaved ? '<b>Sin guardar en el teléfono</b> · se pierde si cerrás la app' : `Escrito ${esc(relTime(d.at))}`}</span></span><button class="vc-btn vc-btn--sm" type="button" data-drop>Descartar</button><a class="vc-btn vc-btn--sm vc-btn--primary" href="${esc(resumeHash(d))}">Continuar</a></div>`).join('')}</div></section>` : '';
   box.onclick = async e => {
     const b = e.target.closest('[data-drop]'); if (!b) return;
     if (await confirmBox('¿Descartar este borrador? Lo escrito no se podrá recuperar.', {ok: 'Descartar', danger: true})) { store.deleteDraft(b.closest('[data-draft-id]').dataset.draftId); renderDrafts(box); }
@@ -270,7 +270,7 @@ export async function viewCapture(params) {
   const favs = await store.getSetting('favorites', DEFAULT_FAVORITES), recents = await store.getSetting('recentCats', []);
   const el = mount(`<section class="vc-ctx" data-target></section>
     <section class="vc-card" data-cats-card ${finding ? 'hidden' : ''}></section><section data-form></section>`);
-  let timer = null, saving = Promise.resolve(), recDraft = null;
+  let timer = null, saving = Promise.resolve(), recDraft = null, dirty = 0, copied = false;   // dirty: cambios sin confirmar · copied: la ÚLTIMA versión tiene copia de emergencia
   let shown = null, chosen = context;   // `shown`: el destino que el técnico está viendo; con ese se guarda
   const rid = store.newId('hallazgo');   // un formulario = un hallazgo, aunque el toque se repita
   const renderTarget = async () => {
@@ -358,23 +358,25 @@ export async function viewCapture(params) {
   }
   function schedule() {
     const s = $('[data-saved]', el); if (s) { s.className = 'vc-chip vc-chip--warn'; s.textContent = 'Guardando…'; }
-    store.keepPending(finding.id, collect());               // copia de emergencia inmediata
-    clearTimeout(timer); timer = setTimeout(() => { saving = save().catch(() => {}); }, 450);
+    dirty++; copied = store.keepPending(finding.id, collect());      // copia de emergencia inmediata (si el teléfono la acepta)
+    clearTimeout(timer); timer = setTimeout(() => { saving = saving.then(save).catch(() => {}); }, 450);   // de a uno: nunca compiten por la misma revisión
   }
   async function save() {
-    const next = collect();
+    const next = collect(), n = dirty;
     try {
-      finding = await M.saveFinding(next, finding.rev); store.clearPending(finding.id);
+      finding = await M.saveFinding(next, finding.rev); if (n === dirty) { dirty = 0; store.clearPending(finding.id); }   // lo escrito mientras se guardaba sigue pendiente
       const s = $('[data-saved]', el); if (s) { s.className = 'vc-chip vc-chip--ok'; s.innerHTML = `${icon('check')}Guardado`; }
     } catch (e) {
-      if (e.code === 'CONFLICT') { finding = e.current; toast(e.message, {kind: 'error'}); await renderForm(); return; }
+      if (e.code === 'CONFLICT') { dirty = 0; finding = e.current; toast(e.message, {kind: 'error'}); await renderForm(); return; }
       const s = $('[data-saved]', el); if (s) { s.className = 'vc-chip vc-chip--err'; s.textContent = 'Sin guardar'; }
-      toast('No se pudo guardar: ' + e.message + '. Queda una copia de emergencia.', {kind: 'error', actions: [{label: 'Reintentar', run: () => { saving = save().catch(() => {}); }}]});
+      e.copied = copied;
+      toast('No se pudo guardar: ' + e.message + (e.copied ? '. Queda una copia de emergencia.' : '. Tampoco hay espacio para una copia: no cierres la app.'), {kind: 'error', actions: [{label: 'Reintentar', run: () => { saving = saving.then(save).catch(() => {}); }}]});
       throw e;
     }
   }
-  view.flush = async () => { if (!finding) return; clearTimeout(timer); if (store.readPending(finding.id)) await save(); else await saving; };
-  view.cleanup.push(() => { view.flush = null; });
+  view.flush = async () => { if (!finding) return; clearTimeout(timer); await saving; if (dirty || store.readPending(finding.id)) await save(); };
+  view.unsaved = () => !!finding && dirty > 0 && !copied;   // ni guardado ni copiado: solo en pantalla
+  view.cleanup.push(() => { view.flush = null; view.unsaved = null; });
 
   async function create(catId) {
     let r;

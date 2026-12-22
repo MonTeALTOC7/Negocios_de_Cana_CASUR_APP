@@ -1,10 +1,10 @@
 // UX05 F0–F1 · base segura y campo confiable. Datos sintéticos; servidor simulado dentro del navegador (nunca producción).
 // Uso: node tools/qa-visitas-ux05.cjs BASE_URL OUT_DIR [secciones separadas por coma]
-// Secciones: integridad, integridad-lenta, gps, navegacion, borradores, fotos. Sirve también contra 1.10.0 (evidencia «antes»).
+// Secciones: integridad, integridad-lenta, gps, navegacion, borradores, persistencia, identidad, fotos. Sirve también contra 1.10.0 (evidencia «antes»).
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out, only] = process.argv.slice(2); if (!base || !out) throw Error('Uso: node tools/qa-visitas-ux05.cjs BASE_URL OUT_DIR [secciones]');
 fs.mkdirSync(out, {recursive: true}); process.stdout.on('error', () => {});
-const V = new URL('modules/visitas/', base).href, results = [], pageErrors = [];
+const out_ = out, V = new URL('modules/visitas/', base).href, results = [], pageErrors = [];
 const first = e => String(e?.message || e).split('\n').filter(Boolean).slice(0, 3).join(' ').slice(0, 900);
 async function check(name, fn) { try { const note = await fn(); results.push(['PASS', name]); console.log('PASS · ' + name + (note ? ' · ' + note : '')); } catch (e) { results.push(['FAIL', name, first(e)]); console.log('FAIL · ' + name + ' · ' + first(e)); } }
 const mobile = {viewport: {width: 390, height: 844}, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'es-NI', serviceWorkers: 'block'};
@@ -155,6 +155,11 @@ async function navegacion(browser) {
     await go(p, '#/visitas', '[data-q]'); await p.fill('[data-q]', 'pan'); await go(p, '#/inicio'); await p.goBack(); await p.waitForTimeout(400); assert.equal(await p.inputValue('[data-q]'), 'pan');
     await go(p, '#/informes', '[data-exp-q]'); await p.fill('[data-exp-q]', 'pansaco'); await p.waitForTimeout(300); await p.locator('[data-exp]').first().click(); await p.waitForURL(/informe\/productor/); await p.goBack(); await p.waitForSelector('[data-exp-q]'); await p.waitForTimeout(300); assert.equal(await p.inputValue('[data-exp-q]'), 'pansaco');
   });
+  await check('Atrás mientras un informe todavía se está cargando (procesador lento): no devuelve al informe', async () => {
+    const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', {rate: 4});
+    for (let i = 0; i < 6; i++) { await go(p, '#/inicio'); await go(p, '#/informes', '[data-exp-q]'); await p.fill('[data-exp-q]', 'pansaco'); await p.waitForTimeout(250); await p.locator('[data-exp]').first().click(); await p.waitForURL(/informe\/productor/); await p.goBack(); await p.waitForTimeout(1500); assert.match(p.url(), /#\/informes$/, 'intento ' + (i + 1)); assert.equal(await p.inputValue('[data-exp-q]'), 'pansaco'); }
+    await cdp.send('Emulation.setCPUThrottlingRate', {rate: 1});
+  });
   await check('Mapa: suerte elegida, ficha y encuadre iguales al volver', async () => {
     const st = () => p.evaluate(() => ({sel: document.querySelector('[data-card] h2')?.innerText || null, open: !document.querySelector('[data-card]')?.hidden, labels: [...document.querySelectorAll('.vc-maplabel')].map(x => x.innerText.trim()).sort().join('|'), scope: document.querySelector('[data-scope][aria-pressed="true"]')?.dataset.scope}));
     await go(p, '#/mapa'); await p.waitForFunction(() => window.CASUR_VISITAS_MAP); await p.click('[data-scope="todo"]'); await p.fill('[data-q]', 'pansaco 5'); await p.waitForSelector('[data-goto-lot]'); await p.locator('[data-goto-lot]').first().click(); await p.waitForTimeout(900); await p.locator('.leaflet-control-zoom-in').click().catch(() => {}); await p.waitForTimeout(700);
@@ -208,6 +213,135 @@ async function borradores(browser) {
   await ctx.close();
 }
 
+/* ---------- Persistencia de borradores: el teléfono se queda sin espacio ---------- */
+/** Llena DE VERDAD el almacenamiento (QuotaExceededError real, sin simular la función) y lo libera. */
+const fill = p => p.evaluate(() => { let n = 0; for (let size = 1 << 20; size >= 1; size = size >> 1) for (;;) { try { localStorage.setItem('lleno:' + n, 'x'.repeat(size)); n++; } catch { break; } } });
+const free = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('lleno:')).forEach(k => localStorage.removeItem(k)));
+const stored = (p, text) => p.evaluate(t => Object.keys(localStorage).some(k => k.startsWith('casur-visitas-borrador:') && localStorage.getItem(k).includes(t)), text);
+const toastText = p => p.evaluate(() => { const t = document.querySelector('#toast'); return t.hidden ? '' : t.innerText; });
+const checkpoint = p => p.evaluate(() => window.CASUR_MODULE_BRIDGE.checkpoint({reason: 'pwa-update'}));
+async function persistencia(browser) {
+  const {ctx, p} = await open(browser); await pin(p);
+  const atencion = async text => { await go(p, '#/inicio'); await go(p, '#/atencion/nueva?finca=993', '[data-save]'); await fill(p); await p.fill('[data-text]', text); await p.waitForTimeout(320); };
+  const clean = async () => { await free(p); await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('casur-visitas-borrador:')).forEach(k => localStorage.removeItem(k))); await p.goto('about:blank'); await p.goto(V); await ready(p); };
+  await check('Sin espacio: la actualización se rechaza mientras lo escrito no esté en el teléfono, y se acepta al liberarlo', async () => {
+    await atencion('Texto sin espacio A'); assert.equal(await stored(p, 'Texto sin espacio A'), false, 'de verdad no cupo');
+    assert.equal((await checkpoint(p)).ok, false, 'el punto de control no puede decir que quedó guardado'); assert.equal(await p.inputValue('[data-text]'), 'Texto sin espacio A');
+    await free(p); assert.equal((await checkpoint(p)).ok, true); assert.equal(await stored(p, 'Texto sin espacio A'), true);
+  });
+  await clean();
+  await check('Sin espacio: aviso permanente en pantalla; «Reintentar» lo guarda al liberar espacio', async () => {
+    await atencion('Texto sin espacio B'); await p.waitForSelector('[data-draft-alert]'); assert.match(await p.locator('[data-draft-alert]').innerText(), /NO quedó guardado/); await p.screenshot({path: path.join(out, 'sin-espacio-aviso.png')});
+    await free(p); await p.click('[data-draft-alert] button'); await p.waitForTimeout(200); assert.equal(await p.locator('[data-draft-alert]').count(), 0); assert.equal(await stored(p, 'Texto sin espacio B'), true);
+  });
+  await clean();
+  await check('Sin espacio: salir pregunta, nunca dice «quedó como borrador»; «Quedarme» deja el formulario intacto', async () => {
+    await atencion('Texto sin espacio C'); await p.goBack(); await p.waitForTimeout(600); assert.doesNotMatch(await toastText(p), /quedó como borrador/);
+    await p.waitForSelector('.vc-sheet [data-r="0"]'); assert.match(await p.locator('.vc-sheet').innerText(), /NO quedó guardado/); await p.screenshot({path: path.join(out, 'sin-espacio-salir.png')});
+    await p.click('.vc-sheet [data-r="0"]'); await p.waitForTimeout(300); assert.match(p.url(), /#\/atencion\/nueva/); assert.equal(await p.inputValue('[data-text]'), 'Texto sin espacio C');
+    await p.goBack(); await p.waitForSelector('.vc-sheet [data-r="1"]'); await p.click('.vc-sheet [data-r="1"]'); await p.waitForTimeout(500); assert.match(p.url(), /#\/inicio/, 'Atrás sigue llevando a la pantalla anterior');
+    assert.match(await p.locator('[data-drafts-card]').innerText(), /Sin guardar en el teléfono/); assert.equal((await checkpoint(p)).ok, false, 'tampoco se actualiza desde otra pantalla');
+    await p.locator('[data-draft-id] a').first().click(); await p.waitForSelector('[data-text]'); await p.waitForTimeout(300); assert.equal(await p.inputValue('[data-text]'), 'Texto sin espacio C', 'nada se perdió');
+  });
+  await check('Sin espacio: el registro sí puede guardarse, una sola vez, y el aviso desaparece', async () => {
+    const a = await counts(p); await dbl(p, '[data-save]', 30); await p.waitForURL(/#\/seguimiento\//); await p.waitForTimeout(300); assert.equal((await counts(p)).atencion - a.atencion, 1); assert.equal(await p.locator('[data-draft-alert]').count(), 0); assert.equal((await checkpoint(p)).ok, true);
+  });
+  await clean();
+  await check('Sin espacio: «Conservar como borrador» no sale ni promete lo que no guardó', async () => {
+    await atencion('Texto sin espacio D'); await p.click('[data-cancel]'); await p.click('[data-ask="conservar"]'); await p.waitForTimeout(500); assert.match(p.url(), /#\/atencion\/nueva/); assert.equal(await p.inputValue('[data-text]'), 'Texto sin espacio D'); assert.match(await toastText(p), /NO quedó guardado/);
+  });
+  await clean();
+  await check('Sin espacio: cerrar la hoja de una reserva no pierde lo escrito y lo avisa', async () => {
+    const id = await run(p, async (imp, a) => { const M = await imp('model.js'), c = await M.contextFor(a.farm, a.key); return (await M.createFollowup({kind: 'solicitud', context: c, text: 'Urea', extra: {category: 'fertilizantes', items: [{type: 'fertilizantes', name: 'UREA', quantity: 10, unit: 'qq'}]}})).id; }, A);
+    await go(p, '#/seguimiento/' + id, '[data-res-add]'); await fill(p); await p.click('[data-res-add]'); await p.fill('[data-r-note]', 'Reserva sin espacio'); await p.waitForTimeout(300); await p.goBack(); await p.waitForTimeout(300); assert.equal(await sel(p), 0);
+    assert.match(await toastText(p), /NO quedó guardado/); assert.equal((await checkpoint(p)).ok, false); await p.click('[data-res-add]'); assert.equal(await p.inputValue('[data-r-note]'), 'Reserva sin espacio'); await free(p); assert.equal((await checkpoint(p)).ok, true);
+  });
+  await clean();
+  await check('Sin espacio: la edición de un hallazgo sin copia de emergencia se guarda antes de actualizar', async () => {
+    const id = await run(p, async (imp, a) => { const {finding} = await (await imp('model.js')).quickFinding('malezas', {target: {farmCode: a.farm, lotKey: a.key}}); return finding.id; }, A);
+    await go(p, '#/registrar?hallazgo=' + id, '[data-f="observation"]'); await fill(p);
+    const r = await p.evaluate(async () => { const t = document.querySelector('[data-f="observation"]'); t.value = 'Observación recién escrita'; t.dispatchEvent(new Event('input', {bubbles: true})); return window.CASUR_MODULE_BRIDGE.checkpoint({reason: 'pwa-update'}); });
+    const saved = await run(p, async (imp, id) => (await (await imp('store.js')).get('findings', id)).observation, id); assert.equal(r.ok, true); assert.equal(saved, 'Observación recién escrita');
+    await p.evaluate(() => { window.__VISITAS_FAIL_WRITES__ = true; }); await p.fill('[data-f="observation"]', 'No cabe en ninguna parte'); await p.waitForTimeout(700); assert.match(await toastText(p), /Tampoco hay espacio para una copia/); assert.equal((await checkpoint(p)).ok, false);
+    await p.evaluate(() => { window.__VISITAS_FAIL_WRITES__ = false; }); assert.equal((await checkpoint(p)).ok, true); assert.equal(await run(p, async (imp, id) => (await (await imp('store.js')).get('findings', id)).observation, id), 'No cabe en ninguna parte');
+  });
+  await free(p); await ctx.close();
+}
+
+/* ---------- Identidad: borradores de cada persona, pestañas desactualizadas y cambios de sesión ---------- */
+async function identidad(browser) {
+  const users = {ana: {id: 'u-ana', name: 'Ana QA', role: 'tecnico'}, beto: {id: 'u-beto', name: 'Beto QA', role: 'tecnico'}};
+  const route = async r => { const u = new URL(r.request().url()), m = r.request().method();
+    if (u.pathname === '/auth/login') return r.fulfill({json: {token: 't', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z', environment: 'pruebas', user: users[JSON.parse(r.request().postData()).username]}});
+    if (u.pathname === '/v1/changes' && m === 'GET') return r.fulfill({json: {changes: [], cursor: 0, hasMore: false}});
+    return r.fulfill({json: {results: []}}); };
+  const tab = async (ctx, hash = '#/inicio') => { const p = await ctx.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => pageErrors.push(String(e?.message ?? e))); await p.goto(V + hash); await ready(p); return p; };
+  const login = (p, who) => run(p, async (imp, who) => { try { await (await imp('sync.js')).login('https://visitas.test', who, 'x'); return 'ok'; } catch (e) { return e.code || e.message; } }, who);
+  const raw = p => p.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter(k => /^casur-visitas-(borrador|pendiente):/.test(k)).map(k => [k, localStorage.getItem(k)])));
+  const list = p => run(p, async imp => (await imp('store.js')).listDrafts().map(d => ({id: d.id, owner: d.owner, text: JSON.stringify(d.data)})));
+  /** Cambia el dueño del equipo como lo haría otra ventana SIN avisar (ventana congelada o versión anterior). */
+  const silentOwner = (p, owner) => p.evaluate(owner => new Promise((ok, ko) => { const r = indexedDB.open('casur-visitas'); r.onsuccess = () => { const db = r.result, tx = db.transaction('settings', 'readwrite'), s = tx.objectStore('settings'); if (owner) s.put({key: 'deviceOwner', value: owner}); else s.delete('deviceOwner'); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => ko(tx.error); }; }), owner);
+  const write = async (p, text) => { await go(p, '#/atencion/nueva?finca=993', '[data-save]'); await p.fill('[data-text]', text); await p.waitForTimeout(320); };
+
+  await check('Lo escrito antes de iniciar sesión pasa al primer usuario que entra y queda a su nombre', async () => {
+    const {ctx, p} = await open(browser, {route}); await write(p, 'Escrito sin sesión'); await go(p, '#/inicio'); assert.equal(await login(p, 'ana'), 'ok');
+    const d = await list(p); assert.equal(d.length, 1); assert.match(d[0].owner || '', /^u-ana\|/, 'con dueño explícito'); assert.match(d[0].text, /Escrito sin sesión/); await ctx.close();
+  });
+  await check('Con un borrador pendiente (también si solo está en memoria) no puede entrar otra persona', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); await write(p, 'Borrador de Ana'); await go(p, '#/inicio'); assert.equal(await login(p, 'beto'), 'OTHER_OWNER');
+    await run(p, async imp => { const s = await imp('store.js'); s.listDrafts().forEach(d => s.deleteDraft(d.id)); }); await fill(p); await write(p, 'Solo en memoria'); assert.equal(await login(p, 'beto'), 'OTHER_OWNER'); await free(p); await ctx.close();
+  });
+  await check('Pestaña vieja: no escribe, no lee, no borra y no pisa el borrador de quien entró después', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); const q = await tab(ctx);
+    // El equipo pasa a Beto en otra ventana; la de Ana sigue abierta con sus módulos cargados.
+    await run(q, async imp => { await (await imp('sync.js')).endSession(); }); assert.equal(await login(q, 'beto'), 'ok');
+    await run(q, async imp => { (await imp('store.js')).putDraft({id: 'nota-registro:mismo', form: 'nota-registro', title: 'De Beto', hash: '#/inicio', at: '2026-12-22T10:00:00Z', ids: {}, data: {fields: {t: 'TEXTO DE BETO'}}}); });
+    const before = await raw(q), r = await run(p, async imp => { const s = await imp('store.js'); const put = s.putDraft({id: 'nota-registro:mismo', form: 'nota-registro', title: 'De Ana', hash: '#/inicio', at: '2026-12-22T11:00:00Z', ids: {}, data: {fields: {t: 'TEXTO DE ANA'}}});
+      s.deleteDraft('nota-registro:mismo'); const kept = s.keepPending('hallazgo-x', {observation: 'de Ana'}); s.clearPending('hallazgo-x'); return {put: put === true || put?.ok === true, kept, list: s.listDrafts().length, get: !!s.getDraft('nota-registro:mismo')}; });
+    assert.deepEqual(r, {put: false, kept: false, list: 0, get: false}); assert.deepEqual(await raw(q), before, 'nada cambió en el teléfono'); await p.waitForSelector('[data-stale-tab]'); await ctx.close();
+  });
+  await check('Mismo formulario, dos identidades: cada una conserva y ve solo el suyo', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok');
+    const ana = 'casur-visitas-borrador:u-ana|pruebas|https://visitas.test#nota-registro:mismo', d = t => ({id: 'nota-registro:mismo', form: 'nota-registro', title: t, hash: '#/inicio', at: '2026-12-22T10:00:00Z', ids: {}, data: {fields: {t}}});
+    await run(p, async (imp, d) => { (await imp('store.js')).putDraft(d); }, d('DE ANA')); assert.ok((await raw(p))[ana], 'clave propia');
+    await silentOwner(p, {id: 'u-beto', name: 'Beto QA', environment: 'pruebas', endpoint: 'https://visitas.test'}); const q = await tab(ctx); assert.deepEqual(await list(q), [], 'Beto no ve lo de Ana');
+    await run(q, async (imp, d) => { (await imp('store.js')).putDraft(d); }, d('DE BETO')); await run(q, async imp => { (await imp('store.js')).deleteDraft('nota-registro:mismo'); }); assert.match((await raw(q))[ana] || '', /DE ANA/, 'el de Ana sigue intacto');
+    assert.deepEqual(await run(q, async imp => { const s = await imp('store.js'); return [s.unsavedForms().length, s.ownForms().length]; }), [1, 0], 'impide otra entrada, pero no que Beto retire lo suyo'); await ctx.close();
+  });
+  await check('Ventana congelada que no recibió el aviso: al volver a la app se detecta y se cierra lo que estaba a la vista', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); await go(p, '#/registrar', '[data-change]'); await p.click('[data-change]'); await p.waitForSelector('.vc-sheet');
+    await silentOwner(p, {id: 'u-beto', name: 'Beto QA', environment: 'pruebas', endpoint: 'https://visitas.test'}); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('[data-stale-tab]', {state: 'attached'}); assert.equal(await sel(p), 0, 'hojas cerradas'); await ctx.close();
+  });
+  await check('Primer inicio de sesión en otra ventana: el formulario abierto no se pierde y lo posterior puede copiarse', async () => {
+    const {ctx, p} = await open(browser, {route}); await write(p, 'Antes del aviso'); const q = await tab(ctx);
+    await fill(p); await p.fill('[data-text]', 'Antes del aviso y algo más'); await p.waitForTimeout(300); await free(p); assert.equal(await login(q, 'ana'), 'ok'); await p.waitForSelector('[data-stale-tab]');
+    assert.match((await list(q))[0]?.text || '', /Antes del aviso/); assert.match(await p.locator('[data-stray]').innerText(), /Copialo antes de recargar/); assert.equal((await checkpoint(p)).ok, false, 'no se actualiza hasta copiar o recargar');
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await p.bringToFront(); await p.screenshot({path: path.join(out, 'ventana-desactualizada.png')}); await p.click('[data-copy-stray]'); await p.waitForTimeout(200); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Antes del aviso y algo más/); assert.equal((await checkpoint(p)).ok, true); await ctx.close();
+  });
+  await check('Cerrar sesión en otra ventana: el formulario y las hojas abiertas se guardan, se ocultan y vuelven solo con su dueño', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); const id = await run(p, async (imp, a) => { const M = await imp('model.js'), c = await M.contextFor(a.farm, a.key); return (await M.createFollowup({kind: 'solicitud', context: c, text: 'Urea', extra: {category: 'fertilizantes', items: [{type: 'fertilizantes', name: 'UREA', quantity: 10, unit: 'qq'}]}})).id; }, A);
+    await go(p, '#/seguimiento/' + id, '[data-res-add]'); await p.click('[data-res-add]'); await p.fill('[data-r-note]', 'Reserva a medias de Ana'); const q = await tab(ctx); await run(q, async imp => { await (await imp('sync.js')).endSession(); });
+    await p.waitForFunction(() => document.body.hasAttribute('data-locked')); await p.waitForTimeout(400); assert.equal(await sel(p), 0, 'la hoja no queda a la vista'); assert.match(p.url(), /#\/datos/); assert.equal(await stored(p, 'Reserva a medias de Ana'), true);
+    assert.equal(await login(q, 'beto'), 'OTHER_OWNER'); assert.equal(await login(q, 'ana'), 'ok'); await p.waitForFunction(() => !document.body.hasAttribute('data-locked')); assert.match((await list(p)).map(d => d.text).join(), /Reserva a medias de Ana/); await ctx.close();
+  });
+  await check('Copia de emergencia de otra persona: no se ofrece, no se recupera y no se borra', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); assert.equal(await run(p, async imp => (await imp('store.js')).keepPending('hallazgo-ana', {observation: 'De Ana'})), true);
+    await silentOwner(p, {id: 'u-beto', name: 'Beto QA', environment: 'pruebas', endpoint: 'https://visitas.test'}); const q = await tab(ctx); assert.doesNotMatch(await toastText(q), /sin guardar de la sesión anterior/);
+    assert.deepEqual(await run(q, async imp => { const s = await imp('store.js'); s.clearPending('hallazgo-ana'); return [s.listPending(), !!s.readPending('hallazgo-ana')]; }), [[], false]); assert.match(Object.values(await raw(q)).join(), /De Ana/); await ctx.close();
+  });
+  await check('Vista previa: se identifica en pantalla y rechaza una sesión de producción sin tocar los datos', async () => {
+    const H = 'https://pr-85.casur-maestro-ux-review.pages.dev/', ctx = await browser.newContext(mobile); let out = 0;
+    await ctx.route(H + '**', async r => { const x = await ctx.request.get(new URL(r.request().url().slice(H.length), base).href); await r.fulfill({response: x}); });
+    await ctx.route(/^https:\/\/visitas\.test\//, r => { if (/logout/.test(r.request().url())) out++; return r.fulfill({json: {token: 't', refreshToken: 'r', expiresAt: '2030-01-01T00:00:00.000Z', environment: 'produccion', user: users.ana}}); });
+    const p = await ctx.newPage(); p.setDefaultTimeout(12000); await p.goto(H + 'modules/visitas/'); await ready(p); await p.waitForFunction(() => /VISTA PREVIA/.test(document.querySelector('#envBadge').innerText)); await p.screenshot({path: path.join(out_, 'vista-previa.png')});
+    assert.equal(await login(p, 'ana'), 'PREVIEW'); await p.waitForTimeout(200); assert.equal(out, 1, 'la sesión se cierra en el servidor'); assert.equal(await run(p, async imp => (await imp('store.js')).getSetting('deviceOwner', null)), null); await ctx.close();
+  });
+  await check('Marca de identidad vieja (tras usar 1.10.0): se corrige sola y no bloquea a la persona correcta', async () => {
+    const {ctx, p} = await open(browser, {route}); assert.equal(await login(p, 'ana'), 'ok'); await p.evaluate(() => localStorage.setItem('casur-visitas-identidad', 'otra|x|y')); await write(p, 'Con marca vieja'); await p.waitForTimeout(500);
+    assert.equal(await p.locator('[data-stale-tab]').count(), 0); assert.equal(await stored(p, 'Con marca vieja'), true); assert.equal(await p.inputValue('[data-text]'), 'Con marca vieja'); await ctx.close();
+  });
+}
+
 /* ---------- Fotografías ---------- */
 async function fotos(browser) {
   const T = '2026-12-20T15:00:00.000Z', sha = c => c.repeat(64), prod = {code: '993', name: 'Pansaco', zone: '5-Productores'}, gets = {}, mode = {}, puts = [], pushed = []; let feed = [];
@@ -253,7 +387,7 @@ async function fotos(browser) {
 }
 
 (async () => {
-  const S = {integridad: integridad(1), 'integridad-lenta': integridad(6), gps, navegacion, borradores, fotos}, names = only ? only.split(',') : Object.keys(S), browser = await chromium.launch(), queue = [...names];
+  const S = {integridad: integridad(1), 'integridad-lenta': integridad(6), gps, navegacion, borradores, persistencia, identidad, fotos}, names = only ? only.split(',') : Object.keys(S), browser = await chromium.launch(), queue = [...names];
   await Promise.all([1, 2, 3].map(async () => { while (queue.length) { const n = queue.shift(); await S[n](browser).catch(e => { results.push(['FAIL', n, first(e)]); console.log('FAIL · sección ' + n + ' · ' + first(e)); }); } }));
   await check('Sin errores de página', async () => assert.deepEqual([...new Set(pageErrors)], []));
   await browser.close(); fs.writeFileSync(path.join(out, 'resultados.json'), JSON.stringify(results, null, 1));

@@ -3,13 +3,13 @@
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {icon} from './icons.js';
 import {$, $$, esc, toast, confirmBox, releaseUrls, sheet} from './ui.js';
-import {initNav, replaceUrl, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews} from './nav.js';
-import {flushDrafts, pruneDrafts} from './drafts.js';
+import {initNav, replaceUrl, beginView, stayOn, closeOverlays, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews} from './nav.js';
+import {flushDrafts, pruneDrafts, paintAlert, unsavedText, forgetForms, NOT_SAVED} from './drafts.js';
 import * as store from './store.js';
 import {maestro, refreshMaestro} from './maestro.js';
 import {gps, onGps, startGps, stopGps, permissionState, GPS_LABEL} from './geo.js';
 import * as M from './model.js';
-import {initSync, onSync, summary as syncSummary, syncNow, ENV_LABEL} from './sync.js';
+import {initSync, onSync, summary as syncSummary, syncNow, isPreview, ENV_LABEL} from './sync.js';
 import {refreshBackupIndex} from './photos.js';
 import {view, viewHome, viewCapture, viewFinding, viewEvidenceItem} from './views-main.js';
 import {viewMap} from './views-map.js';
@@ -27,7 +27,13 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({
   getActiveContext: () => ({route: location.hash}),
   async checkpoint() {
     if (document.body.getAttribute('aria-busy') === 'true' || gps._pending) return {ok: false, status: 'operation-active'};   // foto o GPS en curso
-    try { flushDrafts(); await view.flush?.(); return {ok: true, status: 'saved'}; } catch { return {ok: false, status: 'save-failed'}; }
+    if (staleIdentity) return strays.length ? {ok: false, status: 'draft-not-saved'} : {ok: true, status: 'stale'};   // lo escrito aún puede copiarse
+    // Solo «ok» si TODO quedó en el teléfono: con algo sin guardar, ni se actualiza ni se cambia de módulo.
+    const no = text => { toast(text + ' La app no se actualizó ni se cerró esta pantalla.', {kind: 'error', ms: 9000}); return {ok: false, status: 'draft-not-saved'}; };
+    try {
+      const {failed} = flushDrafts(); if (failed.length || store.unsavedDrafts().length) return no(NOT_SAVED);
+      await view.flush?.(); return {ok: true, status: 'saved'};
+    } catch { no('No se pudieron guardar los últimos cambios.'); return {ok: false, status: 'save-failed'}; }
   },
 });
 
@@ -73,21 +79,25 @@ async function route() {
   state.routing = true;
   try {
     // Nada se descarta en silencio: si el guardado pendiente falla, se avisa y la copia de emergencia se conserva.
-    const kept = flushDrafts().filter(d => d.root.closest('#view'));
-    if (kept.length && state.shown !== location.hash && !isRepaint()) toast('Lo escrito quedó como borrador en Inicio');
+    if (!staleIdentity && !await store.verifyIdentity().catch(() => true)) staleIdentity = true;
+    if (staleTab()) return;
+    const here = list => list.filter(d => d.root?.closest('#view')), {saved, failed} = flushDrafts(), moved = state.shown !== location.hash && !isRepaint();
+    const stay = draft => { if (state.locking) return false; state.again = false; stayOn(state.shown || '#/inicio', draft); return true; };   // la vista y el formulario siguen intactos
+    if (moved && !state.locking && here(failed).length) {
+      if (!await confirmBox(NOT_SAVED + ' Si salís, lo escrito sigue disponible en Inicio solo mientras no cierres la app. ¿Salir de todos modos?', {ok: 'Salir', cancel: 'Quedarme'}) && stay(here(failed)[0].id)) return;
+    } else if (moved && here(saved).length) toast('Lo escrito quedó como borrador en Inicio');
     try { await view.flush?.(); } catch (e) {
-      const leave = await confirmBox('No se pudieron guardar los últimos cambios. Quedó una copia de emergencia en este teléfono. ¿Salir de todos modos?', {ok: 'Salir', cancel: 'Quedarme'});
-      if (!leave) { state.again = false; replaceUrl(state.shown || '#/inicio'); return; }   // la vista y el formulario siguen intactos
+      const leave = await confirmBox(`No se pudieron guardar los últimos cambios. ${!(e.copied ?? !store.unsavedDrafts().length) ? 'El teléfono tampoco permitió guardar una copia: si salís, se pierden.' : 'Quedó una copia de emergencia en este teléfono.'} ¿Salir de todos modos?`, {ok: 'Salir', cancel: 'Quedarme'});
+      if (!leave && stay(null)) return;
     }
-    releaseUrls(); releaseView(); state.shown = location.hash;
+    releaseUrls(); releaseView(); beginView(); state.shown = location.hash;
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
     const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.
     const locked = !!(await store.getSetting('localLock', null).catch(() => null));
-    document.body.toggleAttribute('data-locked', locked); if (locked) forgetViews();
+    document.body.toggleAttribute('data-locked', locked); state.locking = false; if (locked) forgetViews();
     if (locked && name !== 'datos') { go('#/datos'); return; }
-    if (staleTab()) return;
     await refreshBackupIndex();   // estado de respaldo de las fotos: derivado de la evidencia local
     try { await (ROUTES[name] || ROUTES.inicio)(id, params, rest); }
     catch (e) {
@@ -129,7 +139,7 @@ async function paintSyncChip() {
   const chip = $('#syncChip'), badge = $('#envBadge'); if (!chip) return;
   const s = await syncSummary().catch(() => null); if (!s) return;
   const env = s.environment && s.environment !== 'produccion' ? s.environment : null;
-  badge.hidden = !env; badge.textContent = env ? `Entorno de ${(ENV_LABEL[env] || env).toUpperCase()} · registros de prueba, no operativos` : '';
+  badge.hidden = !env && !isPreview(); badge.textContent = isPreview() ? 'VISTA PREVIA · datos de prueba, no es producción' : env ? `Entorno de ${(ENV_LABEL[env] || env).toUpperCase()} · registros de prueba, no operativos` : '';
   if (!s.configured) { chip.hidden = true; return; }
   const ev = chipEvent || {}, running = s.running || ev.status === 'running', n = s.pendingRecords + s.pendingPhotos;
   const st = s.sessionExpired ? 'auth' : s.conflicts.length ? 'conflicto' : running ? 'running' : s.errors ? 'error' : n ? 'pendiente' : 'ok';
@@ -158,24 +168,41 @@ async function autoGps() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { flushDrafts(); void view.flush?.().catch(() => {}); if (gps.watchId !== null) { stopGps(true); gps._resume = true; } }
-  else { if (gps._resume) { gps._resume = false; startGps(); } void refreshMaestro().then(changed => changed && toast('Maestro actualizado: las visitas nuevas usarán la generación vigente')); }
+  else { void recheck(); if (gps._resume) { gps._resume = false; startGps(); } void refreshMaestro().then(changed => changed && toast('Maestro actualizado: las visitas nuevas usarán la generación vigente')); }
 });
 window.addEventListener('pagehide', () => { flushDrafts(); void view.flush?.().catch(() => {}); });
-window.addEventListener('beforeunload', e => { if (store.listPending().length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { flushDrafts(); if (strays.length || store.listPending().length || store.unsavedDrafts().length || view.unsaved?.()) { e.preventDefault(); e.returnValue = ''; } });
 
 /* Otra pestaña cambió la identidad del equipo (inicio de sesión de otro usuario o retirada de datos): esta pestaña
    quedó ligada a la identidad anterior y sus escrituras se rechazan (STALE_TAB). Se avisa y se pide recargar; no se
    recarga sola para no interrumpir sin aviso. */
-let staleIdentity = false;
+let staleIdentity = false, strays = [];
 function staleTab() {
   if (!staleIdentity) return false;
+  if ($('[data-stale-tab]')) return true;
+  // Lo que esta ventana ya no puede guardar: si antes NO había dueño, quien escribió es quien puede copiarlo; si era de
+  // otra persona, no se muestra, no se copia y no se guarda con la identidad nueva.
+  const texts = unsavedText(), lost = texts.length > 0 || !!view.unsaved?.(); strays = store.boundIdentity() === null ? texts : [];
+  forgetForms(); closeOverlays(); forgetViews(); view.flush = null; view.unsaved = null; paintAlert();
   document.body.toggleAttribute('data-locked', true);
   const el = $('#view'); el.className = 'vc-main';
   el.innerHTML = `<section class="vc-card vc-card--error" role="alert" data-stale-tab><h2>${icon('alert')}Esta ventana quedó desactualizada</h2>
     <p class="vc-muted" style="margin:6px 0 10px">En otra ventana se inició sesión con otra identidad o se retiraron los datos de este equipo. Esta ventana ya no puede guardar cambios.</p>
-    <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" onclick="location.reload()">Recargar</button></div></section>`;
+    ${lost ? `<p class="vc-note vc-note--warn" data-stray>${icon('alert')}<span>${strays.length ? 'Había un formulario a medio escribir que no se guardó. Copialo antes de recargar.' : 'Había un formulario de la sesión anterior sin guardar. Por seguridad no se guarda con la identidad nueva.'}</span></p>` : ''}
+    <div class="vc-row-actions vc-row-actions--start">${strays.length ? '<button class="vc-btn" type="button" data-copy-stray>Copiar lo escrito</button>' : ''}<button class="vc-btn vc-btn--primary" type="button" onclick="location.reload()">Recargar</button></div></section>`;
+  $('[data-copy-stray]', el)?.addEventListener('click', () => navigator.clipboard?.writeText(strays.join('\n\n')).then(() => { strays = []; toast('Texto copiado: ya podés recargar'); }, () => toast('No se pudo copiar', {kind: 'error'})));
   return true;
 }
+/** Comprobación contra la base: al volver a la app (una ventana congelada no recibe avisos) y si un borrador se rechazó. */
+async function recheck() {
+  if (staleIdentity) return;
+  if (!await store.verifyIdentity().catch(() => true)) { staleIdentity = true; staleTab(); return; }
+  flushDrafts();   // la identidad es la correcta: lo rechazado por una marca vieja se guarda ahora
+  if (!!await store.getSetting('localLock', null).catch(() => null) !== document.body.hasAttribute('data-locked')) lockScreen();
+}
+document.addEventListener('visitas-identidad', () => void recheck());
+/** La sesión se cerró (o se reabrió) en otra ventana: lo escrito se guarda con su dueño y se cierra todo lo que esté a la vista. */
+function lockScreen() { state.locking = true; flushDrafts(); closeOverlays(); void route(); }
 store.onExternalChange(msg => { if (msg?.type === 'identity' && (msg.ownerKey ?? null) !== store.boundIdentity()) { staleIdentity = true; staleTab(); } });
 window.addEventListener('unhandledrejection', e => { if (e.reason?.code === 'STALE_TAB') { staleIdentity = true; staleTab(); } });
 /* Otra pestaña cambió un registro: se actualiza la vista si no hay edición en curso aquí.
@@ -199,7 +226,7 @@ async function datosAbsorbs(msg) {
   // sesión); en 1.6.5 solo se registraba en route() y quedaba vieja, y la siguiente renovación ordinaria reconstruía Datos.
   return !session || (datosShownSession() !== null && sessionKey(await store.getSetting('sync', null)) === datosShownSession());
 }
-store.onExternalChange(msg => { datosAbsorbs(msg).catch(() => false).then(absorbed => { if (!absorbed && !document.activeElement?.closest?.('[data-autosave]') && !(msg?.type === 'changed' && $('[data-form-active]')) && !$('.vc-sheet') && !$('.vc-lightbox')) { state.keepScroll = true; beginRepaint(); void route(); } }); });
+store.onExternalChange(msg => { if (msg?.type === 'locked') { lockScreen(); return; } datosAbsorbs(msg).catch(() => false).then(absorbed => { if (!absorbed && !document.activeElement?.closest?.('[data-autosave]') && !(msg?.type === 'changed' && $('[data-form-active]')) && !$('.vc-sheet') && !$('.vc-lightbox')) { state.keepScroll = true; beginRepaint(); void route(); } }); });
 
 /* ---------- Arranque ---------- */
 async function boot() {
@@ -215,7 +242,7 @@ async function boot() {
   // Copias de emergencia de formularios no guardados (p. ej. fallo de almacenamiento): se ofrecen al volver.
   await pruneDrafts().catch(() => {});
   const pending = store.listPending();
-  if (pending.length) toast(`Hay ${pending.length} cambio${pending.length > 1 ? 's' : ''} sin guardar de la sesión anterior`, {actions: [{label: 'Recuperar', run: () => recoverPending(pending)}]});
+  if (pending.length && !await store.getSetting('localLock', null)) toast(`Hay ${pending.length} cambio${pending.length > 1 ? 's' : ''} sin guardar de la sesión anterior`, {actions: [{label: 'Recuperar', run: () => recoverPending(pending)}]});
   try { const {reader, resolution} = await maestro(); $('#vcMaster').textContent = `Maestro ${reader.version().dataVersion}${resolution.effective === 'local' ? ' · local' : ''}`; }
   catch { $('#vcMaster').textContent = 'Maestro no disponible sin conexión todavía'; }
   void autoGps();

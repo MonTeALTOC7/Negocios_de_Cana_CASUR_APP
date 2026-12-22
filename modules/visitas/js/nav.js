@@ -25,10 +25,20 @@ function prune() { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].host
 export const overlayCount = () => stack.length;
 export function closeOverlays(keep = 0) { let n = 0; prune(); while (stack.length > keep) { const top = stack[stack.length - 1]; try { top.close(); } catch { /* aislada */ } const i = stack.indexOf(top); if (i >= 0) stack.splice(i, 1); n++; } return n; }
 
-/** Cambia la dirección de la entrada actual sin navegar (conserva el orden y evita volver a una base que ya no existe). */
+let viewUrl = null;   // dirección de la pantalla que se está mostrando (o cargando)
+export function beginView() { viewUrl = location.hash; }
+/** Cambia la dirección de la entrada actual sin navegar (conserva el orden y evita volver a una base que ya no existe).
+ *  Una pantalla que terminó de cargar DESPUÉS de que el usuario ya salió de ella no toca la dirección de la siguiente. */
 export function replaceUrl(hash) {
+  if (viewUrl !== null && location.hash !== viewUrl) return false;
   cur = {...cur, ov: 0, ...(cur.ov ? {skip: true} : {})};
-  history.replaceState(cur, '', hash);
+  history.replaceState(cur, '', hash); viewUrl = location.hash; return true;
+}
+/** El usuario decidió quedarse: la pantalla `hash` sigue intacta y vuelve a ser la entrada actual. Si venía de Atrás, la
+ *  entrada a la que iba sigue debajo y el próximo Atrás vuelve a llevar a ella. */
+export function stayOn(hash, draft = null) {
+  const {skip, draft: _, ...rest} = cur; cur = {...rest, ov: 0, ...(cur.ov && dir > 0 ? {skip: true} : {}), ...(draft ? {draft} : {})};
+  history.replaceState(cur, '', hash); viewUrl = location.hash;
 }
 /** Datos ligados a la entrada actual (p. ej. el borrador abierto): sobreviven a una recarga. */
 export function patchEntry(patch) { cur = {...cur, ...patch}; history.replaceState(cur, ''); }

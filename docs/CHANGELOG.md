@@ -8,6 +8,9 @@ Formato: [versión] — fecha · resumen.
   - **Ubicación:** el GPS reciente y confiable decide el destino. Lo fijado a mano vale 4 horas y, si contradice al GPS,
     se confirma antes de guardar.
   - **Registro:** un formulario crea un solo registro. Borradores en todos los formularios operativos.
+  - **Sin espacio en el teléfono:** nunca se informa como guardado lo que no se guardó, y la app no se actualiza mientras
+    haya algo sin guardar.
+  - **Identidad:** cada persona ve, cambia y borra solo sus borradores, también con ventanas viejas o sesiones cerradas.
   - **Navegación:** Atrás cierra primero hojas, menús y visores. Las listas y el mapa vuelven como estaban.
   - **Fotos:** reintentos con límite, motivo visible y «Reintentar». El archivo local nunca se descarta.
   - **Compatibilidad:** entiende los formatos futuros sin escribirlos; cada envío identifica la versión del equipo.

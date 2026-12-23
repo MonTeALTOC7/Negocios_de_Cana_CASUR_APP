@@ -21,14 +21,17 @@ export const fromLocalInput = (value, previous = null) => !value ? null : previo
 export const relTime = iso => { const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? 'hace instantes' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : fdate(iso); };
 
 /* ---------- Avisos ---------- */
-let toastTimer = null;
+let toastAt = 0; let toastTimer = null;
 export function toast(text, {kind = 'info', actions = [], ms = 4200} = {}) {
   const t = $('#toast'); clearTimeout(toastTimer);
   t.dataset.kind = kind; t.innerHTML = `<span class="vc-toast__text">${esc(text)}</span>${actions.map((a, i) => `<button type="button" data-i="${i}">${esc(a.label)}</button>`).join('')}`;
-  t.hidden = false;
+  t.hidden = false; toastAt = Date.now();
   t.onclick = e => { const b = e.target.closest('button'); if (!b) return; t.hidden = true; clearTimeout(toastTimer); actions[+b.dataset.i].run(); };
   toastTimer = setTimeout(() => { t.hidden = true; }, actions.length ? Math.max(ms, 8000) : ms);
 }
+
+/** Al abrir otro formulario, un aviso ANTERIOR se retira: no debe tapar su botón Guardar. El recién mostrado se queda. */
+export const dropOldToast = () => { const t = $('#toast'); if (t && !t.hidden && Date.now() - toastAt > 800) { t.hidden = true; clearTimeout(toastTimer); } };
 
 /* ---------- Panel inferior (móvil) / diálogo (escritorio) ---------- */
 /** Atrás (del teléfono o del navegador) cierra primero la hoja superior: cada una es una capa de nav.js. `close` es
@@ -70,7 +73,7 @@ export function blobUrl(blob) { const u = URL.createObjectURL(blob); urls.add(u)
 export function releaseUrls() { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); }
 
 /* ---------- Visor de fotos ---------- */
-export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, describe = () => '', variants = null} = {}) {
+export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, describe = () => '', variants = null, menu = null} = {}) {
   let i = start, mode = 'original', labelUrl = null;
   const host = document.createElement('div'); host.className = 'vc-lightbox'; host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true');
   document.body.append(host); document.body.classList.add('vc-locked');
@@ -82,7 +85,8 @@ export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDo
       <span class="vc-lightbox__count">${i + 1} / ${items.length}</span>
       <div class="vc-seg vc-seg--dark" role="group" aria-label="Versión">${['original', 'etiquetada'].map(m => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${m === 'original' ? 'Original' : 'Etiquetada'}</button>`).join('')}</div>
       <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="download" aria-label="Descargar">${icon('download')}</button>
-      <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="share" aria-label="Compartir">${icon('share')}</button></div>
+      <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="share" aria-label="Compartir">${icon('share')}</button>
+      ${menu ? `<button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="menu" data-rec-menu="${esc(menu(it))}" aria-label="Opciones de la foto">${icon('more')}</button>` : ''}</div>
       ${mode === 'etiquetada' && variants ? `<div class="vc-lightbox__variants"><div class="vc-seg vc-seg--dark" role="group" aria-label="Variante de etiqueta">${variants.list.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${variants.get() === v.id}" title="${v.hint}">${v.label}</button>`).join('')}</div></div>` : ''}
       <div class="vc-lightbox__stage">${src ? `<img src="${src}" alt="Fotografía ${i + 1}">` : '<p>Original no disponible en este dispositivo</p>'}
         ${items.length > 1 ? `<button class="vc-lightbox__nav vc-lightbox__nav--prev" type="button" data-a="prev" aria-label="Anterior">${icon('back')}</button><button class="vc-lightbox__nav vc-lightbox__nav--next" type="button" data-a="next" aria-label="Siguiente">${icon('chevron')}</button>` : ''}</div>
@@ -98,7 +102,7 @@ export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDo
     if (b.dataset.mode) { mode = b.dataset.mode; await render(); return; }
     if (b.dataset.variant) { variants?.set(b.dataset.variant); await render(); return; }
     const a = b.dataset.a;
-    if (a === 'close') close(); else if (a === 'prev') go(-1); else if (a === 'next') go(1);
+    if (a === 'close' || a === 'menu') close(); else if (a === 'prev') go(-1); else if (a === 'next') go(1);
     else if (a === 'download') onDownload?.(items[i], mode); else if (a === 'share') onShare?.(items[i], mode);
   });
   let x0 = null; host.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, {passive: true});

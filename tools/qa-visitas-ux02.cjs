@@ -71,11 +71,11 @@ async function seed() {
 
     // ---------- Registrar ----------
     await go('#/registrar'); await shot('01-registrar');
-    await check(`${label} · Registrar: seis operaciones con familia semántica y destino propio`, async () => {
+    await check(`${label} · Registrar: ocho operaciones con familia semántica y destino propio`, async () => {
       const ops = await page.$$eval('.vc-op', l => l.map(e => ({fam: e.dataset.op || '', href: e.getAttribute('href') || (e.querySelector('input[type=file]') ? 'file' : '')})));
-      assert.equal(ops.length, 6, 'operaciones: ' + ops.length);
-      assert.deepEqual(ops.map(o => o.fam), ['evidencia', 'hallazgo', 'visita', 'solicitud', 'atencion', 'seguimiento']);
-      const colors = await page.$$eval('.vc-op', l => l.map(e => getComputedStyle(e).getPropertyValue('--act').trim()));
+      assert.equal(ops.length, 8, 'operaciones: ' + ops.length);
+      assert.deepEqual(ops.map(o => o.fam), ['evidencia', 'hallazgo', 'visita', 'solicitud', 'atencion', 'recomendacion', 'compromiso', 'seguimiento']);
+      const colors = await page.$$eval('.vc-op:not([data-op="recomendacion"]):not([data-op="compromiso"])', l => l.map(e => getComputedStyle(e).getPropertyValue('--act').trim()));
       assert.equal(new Set(colors).size, 6, 'colores por familia: ' + colors.join(' '));
       await noOverflow('Registrar');
     });
@@ -103,7 +103,7 @@ async function seed() {
     });
 
     // ---------- Visita formal ----------
-    await go('#/nueva'); await page.waitForSelector('[data-lot]'); await shot('04-visita-nueva');
+    await go('#/nueva'); await page.waitForSelector('[data-lots-show]'); await page.click('[data-lots-show]'); await page.waitForSelector('[data-lot]'); await shot('04-visita-nueva');
     await check(`${label} · Nueva visita: suertes con datos del Maestro, varias suertes y creación`, async () => {
       const n = await page.locator('[data-lot]').count(); assert.ok(n >= 2, 'suertes: ' + n);
       assert.match(await page.locator('[data-lotpick]').first().innerText(), /ha/);
@@ -115,7 +115,7 @@ async function seed() {
     await go('#/visita/' + ids.visit); await shot('05-visita-ficha');
     await check(`${label} · Ficha de visita: secciones separadas y acciones principales visibles`, async () => {
       const heads = await page.$$eval('[data-vsec]', l => l.map(e => e.dataset.vsec));
-      assert.deepEqual(heads, ['general', 'observaciones', 'hallazgos', 'recomendaciones', 'seguimientos', 'evidencias', 'relacionados']);
+      assert.deepEqual(heads, ['general', 'observaciones', 'evidencias', 'recomendaciones', 'hallazgos', 'seguimientos', 'relacionados']);
       const t = await page.locator('[data-vsec="recomendaciones"]').innerText(); assert.match(t, /Control químico/);
       const s = await page.locator('[data-vsec="seguimientos"]').innerText(); assert.match(s, /Urea|compuerta/);
       const act = page.locator('[data-visit-actions]'); assert.ok(await act.isVisible(), 'acciones principales no visibles');

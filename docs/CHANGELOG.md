@@ -2,6 +2,17 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.8.0 · Visitas de Campo 1.15.0
+
+- **Visitas 1.15.0 (MINOR): acciones donde aparece cada registro y visitas sin hallazgos (UX05).** Ver `docs/VISITAS_UX05_1_15.md`.
+  - **Editar, vincular, corregir ubicación y eliminar** desde listas, visita, hallazgo, suerte, expediente, agenda y visor de fotos.
+  - En el formulario del hallazgo, **la recomendación se edita y elimina ahí mismo** (antes era solo texto).
+  - **Observaciones de la visita** a la vista, con condición opcional (positiva, normal, preventiva, negativa) y por suerte.
+  - **Recomendación directa en la visita**, sin hallazgo. Registrar suma Recomendación y Compromiso.
+  - **Volver** en la cabecera. Al guardar se regresa al origen y Atrás no reabre un formulario ya guardado.
+  - Cambiar el nombre del técnico ya no impide eliminar lo registrado con el nombre anterior.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.7.9 · Visitas de Campo 1.14.1 (reúne 1.11.0 a 1.14.1)
 
 - **Visitas 1.14.1 (PATCH): un registro eliminado no vuelve por accidente.** Ver `docs/VISITAS_UX05_PUBLICACION.md`.

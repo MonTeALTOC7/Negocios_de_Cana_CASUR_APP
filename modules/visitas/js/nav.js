@@ -43,6 +43,20 @@ export function stayOn(hash, draft = null) {
 /** Datos ligados a la entrada actual (p. ej. el borrador abierto): sobreviven a una recarga. */
 export function patchEntry(patch) { cur = {...cur, ...patch}; history.replaceState(cur, ''); }
 export const entry = () => cur;
+/** Dirección de la pantalla desde la que se llegó a esta (null si no la hay o no se conoce). */
+export function originHash() {
+  const e = load().entries; for (let i = cur.vi - 1; i >= 0; i--) { if (!e[i]?.hash) continue; if (e[i].hash !== location.hash) return e[i].hash; }
+  return null;
+}
+/** Terminó un formulario: vuelve a la pantalla de origen si es `hash` (con su desplazamiento); si no, `hash` ocupa el
+ *  lugar del formulario. Así Atrás nunca vuelve a un formulario ya guardado. */
+export function finishTo(hash) {
+  if (cur.vi > 0 && originHash() === hash) { history.back(); return; }
+  if (location.hash === hash || !replaceUrl(hash)) { location.hash = hash; return; }
+  dir = 1; dispatchEvent(new HashChangeEvent('hashchange'));
+}
+/** Se eliminó el registro de esta pantalla: se vuelve a donde se estaba; si no se sabe, a `hash`. */
+export function leaveTo(hash) { const from = originHash(); if (cur.vi > 0 && from && !/^#\/(editar|nueva|solicitud\/nueva|atencion\/nueva|seguimiento\/nuevo)/.test(from)) history.back(); else finishTo(hash); }
 /** ¿La pantalla se muestra por volver (Atrás/Adelante) o por recargar, y no por una navegación nueva? */
 export const isReturn = () => dir <= 0;
 /** ¿Se está repintando la misma pantalla? */
@@ -89,7 +103,7 @@ function forget(from) { for (const id of Object.keys(load().entries)) if (Number
 export function keepView(key, get) { active = {key, get, link: linked === key ? JSON.stringify(get()) : null}; linked = null; }
 export function releaseView() { active = null; }
 export function captureView() {
-  const m = load(), slot = m.entries[cur.vi] = {y: Math.round(window.scrollY), key: active?.key || null, hash: location.hash};
+  const m = load(), slot = m.entries[cur.vi] = {y: Math.round(window.scrollY), key: active?.key || null, hash: viewUrl ?? location.hash};
   if (active) { try { slot.data = active.get(); if (active.link !== JSON.stringify(slot.data)) m.keys[active.key] = slot.data; } catch { /* pantalla ya desmontada */ } }
   store();
 }

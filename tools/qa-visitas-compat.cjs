@@ -98,6 +98,12 @@ async function simultaneo(browser, T) {
       await run(viejo, async (imp, [f, v]) => { const M = await imp('model.js'); await M.linkRecord('findings', f[3], 'visitId', v); await M.linkRecord('findings', f[0], 'visitId', null); }, [id.f, id.v]); await sync(viejo); await sync(nuevo); await both(); assert.deepEqual(await inV(nuevo), want(id.f.slice(1))); assert.deepEqual(await inV(viejo), want(id.f.slice(1)));
       const l = await run(nuevo, async (imp, id) => (await (await imp('store.js')).get('findings', id)).linkHistory.map(h => h.to ? 'vincula' : 'quita'), id.f[0]); assert.deepEqual(l, ['vincula', 'quita']);
     });
+    await check(`A10 · Observaciones por suerte y condición creadas en ${NEW}: ${OLD} abre y edita la visita sin perderlas`, async () => {
+      const id = await run(nuevo, async (imp, a) => { const M = await imp('model.js'), s = await imp('store.js'), v = await M.createVisit({farmCode: a.farm, lotKeys: [a.key], notes: 'QA A10', condition: 'positiva'}); await s.update('visits', v.id, c => ({...c, observationList: [{id: 'obs-1', text: 'Vigilar barrenador', condition: 'preventiva', lotKey: a.key, at: c.createdAt, by: 'QA'}]})); return v.id; }, A);
+      const both = async () => { for (let i = 0; i < 2; i++) { await sync(nuevo); await sync(viejo); } }, read = p => run(p, async (imp, id) => { const v = await (await imp('store.js')).get('visits', id); return [v.general.notes, v.condition, v.observationList?.map(o => o.text + '|' + o.condition)]; }, id), list = ['Vigilar barrenador|preventiva'];
+      await both(); assert.deepEqual(await read(viejo), ['QA A10', 'positiva', list]); await viejo.evaluate(h => { location.hash = h; }, '#/visita/' + id); await viejo.waitForSelector('[data-g="notes"]', {state: 'attached'}); await viejo.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await viejo.fill('[data-g="notes"]', 'QA A10 · corregida en la anterior'); await viejo.click('[data-save-general]'); await viejo.waitForTimeout(600); await both();
+      assert.deepEqual(await read(nuevo), ['QA A10 · corregida en la anterior', 'positiva', list]); await viejo.evaluate(h => { location.hash = h; }, '#/informe/visita/' + id); await viejo.waitForSelector('[data-report]'); assert.ok(!/undefined|\[object/.test(await viejo.innerText('[data-report]')));
+    });
   } finally { await S.stop(); SO.close(); SN.close(); }
 }
 

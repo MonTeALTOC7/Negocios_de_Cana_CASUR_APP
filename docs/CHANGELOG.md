@@ -2,6 +2,14 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.9.0 · Visitas de Campo 1.16.0
+
+- **Visitas 1.16.0 (MINOR): dibujos sobre la foto y etiqueta por datos (UX05 F3.1).** Ver `docs/VISITAS_UX05_1_16.md`.
+  - **Dibujar** flechas, círculos, trazos y textos. La foto original no se modifica.
+  - **Etiqueta por datos** con vista previa y dos plantillas, Productor e Interna. Las tres variantes anteriores no cambian.
+  - **Compartir** en versión liviana, en resolución original, sin pérdida, o el archivo original.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.8.0 · Visitas de Campo 1.15.0
 
 - **Visitas 1.15.0 (MINOR): acciones donde aparece cada registro y visitas sin hallazgos (UX05).** Ver `docs/VISITAS_UX05_1_15.md`.

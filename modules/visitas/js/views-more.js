@@ -20,7 +20,7 @@ import {buildBackup, markExported, verifyBackupFiles, restoreBackup, partLimitBy
 import {coverageIndex, ownerKey, docContentVisible, declaredFingerprint, BACKUP_EVIDENCE_REFERENCE_DAYS} from './protection.js';
 import {visitReportHtml, findingReportHtml, producerReportHtml, periodReportHtml, pendingReportHtml, evidenceReportHtml, evidencePhotoReportHtml, attentionReportHtml, requestReportHtml, excelExport, geojsonExport, renderReport} from './reports.js';
 import {normalizeOptions, evidenceCascade, EVIDENCE_LEVELS} from './report-engine.js';
-import {labeledPhoto, labelVariant} from './labels.js';
+import {labelFor} from './label-source.js';
 import * as D from './documents.js';
 import * as DM from './dossier-metrics.js';
 import {replaceUrl, keepView, recallView, finishTo, leaveTo, backFromView} from './nav.js';
@@ -498,7 +498,7 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
     const photo = data.photos.find(p => p.id === arg); if (!photo) throw Error('Evidencia no encontrada');
     const followup = photo.followupId ? data.followups.find(x => x.id === photo.followupId) || null : null;
     const finding = data.findings.find(f => f.id === (photo.findingId || followup?.findingId)) || null, visit = data.visits.find(v => v.id === (photo.visitId || finding?.visitId || followup?.visitId)) || null;
-    let labeled = null; if (photo.blob) { try { labeled = await labeledPhoto({photo, visit, finding, record: finding?.record || photo.record || null, variant: labelVariant()}); } catch { /* sin etiqueta: se usa el original */ } }
+    let labeled = null; if (photo.blob) { try { labeled = await labelFor(photo, {visit, finding}); } catch { /* sin etiqueta: se usa el original */ } }
     build = evidencePhotoReportHtml; input = {photo, labeled, finding, visit, followup}; title = `Evidencia_${safeName(photo.producer?.name || 'sin_identificar')}_${fdate(photo.takenAt || photo.addedAt)}`;
   } else if (kind === 'atencion' || kind === 'solicitud') {
     const f = data.followups.find(x => x.id === arg && x.kind === kind); if (!f) throw Error('Registro no encontrado');

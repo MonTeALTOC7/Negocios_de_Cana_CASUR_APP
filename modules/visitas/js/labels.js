@@ -15,8 +15,11 @@ import {agroCard, ageLabel} from './agro.js';
 import {locationLabel} from './photos.js';
 import {originalSha} from './photo-file.js';
 import {byLot, coordsOf, drawUnion, northArrow, projector} from './geo-draw.js';
-import {DEFAULT_VARIANT, GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
-export {LABEL_VARIANTS} from './label-model.js';
+import {drawAnnotations} from './annotations.js';
+import {LABEL_TEMPLATES, isTemplate, labelValues, templateItems} from './label-data.js';
+import {GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
+import {LABEL_VARIANTS} from './label-model.js';
+export {LABEL_VARIANTS};
 
 const C = {petrol900: '#0F2A33', petrol800: '#143A46', petrol700: '#1B4D5C', petrol600: '#23647A', petrol500: '#2F7E97', petrol100: '#DCEBF0', petrol50: '#EEF5F7',
   ink: '#0B1720', soft: '#475569', line: '#D5DEE4', white: '#FFFFFF', gold: '#F4C542', sev: {Baja: '#2E7D5B', Media: '#B7791F', Alta: '#B42318'}};
@@ -94,9 +97,24 @@ export function placeText(loc) {
   if (loc && loc.source !== 'none' && Number.isFinite(loc.lat)) return {text: locationLabel(loc), ok: false};
   return {text: 'Sin ubicación verificable', ok: false};
 }
-const VARIANT_KEY = 'casur-visitas-label-variant';
-export function labelVariant() { try { return variantOf(localStorage.getItem(VARIANT_KEY)); } catch { return DEFAULT_VARIANT; } }
-export function setLabelVariant(v) { try { localStorage.setItem(VARIANT_KEY, variantOf(v)); } catch { /* sin almacenamiento */ } }
+/* Preferencias de la etiqueta: son de ESTE teléfono y no se sincronizan. Quien ya había elegido una variante la conserva;
+   quien nunca eligió empieza por la plantilla «Productor» (F3.1), que no lleva datos internos. */
+const VARIANT_KEY = 'casur-visitas-label-variant', CONFIG_KEY = 'casur-visitas-label-config', known = v => isTemplate(v) ? v : variantOf(v);
+export const LABEL_CHOICES = [...LABEL_TEMPLATES, ...LABEL_VARIANTS];
+let memVariant = null, memConfig = null;   // sin almacenamiento, valen mientras la ventana esté abierta
+export function labelVariant() { try { const v = localStorage.getItem(VARIANT_KEY) ?? memVariant; return v ? known(v) : 'productor'; } catch { return memVariant || 'productor'; } }
+export function setLabelVariant(v) { memVariant = known(v); try { localStorage.setItem(VARIANT_KEY, memVariant); } catch { /* sin almacenamiento */ } }
+/** {productor: {dato: true|false}, interna: {…}, lado, tam: 'liviana'|'original'|'png', dibujos: false si se ocultan en las variantes fijas}. */
+export function labelConfig() { try { const c = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null') ?? memConfig; return c && typeof c === 'object' ? c : {}; } catch { return memConfig || {}; } }
+export function setLabelConfig(patch) { memConfig = {...labelConfig(), ...patch}; try { localStorage.setItem(CONFIG_KEY, JSON.stringify(memConfig)); } catch { /* sin almacenamiento */ } return memConfig; }
+export const SIZES = [{id: 'liviana', label: 'Liviana', hint: 'Para chat'}, {id: 'original', label: 'Resolución original', hint: 'JPEG de calidad alta'}, {id: 'png', label: 'Sin pérdida', hint: 'PNG, archivo grande'}];
+const memoryError = () => Object.assign(Error('El teléfono no tiene memoria para generar esta foto en resolución original. Elegí «Liviana» o compartí el archivo original.'), {code: 'MEMORY'});
+async function output(canvas, size, layout) {
+  const blob = await toBlob(canvas, size === 'png' ? 'image/png' : 'image/jpeg', size === 'original' ? 0.95 : 0.9).catch(() => null); canvas.width = canvas.height = 0;
+  if (!blob) throw size === 'liviana' ? Error('El teléfono no tiene memoria suficiente para generar la foto.') : memoryError();
+  try { Object.defineProperty(blob, 'layout', {value: layout}); } catch { /* opcional */ }
+  return blob;
+}
 /** Geometrías para el minimapa, sin bloquear: si el GIS no responde a tiempo (o no está en caché offline)
     la etiqueta se genera sin mapa en lugar de mostrar un recuadro vacío. */
 async function labelFeatures(lots, ms = 2500) {
@@ -117,14 +135,19 @@ async function farmLotCodes(farmCode, ms = 1500) {
 }
 const LT = {bg: '#0F2A33', bg2: '#143A46', text: '#FFFFFF', soft: '#C9DCE3', mute: '#93AFB9', ok: '#9FE0C2', warn: '#F4C542'};
 
-export async function labeledPhoto({photo, visit = null, finding = null, record = null, author = '', variant = null, features = null}) {
+/** Foto etiquetada. `variant`: una plantilla (label-data.js) o una de las tres variantes fijas, que dan el mismo resultado de
+ *  siempre. `size`: liviana (2048 px) · original (mismos píxeles que la cámara) · png (sin pérdida). El original no se toca. */
+export async function labeledPhoto(o) {
+  const variant = known(o.variant || labelVariant());
+  return isTemplate(variant) ? templateLabel({...o, variant}) : fixedLabel({...o, variant});
+}
+async function fixedLabel({photo, visit = null, finding = null, record = null, author = '', variant, features = null, size = 'liviana', drawings = labelConfig().dibujos !== false}) {
   await fonts();
-  variant = variantOf(variant || labelVariant());
   const producer = photo.producer || finding?.producer || visit?.producer || null, lotKey = photo.lotKey || finding?.lotKey || null;
   record = record || photo.record || finding?.record || null;
   author = author || finding?.author || visit?.author?.name || '';
   const bmp = await bitmap(photo.blob); if (!bmp) throw Error('Formato de imagen no compatible para etiquetar');
-  const long = Math.max(bmp.width, bmp.height), scale = Math.min(2048 / long, Math.max(1, 1080 / bmp.width));
+  const long = Math.max(bmp.width, bmp.height), scale = size === 'liviana' ? Math.min(2048 / long, Math.max(1, 1080 / bmp.width)) : 1;
   const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale), u = unitOf(W, H), P = 26 * u, gap = 20 * u;
   const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol500, soft: C.petrol50};
   // Geometrías: solo si la variante lleva mapa y hay suerte identificada. La suerte es el foco; el resto, contexto.
@@ -151,7 +174,8 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   const space = 6 * u, textH = blocks.reduce((s, k) => s + lines[k].length * F[k][2], 0) + space * (blocks.length - 1) + 22 * u;
   const L = footerLayout({W, textH, pad: P, gap, withMap});
   const accent = 6 * u, canvas = document.createElement('canvas'); canvas.width = W; canvas.height = Math.round(H + accent + L.footH);
-  const ctx = canvas.getContext('2d'); ctx.drawImage(bmp, 0, 0, W, H); bmp.close?.();
+  const ctx = canvas.getContext('2d'); if (!ctx) throw memoryError(); ctx.drawImage(bmp, 0, 0, W, H); bmp.close?.();
+  if (drawings) drawAnnotations(ctx, photo.annotations, {w: W, h: H});
   ctx.fillStyle = LT.bg; ctx.fillRect(0, H, W, canvas.height - H); ctx.fillStyle = fam.color; ctx.fillRect(0, H, W, accent);
   let y = H + accent + P;
   const draw = (k, color, x = P, ico = null) => {
@@ -168,10 +192,54 @@ export async function labeledPhoto({photo, visit = null, finding = null, record 
   ctx.font = font(700, 15 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right';
   ctx.fillText('CASUR · Negocios de Caña', P + L.textW, H + accent + L.footH - 10 * u); ctx.textAlign = 'left';
   if (withMap) drawLabelMap(ctx, W - P - L.mapW, H + accent + P, L.mapW, L.mapH, {features: feats, focusId, gc, u});
-  canvas.dataset.layout = JSON.stringify({W, H, footH: L.footH + accent, textH: Math.round(textH), mapW: L.mapW, mapH: L.mapH, variant, gps: gc.kind, withMap});
-  const blob = await toBlob(canvas, 'image/jpeg', 0.9);
-  try { Object.defineProperty(blob, 'layout', {value: JSON.parse(canvas.dataset.layout)}); } catch { /* opcional */ }
-  return blob;
+  return output(canvas, size, {W, H, footH: L.footH + accent, textH: Math.round(textH), mapW: L.mapW, mapH: L.mapH, variant, gps: gc.kind, withMap});
+}
+
+/* ---------- Etiqueta por datos (plantillas Productor e Interna) ----------
+   La foto va completa y sin texto encima: solo la cubren los dibujos. Horizontal: texto al pie; vertical: al pie o al
+   costado. La altura sale del contenido: ningún texto se corta. */
+export const canSide = photo => (photo?.h || 0) > (photo?.w || 0) * 1.05;
+export const photoBitmap = blob => bitmap(blob);
+async function templateLabel({photo, visit = null, finding = null, record = null, rec = null, author = '', variant, items = null, side = null, features = null, size = 'liviana', maxSide = 2048, bmp = null}) {
+  await fonts();
+  const cfg = labelConfig(); items = items || templateItems(variant, cfg[variant]); side = side ?? cfg.lado === true;
+  const b = bmp || await bitmap(photo.blob); if (!b) throw Error('Formato de imagen no compatible para etiquetar');
+  const scale = size === 'liviana' ? Math.min(maxSide / Math.max(b.width, b.height), Math.max(1, Math.min(maxSide, 1080) / b.width)) : 1;
+  const W = Math.round(b.width * scale), H = Math.round(b.height * scale), u = unitOf(W, H) * (H > W ? 1.25 : 1.1), P = 26 * u, gap = 22 * u; side = side && canSide({w: W, h: H});
+  record = record || photo.record || finding?.record || null;
+  const place = items.coordenadas ? coordsText(photo.location) : '', V = labelValues({photo, visit, finding, record, rec, author, items, hour: variant === 'interna', coords: place}), on = V.on;
+  const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
+  const feats = on.mapa ? features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)})) : [], focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
+  // Sin coordenadas en la etiqueta tampoco se marca el punto de captura en el mapa.
+  const gc = on.coordenadas ? gpsCase(photo.location, focus) : {kind: 'ninguna', point: null}, withMap = focus.length > 0;
+  const fam = V.category ? familyStyle(V.category) : {color: C.petrol500, soft: C.petrol50}, colW = side ? Math.round(W * 0.66) : W, base = footerLayout({W, textH: 0, pad: P, gap, withMap}), textW = side ? colW - P * 2 : base.textW;
+  const F = {meta: [700, 20 * u, 27 * u], title: [800, 34 * u, 41 * u], sub: [600, 23 * u, 31 * u], head: [800, 17 * u, 25 * u], body: [400, 24 * u, 32 * u], strong: [600, 26 * u, 35 * u], small: [500, 19 * u, 27 * u]};
+  const m = document.createElement('canvas').getContext('2d'), blocks = [], put = (k, text, o = {}) => { if (!text) return; m.font = font(F[k][0], F[k][1]); const inset = (o.box ? 40 : 0) * u + (o.icon ? 34 * u : 0), lines = wrap(m, text, textW - inset); if (lines.length) blocks.push({k, lines, ...o}); };
+  put('meta', [on.categoria?.toUpperCase(), on.fecha].filter(Boolean).join('  ·  '), {color: LT.soft, icon: on.categoria ? category(V.category).icon : 'calendar', gap: 8});
+  if (on.lugar) { put('title', on.lugar.title, {color: LT.text, gap: 2}); put('sub', on.lugar.sub, {color: LT.soft, gap: 14}); }
+  put('small', [on.variedad, on.etapa ? `Etapa ${on.etapa}` : ''].filter(Boolean).join('  ·  '), {color: LT.soft, gap: 14});
+  const section = (title, text, body, o = {}) => { if (!text) return; put('head', title, {color: o.accent || LT.mute, gap: 1, ...(o.box ? {box: 'top'} : {})}); put(body, text, {color: LT.text, gap: 16, ...(o.box ? {box: 'body'} : {})}); };
+  section('OBSERVACIÓN', on.observacion, 'body'); section('DIAGNÓSTICO', on.diagnostico, 'body'); section('RECOMENDACIÓN', on.recomendacion, 'strong', {accent: LT.warn, box: true});
+  put('small', [on.responsable ? `Responsable: ${on.responsable}` : '', on.coordenadas, on.coordenadas && gc.kind === 'fuera' ? GPS_NOTE.fuera : ''].filter(Boolean).join('  ·  '), {color: LT.mute, gap: 12});
+  const boxPad = 16 * u, heightOf = bl => bl.lines.length * F[bl.k][2] + bl.gap * u + (bl.box === 'top' ? boxPad : bl.box === 'body' ? boxPad : 0), brand = 26 * u;
+  const textH = blocks.reduce((s, bl) => s + heightOf(bl), 0) + (blocks.length || withMap ? brand : 0), accent = 6 * u;
+  const sideMap = side && withMap ? {w: Math.round(textW * 0.62), h: Math.round(textW * 0.5)} : null, L = side ? null : footerLayout({W, textH, pad: P, gap, withMap}), footH = side || !(blocks.length || withMap) ? 0 : L.footH + accent;
+  const canvas = document.createElement('canvas'); canvas.width = W + (side ? colW : 0); canvas.height = side ? Math.max(H, Math.ceil(textH + P * 2 + (sideMap ? sideMap.h + gap : 0))) : Math.round(H + footH);
+  const ctx = canvas.getContext('2d'); if (!ctx) throw memoryError();
+  ctx.fillStyle = LT.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(b, 0, 0, W, H); if (!bmp) b.close?.();
+  if (on.dibujos) drawAnnotations(ctx, photo.annotations, {w: W, h: H});
+  ctx.fillStyle = fam.color; if (side) ctx.fillRect(W, 0, accent, canvas.height); else if (footH) ctx.fillRect(0, H, W, accent);
+  const x0 = side ? W + P : P; let y = side ? P : H + accent + P;
+  for (let i = 0; i < blocks.length; i++) {
+    const bl = blocks[i], [w, px, lh] = F[bl.k];
+    if (bl.box === 'top') { const h = heightOf(bl) + heightOf(blocks[i + 1]) - blocks[i + 1].gap * u; ctx.fillStyle = LT.bg2; rr(ctx, x0, y, textW, h, 10 * u); ctx.fill(); ctx.fillStyle = LT.warn; rr(ctx, x0, y, 7 * u, h, 3 * u); ctx.fill(); y += boxPad; }
+    let x = x0 + (bl.box ? 24 * u : 0); if (bl.icon) { drawIcon(ctx, bl.icon, x, y + (lh - 25 * u) / 2, 25 * u, fam.color === C.petrol500 ? LT.soft : fam.soft, 2.1); x += 34 * u; }
+    ctx.font = font(w, px); ctx.fillStyle = bl.color; for (const l of bl.lines) { ctx.fillText(l, x, y + lh * 0.78); y += lh; }
+    y += bl.gap * u + (bl.box === 'body' ? boxPad : 0);
+  }
+  if (sideMap) drawLabelMap(ctx, x0, y, sideMap.w, sideMap.h, {features: feats, focusId, gc, u}); else if (withMap) drawLabelMap(ctx, W - P - L.mapW, H + accent + P, L.mapW, L.mapH, {features: feats, focusId, gc, u});
+  if (blocks.length || withMap) { ctx.font = font(700, 16 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right'; ctx.fillText('Negocios de Caña · CASUR', x0 + textW, canvas.height - 12 * u); ctx.textAlign = 'left'; }
+  return output(canvas, size, {W, H, footH, textH: Math.round(textH), variant, side, withMap, gps: gc.kind, tall: footH > H / 2, items: Object.keys(on), lines: blocks.map(bl => bl.lines), drawings: !!on.dibujos});
 }
 
 /** Minimapa vectorial del pie (sin teselas, funciona offline): suerte resaltada, vecinas en gris, norte y punto

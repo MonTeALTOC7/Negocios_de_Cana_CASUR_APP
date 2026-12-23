@@ -1258,3 +1258,41 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-reccard, .vc-rowx, .vc-obs, .vc-quickrec { min-width: 0; } .vc-stack > .vc-rowx, .vc-stack > .vc-reccard, .vc-fsec > .vc-reccard { max-width: 100%; }
 [data-vsec] > .vc-card__head { flex-wrap: wrap; row-gap: 4px; }
 @media (max-width: 430px) { .vc-reccard .vc-item { flex-wrap: wrap; } .vc-reccard .vc-item__body { flex: 1 1 60%; } .vc-reccard .vc-item__side { margin-left: 52px; } }
+
+/* ---------- UX05 F3.1 · dibujar, etiquetar y compartir ---------- */
+.vc-evid__img { position: relative; }
+.vc-drawlayer { position: absolute; pointer-events: none; }
+.vc-draw { position: fixed; inset: 0; z-index: 1190; background: #071419; color: #fff; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.vc-draw__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 10px 8px; }
+.vc-draw__hist { display: flex; gap: 6px; }
+.vc-draw__redo svg { transform: scaleX(-1); }
+.vc-draw button:disabled { opacity: .35; }
+.vc-draw .vc-btn { min-height: 44px; }
+.vc-draw__btn { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
+.vc-draw__stage { position: relative; min-height: 0; overflow: hidden; }
+.vc-draw__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.vc-draw__foot { padding: 6px 10px calc(10px + var(--safe-b)); display: grid; gap: 6px; }
+.vc-draw__sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; font-size: .86rem; color: #C9DDE4; }
+.vc-draw__acts { display: flex; gap: 6px; flex: none; }
+.vc-draw__tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vc-draw__tools button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; min-height: 58px; border: 0; border-radius: 12px; background: rgba(255,255,255,.1); color: #DDE9EE; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.vc-draw__tools button[aria-pressed="true"] { background: #F4C542; color: #0F2A33; }
+.vc-sheet--lab .vc-sheet__body { padding-bottom: 0; }
+.vc-lab { display: grid; gap: 10px; min-width: 0; }
+.vc-lab__pic { position: relative; background: #E8EEF1; border-radius: 12px; overflow: hidden; display: grid; place-items: center; min-height: 160px; }
+.vc-lab__pic img { display: block; max-width: 100%; max-height: 46dvh; object-fit: contain; }
+.vc-lab__pic img:not([src]) { visibility: hidden; }
+.vc-lab__busy { position: absolute; right: 8px; top: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(15,42,51,.85); color: #fff; font-size: .78rem; font-weight: 600; }
+.vc-lab__busy[hidden], [data-lab-warn][hidden] { display: none; }
+.vc-lab [data-lab-opts] { display: grid; gap: 10px; min-width: 0; }
+.vc-lab .vc-label { margin: 0; }
+.vc-lab__data { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 2px 12px; }
+.vc-lab__item { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.vc-lab__item input { width: 21px; height: 21px; accent-color: var(--p7); flex: none; }
+.vc-lab__item small { display: block; font-weight: 500; color: var(--ink-2); }
+.vc-lab__item.is-empty { color: #5F6F7A; cursor: default; }
+.vc-lab__recs { border: 1px solid var(--line-2); border-radius: 12px; padding: 4px 12px 8px; margin: 0; min-width: 0; }
+.vc-lab__recs .vc-check { margin: 4px 0; font-weight: 500; white-space: pre-wrap; }
+.vc-lab__bar { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px; margin: 0 -16px; padding: 10px 16px calc(12px + var(--safe-b)); background: #fff; border-top: 1px solid var(--line); }
+/* Los avisos se leen también con el editor o la etiqueta abiertos, arriba para no tapar los botones. */
+body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400; bottom: auto; top: calc(62px + env(safe-area-inset-top, 0px)); }

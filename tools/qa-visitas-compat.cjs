@@ -17,6 +17,7 @@ function trees() {
   return {dir, old, neu};
 }
 const read = (dir, f, re) => fs.readFileSync(path.join(dir, f), 'utf8').match(re)[1];
+const PORTS = Number(process.env.QA_PORTS || 0);   // permite medir varias versiones a la vez
 let OLD = '', NEW = '';   // versiones de Visitas de cada árbol (se leen del código)
 async function serve(get) {
   const s = http.createServer((req, res) => { let f = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (!f.startsWith(P)) return void res.writeHead(404).end(); f = f.slice(P.length) || 'index.html'; if (f.endsWith('/')) f += 'index.html';
@@ -32,7 +33,7 @@ const addPhoto = (p, name) => run(p, async (imp, [a, name]) => { const P = await
 const fileOf = (p, id) => run(p, async (imp, id) => { const x = await (await imp('store.js')).get('photos', id); if (!x) return null; if (!x.blob) return {caption: x.caption || '', sha: null}; const h = await crypto.subtle.digest('SHA-256', await x.blob.arrayBuffer()); return {caption: x.caption || '', size: x.blob.size, sha: [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('')}; }, id);
 
 async function simultaneo(browser, T) {
-  const SO = await serve(() => T.old), SN = await serve(() => T.neu), {startStack} = await import(path.join(repo, 'infra/visitas/dev/stack.mjs')), S = await startStack({produccion: process.env.QA_SCHEMA === 'produccion', pgPort: 54371, apiPort: 54372, workerPort: 4671, origins: [SO.origin, SN.origin]});
+  const SO = await serve(() => T.old), SN = await serve(() => T.neu), {startStack} = await import(path.join(repo, 'infra/visitas/dev/stack.mjs')), S = await startStack({produccion: process.env.QA_SCHEMA === 'produccion', pgPort: 54371 + PORTS, apiPort: 54372 + PORTS, workerPort: 4671 + PORTS, origins: [SO.origin, SN.origin]});
   const q = (sql, a) => S.db.db.query(sql, a).then(r => r.rows), gets = {viejo: 0, nuevo: 0};
   try {
     const device = async (srv, who) => { const ctx = await browser.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'}), p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on('request', r => { if (r.method() === 'GET' && r.url().includes('/v1/blobs/')) gets[who]++; }); await p.goto(srv.url); await ready(p);
@@ -104,10 +105,15 @@ async function simultaneo(browser, T) {
       await both(); assert.deepEqual(await read(viejo), ['QA A10', 'positiva', list]); await viejo.evaluate(h => { location.hash = h; }, '#/visita/' + id); await viejo.waitForSelector('[data-g="notes"]', {state: 'attached'}); await viejo.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await viejo.fill('[data-g="notes"]', 'QA A10 · corregida en la anterior'); await viejo.click('[data-save-general]'); await viejo.waitForTimeout(600); await both();
       assert.deepEqual(await read(nuevo), ['QA A10 · corregida en la anterior', 'positiva', list]); await viejo.evaluate(h => { location.hash = h; }, '#/informe/visita/' + id); await viejo.waitForSelector('[data-report]'); assert.ok(!/undefined|\[object/.test(await viejo.innerText('[data-report]')));
     });
+    await check(`A11 · Dibujos hechos en ${NEW}: ${OLD} edita la foto sin perderlos; vuelven idénticos del servidor, sin conflicto y con el original intacto`, async () => {
+      const x = await addPhoto(nuevo, 'a11'), id = x.id || x, both = async () => { for (let i = 0; i < 2; i++) { await sync(nuevo); await sync(viejo); } }; await both(); const g0 = {...gets}, sha0 = (await fileOf(nuevo, id)).sha;
+      const drawn = await run(nuevo, async (imp, id) => { const M = await imp('model.js'), N = await imp('annotations.js'), s = await imp('store.js'), b = await s.get('photos', id), a = N.cleanAnnotations({items: [{t: 'circulo', p: [0.2, 0.3, 0.6, 0.7]}, {t: 'texto', p: [0.1, 0.1], s: 'Foco «ñ»', k: 1.4}]}, {w: 640, h: 480}); await M.saveEdit('photos', b, {...b, annotations: a}); return JSON.stringify((await s.get('photos', id)).annotations); }, id); await both();
+      await run(viejo, async (imp, id) => { await (await imp('model.js')).savePhotoInfo(id, {caption: 'comentario en la anterior'}); }, id); await both();
+      for (const p of [viejo, nuevo]) { const r = await run(p, async (imp, id) => { const s = await imp('store.js'), r = await s.get('photos', id); return [JSON.stringify(r.annotations), r.caption, (await s.all('outbox')).filter(o => o.id === id).length]; }, id); assert.deepEqual(r, [drawn, 'comentario en la anterior', 0]); assert.equal((await fileOf(p, id)).sha, sha0); } assert.deepEqual(gets, g0, 'dibujar no vuelve a descargar la foto');
+    });
   } finally { await S.stop(); SO.close(); SN.close(); }
 }
 
-const PORTS = Number(process.env.QA_PORTS || 0);   // permite medir varias versiones a la vez
 /* D) ¿Puede un equipo ANTIGUO reactivar una foto eliminada desde el nuevo? Mide cada camino y lo informa; no supone el resultado. */
 async function reactivar(browser, T) {
   if (/^1\.(1[5-9]|[2-9]\d)\.|^1\.14\.[1-9]/.test(OLD)) return void console.log(`D · no aplica: ${OLD} ya exige decidir (se mide contra 1.14.0 y anteriores)`);

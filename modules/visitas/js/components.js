@@ -6,7 +6,8 @@ import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateO
 import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel, isLive} from './rules.js';
 import {AVAILABILITY} from './photo-file.js';
 import {BACKUP_STATES, backupStateOf, availabilityOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
-import {labeledPhoto, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
+import {labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
+import {labelFor} from './label-source.js';
 import * as store from './store.js';
 import {snapshotRecordOf} from './snapshot.js';
 import {author} from './model.js';
@@ -138,7 +139,7 @@ export async function addPhotos(files, source, capture, ctx) {
 }
 export function openViewer(photos, start, ctx) {
   const names = (p, mode) => `${safeName((p.producer || ctx.visit?.producer)?.name || 'Evidencia')}_${fdate(p.takenAt || p.addedAt)}_${p.id.slice(-6)}${mode === 'etiquetada' ? '_etiquetada.jpg' : '.' + photoExtension(p)}`;
-  const label = async p => labeledPhoto({photo: p, visit: ctx.visit || null, finding: ctx.findingFor?.(p) || null, record: ctx.recordFor?.(p) || null, author: ctx.author || ''});
+  const label = p => labelFor(p, {visit: ctx.visit, finding: ctx.findingFor?.(p), record: ctx.recordFor?.(p), author: ctx.author || null});
   lightbox(photos, start, {
     onLabel: label,
     onDownload: async (p, mode) => { if (!p.blob) return; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
@@ -146,7 +147,7 @@ export function openViewer(photos, start, ctx) {
     describe: p => [[(p.producer || ctx.visit?.producer)?.name, p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), 'Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(),
       fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], !p.blob ? AVAILABILITY[availabilityOf(p)].label : '', p.caption].filter(Boolean).map(esc).join(' · '),
     menu: p => `photos:${p.id}`,
-    variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
+    variants: {list: LABEL_CHOICES, get: labelVariant, set: setLabelVariant},
   });
 }
 

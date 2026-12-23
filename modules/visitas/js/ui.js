@@ -116,10 +116,12 @@ export function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-/** Compartir nativo (WhatsApp, correo…) cuando el navegador lo permite; si no, descarga. */
+/** Compartir nativo (WhatsApp, correo…) cuando el navegador lo permite; si no, descarga y lo dice: nunca en silencio. */
 export async function share(blobs, names, text = '') {
   const files = blobs.map((b, i) => new File([b], names[i], {type: b.type || 'application/octet-stream'}));
   if (navigator.canShare?.({files})) { try { await navigator.share({files, text}); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; } }
-  blobs.forEach((b, i) => download(b, names[i])); return 'downloaded';
+  blobs.forEach((b, i) => download(b, names[i]));
+  toast(`Este equipo no permite compartir desde la app: ${blobs.length > 1 ? 'los archivos se descargaron' : 'el archivo se descargó'}. Adjuntalo desde la aplicación que uses.`, {ms: 7000});
+  return 'downloaded';
 }
 export const safeName = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60);

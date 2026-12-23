@@ -45,6 +45,7 @@ export async function openRecordMenu(storeName, id, {after = refresh, leaving = 
   const item = (a, ic, label, sub, cls = '') => `<button class="vc-item ${cls}" type="button" data-menu="${a}"><span class="vc-item__ic">${icon(ic)}</span><span class="vc-item__body"><span class="vc-item__title">${label}</span>${sub ? `<span class="vc-item__sub vc-item__sub--wrap">${sub}</span>` : ''}</span></button>`;
   const s = sheet(`<div class="vc-recmenu" data-menu-of="${esc(storeName)}:${esc(id)}"><div class="vc-recmenu__head"><span class="vc-item__ic">${icon(ICON[storeName](r))}</span><span><b>${esc(nameOf(storeName, r))}</b><small>${esc([placeOf(storeName, r), storeName === 'followups' && r.kind !== 'atencion' ? stateOf(r.kind, r.state) : ''].filter(Boolean).join(' · '))}</small></span></div>
     <div class="vc-list">${item('edit', 'edit', `Editar ${what}`, EDIT_SUB[storeName])}${here ? '' : item('open', 'info', 'Abrir la ficha', storeName === 'followups' ? 'Estado, fotos, documentos e historial' : 'Detalle, fotos e historial')}
+      ${storeName === 'photos' && r.blob ? item('label', 'share', 'Etiquetar y compartir', 'Elegir los datos, dibujar y enviar') + item('draw', 'edit', 'Dibujar sobre la foto', 'Flecha, círculo, trazo o texto. El original no cambia') : ''}
       ${item('links', 'seguimiento', 'Vincular', 'Con una visita, un hallazgo u otros registros del productor')}${known ? item('move', 'pin', storeName === 'visits' ? 'Cambiar suertes o finca' : 'Corregir ubicación', 'Finca y suerte. No cambia la lectura del GPS') : ''}
       ${text ? item('copy', 'clipboard', 'Copiar el texto', '') : ''}${item('remove', 'trash', `Eliminar ${what}`, 'Va a la papelera: se puede recuperar', 'vc-item--danger')}</div></div>`, {title: 'Opciones'});
   s.body.addEventListener('click', async e => {
@@ -54,7 +55,9 @@ export async function openRecordMenu(storeName, id, {after = refresh, leaving = 
       s.close();
       if (a === 'edit' || a === 'open') { leaving?.(); location.hash = a === 'edit' ? editHref(storeName, id) : `#/${RECORD_ROUTE[storeName]}/${id}`; return; }
       try { await view.flush?.(); } catch (err) { toast('Hay cambios sin guardar: ' + err.message, {kind: 'error'}); return; }
-      if (a === 'links') await openLinks(storeName, id, after);
+      if (a === 'label') await (await import('./views-label.js')).openLabel(id, {after});
+      else if (a === 'draw') { if (await (await import('./views-draw.js')).openDraw(id)) await after(); }
+      else if (a === 'links') await openLinks(storeName, id, after);
       else if (a === 'move') await openLocation(storeName, id, after);
       else if (a === 'remove') { leaving?.(); await openRemove([{store: storeName, id}], {after}); }
     }, b);

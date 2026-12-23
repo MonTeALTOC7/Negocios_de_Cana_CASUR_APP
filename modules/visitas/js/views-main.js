@@ -23,7 +23,11 @@ import {relatedHtml, bindRelated} from './views-links.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
 import {originalSha, originalSize, AVAILABILITY} from './photo-file.js';
-import {followupSheet, labeledPhoto, placeText, labelVariant, setLabelVariant, LABEL_VARIANTS} from './labels.js';
+import {followupSheet, placeText, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
+import {labelFor} from './label-source.js';
+import {hasDrawings, describeAnnotations} from './annotations.js';
+import {openDraw, overlayDrawings} from './views-draw.js';
+import {openLabel} from './views-label.js';
 import {BACKUP_STATES, backupStateOf, beginCapture, photoExtension} from './photos.js';
 
 export const view = {el: null, cleanup: []};
@@ -543,7 +547,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const el = mount(`
     <section class="vc-card vc-evid"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(kind)}</p>
         <h1>${p ? `${esc(p.name)} · ${photo.lotKey ? 'Suerte ' + esc(lotNum(photo.lotKey)) : 'Finca completa'}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[backupStateOf(photo)] || '')}</span></div>
-      <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original">` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
+      <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original${hasDrawings(photo.annotations) ? ' con dibujos encima' : ''}" data-evid-img>` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
       <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)</p>
       ${av ? `<p class="vc-note ${avail === 'por-descargar' || avail === 'solo-origen' ? '' : 'vc-note--warn'}" data-avail="${avail}">${icon(av.retry ? 'alert' : 'info')}<span>${esc(av.label)}.${photo.thumb ? ' Se muestra la miniatura.' : ''}</span>${av.retry ? '<button class="vc-btn vc-btn--sm" type="button" data-retry-photo>Reintentar</button>' : ''}</p>` : ''}
       ${linked ? `<p class="vc-origin-line">${icon('info')}<span>Vinculada a ${finding ? `<a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : followup ? `<a class="vc-link" href="#/seguimiento/${esc(followup.id)}">${esc(KIND[followup.kind].label)}</a>` : `<a class="vc-link" href="#/visita/${esc(visit.id)}">la visita del ${fdate(visit.startedAt)}</a>`}${goneTag(finding || followup || visit)}</span></p>` : ''}
@@ -557,16 +561,19 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       ${relatedHtml('photos', photo, {links: {visit, finding, followup, allowFinding: true, allowFollowup: true}})}
       <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
-      <p class="vc-label">Foto etiquetada <span class="vc-muted vc-small">(se genera siempre desde el original, que no se modifica)</span></p>
-      <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_VARIANTS.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-preview-label>${icon('image')}Vista previa</button><button class="vc-btn vc-btn--primary" type="button" data-share-label>${icon('share')}Compartir etiquetada</button><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
+      <p class="vc-label">Dibujar, etiquetar y compartir <span class="vc-muted vc-small">(la foto original no se modifica)</span></p>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Etiquetar y compartir</button><button class="vc-btn vc-btn--soft" type="button" data-draw>${icon('edit')}${hasDrawings(photo.annotations) ? 'Editar dibujos' : 'Dibujar'}</button>${hasDrawings(photo.annotations) ? `<span class="vc-muted vc-small" data-drawings>${esc(describeAnnotations(photo.annotations))}</span>` : ''}</div>
+      <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_CHOICES.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></section>
     ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el); void paintSync(el);
   bindRelated(el, 'photos', photo, async () => { await view.flush?.(); await refresh(); });
-  const label = () => labeledPhoto({photo, visit, finding: finding || (cat ? {category: cat.id} : null)});
+  if ($('[data-evid-img]', el)) overlayDrawings($('[data-evid-img]', el), photo.annotations);
+  const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
+  if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
   let timer = null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
   const saveCaption = async () => {
@@ -595,17 +602,9 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     }
     const vb = e.target.closest('[data-variant]');
     if (vb) { setLabelVariant(vb.dataset.variant); for (const b of $$('[data-variant]', el)) b.setAttribute('aria-pressed', String(b === vb)); return; }
-    const pv = e.target.closest('[data-preview-label]');
-    if (pv) {
-      if (!photo.blob) { toast('El original no está en este teléfono'); return; }
-      pv.disabled = true;
-      try {
-        await view.flush?.(); const b = await label(), url = URL.createObjectURL(b);
-        sheet(`<img src="${url}" alt="Foto etiquetada" data-label-preview style="width:100%;border-radius:12px;border:1px solid var(--line)"><p class="vc-muted vc-small">Variante ${esc(LABEL_VARIANTS.find(v => v.id === labelVariant()).label)} · el original se conserva intacto.</p>`, {title: 'Foto etiquetada', wide: true, onClose: () => URL.revokeObjectURL(url)});
-      } catch (err) { toast('No se pudo preparar la foto: ' + err.message, {kind: 'error'}); } finally { pv.disabled = false; }
-      return;
-    }
-    const act = e.target.closest('[data-share-label],[data-dl-label],[data-dl-orig]');
+    if (e.target.closest('[data-draw]')) { await draw(); return; }
+    if (e.target.closest('[data-preview-label]')) { await view.flush?.(); await openLabel(id, {after: refresh}); return; }
+    const act = e.target.closest('[data-dl-label],[data-dl-orig]');
     if (act) {
       if (!photo.blob) { toast('El original no está en este teléfono'); return; }
       act.disabled = true;
@@ -614,7 +613,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
         if (act.matches('[data-dl-orig]')) download(photo.blob, name('.' + photoExtension(photo)));
         else {
           if (!p) toast('La foto se etiqueta como «sin productor identificado»: podés identificarla antes.');
-          const b = await label(); act.matches('[data-dl-label]') ? download(b, name('_etiquetada.jpg')) : await share([b], [name('_etiquetada.jpg')], [p?.name, photo.caption].filter(Boolean).join(' · '));
+          download(await labelFor(await M.getLive('photos', id)), name('_etiquetada.jpg'));
         }
       } catch (err) { toast('No se pudo preparar la foto: ' + err.message, {kind: 'error'}); } finally { act.disabled = false; }
     }

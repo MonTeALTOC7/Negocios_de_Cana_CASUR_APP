@@ -16,7 +16,9 @@ import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
 import * as E from './edits.js';
 import * as T from './trash.js';
+import {compactHistory} from './annotations.js';
 import {lotGap} from './relations.js';
+import {RECORD_SAFE_BYTES} from './snapshot.js';
 
 export const nowIso = () => new Date().toISOString();
 const sameDay = (a, b) => sameCivilDay(a, b);   // mismo día civil de Managua (no el día UTC)
@@ -199,7 +201,7 @@ export async function setFindingContext(id, farmCode, lotKey = null) {
    guardados automáticos seguidos de una misma edición son un solo cambio (edits.js). */
 const TRACKED = {findings: ['category', 'observation', 'details', 'severity', 'lotKey', 'lotKeys', 'scope', 'observedAt', 'diagnosis', 'phenology', 'author'],
   followups: ['text', 'category', 'lotKey', 'lotKeys', 'scope', 'items', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
-  photos: ['caption', 'category']};
+  photos: ['caption', 'category', 'annotations']};
 const settled = r => !r.draft && Date.now() - Date.parse(r.createdAt || r.addedAt || 0) >= 30 * 60000;
 function trace(storeName, cur, next, {by, reason = '', at = nowIso()}) {
   if (!cur || !settled(cur)) return next;
@@ -258,7 +260,7 @@ export async function createFollowup({kind, visit = null, finding = null, findin
    Campos que cambia cada editor. La ubicación, los vínculos y el estado tienen su propia acción. */
 export const EDITABLE = {findings: ['category', 'observation', 'diagnosis', 'details', 'severity', 'author', 'observedAt', 'phenology'],
   followups: ['text', 'items', 'category', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
-  visits: ['notes', 'condition', 'observationList', 'startedAt', 'technician'], photos: ['caption', 'category']};
+  visits: ['notes', 'condition', 'observationList', 'startedAt', 'technician'], photos: ['caption', 'category', 'annotations']};
 /** Una visita se compara y se une por sus campos editables, no por el objeto que los contiene. */
 export const flat = (storeName, r) => storeName === 'visits' && r ? {...r, notes: r.general?.notes ?? '', technician: r.author?.name ?? ''} : r;
 export const unflat = (storeName, r) => { if (storeName !== 'visits') return r; const {notes, technician, ...v} = r; return {...v, general: {...v.general, notes}, author: {...v.author, name: technician}}; };
@@ -286,15 +288,17 @@ export async function saveEdit(storeName, base, mine, {reason = '', choice = nul
       const out = changed.length && (closed || settled(raw)) ? E.withRevision({...raw, revisions: next.revisions}, next, {by: by || next.author?.name || '', at, changed, reason, merge: !closed, extra: closed ? {afterClose: true} : {}}) : next;
       return E.assertFits(storeName, {...out, updatedAt: at, rev: (raw.rev || 0) + 1});
     }
-    return E.assertFits(storeName, {...trace(storeName, raw, next, {by, reason, at}), updatedAt: at, rev: (raw.rev || 0) + 1});
+    return E.assertFits(storeName, fitPhoto(storeName, {...trace(storeName, raw, next, {by, reason, at}), updatedAt: at, rev: (raw.rev || 0) + 1}));
   });
 }
+/** Los dibujos anteriores más viejos se resumen en el historial si la ficha de la foto no cabría en el servidor. */
+const fitPhoto = (storeName, rec) => storeName === 'photos' ? compactHistory(rec, r => E.recordBytes('photos', r) <= RECORD_SAFE_BYTES) : rec;
 /** Comentario y categoría de una foto (guardado automático). El archivo y la ubicación no se tocan. */
 export async function savePhotoInfo(id, {caption, category: cat} = {}) {
   const by = await author();
   return alter('photos', id, cur => {
     if (!cur) return null; const next = {...cur, ...(caption === undefined ? {} : {caption}), ...(cat === undefined ? {} : {category: cat})};
-    return E.diffKeys(cur, next, ['caption', 'category']).length ? E.assertFits('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1}) : null;
+    return E.diffKeys(cur, next, ['caption', 'category']).length ? E.assertFits('photos', fitPhoto('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1})) : null;
   });
 }
 export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);

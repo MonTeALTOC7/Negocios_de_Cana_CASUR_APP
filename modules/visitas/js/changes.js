@@ -3,11 +3,12 @@
 import {fdate, fdt} from './ui.js';
 import {category, requestType, filledDetails, stateOf, conditionLabel} from './catalog.js';
 import * as R from './rules.js';
+import {describeAnnotations} from './annotations.js';
 
 const LABEL = {text: 'Texto', observation: 'Observación', diagnosis: 'Diagnóstico', details: 'Detalles técnicos', severity: 'Severidad', category: 'Categoría', observedAt: 'Fecha y hora', phenology: 'Etapa del cultivo',
   producer: 'Productor o finca', lotKey: 'Suerte', lotKeys: 'Suertes', scope: 'Alcance', items: 'Conceptos', product: 'Producto', quantity: 'Cantidad', unit: 'Unidad', area: 'Área', priority: 'Prioridad', responsible: 'Responsable',
   dueDate: 'Fecha', requiredDate: 'Fecha requerida', notes: 'Observaciones', medium: 'Medio', attendedAt: 'Fecha de atención', agreements: 'Acuerdos', participants: 'Participantes', startedAt: 'Fecha y hora', general: 'Observación general',
-  author: 'Técnico', status: 'Estado', followup: 'Seguimiento programado', caption: 'Comentario', technician: 'Técnico', condition: 'Condición general', observationList: 'Otras observaciones', number: 'Número', date: 'Fecha', note: 'Nota',
+  author: 'Técnico', status: 'Estado', followup: 'Seguimiento programado', caption: 'Comentario', annotations: 'Dibujos', technician: 'Técnico', condition: 'Condición general', observationList: 'Otras observaciones', number: 'Número', date: 'Fecha', note: 'Nota',
   visitId: 'Vínculo con la visita', findingId: 'Vínculo con el hallazgo', followupId: 'Vínculo con el seguimiento', attentionId: 'Vínculo con la atención', followupOf: 'Visita de seguimiento de', relatedTo: 'Relacionado con', deletedAt: 'Registro'};
 export const fieldLabel = k => LABEL[k] || 'Dato';
 const HIDDEN = new Set(['record', 'dataVersion', 'lotSources']);   // acompañan a la suerte: no son un cambio aparte
@@ -15,6 +16,7 @@ const lot = k => String(k).split('|')[1] || String(k), empty = v => v === null |
 const qty = i => [i.name || 'Concepto', i.quantity !== null && i.quantity !== undefined ? `${i.quantity} ${i.unit || ''}`.trim() : '', i.area ? `${i.area} ha` : ''].filter(Boolean).join(' ');
 /** Valor de un campo, legible. `rec` da el tipo de registro. */
 export function fieldText(storeName, k, v, rec = {}) {
+  if (k === 'annotations') return describeAnnotations(v);
   if (k === 'deletedAt') return empty(v) ? 'Vigente' : 'En la papelera';
   if (k === 'lotKey') return empty(v) ? 'Finca completa' : 'Suerte ' + lot(v);
   if (k === 'lotKeys') return empty(v) ? 'Finca completa' : v.map(lot).join(', ');

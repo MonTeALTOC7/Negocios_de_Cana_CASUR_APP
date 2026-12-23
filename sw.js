@@ -10,7 +10,7 @@
    ============================================================ */
 
 const APP_VERSION = '1.12.0';
-const RELEASE_ID = '1.12.0-a89050d8b8bd331d';
+const RELEASE_ID = '1.12.0-6c2c07915f4306c0';
 const MASTER_PREFIX = 'casur_master_';
 const SHELL_CACHE = MASTER_PREFIX + 'shell_v' + APP_VERSION;
 const DATA_CACHE  = MASTER_PREFIX + 'data_v' + APP_VERSION;
@@ -295,6 +295,15 @@ async function matchesBundleHash(response,file,expected) {
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), byte => byte.toString(16).padStart(2,'0')).join('');
   return digest === expected;
 }
+/* Entrega los MISMOS bytes que se verificaron, ya en memoria. Entregar el flujo de la caché después de clone() dejaba, de vez en
+   cuando, archivos cortados (ERR_ABORTED): si le tocaba a un módulo, la página no arrancaba. */
+async function verifiedResponse(response,file,expected) {
+  const body=await response.arrayBuffer();
+  if(!(await matchesBundleHash(new Response(body),file,expected)))return null;
+  const headers=new Headers(response.headers);
+  for(const name of ['content-encoding','content-length','transfer-encoding','location'])headers.delete(name);
+  return new Response(body,{status:response.status,statusText:response.statusText,headers});
+}
 async function verifiedBundleCache(manifest,id, verifyEntries = true) {
   const meta=await caches.open(MASTER_PREFIX+'bundle_meta');
   const response=await meta.match(new URL('./__bundle_ready__/'+encodeURIComponent(manifest.releaseId)+'/'+id,self.registration.scope));
@@ -341,6 +350,22 @@ async function pinnedManifest(event) {
   return {manifest,cache};
 }
 const DIRECT_ACCESS_BUNDLES=new Set(['visitas']);
+/* Primera instalación: una página de acceso directo empezó a cargarse sin worker y este tomó el control (clients.claim) a
+   mitad de la carga, con el bundle todavía sin preparar. Para que termine de arrancar se trae SOLO el recurso pedido y se
+   entrega si su SHA-256 es el de esta release; nunca se guarda ni se da por preparado el módulo. Sin red, con otra versión
+   en el servidor o desde otra página, se mantiene el 503. */
+async function verifiedDirectResource(event,manifest,id,file) {
+  if(manifest.releaseId!==RELEASE_ID||!event.clientId||event.request.mode==='navigate')return null;
+  const owner=[...DIRECT_ACCESS_BUNDLES].find(name=>name===id||(manifest.dependencies?.[name]||[]).includes(id));
+  if(!owner)return null;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+    const client=await self.clients.get(event.clientId);
+    if(!client||!client.url.startsWith(new URL('modules/'+owner+'/',self.registration.scope).href))return null;
+    const response=await fetch(new URL(file,self.registration.scope),{cache:'no-store',signal:controller.signal});
+    return response.ok?await verifiedResponse(response,file,manifest.assets[file]):null;
+  }catch{return null;}finally{clearTimeout(timer);}
+}
 async function bundleRuntime(event) {
   const {manifest,cache,reason}=await pinnedManifest(event);
   // Documents get a usable recovery page; sub-resources keep a plain, never-cached 503.
@@ -360,10 +385,10 @@ async function bundleRuntime(event) {
   if(!saved&&event.request.mode==='navigate'&&DIRECT_ACCESS_BUNDLES.has(id)){
     try{await prepareVerifiedBundle(id,manifest.releaseId);saved=await verifiedBundleCache(manifest,id,false);}catch{/* se informa como no preparado */}
   }
+  if(!saved){const direct=await verifiedDirectResource(event,manifest,id,file);if(direct)return direct;}
   const response=saved?await saved.match(new URL(file,self.registration.scope)):null;
   if(!response)return new Response('Módulo no preparado para uso sin conexión. Abrilo desde Inicio con conexión.',{status:503});
-  if(!(await matchesBundleHash(response,file,manifest.assets[file])))return new Response('Integridad del recurso inválida.',{status:503});
-  return normalizeNavigationRedirect(response);
+  return await verifiedResponse(response,file,manifest.assets[file])||new Response('Integridad del recurso inválida.',{status:503});
 }
 async function prepareVerifiedBundle(bundleId, releaseId, notify = () => {}, ancestry = []) {
   if (ancestry.includes(bundleId)) throw new Error('BUNDLE_CYCLE');

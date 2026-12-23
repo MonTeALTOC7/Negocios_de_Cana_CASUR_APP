@@ -67,15 +67,29 @@ En entornos aislados, con datos sintéticos. No consulté Supabase, R2 ni regist
 
 | Control | Resultado |
 |---|---|
-| Unitarias | 405 de 405, ninguna omitida |
+| Unitarias | 410 de 410, ninguna omitida |
 | Servidor de prueba | 198 de 198 |
 | `tools/qa-visitas-f4.cjs`, nueva | 30 de 30 |
-| Los demás recorridos de navegador | Todos aprobados; uno, con la nota de abajo |
+| Los demás recorridos de navegador | Todos aprobados |
 | Convivencia con 1.10.0 a 1.18.0, y actualización desde 1.18.0 | Todas aprobadas |
 
-**Falla intermitente anterior a esta versión.** `qa-visitas-165` se detuvo en algunas corridas y pasó en otras: en la primera
-instalación, si se abre una segunda pestaña enseguida, Visitas puede quedarse en «Cargando…» hasta recargar. En 1.18.0, ya
-publicada, ocurrió en 4 de 69 intentos; en 1.19.0, en 5 de 69. No pierde datos. Está en `sw.js`, que comparten todos los módulos, y no se corrigió aquí.
+**Corrección incluida: arranque colgado en «Cargando…».** Las dos causas estaban en `sw.js`, ya existían en 1.18.0 y no pierden datos.
+
+| Causa | Antes | Ahora |
+|---|---|---|
+| Primera instalación: el service worker tomaba el control a mitad de la carga y rechazaba archivos del módulo aún sin preparar | 4 de 69 en 1.18.0 | 0 de 69 |
+| Al recargar, algunos archivos llegaban cortados: se entregaba el flujo de la caché después de duplicarlo para calcular su huella | 6 de 781 | 0 de 731 |
+
+- En el primer caso se trae solo el archivo pedido y se entrega si su SHA-256 es el de la versión instalada. No se guarda ni se da
+  el módulo por preparado. Vale únicamente para páginas de Visitas.
+- En el segundo se entregan los mismos bytes que se verificaron. **Alcanza a todos los módulos**, porque comparten esa entrega.
+  La causa exacta dentro del navegador es una inferencia; la mejora está medida.
+- Sin conexión, o si el servidor ya tiene otra versión, un archivo sin preparar se sigue rechazando y hay que recargar.
+- Pruebas nuevas: `tests/sw-first-install.test.mjs`, y `tools/qa-visitas-instalacion.cjs`, que provoca la primera falla siempre en
+  1.18.0 (8 de 12 controles) y pasa en esta versión (12 de 12).
+- `tests/geo-cache.test.mjs` recibe el global `Headers`, que existe en todo navegador; sus controles no cambian.
+- Cuatro guiones antiguos de actualización (`qa-pwa-updates`, `qa-pwa-notifications`, `qa-pwa-recovery` y `qa-bundle-update`) no
+  terminan: esperan versiones o datos de entonces. Fallan en el mismo punto con 1.18.0.
 
 `tools/qa-visitas-f4.cjs` usa el Worker, los permisos, PostgreSQL y R2 locales. Cubre: cero subidas sin elegir; textos que
 siguen sincronizando; copia derecha y dentro del límite; corte a mitad de la subida; respuesta perdida seguida de cancelación o

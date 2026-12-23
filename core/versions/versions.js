@@ -72,7 +72,7 @@ export function moduleStatus(id) {
 }
 
 export const APP_RELEASES = Object.freeze([
-  Object.freeze({id:'shell',version:'1.12.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Actualización coordinada del manifiesto offline para Visitas 1.19.0. Riego y los demás módulos no cambian.'])}),
+  Object.freeze({id:'shell',version:'1.12.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Actualización coordinada del manifiesto offline para Visitas 1.19.0. Riego y los demás módulos no cambian.','Corrección del arranque: la aplicación ya no se queda en «Cargando…» al instalarse por primera vez ni, de vez en cuando, al recargar.'])}),
   Object.freeze({id:'shell',version:'1.11.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Actualización coordinada del manifiesto offline para Visitas 1.18.0. Riego y los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.10.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Actualización coordinada del manifiesto offline para Visitas 1.17.0. Riego y los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.9.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Actualización coordinada del manifiesto offline para Visitas 1.16.0. Riego y los demás módulos no cambian.'])}),

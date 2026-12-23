@@ -52,7 +52,7 @@ async function farmMap(codes, own) {
 
 /**
  * Prepara la ficha. `c`: contenido de applyOptions · `map`: [{code, lot}] de la finca, o vacío · `sign`: líneas de firma.
- * Devuelve {pages, blob}: las páginas para la vista previa y el PDF.
+ * Devuelve {pages, blob, lost, noMap}: páginas para la vista previa, el PDF, fotos que no se pudieron leer y si faltó el mapa.
  */
 export async function buildFicha(c, {sign = [], map = [], now = new Date().toISOString(), wide = 1600} = {}) {
   const {fonts, logo} = await load(), pdf = newPdf(fonts); let pages = [], ops, y;
@@ -75,7 +75,7 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
 
   const many = c.blocks.reduce((n, b) => n + b.photos.length, 0) > 8, pics = new Map();
   for (const b of c.blocks) pics.set(b.id, (await Promise.all(b.photos.map(p => picture(p, many ? 900 : b.photos.length > 1 ? Math.min(wide, 1200) : wide)))).map((cv, k) => ({cv, p: b.photos[k]})).filter(x => x.cv));
-  const plan = map.length ? await farmMap(map, new Set(c.lots)) : null;
+  const lost = c.blocks.reduce((n, b) => n + b.photos.length - pics.get(b.id).length, 0), plan = map.length ? await farmMap(map, new Set(c.lots)) : null;
   /** Compone todas las páginas. `k`: tamaño de las fotos (1 = el normal). */
   const compose = k => { pages = []; y = 0;
   page();
@@ -117,7 +117,7 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
   // Una última página casi vacía se evita achicando un poco las fotos: nunca los textos.
   let best = compose(1); if (best.length > 1) for (const k of [0.82, 0.66]) { const t = compose(k); if (t.length < best.length) { best = t; break; } } pages = best;
   pages.forEach((p, i) => { ops = p; put({t: 'line', x: M, y: PH - 34, x2: PW - M, color: C.line}); text('Negocios de Caña · CASUR', M, PH - 21, 8.5, 'normal', C.soft); text(`Página ${i + 1} de ${pages.length}`, PW - M, PH - 21, 8.5, 'normal', C.soft, 'right'); });
-  return {pages, blob: write(pdf, pages, c)};
+  return {pages, blob: write(pdf, pages, c), lost, noMap: map.length > 0 && !plan};
 }
 
 function write(pdf, pages, c) {

@@ -164,9 +164,9 @@ async function seed() {
     assert.equal(await page.locator('.vc-report-filters:visible').count(), 0);
     await page.screenshot({path: path.join(out, 'c08-informe-solicitud.png'), fullPage: true});
   });
-  await check('Ficha de seguimiento técnico desde la ficha del seguimiento', async () => {
+  await check('Ficha de seguimiento desde la ficha del seguimiento', async () => {
     await go('#/seguimiento/' + ids.rec); await page.click('[data-fsheet]');
-    await page.waitForSelector('.vc-sheet img[alt="Ficha de seguimiento técnico"]');
+    await page.waitForSelector('.vc-sheet img[alt="Ficha de seguimiento"]');
     await page.waitForFunction(() => document.querySelector('.vc-sheet img')?.naturalWidth > 300);
     await page.screenshot({path: path.join(out, 'c09-ficha-seguimiento.png')});
   });

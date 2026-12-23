@@ -24,9 +24,9 @@ export function communicationHtml(f) {
   return `<div class="vc-note ${c && changedSince(f) ? 'vc-note--warn' : ''}" data-communication>${icon(c ? 'check' : 'info')}<span>${c ? `<b>Comunicada al productor</b> el ${fdt(c.at)} · ${esc(c.via)}${c.by ? ' · ' + esc(c.by) : ''}${n > 1 ? ` · ${n} veces` : ''}${changedSince(f) ? '<br><b data-comm-changed>Cambió después de comunicarla:</b> el productor tiene la versión anterior.' : ''}` : 'Sin constancia de haberla comunicado al productor.'}</span></div>`;
 }
 /** Pregunta y guarda la constancia. `recs`: [{id, text}] tal como se comunicaron. Devuelve true si se guardó. */
-export async function askCommunicated(recs, {after = null} = {}) {
+export async function askCommunicated(recs, {after = null, edited = false} = {}) {
   if (!recs.length) return false;
-  const via = await askBox(`<p>${recs.length > 1 ? `Vale para las ${recs.length} recomendaciones que incluiste.` : 'Queda la fecha y qué versión recibió.'} La aplicación no puede saber si el mensaje llegó.</p>`, [...VIAS.map(v => ({id: v, label: v === 'En persona' || v === 'Llamada' ? `Sí, ${v === 'Llamada' ? 'por llamada' : 'en persona'}` : v === 'WhatsApp' ? 'Sí, por WhatsApp' : 'Sí, por otro medio'})), {id: 'no', label: 'Todavía no'}], {title: '¿Se lo comunicaste al productor?'});
+  const via = await askBox(`<p>${recs.length > 1 ? `Vale para las ${recs.length} recomendaciones que incluiste.` : 'Queda la fecha y qué versión recibió.'} La aplicación no puede saber si el mensaje llegó.</p>${edited ? '<p data-ask-edited>Cambiaste el mensaje: la constancia guarda la recomendación registrada, no el mensaje editado.</p>' : ''}`, [...VIAS.map(v => ({id: v, label: v === 'En persona' || v === 'Llamada' ? `Sí, ${v === 'Llamada' ? 'por llamada' : 'en persona'}` : v === 'WhatsApp' ? 'Sí, por WhatsApp' : 'Sí, por otro medio'})), {id: 'no', label: 'Todavía no'}], {title: '¿Se lo comunicaste al productor?'});
   if (!via || via === 'no') return false;
   try { await M.recordCommunication(recs, via); } catch (e) { toast('No se pudo guardar la constancia: ' + e.message, {kind: 'error'}); return false; }
   toast(recs.length > 1 ? `Constancia guardada en ${recs.length} recomendaciones` : 'Constancia guardada'); await after?.(); return true;
@@ -66,13 +66,15 @@ export async function openShare(target, {after = null} = {}) {
     clearTimeout(timer); const mine = ++turn, c = now(); ready = null; paintLabel(); if (!edited) msg.value = messageText(c, {sign: lines});
     timer = setTimeout(async () => {
       try {
-        const files = [], box = $('[data-pages]', s.body), wantFicha = ['ficha', 'ambas'].includes(mode), wantPics = ['fotos', 'ambas'].includes(mode); warn('');
+        const files = [], notes = [], box = $('[data-pages]', s.body), wantFicha = ['ficha', 'ambas'].includes(mode), wantPics = ['fotos', 'ambas'].includes(mode); warn('');
         if (wantFicha && !c.blocks.length) { warn('Elegí al menos un texto, una recomendación o una foto.'); box.innerHTML = ''; return; }
         box.hidden = !wantFicha;
         if (wantFicha) {
           const map = opts.mapa && reader ? reader.lotsOf(content.producer.code).filter(r => r.state?.presence !== 'absent').map(r => ({code: r.identity.lotCode, lot: r.identity.lot})) : [];
           const f = await buildFicha(c, {sign: lines, map}); if (mine !== turn || !alive) return;
           box.replaceChildren(...f.pages.map((p, i) => { const cv = document.createElement('canvas'); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Página ${i + 1} de ${f.pages.length}`); paintPage(cv, p); return cv; }));
+          if (f.lost) notes.push(f.lost > 1 ? `${f.lost} fotos no se pudieron leer y no están en la ficha.` : 'Una foto no se pudo leer y no está en la ficha.');
+          if (opts.mapa && (f.noMap || !map.length)) notes.push('El mapa de esta finca no está disponible: la ficha sale sin él.');
           files.push(new File([f.blob], fichaName(content), {type: 'application/pdf'}));
         }
         if (wantPics) for (const b of c.blocks) for (const p of b.photos) {
@@ -82,8 +84,9 @@ export async function openShare(target, {after = null} = {}) {
         if (mine !== turn || !alive) return;
         if (wantPics && !files.length) { warn('No hay fotos elegidas.'); return; }
         ready = {files, told: told(c)}; paintLabel();
-        if (mode !== 'texto' && !navigator.canShare?.({files})) warn('Este teléfono no permite compartir estos archivos desde la aplicación. Descargalos, copiá el mensaje y adjuntalos vos.');
-        else if (wantPics && c.blocks.some(b => b.recs.length > 1 && b.photos.length)) warn('Hay varias recomendaciones: las fotos salen sin ninguna. Todas van en el mensaje' + (wantFicha ? ' y en la ficha.' : '.'));
+        if (mode !== 'texto' && !navigator.canShare?.({files})) notes.unshift('Este teléfono no permite compartir estos archivos desde la aplicación. Descargalos, copiá el mensaje y adjuntalos vos.');
+        if (wantPics && c.blocks.some(b => b.recs.length > 1 && b.photos.length)) notes.push('Hay varias recomendaciones: las fotos salen sin ninguna. Todas van en el mensaje' + (wantFicha ? ' y en la ficha.' : '.'));
+        warn(notes.join(' '));
       } catch (e) { if (mine === turn && alive) { warn('No se pudo preparar: ' + e.message + ' Podés copiar el mensaje.'); } }
     }, ms);
   }
@@ -104,14 +107,14 @@ export async function openShare(target, {after = null} = {}) {
     const b = e.target.closest('[data-sh]'); if (!b) return; const a = b.dataset.sh;
     if (a === 'copy') { await copyText(msg.value); return; }
     if (a === 'reset') { edited = false; b.hidden = true; msg.value = messageText(now(), {sign: lines}); return; }
-    if (a === 'told') { await askCommunicated(told(now()), {after}); return; }
+    if (a === 'told') { await askCommunicated(told(now()), {after, edited}); return; }
     if (!ready) return; const {files, told: recs} = ready;
     if (a === 'download') { files.forEach(f => download(f, f.name)); toast(files.length > 1 ? `${files.length} archivos descargados` : 'Ficha descargada'); return; }
     await once('compartir:' + target.id, async () => {
       const payload = {...(files.length ? {files} : {}), ...(msg.value.trim() ? {text: msg.value} : {})};
       if (!navigator.share || (files.length && !navigator.canShare?.({files}))) { if (files.length) files.forEach(f => download(f, f.name)); await copyText(msg.value); toast(`Este teléfono no permite compartir desde la aplicación: ${files.length ? 'los archivos se descargaron y ' : ''}el mensaje quedó copiado.`, {ms: 8000}); return; }
       try { await navigator.share(payload); } catch (err) { if (err.name !== 'AbortError') toast('No se pudo abrir el menú de compartir. Usá «Descargar» y «Copiar mensaje».', {kind: 'error', ms: 7000}); return; }
-      await askCommunicated(recs, {after});
+      await askCommunicated(recs, {after, edited});
     });
   });
   paintLabel(); prepare();

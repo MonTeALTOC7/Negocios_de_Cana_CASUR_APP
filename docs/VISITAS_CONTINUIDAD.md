@@ -29,6 +29,9 @@ repositorio.
 > **F3.1 (23-Dic-2026):** App 1.9.0 · Visitas **1.16.0**, dibujos y etiqueta por datos, bajo las diez condiciones de
 > publicación: `docs/VISITAS_UX05_1_16.md`.
 >
+> **F3.3 (23-Dic-2026):** App 1.11.0 · Visitas **1.18.0**, comunicar al productor: `docs/VISITAS_UX05_1_18.md`. F3 completa.
+> **F4 no está autorizada:** el impacto y las decisiones pendientes están en `docs/VISITAS_UX05_F4_IMPACTO.md`.
+>
 > **F3.2 (23-Dic-2026):** App 1.10.0 · Visitas **1.17.0**, evidencia rápida y «Por ordenar»: `docs/VISITAS_UX05_1_17.md`.
 >
 > **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android

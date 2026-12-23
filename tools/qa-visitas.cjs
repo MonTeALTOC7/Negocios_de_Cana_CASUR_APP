@@ -1,6 +1,6 @@
 // QA Visitas de Campo 1.2 (identidad propia centrada en el productor). Perfiles aislados; visitas, textos y fotos SINTÉTICOS.
 // Incluye: navegación Inicio · Productores · Registrar · Gestión · Más, expediente con pestañas y cronología, ficha de
-// suerte, Gestión por etapa, Evidencias (de visita y de seguimiento), ficha de seguimiento técnico y visita retrospectiva.
+// suerte, Gestión por etapa, Evidencias (de visita y de seguimiento), ficha de seguimiento y visita retrospectiva.
 // Escenarios de aceptación 1–7 + GPS (preciso, impreciso, fuera, permiso denegado, conflicto con selección manual,
 // cambio de suerte), fotos (GPS antes de abrir la cámara, EXIF, galería sin EXIF), etiquetado y tarjeta, autoguardado
 // con fallo de escritura, concurrencia entre pestañas, respaldo/restauración (multiparte, incompleto, corrupción,

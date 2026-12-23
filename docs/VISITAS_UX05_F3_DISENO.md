@@ -1,7 +1,7 @@
 # F3 · Etiquetado, evidencia rápida y comunicación con el productor
 
 **Estado (23-Dic-2026):** diseño acordado con las opciones recomendadas F3-D1 a F3-D4. F3.1 en Visitas 1.16.0
-(`docs/VISITAS_UX05_1_16.md`). Requisitos: secciones G, H y J de UX05, decisiones
+(`docs/VISITAS_UX05_1_16.md`), F3.2 en 1.17.0 (`docs/VISITAS_UX05_1_17.md`) y F3.3 en 1.18.0 (`docs/VISITAS_UX05_1_18.md`). Requisitos: secciones G, H y J de UX05, decisiones
 D5, D6 y D7, y `docs/ESTANDAR_EDITORIAL_INFORMES.md`.
 
 ## Resumen

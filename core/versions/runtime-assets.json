@@ -1,6 +1,6 @@
 {
   "appVersion": "1.11.0",
-  "releaseId": "1.11.0-2f34c45ca81f73db",
+  "releaseId": "1.11.0-c3873a9e8b32c45e",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -170,7 +170,7 @@
     "modules/visitas/js/drafts.js": "1ca11dca8ae0cb4f233dcb67272af9afce2a136df0cc238c0993656d69fb6990",
     "modules/visitas/js/edits.js": "a2cf1a2c96c2cf92e72151d4c710399d1f7a12c595684f1814208a3fccdcb7af",
     "modules/visitas/js/ficha-data.js": "df6d115f516c1ac116b832120f9587fb5f6a6f08f01367210d6a7c3554cb0ac1",
-    "modules/visitas/js/ficha.js": "66507d8ca7218f296435b247fb43e41a21b90d2cb7764bd1afbc65cf9554580b",
+    "modules/visitas/js/ficha.js": "8e9751be9a6bf453c0bc4a59467a300f4a023de116d7309198677294c8a56648",
     "modules/visitas/js/formats.js": "5ac9f295dcf3e21771f88edf68bd146d5fddae6ecce3d00f9213ab984560bb2a",
     "modules/visitas/js/geo-draw.js": "2f291da5511bc6e570e9a7a627898d7134b7c8308a3a561b90819baa909866a3",
     "modules/visitas/js/geo.js": "4f4d65b5752a61f0aa10fe9ffd5c3f8fc47d0f3bea5a595df85e69b3cd73cbd1",
@@ -206,7 +206,7 @@
     "modules/visitas/js/views-map.js": "42172c74b87f46988495bf9153a0543c8b4e1e0c138685b19db4aad9fc40def7",
     "modules/visitas/js/views-more.js": "ad5dfd11ab920b54db0d73b397df93fa3dabd1ad53e5a06c1d77dce05a9229c4",
     "modules/visitas/js/views-requests.js": "c21b96f9c1bc6969c3e4a6e9df7ecf25a351aa3d410060250be5e3c2029560c6",
-    "modules/visitas/js/views-share.js": "a0ca20e1ca406ddd4fb0c45d58d3c1477564d0b9a18b96ae3286539d34ef948d",
+    "modules/visitas/js/views-share.js": "37e8045a0f919a25526f309e26786e673390f1f5453f301555282ef5759589a4",
     "modules/visitas/js/views-supports.js": "f5edf18cc4649ec79684ff9bf13ee84358ed141cf21eb4bb3418124c88614c24",
     "modules/visitas/js/views-trash.js": "9ff6a6182820251d02905a95d02c4926eba79985b4f8d366057ed5a8ab8abfd2",
     "modules/visitas/js/xlsx.js": "02fa4b9447d51b8ce97b5524941d56520d814630378757d281b3d369e9e076a8",

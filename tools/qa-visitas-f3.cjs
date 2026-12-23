@@ -1,6 +1,6 @@
 // UX05 F3 · dibujo sobre la foto, etiqueta configurable y compartir. Datos sintéticos; sin servidor ni servicios externos.
 // Uso: node tools/qa-visitas-f3.cjs BASE_URL OUT_DIR [secciones separadas por coma] [BASE_ANTERIOR]
-// Secciones: dibujo, etiqueta, evidencia, ficha (necesita poppler: pdftotext, pdfinfo, pdftoppm) y variantes (con BASE_ANTERIOR compara las tres variantes fijas byte por byte con esa versión).
+// Secciones: dibujo, etiqueta, evidencia, ficha y sinred (necesitan poppler: pdftotext, pdfinfo, pdftoppm) y variantes (con BASE_ANTERIOR compara las tres variantes fijas byte por byte con esa versión).
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const [base, out, only, old] = process.argv.slice(2); if (!base || !out) throw Error('Uso: node tools/qa-visitas-f3.cjs BASE_URL OUT_DIR [secciones] [BASE_ANTERIOR]');
 fs.mkdirSync(out, {recursive: true}); process.stdout.on('error', () => {});
@@ -247,6 +247,11 @@ async function ficha(browser) {
   await check('Teléfono que no permite compartir: lo dice, descarga y copia; nunca afirma que se envió', async () => {
     await p.evaluate(() => { window.__noShare = true; }); await go(p, '#/hallazgo/' + x.f, '[data-communicate]'); await p.click('[data-communicate]'); await prepared(p); await p.waitForSelector('[data-share-warn]:not([hidden])'); assert.match(await p.innerText('[data-share-warn]'), /no permite compartir/); const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-sh="share"]')]); assert.match(d.suggestedFilename(), /\.pdf$/); await p.waitForFunction(() => /se descargaron/.test(document.querySelector('#toast').innerText)); assert.equal(await p.locator('[data-ask]').count(), 0); await closeSheet(p); await p.evaluate(() => { window.__noShare = false; });
   });
+  await check('Lo que falta se avisa: foto ilegible, y mensaje editado al guardar la constancia', async () => {
+    const y = await scene(p, {recs: ['Con foto dañada']}); await run(p, async (imp, [id, f]) => { const s = await imp('store.js'), r = await s.get('photos', id); await s.put('photos', {...r, id: r.id + 'mala', blob: new Blob([new Uint8Array(64)], {type: 'image/jpeg'})}); }, [y.id, y.f]);
+    await go(p, '#/hallazgo/' + y.f, '[data-communicate]'); await p.click('[data-communicate]'); await prepared(p); assert.match(await p.innerText('[data-share-warn]'), /Una foto no se pudo leer y no está en la ficha/);
+    await p.fill('[data-message]', 'Mensaje cambiado'); await p.click('[data-sh="told"]'); await p.waitForSelector('[data-ask-edited]'); await p.click('[data-ask="WhatsApp"]'); await p.waitForTimeout(400); assert.equal((await get(p, 'followups', y.recs[0])).communications[0].text, 'Con foto dañada'); await closeSheet(p);
+  });
   await check('Firma: apagada por omisión; con nombre y cargo desde Configuración, sin teléfono si no se agregó', async () => {
     await go(p, '#/datos', '[data-sign-box]'); await p.click('[data-sign-box] > summary'); await p.check('[data-sign]'); await p.fill('[data-sign-role]', 'Asesor de campo'); assert.equal(await p.isVisible('[data-cfg-dirty]'), true); await p.click('[data-save-cfg]'); await p.waitForFunction(() => document.querySelector('[data-cfg-dirty]').hidden); await p.reload(); await p.waitForFunction(() => window.CASUR_VISITAS_READY === true); await go(p, '#/hallazgo/' + x.f, '[data-communicate]'); await p.click('[data-communicate]'); const d = await pdfOf(p, 'ficha-firma'); assert.match(d.text, /QA[\s\S]*Asesor de campo/); assert.match(await p.inputValue('[data-message]'), /QA\nAsesor de campo\nNegocios de Caña · CASUR$/); await closeSheet(p);
   });
@@ -257,7 +262,17 @@ async function ficha(browser) {
   await ctx.close();
 }
 
-const SECTIONS = {dibujo, etiqueta, variantes, evidencia, ficha};
+/** Aplicación instalada, sin red y recién abierta: la ficha se genera con lo que ya está en el teléfono. */
+async function sinred(browser) {
+  const {ctx, p} = await open(browser, {serviceWorkers: 'allow'});
+  await check('Instalada y sin conexión: tras reabrirla, genera la ficha en PDF', async () => {
+    await p.waitForFunction(async () => { if (!navigator.serviceWorker.controller) { await navigator.serviceWorker.ready; } return true; }); const t0 = Date.now(); for (;;) { if (await p.evaluate(async () => { for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) if (/visitas\/vendor\/jspdf\/jspdf\.umd/.test(r.url)) return true; return false; })) break; if (Date.now() - t0 > 60000) throw Error('el generador no quedó en la instalación'); await p.waitForTimeout(500); }
+    const x = await scene(p, {recs: ['Sin red']}); await ctx.setOffline(true); await p.reload(); await p.waitForFunction(() => window.CASUR_VISITAS_READY === true, null, {timeout: 30000}); await go(p, '#/hallazgo/' + x.f, '[data-communicate]'); await p.click('[data-communicate]'); const d = await pdfOf(p, 'ficha-sin-red'); assert.ok(d.text.includes('Sin red')); await ctx.setOffline(false);
+  });
+  await ctx.close();
+}
+
+const SECTIONS = {dibujo, etiqueta, variantes, evidencia, ficha, sinred};
 (async () => {
   const browser = await chromium.launch();
   try { for (const [k, fn] of Object.entries(SECTIONS)) if (!only || only === 'todas' || only.split(',').includes(k)) { console.log('— ' + k); try { await fn(browser); } catch (e) { results.push(['FAIL', k, first(e)]); console.log('FAIL · sección ' + k + ' · ' + first(e)); } } } finally { await browser.close(); }

@@ -145,7 +145,6 @@ export function openViewer(photos, start, ctx) {
     onShare: async (p, mode) => { if (!p.blob) return; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
     describe: p => [[(p.producer || ctx.visit?.producer)?.name, p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), 'Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(),
       fdt(p.takenAt || p.addedAt), locationLabel(p.location), BACKUP_STATES[backupStateOf(p)], !p.blob ? AVAILABILITY[availabilityOf(p)].label : '', p.caption].filter(Boolean).map(esc).join(' · '),
-    menu: p => `photos:${p.id}`,
     variants: {list: LABEL_VARIANTS, get: labelVariant, set: setLabelVariant},
   });
 }
@@ -236,35 +235,30 @@ export function compareHtml(before, after, {title = ''} = {}) {
 }
 
 /* ---------- Filas ---------- */
-/** Botón «Opciones» de un registro (editar, vincular, corregir, eliminar): lo atiende views-actions.js en toda la app. */
-export const recordMenu = (storeName, id, label = 'registro') => `<button class="vc-rowx__b" type="button" data-rec-menu="${storeName}:${esc(id)}" aria-label="Opciones: ${esc(String(label).slice(0, 80))}">${icon('more')}</button>`;
-export const withMenu = (row, storeName, id, label) => `<div class="vc-rowx">${row}${recordMenu(storeName, id, label)}</div>`;
-/** Registro con sus acciones a la vista («Editar», «Eliminar»): donde se está trabajando sobre él, no en listas largas. */
-export const followupCard = f => `<div class="vc-reccard" data-rec-card="followups:${esc(f.id)}">${followupRow(f)}<div class="vc-reccard__acts"><a class="vc-btn vc-btn--sm" href="#/editar/${esc(f.id)}" data-rec-edit="followups:${esc(f.id)}">${icon('edit')}Editar</a><button class="vc-btn vc-btn--sm" type="button" data-rec-del="followups:${esc(f.id)}">${icon('trash')}Eliminar</button></div></div>`;
 export function findingRow(f, {visit, photos = [], followups = null, gone = null} = {}) {
   const cat = category(f.category), lot = f.lotKey ? `Suerte ${f.lotKey.split('|')[1]}` : 'Finca completa';
   const thumbs = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)).slice(0, 3);
   const sev = f.severity?.source === 'tecnico' ? f.severity.value : '';
-  return withMenu(`<a class="vc-finding" href="#/hallazgo/${esc(f.id)}" style="${famVars(f.category)}">
+  return `<a class="vc-finding" href="#/hallazgo/${esc(f.id)}" style="${famVars(f.category)}">
     <div class="vc-finding__top"><span class="vc-fam-ic">${icon(cat.icon)}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(cat.label)}${sev ? ` <span class="vc-sevtag" data-v="${esc(sev)}">${esc(sev)}</span>` : ''}</span><span class="vc-item__sub">${esc([(f.producer || visit?.producer)?.name || 'Por identificar', lot, fdate(f.observedAt)].filter(Boolean).join(' · '))}</span>
         <span class="vc-origin">${f.visitId && !gone?.has(f.visitId) ? 'Visita formal' : 'Hallazgo de campo'}</span></span>
       <span class="vc-item__side">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
     ${f.observation ? `<p class="vc-finding__obs">${esc(f.observation)}</p>` : ''}
-    ${thumbs.length ? `<span class="vc-thumbs">${thumbs.map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>`, 'findings', f.id, cat.label);
+    ${thumbs.length ? `<span class="vc-thumbs">${thumbs.map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>`;
 }
 export function followupRow(f) {
   const k = KIND[f.kind] || KIND.recomendacion;
-  return withMenu(`<a class="vc-item" href="#/seguimiento/${esc(f.id)}"><span class="vc-item__ic">${icon(k.icon)}</span>
+  return `<a class="vc-item" href="#/seguimiento/${esc(f.id)}"><span class="vc-item__ic">${icon(k.icon)}</span>
     <span class="vc-item__body">${kindTag(f.kind)}<span class="vc-item__title vc-item__title--wrap">${esc(f.text || k.label)}</span>
       <span class="vc-item__sub">${esc([KIND[f.kind] ? '' : k.label, f.producerName || f.producer?.name || (f.kind === 'atencion' ? 'General' : ''), f.lotKey || f.lotKeys ? scopeLabel(f) : '', f.medium, f.responsible].filter(Boolean).join(' · '))}</span></span>
-    <span class="vc-item__side">${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}${planTag(f) || (f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : requiredDateOf(f) ? '<span class="vc-muted vc-small">Requerida ' + fdate(requiredDateOf(f)) + '</span>' : '')}</span></a>`, 'followups', f.id, f.text || k.label);
+    <span class="vc-item__side">${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}${planTag(f) || (f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : requiredDateOf(f) ? '<span class="vc-muted vc-small">Requerida ' + fdate(requiredDateOf(f)) + '</span>' : '')}</span></a>`;
 }
 export function visitRow(v, counts = {}) {
   const lots = v.scope === 'finca' ? 'Finca completa' : (v.lotKeys || []).map(k => k.split('|')[1]).join(', ');
-  return withMenu(`<a class="vc-item" href="#/visita/${esc(v.id)}"><span class="vc-item__ic">${icon(v.status === 'abierta' ? 'clock' : 'check')}</span>
+  return `<a class="vc-item" href="#/visita/${esc(v.id)}"><span class="vc-item__ic">${icon(v.status === 'abierta' ? 'clock' : 'check')}</span>
     <span class="vc-item__body"><span class="vc-item__title">${esc(v.producer?.name || 'Visita')}</span><span class="vc-item__sub">${esc([lots ? 'Suertes ' + lots : '', counts.findings ? `${counts.findings} hallazgo${counts.findings > 1 ? 's' : ''}` : '', counts.photos ? `${counts.photos} foto${counts.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'Sin registros aún')}</span></span>
-    <span class="vc-item__side">${fdate(v.startedAt)}${v.status === 'abierta' ? '<span class="vc-chip vc-chip--warn">En curso</span>' : ''}</span></a>`, 'visits', v.id, v.producer?.name || 'Visita');
+    <span class="vc-item__side">${fdate(v.startedAt)}${v.status === 'abierta' ? '<span class="vc-chip vc-chip--warn">En curso</span>' : ''}</span></a>`;
 }
 
 /* ---------- Detalles técnicos (todos opcionales) ---------- */

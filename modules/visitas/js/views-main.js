@@ -13,9 +13,9 @@ import {CATEGORIES, DEFAULT_FAVORITES, category, SEVERITY, STATES, OPEN, KIND, F
 import * as R from './rules.js';
 import {civilDate, civilToday, civilAddDays, civilParts} from './dates.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
-import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, followupCard, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, goneTag, planTag, agroContextHtml, stateLabel, changesHtml} from './components.js';
+import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, goneTag, planTag, agroContextHtml, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
-import {replaceUrl, leaveTo} from './nav.js';
+import {replaceUrl} from './nav.js';
 import {once, stateGuard, openDraft, draftNote, bindDraftNote, resumeHash} from './drafts.js';
 import {openLocation, saveWithCompare, gpsKept} from './views-edit.js';
 import {openRemove} from './views-trash.js';
@@ -200,8 +200,6 @@ export async function viewHome() {
       ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia', true)}
       <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo"><span class="vc-quick__ill">${agroIllustration('hallazgo')}</span><span>Hallazgo de campo</span></a>
       <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita formal</span></a>
-      <a class="vc-quick__a vc-act--recomendacion" href="#/seguimiento/nuevo?tipo=recomendacion"><span class="vc-quick__ill">${agroIllustration('recomendacion')}</span><span>Recomendación</span></a>
-      <a class="vc-quick__a vc-act--solicitud" href="#/solicitud/nueva"><span class="vc-quick__ill">${agroIllustration('solicitud')}</span><span>Solicitud</span></a>
       <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos"><span class="vc-quick__ill">${agroIllustration('seguimiento')}</span><span>Dar seguimiento</span></a></section>
     <div data-drafts></div>
     <form class="vc-homesearch" data-search role="search"><label class="vc-search">${icon('search')}<input class="vc-input" type="search" name="q" placeholder="${matchMedia('(min-width: 720px)').matches ? 'Buscar hacienda, productor o suerte (p. ej. 99321)' : 'Hacienda, productor o suerte'}" aria-label="Buscar hacienda, productor o suerte" data-casur-query></label><a class="vc-btn" href="#/mapa">${icon('map')}Mapa</a></form>
@@ -266,9 +264,8 @@ function renderDrafts(box) {
 
 /* ---------- Registrar ---------- */
 /* Ilustración de cada operación (colección agronómica CASUR). */
-const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', solicitud: 'solicitud', atencion: 'atencion', recomendacion: 'recomendacion', compromiso: 'compromiso', seguimiento: 'seguimiento'};
-const OP_HREF = {hallazgo: '#/registrar?accion=hallazgo', visita: '#/nueva', solicitud: '#/solicitud/nueva', atencion: '#/atencion/nueva', recomendacion: '#/seguimiento/nuevo?tipo=recomendacion', compromiso: '#/seguimiento/nuevo?tipo=compromiso', seguimiento: '#/gestion?k=todos&f=agenda'};
-const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['recomendacion', 'recomendacion', 'Recomendación', 'Sin hallazgo ni visita previa'], ['compromiso', 'compromiso', 'Compromiso', 'Acuerdo con el productor'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
+const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', solicitud: 'solicitud', atencion: 'atencion', seguimiento: 'seguimiento'};
+const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo'), context = contextOf(params);   // destino explícito de la pantalla de origen
   let finding = editing ? await M.getLive('findings', editing, 'El hallazgo no existe en este teléfono.') : null;
@@ -307,7 +304,7 @@ export async function viewCapture(params) {
     const onlyFinding = params.get('accion') === 'hallazgo' || intoVisit;
     $('[data-cats-card]', el).innerHTML = `${onlyFinding ? '' : `<div class="vc-card__head"><h1>¿Qué vas a registrar?</h1></div>
       <div class="vc-ops">${OPS.map(([k, ic, l, sub]) => k === 'evidencia' ? `<label class="vc-op" data-op="${k}" data-capture><span class="vc-op__ill">${agroIllustration(OP_ILL[k])}</span><span><b>${l}</b><small>${sub}</small></span><input type="file" accept="image/*" capture="environment" data-evidence hidden></label>`
-        : `<a class="vc-op" data-op="${k}" href="${OP_HREF[k]}"><span class="vc-op__ill">${agroIllustration(OP_ILL[k])}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
+        : `<a class="vc-op" data-op="${k}" href="${k === 'hallazgo' ? '#/registrar?accion=hallazgo' : k === 'visita' ? '#/nueva' : k === 'solicitud' ? '#/solicitud/nueva' : k === 'atencion' ? '#/atencion/nueva' : '#/gestion?k=todos&f=agenda'}"><span class="vc-op__ill">${agroIllustration(OP_ILL[k])}</span><span><b>${l}</b><small>${sub}</small></span></a>`).join('')}</div>
       <label class="vc-link vc-galleryimport">${icon('image')}Importar fotos desde la galería<input type="file" accept="image/*" multiple data-evidence-gallery hidden></label>`}
       <div class="vc-card__head" style="margin-top:${onlyFinding ? 0 : 14}px"><div><h2>${icon('hallazgo')}${intoVisit ? 'Hallazgo en esta visita' : 'Hallazgo de campo'}</h2><p class="vc-muted vc-small">Elegí lo observado: queda guardado al instante${intoVisit ? '' : ', sin abrir una visita'}. Los detalles son opcionales.</p></div></div>
       <div class="vc-families">${fams.map(([k, f, list]) => `<div class="vc-family" data-n="${list.length}" style="--fam:${f.color};--fam-soft:${f.soft};--n:${list.length}"><p class="vc-family__t">${esc(f.label)}</p><div class="vc-family__chips">
@@ -334,7 +331,7 @@ export async function viewCapture(params) {
       <section class="vc-fsec" data-fsec="diagnostico"><h3 class="vc-fsec__t">${icon('info')}Diagnóstico <small>opcional</small></h3>
         <label class="vc-field"><span>Diagnóstico o hipótesis <span class="vc-muted">(lo escribe el técnico)</span></span><textarea data-f="diagnosis" rows="2" placeholder="Ej.: probable deficiencia de nitrógeno; confirmar con análisis">${esc(finding.diagnosis || '')}</textarea></label></section>
       <section class="vc-fsec vc-fsec--rec" data-fsec="recomendacion"><h3 class="vc-fsec__t">${icon('recomendacion')}Recomendación <small>opcional</small></h3>
-        ${fus.filter(f => f.kind === 'recomendacion').map(followupCard).join('')}
+        ${fus.filter(f => f.kind === 'recomendacion').map(f => `<p class="vc-note vc-note--rec">${icon('recomendacion')}<span>${esc(f.text)}</span></p>`).join('')}
         <div class="vc-toolbar vc-toolbar--area"><textarea class="vc-input" rows="2" data-rec aria-label="Nueva recomendación" placeholder="Ej.: control de malezas en la cabecera"></textarea><button class="vc-btn vc-btn--soft" type="button" data-add-rec>Agregar</button></div>
         <p class="vc-muted vc-small">Emitir una recomendación no la da por ejecutada: su ejecución y verificación se registran después, si corresponde.</p></section>
       <details class="vc-details" ${Object.keys(finding.details || {}).length || sev ? 'open' : ''}><summary>${icon('clipboard')}Detalles técnicos <span class="vc-muted vc-small">(opcionales)</span>${icon('chevron')}</summary>
@@ -487,7 +484,7 @@ export async function viewFinding(id) {
       <div style="margin-top:12px"><div class="vc-card__head" style="margin-bottom:6px"><p class="vc-label">Evidencias</p><span class="vc-muted vc-small" data-count></span></div><div data-gal></div></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2><span class="vc-secnum">2</span>Recomendaciones, solicitudes y compromisos</h2></div>
       <p class="vc-muted vc-small" style="margin-bottom:6px">Cada registro tiene su propio estado: una recomendación emitida no significa que se haya ejecutado.</p>
-      ${fus.length ? `<div class="vc-stack">${fus.map(followupCard).join('')}</div>` : '<p class="vc-muted">Sin recomendaciones. Registrar una es opcional.</p>'}
+      ${fus.length ? `<div class="vc-list">${fus.map(followupRow).join('')}</div>` : '<p class="vc-muted">Sin recomendaciones. Registrar una es opcional.</p>'}
       ${p ? `<div class="vc-row-actions vc-row-actions--start"><a class="vc-btn vc-btn--soft" href="#/seguimiento/nuevo?tipo=recomendacion&hallazgo=${esc(f.id)}">${icon('plus')}Recomendación</a><a class="vc-btn" href="#/seguimiento/nuevo?tipo=solicitud&hallazgo=${esc(f.id)}">${icon('clipboard')}Solicitud</a><a class="vc-btn" href="#/seguimiento/nuevo?tipo=compromiso&hallazgo=${esc(f.id)}">${icon('flag')}Compromiso</a></div>` : '<p class="vc-muted vc-small">Identificá la hacienda para registrar recomendaciones.</p>'}</section>
     <section class="vc-card"><div class="vc-card__head"><h2><span class="vc-secnum">3</span>Estado del hallazgo y cronología</h2><span class="vc-muted vc-small">Seguimiento y verificación son opcionales</span></div>
       <div class="vc-grid2"><label class="vc-field"><span>Estado del hallazgo</span><select data-state>${stateOptions('hallazgo', f.status).map(s => `<option ${s === stateOf('hallazgo', f.status) ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="vc-field"><span>Nota</span><textarea data-note rows="1" placeholder="Opcional"></textarea></label></div>
@@ -509,7 +506,7 @@ export async function viewFinding(id) {
     if (e.target.closest('[data-move-open]')) { await openLocation('findings', f.id); return; }
     if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await refresh(); } }
     if (e.target.closest('[data-apply]')) { const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await once('estado:' + f.id, async () => { await M.setFindingState(f.id, st, note); draft.done(); toast('Estado registrado'); await refresh(); }, e.target.closest('[data-apply]')); }
-    if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'findings', id: f.id}], {after: async () => { draft.done(); leaveTo(f.visitId && R.isLive(visit) ? '#/visita/' + f.visitId : '#/gestion?k=hallazgos'); }}); return; }
+    if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'findings', id: f.id}], {after: async () => { draft.done(); location.hash = f.visitId && R.isLive(visit) ? '#/visita/' + f.visitId : '#/gestion?k=hallazgos'; }}); return; }
     if (e.target.closest('[data-card-img]')) { const btn = e.target.closest('[data-card-img]'); btn.disabled = true; try { await showFollowupSheet(f.id); } finally { btn.disabled = false; } }
   });
 }
@@ -583,7 +580,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   view.cleanup.push(() => { view.flush = null; });
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-move-open]')) { await openLocation('photos', id); return; }
-    if (e.target.closest('[data-delete]')) { await openRemove([{store: 'photos', id}], {after: async () => { const live = [[finding, 'hallazgo'], [followup, 'seguimiento'], [visit, 'visita']].find(([r]) => R.isLive(r)); leaveTo(live ? `#/${live[1]}/${live[0].id}` : '#/evidencias'); }}); return; }
+    if (e.target.closest('[data-delete]')) { await openRemove([{store: 'photos', id}], {after: async () => { const live = [[finding, 'hallazgo'], [followup, 'seguimiento'], [visit, 'visita']].find(([r]) => R.isLive(r)); location.hash = live ? `#/${live[1]}/${live[0].id}` : '#/evidencias'; }}); return; }
     if (e.target.closest('[data-open]') && photo.blob) openViewer([photo], 0, {visit, findingFor: () => finding, author: finding?.author});
     const rt = e.target.closest('[data-retry-photo]');
     if (rt) { await once('foto:' + id, async () => { const x = await SY.retryDownloads([id]); toast((await store.get('photos', id))?.blob ? 'Fotografía descargada' : x.status === 'offline' ? 'Sin conexión: probá de nuevo cuando haya señal' : AVAILABILITY[await SY.availabilityOf(photo)]?.label || 'No se pudo descargar'); }, rt); await refresh(); return; }

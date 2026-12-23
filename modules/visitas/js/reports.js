@@ -2,7 +2,7 @@
    Norma editorial CASUR (docs/ESTANDAR_EDITORIAL_INFORMES.md): encabezado uniforme, fechas dd-MMM-aaaa, mapas
    vectoriales sobre fondo claro, sin textos metodológicos, versiones internas, campos vacíos ni valores inventados. */
 import {esc, fdate, ftime, fnum, blobUrl} from './ui.js';
-import {category, filledDetails, KIND, requestType, stateOf, isFinal, FAMILIES, conditionLabel} from './catalog.js';
+import {category, filledDetails, KIND, requestType, stateOf, isFinal, FAMILIES} from './catalog.js';
 import * as R from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel, backupStateOf} from './photos.js';
@@ -69,8 +69,7 @@ export function visitReportHtml({visit, findings, followups, photos, features = 
     ${correction('visits', visit)}
     ${lotTable}
     ${histHtml(visit, lots, current, currentVersion)}
-    ${visit.general?.notes || visit.condition ? `<h2>Observación general</h2><p data-visit-notes>${visit.condition ? `<strong>Condición ${esc(conditionLabel(visit.condition).toLowerCase())}.</strong> ` : ''}${esc(visit.general?.notes || '')}</p>` : ''}
-    ${(visit.observationList || []).length ? `<h2>Observaciones por suerte</h2><table data-visit-obs><thead><tr><th>Suerte</th><th>Condición</th><th>Observación</th></tr></thead><tbody>${visit.observationList.map(o => row(o.lotKey ? esc(lotNum(o.lotKey)) : 'General', esc(conditionLabel(o.condition) || '—'), esc(o.text))).join('')}</tbody></table>` : ''}
+    ${visit.general?.notes ? `<h2>Observación general</h2><p>${esc(visit.general.notes)}</p>` : ''}
     ${general.length ? `<p>${general.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</p>` : ''}
     ${findings.length ? `<h2>Hallazgos</h2>${[...findings].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map(f => {
       const ph = photos.filter(p => p.findingId === f.id && (p.thumb || p.blob)), det = filledDetails(f.category, f.details);

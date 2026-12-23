@@ -10,7 +10,7 @@ import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
 import {category, OPEN, KIND, FAMILIES, familyOf, PROGRESS, progressOf, requestType, stateOf, isFinal, MEDIUMS} from './catalog.js';
 import * as R from './rules.js';
-import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, recordMenu, familyBadge, famVars, photoKind, compareHtml, photoTile} from './components.js';
+import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, familyBadge, famVars, photoKind, compareHtml, photoTile} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
 import {backupStateOf} from './photos.js';
@@ -338,7 +338,7 @@ function timelineHtml(events, byId) {
     const reg = e.registeredAt && civilDate(e.registeredAt) !== civilDate(e.at) ? ` · registrado ${fdate(e.registeredAt)}` : '', upd = e.updatedAt && civilDate(e.updatedAt) !== civilDate(e.registeredAt || e.at) ? ` · actualizado ${fdate(e.updatedAt)}` : '';
     return `${head}<li class="vc-timeline__ev vc-timeline__ev--${e.type}" data-ev-type="${e.type}" style="${v.cat ? famVars(v.cat) : ''}"><span class="vc-timeline__dot">${icon(v.cat ? category(v.cat).icon : v.ic)}</span>
       <a class="vc-timeline__body" href="${href(e)}"><span class="vc-timeline__when">${fdt(e.at)}${e.by ? ' · ' + esc(e.by) : ''}${reg}${upd}</span><strong>${esc(v.title)}</strong>${v.sub ? `<span class="vc-muted">${esc(v.sub)}</span>` : ''}
-      ${v.text ? `<span class="vc-timeline__text">${esc(v.text)}</span>` : ''}${v.photos?.length ? `<span class="vc-thumbs">${v.photos.slice(0, 6).map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>${['visita', 'hallazgo', 'recomendacion', 'solicitud', 'compromiso', 'atencion'].includes(e.type) ? recordMenu(e.ref.store, e.ref.id, v.title) : ''}</li>`;
+      ${v.text ? `<span class="vc-timeline__text">${esc(v.text)}</span>` : ''}${v.photos?.length ? `<span class="vc-thumbs">${v.photos.slice(0, 6).map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a></li>`;
   }).join('')}</ol></section>`;
 }
 

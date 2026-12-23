@@ -194,7 +194,4 @@ export const OPEN = new Set(['Pendiente', 'En gestión', 'Programado', 'Solicita
 export const CLOSED_OK = new Set(['Ejecutado', 'Verificado', 'Atendida', 'Cumplido', 'Resuelto', 'Ejecutada', 'Verificada']);
 export const KIND = {recomendacion: {label: 'Recomendación', plural: 'Recomendaciones', icon: 'recomendacion'}, solicitud: {label: 'Solicitud', plural: 'Solicitudes', icon: 'solicitud'},
   compromiso: {label: 'Compromiso', plural: 'Compromisos', icon: 'compromiso'}, atencion: {label: 'Atención al productor', plural: 'Atenciones al productor', icon: 'atencion'}};
-/** Condición de una observación general (opcional): una visita no implica un problema. */
-export const CONDITIONS = [['positiva', 'Positiva'], ['normal', 'Normal'], ['preventiva', 'Preventiva'], ['negativa', 'Negativa']];
-export const conditionLabel = id => CONDITIONS.find(([k]) => k === id)?.[1] || '';
 export const PHOTO_ROLES = {inicial: 'Evidencia inicial', seguimiento: 'Seguimiento', verificacion: 'Verificación'};

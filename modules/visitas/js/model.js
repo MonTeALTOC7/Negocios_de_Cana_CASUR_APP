@@ -84,21 +84,15 @@ export async function lastAttended() {
 
 /* ---------- Visitas ---------- */
 export async function author() { return store.getSetting('author', ''); }
-/** Cambia el nombre del técnico en este teléfono. El anterior se recuerda: lo que registró con él sigue siendo suyo. */
-export async function setAuthor(name) {
-  const old = await author(), next = String(name || '').trim(), past = await store.getSetting('authorNames', []);
-  if (old && old !== next && !past.includes(old)) await store.setSetting('authorNames', [...past, old].slice(-10));
-  await store.setSetting('author', next);
-}
 export async function openVisits() { return (await store.all('visits')).filter(v => v.status === 'abierta' && !v.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }
 /** Crea una visita (manual, retrospectiva o desde la detección GPS). La instantánea del Maestro se toma ahora. */
-export async function createVisit({farmCode, lotKeys = [], scope = lotKeys.length ? 'suertes' : 'finca', startedAt = nowIso(), lotSource = 'manual', followupOf = null, id = null, notes = '', condition = ''}) {
+export async function createVisit({farmCode, lotKeys = [], scope = lotKeys.length ? 'suertes' : 'finca', startedAt = nowIso(), lotSource = 'manual', followupOf = null, id = null}) {
   await refreshMaestro();
   const {reader, resolution} = await maestro(), farm = reader.farm(farmCode);
   if (!farm) throw Error('Productor o finca no encontrado en el Maestro');
   const visit = {id: id || store.newId('visita'), schema: 2, status: 'abierta', rev: 1, createdAt: nowIso(), updatedAt: nowIso(), startedAt, closedAt: null,
     author: {name: await author()}, producer: {code: farm.code, name: farm.name, zone: farm.zone}, scope, lotKeys: [...new Set(lotKeys)],
-    lotSources: Object.fromEntries(lotKeys.map(k => [k, lotSource])), general: String(notes || '').trim() ? {notes: String(notes).trim()} : {}, ...(condition ? {condition} : {}), masterSnapshot: snapshotFor(reader, resolution, farm.code, {scope, lotKeys}),
+    lotSources: Object.fromEntries(lotKeys.map(k => [k, lotSource])), general: {}, masterSnapshot: snapshotFor(reader, resolution, farm.code, {scope, lotKeys}),
     deviceStart: latestFix(60000) ? {...latestFix(60000)} : null, followupOf, revisions: []};
   delete visit.deviceStart?.t;
   return createOnce('visits', visit);
@@ -127,25 +121,12 @@ export async function saveVisit(visit, baseRev, {reason = ''} = {}) {
   const cur = await store.get('visits', visit.id), by = await author();
   let next = {...visit, updatedAt: nowIso()};
   if (cur && (cur.status === 'cerrada' || settled(cur))) {
-    const changed = E.diffKeys(cur, next, ['startedAt', 'scope', 'lotKeys', 'general', 'condition', 'observationList', 'author', 'medium', 'followup']), closed = cur.status === 'cerrada';
+    const changed = E.diffKeys(cur, next, ['startedAt', 'scope', 'lotKeys', 'general', 'author', 'medium', 'followup']), closed = cur.status === 'cerrada';
     if (changed.length) next = E.withRevision(cur, next, {by: by || next.author?.name || '', at: nowIso(), changed, reason, extra: closed ? {afterClose: true} : {}});
   }
   return store.putChecked('visits', E.assertFits('visits', next), baseRev);
 }
 export async function closeVisit(id) { return alter('visits', id, cur => ({...cur, status: 'cerrada', closedAt: nowIso(), updatedAt: nowIso(), rev: cur.rev + 1})); }
-/** Agrega, cambia o quita una observación de la visita (por suerte o general, con su condición). Lo anterior queda en el
- *  historial. `text` vacío = quitarla. */
-export async function saveVisitObservation(visitId, {id = null, text = '', condition = '', lotKey = null, at: when = null, by: who = null}) {
-  const by = await author(), at = nowIso(), oid = id || store.newId('obs'), clean = String(text).trim();
-  return alter('visits', visitId, cur => {
-    if (!cur || !R.isLive(cur)) throw Error('La visita ya no está vigente.');
-    const list = cur.observationList || [], old = list.find(o => o.id === oid); if (!old && !clean) return null;
-    const item = {...(old || {id: oid, at: when || at, by: who || by}), text: clean, condition: condition || '', lotKey: lotKey || null}, next = !clean ? list.filter(o => o.id !== oid) : old ? list.map(o => o.id === oid ? item : o) : [...list, item];
-    if (JSON.stringify(next) === JSON.stringify(list)) return null;
-    const closed = cur.status === 'cerrada', value = {...cur, observationList: next};
-    return E.assertFits('visits', {...(old || closed ? E.withRevision(cur, value, {by, at, changed: ['observationList'], extra: closed ? {afterClose: true} : {}}) : value), updatedAt: at, rev: (cur.rev || 0) + 1});
-  });
-}
 export async function reopenVisit(id) { return alter('visits', id, cur => ({...cur, status: 'abierta', updatedAt: nowIso(), rev: cur.rev + 1, revisions: [...(cur.revisions || []), {rev: cur.rev + 1, at: nowIso(), changed: ['status'], previous: {status: 'cerrada'}}]})); }
 export function recordOf(visit, lotKey) { return snapshotRecordOf(visit?.masterSnapshot, lotKey); }
 export {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, visitBytes, needsSnapshotCompaction, compactVisit, repairOversizedVisits} from './snapshot.js';
@@ -258,7 +239,7 @@ export async function createFollowup({kind, visit = null, finding = null, findin
    Campos que cambia cada editor. La ubicación, los vínculos y el estado tienen su propia acción. */
 export const EDITABLE = {findings: ['category', 'observation', 'diagnosis', 'details', 'severity', 'author', 'observedAt', 'phenology'],
   followups: ['text', 'items', 'category', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
-  visits: ['notes', 'condition', 'observationList', 'startedAt', 'technician'], photos: ['caption', 'category']};
+  visits: ['notes', 'startedAt', 'technician'], photos: ['caption', 'category']};
 /** Una visita se compara y se une por sus campos editables, no por el objeto que los contiene. */
 export const flat = (storeName, r) => storeName === 'visits' && r ? {...r, notes: r.general?.notes ?? '', technician: r.author?.name ?? ''} : r;
 export const unflat = (storeName, r) => { if (storeName !== 'visits') return r; const {notes, technician, ...v} = r; return {...v, general: {...v.general, notes}, author: {...v.author, name: technician}}; };
@@ -282,8 +263,8 @@ export async function saveEdit(storeName, base, mine, {reason = '', choice = nul
     if (!r.lost.length && !E.diffKeys(cur, r.value, keys).length) return raw === raw0 ? null : raw;
     const next = unflat(storeName, r.value);
     if (storeName === 'visits') {
-      const changed = E.diffKeys(raw, next, ['startedAt', 'general', 'condition', 'observationList', 'author']), closed = raw.status === 'cerrada';
-      const out = changed.length && (closed || settled(raw)) ? E.withRevision({...raw, revisions: next.revisions}, next, {by: by || next.author?.name || '', at, changed, reason, merge: !closed, extra: closed ? {afterClose: true} : {}}) : next;
+      const changed = E.diffKeys(raw, next, ['startedAt', 'general', 'author']), closed = raw.status === 'cerrada';
+      const out = changed.length && (closed || settled(raw)) ? E.withRevision({...raw, revisions: next.revisions}, next, {by: by || next.author?.name || '', at, changed, reason, extra: closed ? {afterClose: true} : {}}) : next;
       return E.assertFits(storeName, {...out, updatedAt: at, rev: (raw.rev || 0) + 1});
     }
     return E.assertFits(storeName, {...trace(storeName, raw, next, {by, reason, at}), updatedAt: at, rev: (raw.rev || 0) + 1});
@@ -419,8 +400,8 @@ const staleMove = () => Object.assign(Error('Algún registro cambió mientras re
 /* ---------- Eliminar y recuperar (F2.3) ----------
    Una operación, uno o muchos registros: todos o ninguno. Solo se escribe lo elegido; los relacionados no cambian. */
 export async function whoAmI() {
-  const [name, cfg, past] = await Promise.all([author(), store.getSetting('sync', null), store.getSetting('authorNames', [])]), user = cfg?.user || null;
-  return {signed: !!user?.id, admin: user?.role === 'admin', names: [name, user?.name, ...past].filter(Boolean), by: name || user?.name || ''};
+  const [name, cfg] = await Promise.all([author(), store.getSetting('sync', null)]), user = cfg?.user || null;
+  return {signed: !!user?.id, admin: user?.role === 'admin', names: [name, user?.name].filter(Boolean), by: name || user?.name || ''};
 }
 const uniqueKeys = items => [...new Map(items.map(i => [`${i.store}:${i.id}`, [i.store, i.id]])).values()];
 const staleTrash = () => Object.assign(Error('Algún registro cambió mientras lo revisabas. No se modificó nada: revisá de nuevo.'), {code: 'CONFLICT'});

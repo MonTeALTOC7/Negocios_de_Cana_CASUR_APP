@@ -278,7 +278,7 @@ export function putChecked(store, value, baseRev) {
  *  configuración personal. Las preferencias de pantalla (mapa, GPS, favoritos) y el identificador del dispositivo se conservan. */
 export const PERSONAL_STORES = ['visits', 'findings', 'followups', 'photos', 'documents', 'backups', 'outbox', 'syncState'];
 const GUARDED_STORES = new Set(PERSONAL_STORES);
-export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'authorNames', 'target', 'recentCats', 'localLock', 'removalAuth', 'docReplay', 'reactivated'];
+export const PERSONAL_SETTINGS = ['sync', 'deviceOwner', 'lastSyncAt', 'lastSyncError', 'author', 'target', 'recentCats', 'localLock', 'removalAuth', 'docReplay', 'reactivated'];
 /** Lee, en UNA transacción, todo lo que decide si los datos pueden retirarse. */
 async function snapshotIn(tx) {
   const names = [...PERSONAL_STORES, 'settings'], values = await Promise.all(names.map(n => req(tx.objectStore(n).getAll())));

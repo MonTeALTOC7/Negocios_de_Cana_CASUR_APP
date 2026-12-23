@@ -2,8 +2,8 @@
    Local-first: datos propios en IndexedDB «casur-visitas»; Maestro Central y GIS de solo lectura; sin nube. */
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {icon} from './icons.js';
-import {$, $$, esc, toast, confirmBox, releaseUrls, sheet, dropOldToast} from './ui.js';
-import {initNav, replaceUrl, beginView, stayOn, closeOverlays, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews, entry} from './nav.js';
+import {$, $$, esc, toast, confirmBox, releaseUrls, sheet} from './ui.js';
+import {initNav, replaceUrl, beginView, stayOn, closeOverlays, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews} from './nav.js';
 import {flushDrafts, pruneDrafts, paintAlert, unsavedText, forgetForms, NOT_SAVED} from './drafts.js';
 import * as store from './store.js';
 import {maestro, refreshMaestro} from './maestro.js';
@@ -19,9 +19,8 @@ import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 import {viewFollowupEdit} from './views-edit.js';
 import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
-import {initRecordActions} from './views-actions.js';
 
-export const VISITAS_VERSION = '1.15.0';
+export const VISITAS_VERSION = '1.15.1';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -67,13 +66,6 @@ async function updateBadge() {
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.title = `${n} vencido${n === 1 ? '' : 's'}`; }
 }
 
-/* ---------- Volver ----------
-   Las pantallas principales están en el menú; en las demás la cabecera ofrece «Volver», igual que el botón Atrás del
-   teléfono: a la pantalla anterior y como estaba. Si la app se abrió ahí mismo, a la sección a la que pertenece. */
-const ROOTS = new Set(['inicio', 'mapa', 'registrar', 'productores', 'gestion', 'evidencias', 'visitas', 'informes', 'datos']);
-const PARENT = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion?k=hallazgos', seguimiento: 'gestion?k=todos', editar: 'gestion?k=todos', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', solicitud: 'gestion?k=solicitud', atencion: 'gestion?k=atencion', papelera: 'datos', registrar: 'inicio'};
-function paintBack(name, params) { const b = $('#backBtn'); if (!b) return; const root = ROOTS.has(name) && !(name === 'registrar' && [...params.keys()].length); b.hidden = root; b.dataset.to = '#/' + (PARENT[name] || 'inicio'); document.body.classList.toggle('vc-has-back', !root); }
-document.addEventListener('click', e => { const b = e.target.closest?.('#backBtn'); if (!b) return; if (entry().vi > 0) history.back(); else location.hash = b.dataset.to; });   // un formulario empezado queda como borrador, igual que con Atrás
 /* ---------- Rutas ---------- */
 const go = hash => { replaceUrl(hash); state.again = true; };
 const ROUTES = {
@@ -97,17 +89,15 @@ async function route() {
     const stay = draft => { if (state.locking) return false; state.again = false; stayOn(state.shown || '#/inicio', draft); return true; };   // la vista y el formulario siguen intactos
     if (moved && !state.locking && here(failed).length) {
       if (!await confirmBox(NOT_SAVED + ' Si salís, lo escrito sigue disponible en Inicio solo mientras no cierres la app. ¿Salir de todos modos?', {ok: 'Salir', cancel: 'Quedarme'}) && stay(here(failed)[0].id)) return;
-    }
+    } else if (moved && here(saved).length) toast('Lo escrito quedó como borrador en Inicio');
     try { await view.flush?.(); } catch (e) {
       const leave = await confirmBox(`No se pudieron guardar los últimos cambios. ${!(e.copied ?? !store.unsavedDrafts().length) ? 'El teléfono tampoco permitió guardar una copia: si salís, se pierden.' : 'Quedó una copia de emergencia en este teléfono.'} ¿Salir de todos modos?`, {ok: 'Salir', cancel: 'Quedarme'});
       if (!leave && stay(null)) return;
     }
-    if (moved && here(saved).some(d => store.getDraft(d.id))) toast('Lo escrito quedó como borrador en Inicio');   // lo que la pantalla guardó al salir no es un borrador
     releaseUrls(); releaseView(); beginView(); state.shown = location.hash;
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
     const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', papelera: 'datos'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    paintBack(name, params); if (['nueva', 'editar', 'solicitud', 'atencion'].includes(name) || id === 'nuevo') dropOldToast();
     // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.
     const locked = !!(await store.getSetting('localLock', null).catch(() => null));
     document.body.toggleAttribute('data-locked', locked); state.locking = false; if (locked) forgetViews();
@@ -245,7 +235,7 @@ store.onExternalChange(msg => { if (msg?.type === 'locked') { lockScreen(); retu
 
 /* ---------- Arranque ---------- */
 async function boot() {
-  renderNav(); initNav(); initRecordActions();
+  renderNav(); initNav();
   $('#moreBtn')?.addEventListener('click', more);
   $('#gpsChip').addEventListener('click', () => { if (gps.state === 'apagado' || gps.state === 'sin-senal') startGps(); else location.hash = '#/mapa'; });
   document.addEventListener('visitas-offline', e => { const o = $('#vcOffline'); if (o) { o.hidden = false; o.textContent = e.detail.text; o.dataset.result = e.detail.result; } });

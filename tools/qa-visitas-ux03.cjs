@@ -123,7 +123,7 @@ async function seed() {
     });
 
     // ---------- Nueva visita: selector de suertes (49 de Pansaco) ----------
-    await page.goto(V + 'index.html#/nueva?finca=993&suerte=993%7C21', {waitUntil: 'load'}); await ready(page); await page.waitForSelector('[data-lotpick]');
+    await page.goto(V + 'index.html#/nueva?finca=993&suerte=993%7C21', {waitUntil: 'load'}); await ready(page); await page.click('[data-lots-show]'); await page.waitForSelector('[data-lotpick]');
     await check(`${label} · Selector de suertes: 49 suertes de Pansaco con estado, búsqueda, varias, todas y finca completa`, async () => {
       assert.equal(ids.pansacoLots, 49); assert.equal(await page.locator('[data-lotpick]').count(), 49);
       const st = await page.$$eval('.vc-lotpick__st', l => [...new Set(l.map(e => e.textContent))]); assert.ok(st.includes('Molienda') && st.length >= 3, 'estados: ' + st);
@@ -177,7 +177,7 @@ async function seed() {
     await check(`${label} · Sin conexión: reabren Registrar, mapa, nueva visita y evidencias`, async () => {
       await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
       await ctx.setOffline(true);
-      for (const [h, sel] of [['#/registrar', '.vc-catchip, .vc-op'], ['#/mapa?finca=993', '.vc-maplabel, [data-status]'], ['#/nueva?finca=993', '[data-lotpick]'], ['#/evidencias', '.vc-ph']]) {
+      for (const [h, sel] of [['#/registrar', '.vc-catchip, .vc-op'], ['#/mapa?finca=993', '.vc-maplabel, [data-status]'], ['#/nueva?finca=993', '[data-lots-show]'], ['#/evidencias', '.vc-ph']]) {
         await page.goto(V + 'index.html' + h, {waitUntil: 'load'}); await ready(page); await page.waitForSelector(sel, {timeout: 20000});
       }
       await ctx.setOffline(false);

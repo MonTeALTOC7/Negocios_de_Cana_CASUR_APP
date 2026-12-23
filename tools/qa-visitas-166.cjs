@@ -162,7 +162,7 @@ const setVisible = (p, visible) => p.evaluate(v => { Object.defineProperty(docum
     // 4 · Guardar: persiste tras recargar; el borrador se descarta.
     if (run('4')) await check('4 · guardar el borrador: persiste tras recargar', async () => {
       const draft = await editA(); await A.click('[data-save-cfg]');
-      await A.waitForFunction(n => import(new URL('js/store.js', location.href).href).then(s => s.getSetting('author', '')).then(v => v === n), draft.name);
+      for (let i = 0; i < 50 && (await saved()).author !== draft.name; i++) await sleep(100);   // waitForFunction no espera promesas
       const now = await saved(); assert.deepEqual(now, {author: draft.name, favorites: draft.favs.slice(0, 8), gpsAuto: false});
       await A.reload(); await ready(A);
       assert.equal(await A.locator('[data-author]').inputValue(), draft.name);

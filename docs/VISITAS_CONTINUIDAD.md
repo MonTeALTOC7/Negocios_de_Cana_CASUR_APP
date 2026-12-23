@@ -23,6 +23,9 @@ repositorio.
 > corrección de los conflictos con registros eliminados. Condiciones, pruebas, riesgos y reversión:
 > `docs/VISITAS_UX05_PUBLICACION.md`.
 >
+> **Siguiente entrega (23-Dic-2026):** App 1.8.0 · Visitas **1.15.0**, acciones donde aparece cada registro y visitas sin
+> hallazgos: `docs/VISITAS_UX05_1_15.md`.
+>
 > **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
 > `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
 > eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.

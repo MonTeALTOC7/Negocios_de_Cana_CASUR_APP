@@ -226,7 +226,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     const c2 = await browser.newContext(mobile({permissions: []})); const p2 = await c2.newPage(); p2.on('pageerror', e => errors.push(String(e?.message ?? e)));
     await p2.goto(V + '#/nueva'); await ready(p2);
     await p2.click('[data-change]'); await p2.fill('.vc-sheet [data-q]', 'Amayo'); await p2.click('.vc-sheet [data-farm="7"]'); await p2.click('.vc-sheet [data-lot="7|01"]');
-    await p2.check('[data-lot][value="7|04"]', {force: true});
+    await p2.click('[data-lots-show]'); await p2.check('[data-lot][value="7|04"]', {force: true});
     await p2.fill('[data-when]', '2026-11-20T08:30'); await shot(p2, '13-nueva-visita-manual');
     await p2.click('[data-create]'); await p2.waitForURL(/#\/visita\//);
     const v = await db(p2, s => s.all('visits').then(l => l[0]));

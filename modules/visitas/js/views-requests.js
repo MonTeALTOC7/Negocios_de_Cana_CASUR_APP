@@ -12,7 +12,7 @@ import {maestro} from './maestro.js';
 import {ACTIVE_REQUEST_TYPES, requestType, UNITS, PRIORITY, MEDIUMS, category} from './catalog.js';
 import {SIAGRI_PRODUCTS, SIAGRI_LABORS, SIAGRI_SOURCE} from './catalog-siagri.js';
 import {mount, chooseTarget, lotNum, confirmPlace, contextOf, placeQuery} from './views-main.js';
-import {replaceUrl, finishTo} from './nav.js';
+import {replaceUrl, finishTo, backFromView} from './nav.js';
 import {once, openDraft, draftNote, bindDraftNote, cancelForm} from './drafts.js';
 import {agroContextHtml, kindTag} from './components.js';
 import {longText} from './texts.js';
@@ -103,7 +103,7 @@ export const savedToast = (text, id, ctx) => toast(text, originOf(ctx) ? {action
 
 /* ---------- Nueva solicitud ---------- */
 export async function viewRequestNew(params, moved) {
-  const ctx = await originContext(params, {title: 'Solicitud: productor y suerte'}); if (!ctx) { history.back(); return; }
+  const ctx = await originContext(params, {title: 'Solicitud: productor y suerte'}); if (!ctx) { backFromView(); return; }
   const {finding, visit, attention, producer} = ctx, recs = await lotsOf(producer.code);
   const visits = (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12);
   const preType = params.get('tipo') && requestType(params.get('tipo')).id === params.get('tipo') ? params.get('tipo') : 'fertilizantes';
@@ -174,7 +174,7 @@ export async function viewRequestNew(params, moved) {
 
 /* ---------- Nueva atención al productor ---------- */
 export async function viewAttentionNew(params, moved) {
-  const ctx = await originContext(params, {allowGeneral: true, title: 'Atención: productor (o general)'}); if (!ctx) { history.back(); return; }
+  const ctx = await originContext(params, {allowGeneral: true, title: 'Atención: productor (o general)'}); if (!ctx) { backFromView(); return; }
   const {visit, finding, producer} = ctx, recs = await lotsOf(producer?.code);
   const visits = producer ? (await M.everything()).visits.filter(v => v.producer?.code === producer.code).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 12) : [];
   const sel = recs.filter(r => ctx.lotKeys.includes(r.key));

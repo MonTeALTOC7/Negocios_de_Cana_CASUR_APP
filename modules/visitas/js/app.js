@@ -3,7 +3,7 @@
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {icon} from './icons.js';
 import {$, $$, esc, toast, confirmBox, releaseUrls, sheet, dropOldToast} from './ui.js';
-import {initNav, replaceUrl, beginView, stayOn, closeOverlays, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews, entry} from './nav.js';
+import {initNav, replaceUrl, beginView, stayOn, closeOverlays, beginRepaint, isRepaint, endRoute, releaseView, savedScroll, forgetViews, entry, isSkipping} from './nav.js';
 import {flushDrafts, pruneDrafts, paintAlert, unsavedText, forgetForms, NOT_SAVED} from './drafts.js';
 import * as store from './store.js';
 import {maestro, refreshMaestro} from './maestro.js';
@@ -131,7 +131,7 @@ async function route() {
     void updateBadge();
   } finally { state.routing = false; endRoute(); if (state.again) { state.again = false; void route(); } }
 }
-window.addEventListener('hashchange', () => { state.keepScroll = false; void route(); });
+window.addEventListener('hashchange', () => { if (isSkipping()) return; state.keepScroll = false; void route(); });
 // Repintado tras una acción (views-main.js `refresh`): pasa por la misma cola, así nunca pisa una navegación posterior.
 window.addEventListener('casur-visitas:refresh', e => { state.keepScroll = true; beginRepaint(); route().finally(() => e.detail?.()); });
 

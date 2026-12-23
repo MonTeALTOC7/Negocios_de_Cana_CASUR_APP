@@ -120,7 +120,7 @@ async function seed() {
       const s = await page.locator('[data-vsec="seguimientos"]').innerText(); assert.match(s, /Urea|compuerta/);
       const act = page.locator('[data-visit-actions]'); assert.ok(await act.isVisible(), 'acciones principales no visibles');
       assert.ok(await page.locator('[data-visit-actions] [data-reg]').isVisible());
-      assert.match(await page.locator('[data-vsec="observaciones"]').innerText(), /buen desarrollo/);
+      assert.match(await page.locator('[data-vsec="observaciones"] [data-g="notes"]').inputValue(), /buen desarrollo/); assert.ok(await page.locator('[data-g="notes"]').isVisible());
       await noOverflow('Ficha de visita');
     });
     await check(`${label} · Ficha de visita: guardar la observación general (manual) y finalizar`, async () => {

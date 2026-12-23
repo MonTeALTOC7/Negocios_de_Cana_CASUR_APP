@@ -110,6 +110,7 @@ async function simultaneo(browser, T) {
 const PORTS = Number(process.env.QA_PORTS || 0);   // permite medir varias versiones a la vez
 /* D) ¿Puede un equipo ANTIGUO reactivar una foto eliminada desde el nuevo? Mide cada camino y lo informa; no supone el resultado. */
 async function reactivar(browser, T) {
+  if (/^1\.(1[5-9]|[2-9]\d)\.|^1\.14\.[1-9]/.test(OLD)) return void console.log(`D · no aplica: ${OLD} ya exige decidir (se mide contra 1.14.0 y anteriores)`);
   let treeO = T.old; const SO = await serve(() => treeO), SN = await serve(() => T.neu), {startStack} = await import(path.join(repo, 'infra/visitas/dev/stack.mjs')), S = await startStack({produccion: process.env.QA_SCHEMA === 'produccion', pgPort: 54371 + PORTS, apiPort: 54372 + PORTS, workerPort: 4671 + PORTS, origins: [SO.origin, SN.origin]});
   const device = async srv => { const ctx = await browser.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'}), p = await ctx.newPage(); p.setDefaultTimeout(20000); await p.goto(srv.url); await ready(p); return p; };
   const enter = p => run(p, async (imp, [u, e, c]) => { await (await imp('store.js')).setSetting('author', 'QA'); await (await imp('sync.js')).login(u, e, c); }, [S.workerUrl, S.users.tecnicoA.email, S.users.tecnicoA.password]);

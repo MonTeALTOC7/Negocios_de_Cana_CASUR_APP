@@ -23,7 +23,7 @@ import {normalizeOptions, evidenceCascade, EVIDENCE_LEVELS} from './report-engin
 import {labeledPhoto, labelVariant} from './labels.js';
 import * as D from './documents.js';
 import * as DM from './dossier-metrics.js';
-import {replaceUrl, keepView, recallView, finishTo, leaveTo} from './nav.js';
+import {replaceUrl, keepView, recallView, finishTo, leaveTo, backFromView} from './nav.js';
 import {once, openDraft, draftNote, bindDraftNote, cancelForm, stateGuard} from './drafts.js';
 import {openLocation, saveWithCompare, compareBox, nameOf} from './views-edit.js';
 import {longText, isLong} from './texts.js';
@@ -262,7 +262,7 @@ export async function viewFollowupNew(params, moved) {
   if (!producer) {
     const t = await M.resolveTarget({context: contextOf(params)}).catch(() => ({}));
     let c = t.farmCode ? {farmCode: t.farmCode, lotKey: t.lotKey} : await chooseTarget({title: `${KIND[kind].label}: productor y suerte`});
-    if (!c?.farmCode) { history.back(); return; }
+    if (!c?.farmCode) { backFromView(); return; }
     if (t.source !== 'gps') explicit = {farmCode: c.farmCode, lotKey: c.lotKey};
     freezeTarget(params, c);
     const ctx = await M.contextFor(c.farmCode, c.lotKey); producer = ctx.producer; lotPre = ctx.lotKey;
@@ -809,7 +809,7 @@ export async function viewData() {
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
       const name = $('[data-author]', el).value, auto = $('[data-gpsauto]', el).checked, favs = $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8);   // se lee todo antes de guardar
-      await store.setSetting('gpsAuto', auto); await store.setSetting('favorites', favs); await M.setAuthor(name); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
+      await M.setAuthor(name, {gpsAuto: auto, favorites: favs}); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
     }
     if (t.matches('[data-persist]')) { const ok = await store.requestPersistence(); toast(ok ? 'Almacenamiento persistente concedido' : 'El navegador no lo concedió; seguí exportando respaldos'); await viewData(); }
     if (t.matches('[data-backup]')) {

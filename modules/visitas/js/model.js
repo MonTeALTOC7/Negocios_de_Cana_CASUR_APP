@@ -85,10 +85,10 @@ export async function lastAttended() {
 /* ---------- Visitas ---------- */
 export async function author() { return store.getSetting('author', ''); }
 /** Cambia el nombre del técnico en este teléfono. El anterior se recuerda: lo que registró con él sigue siendo suyo. */
-export async function setAuthor(name) {
+export async function setAuthor(name, more = {}) {   // `more`: otros ajustes, guardados en la misma operación
   const old = await author(), next = String(name || '').trim(), past = await store.getSetting('authorNames', []);
-  if (old && old !== next && !past.includes(old)) await store.setSetting('authorNames', [...past, old].slice(-10));
-  await store.setSetting('author', next);
+  const at = nowIso(), set = {...more, ...(old && old !== next && !past.includes(old) ? {authorNames: [...past, old].slice(-10)} : {}), author: next};
+  await store.putMany(Object.entries(set).map(([key, value]) => ['settings', {key, value, updatedAt: at}]));
 }
 export async function openVisits() { return (await store.all('visits')).filter(v => v.status === 'abierta' && !v.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }
 /** Crea una visita (manual, retrospectiva o desde la detección GPS). La instantánea del Maestro se toma ahora. */

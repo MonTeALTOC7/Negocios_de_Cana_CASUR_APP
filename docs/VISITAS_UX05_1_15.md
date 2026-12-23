@@ -39,6 +39,8 @@ conserva al editar.
 - **Volver** aparece en las pantallas interiores y hace lo mismo que Atrás del teléfono.
 - Lo que se registra dentro de una visita, un hallazgo o una atención regresa a esa pantalla.
 - Después de guardar, Atrás no abre otra vez el formulario: se evitan duplicados.
+- En un teléfono lento, tocar Volver y otra sección enseguida podía devolver a la pantalla anterior (ya pasaba en 1.14.1).
+  Ahora manda el último toque.
 - Al abrir un formulario se retira el aviso anterior, que podía tapar el botón Guardar.
 - En un registro suelto se puede cambiar la finca o la suerte sin perder lo escrito.
 

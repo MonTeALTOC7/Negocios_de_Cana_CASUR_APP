@@ -25,6 +25,15 @@ function prune() { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].host
 export const overlayCount = () => stack.length;
 export function closeOverlays(keep = 0) { let n = 0; prune(); while (stack.length > keep) { const top = stack[stack.length - 1]; try { top.close(); } catch { /* aislada */ } const i = stack.indexOf(top); if (i >= 0) stack.splice(i, 1); n++; } return n; }
 
+/* Mientras se salta una entrada muerta no se abre su pantalla: abrirla mostraba (y cerraba) su hoja de elegir finca, y ese
+   cierre retrocedía una vez más, deshaciendo lo que la persona tocara enseguida. */
+let skipping = 0;
+export const isSkipping = () => !!skipping;
+function skipBack() { clearTimeout(skipping); skipping = setTimeout(landed, 500); history.back(); }   // si no hay a dónde volver, se muestra esta misma
+function landed() { clearTimeout(skipping); skipping = 0; setTimeout(() => { if (viewUrl !== null && location.hash !== viewUrl && !skipping) dispatchEvent(new HashChangeEvent('hashchange')); }, 60); }
+/** La pantalla se cancela sola (p. ej. no se eligió finca): retrocede solo si sigue siendo la que está a la vista. */
+export function backFromView() { if (viewUrl === null || location.hash === viewUrl) history.back(); }
+
 let viewUrl = null;   // dirección de la pantalla que se está mostrando (o cargando)
 export function beginView() { viewUrl = location.hash; }
 /** Cambia la dirección de la entrada actual sin navegar (conserva el orden y evita volver a una base que ya no existe).
@@ -63,6 +72,7 @@ export const isReturn = () => dir <= 0;
 export const isRepaint = () => repainting;
 
 function arrive(state) {
+  if (skipping) landed();
   if (state?.vi === undefined) {            // navegación nueva (enlace o cambio de dirección)
     captureView(); forget(cur.vi + 1);
     cur = {vi: cur.vi + 1, ov: 0}; dir = 1; history.replaceState(cur, ''); closeOverlays(); return;
@@ -73,7 +83,7 @@ function arrive(state) {
   cur = {...state}; dir = back ? -1 : 0;     // Adelante también es volver a una pantalla ya abierta
   if (back && (prev.ov || prev.skip)) {
     const closed = prev.ov ? closeOverlays(state.ov || 0) : 0;
-    if (!closed) history.back();            // entrada muerta: se salta
+    if (!closed) skipBack();                // entrada muerta: se salta
     return;
   }
   closeOverlays(state.ov || 0);

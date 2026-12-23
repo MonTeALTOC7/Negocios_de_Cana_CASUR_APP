@@ -13,7 +13,9 @@ import {viewRequestNew, viewAttentionNew, freezeTarget, placeConfirmed, changeBt
 import {supportsHtml, bindSupports} from './views-supports.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, followupCard, visitRow, stateChip, planHtml, bindPlan, agroContextHtml, kindTag, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
-import {BACKUP_STATES, backupStateOf, refreshBackupIndex} from './photos.js';
+import {BACKUP_STATES, atRisk, backupStateOf, refreshBackupIndex} from './photos.js';
+import {copyNote, exportOriginals, riskNote} from './views-cloud.js';
+import {f4Active} from './formats.js';
 import * as SY from './sync.js';
 import {AVAILABILITY} from './photo-file.js';
 import {buildBackup, markExported, verifyBackupFiles, restoreBackup, partLimitBytes, fileDate} from './backup.js';
@@ -553,7 +555,7 @@ export async function viewReport(kind, arg, params = new URLSearchParams()) {
   }
   const seg = (name, items, cur) => `<div class="vc-seg" role="group" aria-label="${esc(name)}">${items.map(([v, l]) => `<button type="button" data-opt="${esc(name)}" data-val="${v}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
   const toolbar = o => `<div class="vc-report-opts vc-no-print" data-opts>${seg('color', [['color', 'Color'], ['gris', 'Escala de grises']], o.color)}${seg('chrono', [['asc', 'Cronología ↑'], ['desc', 'Cronología ↓']], o.chrono)}${seg('photos', [['true', 'Con fotos'], ['false', 'Sin fotos']], o.photos)}${seg('map', [['true', 'Con mapa'], ['false', 'Sin mapa']], o.map)}${kind === 'productor' ? seg('detail', [['detallado', 'Detallado'], ['resumido', 'Resumido']], o.detail) : ''}</div>`;
-  const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div><div data-toolbar></div><div class="vc-report-wrap" data-report></div>`);
+  const el = mount(`<div class="vc-row-actions vc-no-print" style="margin:0"><button class="vc-btn" type="button" onclick="history.back()">${icon('back')}Volver</button><button class="vc-btn vc-btn--primary" type="button" data-print>${icon('print')}Imprimir o guardar PDF</button></div>${copyNote([...(input.photos || []), ...(input.followPhotos || []), ...(input.photo ? [input.photo] : [])])}<div data-toolbar></div><div class="vc-report-wrap" data-report></div>`);
   const paint = () => { const o = reportOptions(); $('[data-toolbar]', el).innerHTML = toolbar(o) + (extraBar ? extraBar() : ''); $('[data-report]', el).innerHTML = renderReport(build, {goneVisits: data.goneVisits, ...input}, o); };
   if (extraBar) el.addEventListener('change', e => { if (extraBar.change(e)) { recompute(); paint(); } });
   paint();
@@ -610,7 +612,7 @@ function unavailableHtml(sum) {
 function syncLiveHtml(sum) {
   const cell = (k, label, n, tone = '') => `<div class="${n && tone ? 'is-' + tone : ''}"><dt>${label}</dt><dd data-sync-n="${k}">${n}</dd></div>`;
   return `<dl class="vc-agro vc-syncgrid">${cell('records', 'Registros pendientes', sum.pendingRecords, 'warn')}${cell('photos', 'Fotos pendientes', sum.pendingPhotos, 'warn')}${cell('errors', 'Con error', sum.errors, 'err')}${cell('conflicts', 'Conflictos', sum.conflicts.length, 'err')}
-      ${cell('missing', 'Originales por descargar', sum.missingOriginals, 'warn')}${cell('synced', 'Sincronizados', sum.synced)}</dl>
+      ${sum.heldPhotos ? cell('held', 'Fotos solo en este teléfono', sum.heldPhotos) : ''}${cell('missing', 'Originales por descargar', sum.missingOriginals, 'warn')}${cell('synced', 'Sincronizados', sum.synced)}</dl>
     ${unavailableHtml(sum)}
     <p class="vc-muted vc-small" data-sync-last>Última sincronización: ${sum.lastSyncAt ? fdt(sum.lastSyncAt) : 'todavía no'}${sum.running ? ' · <strong>sincronizando ahora…</strong>' : ''}${sum.online ? '' : ' · sin conexión'} · automática al guardar, al recuperar la conexión y cada minuto.</p>
     ${quotaNotes(sum)}
@@ -759,7 +761,7 @@ export async function viewData() {
       <p class="vc-muted">${storage.persisted ? 'Almacenamiento persistente concedido: el navegador no borrará estos datos por falta de espacio.' : 'Sin almacenamiento persistente: exportá respaldos con frecuencia.'}</p>
       ${storage.persisted ? '' : `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-persist>Solicitar almacenamiento persistente</button></div>`}
       <dl class="vc-agro" style="margin-top:10px" data-backup-counts>${backupCountsHtml(photos)}</dl>
-      <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
+      <p class="vc-muted vc-small" style="margin-top:8px">Las fotos nunca se borran automáticamente, aunque tengan respaldo confirmado. ${sum.configured ? f4Active() ? 'Con la sesión activa, de cada foto nueva se sube solo lo que elijas (miniatura, copia u original); las anteriores se envían como siempre. Los originales solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Con la sesión activa, los originales se envían al almacenamiento privado del servidor de Visitas; solo se retiran del teléfono al cerrar sesión, ya confirmados.' : 'Sin sesión no se envían a ningún servidor.'}</p></section>
     <section class="vc-card" data-docs-data><div class="vc-card__head"><h2>${icon('folder')}Documentos en este equipo</h2><span class="vc-muted vc-small">${visibleDocs.length}</span></div>
       <dl class="vc-agro"><div><dt>Copia verificada</dt><dd data-docn="local">${dsum.local}</dd></div><div><dt>Sin verificar</dt><dd data-docn="unverified">${dsum.unverified}</dd></div><div><dt>No encontrados o dañados</dt><dd data-docn="missing">${dsum.missing}</dd></div>
         <div><dt>Solo ficha o miniatura</dt><dd data-docn="ficha">${dsum.fichaOnly}</dd></div><div><dt>Respaldo comprobado</dt><dd data-docn="zip">${dsum.inBackup}</dd></div><div><dt>En cuarentena</dt><dd data-docn="review">${quarantine.length}</dd></div></dl>
@@ -778,6 +780,7 @@ export async function viewData() {
       <p>Pendiente: <span data-backup-pending>${fmb(pendingOf(photos))}</span> · partes de hasta ${fmb(partLimitBytes())} según la memoria de este teléfono. Incluye fotos, fichas y copias de documentos.</p>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-backup="pending">${icon('download')}Exportar pendientes</button><button class="vc-btn" type="button" data-backup="all">Exportar todo</button></div>
       <p class="vc-muted vc-small" style="margin-top:6px">Guardá los archivos en la computadora o en OneDrive empresarial y después <strong>comprobalos</strong>: elegí de nuevo los archivos guardados para verificar cada ficha y copia (SHA-256). Un respaldo generado no protege nada hasta comprobarlo.</p>
+      ${riskNote(photos.filter(p => !p.deletedAt && atRisk(p)), {action: true})}
       ${backupList(backups)}
       <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
@@ -816,6 +819,7 @@ export async function viewData() {
       catch (err) { toast(err.message, {kind: 'error'}); await viewData(); }
       return; }
     const rec = e.target.closest('[data-doc-recover]'); if (rec) { try { await D.recoverDocument(rec.dataset.docRecover); toast('Documento recuperado (queda registrada la evidencia)'); await viewData(); } catch (err) { toast(err.message, {kind: 'error'}); } return; }
+    const xr = e.target.closest('[data-export-risk]'); if (xr) { await once('exportar', async () => { try { if (await exportOriginals((await store.all('photos')).filter(p => !p.deletedAt && atRisk(p)).map(p => p.id))) await viewData(); } catch (err) { toast('No se pudo exportar: ' + err.message, {kind: 'error'}); } }, xr); return; }
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
       const name = $('[data-author]', el).value, auto = $('[data-gpsauto]', el).checked, favs = $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8), c = readCfg(el);   // se lee todo antes de guardar

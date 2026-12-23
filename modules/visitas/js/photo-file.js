@@ -5,7 +5,10 @@
      FUTURA (F3/F4)         sha256 = huella del ARCHIVO REMOTO (una copia optimizada) y `originalSha256` = huella del
                             original, que puede estar solo en el teléfono que tomó la foto. `cloudPolicy: 'local'`:
                             por decisión del usuario no hay archivo remoto (la ficha puede venir sin `sha256`).
-   ESTA VERSIÓN SOLO LEE los formatos futuros: ninguna ruta los escribe (formats.js los mantiene apagados).
+   F4 (1.19.0): solo cloud.js los escribe, solo en fotos NUEVAS y solo con el control de activación encendido (formats.js).
+     `cloudPolicy: 'local'` + `sha256` = foto retenida: nadie decidió subirla; no entra en la cola (isHeld).
+     `cloudPolicy: 'mini' | 'copia'`: `sha256` es la huella de ese archivo y `originalSha256` la del original.
+     `cloudPolicy: 'original'`: se subió el original por decisión expresa; `sha256` es su huella, como en las históricas.
 
    Regla de oro: la huella con la que se comprueba un archivo es la de SUS bytes. Un original local nunca se sube, se
    declara ni se descarta bajo la huella de otro archivo. */
@@ -21,6 +24,55 @@ export const originalSize = p => p?.originalSize ?? p?.size ?? null;
 export const canUpload = p => !!p?.blob && !!remoteSha(p) && localFileSha(p) === remoteSha(p);
 /** ¿El original de este teléfono no tiene copia idéntica en la nube? Retirarlo sin respaldo lo perdería. */
 export const isOnlyHere = p => !!p?.blob && localFileSha(p) !== remoteSha(p);
+
+/* ---------- F4 · Qué hay en la nube, por decisión de la persona ---------- */
+export const MAX_COPY = 2000000;   // bytes, límite de la copia optimizada
+/** Foto creada con F4: su archivo no se sube solo. Las anteriores no llevan `cloudPolicy` y siguen como siempre. */
+export const isManaged = p => ['local', 'mini', 'copia', 'original'].includes(p?.cloudPolicy) && !!p.sha256;
+/** Retenida: nadie eligió subirla. Ni el archivo ni la ficha salen del teléfono. */
+export const isHeld = p => isLocalOnly(p) && !!p.sha256;
+/** Archivo que la ficha declara en la nube: null · 'mini' · 'copia' · 'original'. */
+export const cloudKind = p => !remoteSha(p) ? null : !p.originalSha256 || p.originalSha256 === p.sha256 ? 'original' : p.cloudPolicy === 'mini' ? 'mini' : 'copia';
+export const RANK = {mini: 1, copia: 2, original: 3};
+export const cloudRank = p => RANK[p === null || typeof p === 'string' ? p : cloudKind(p)] || 0;
+/** ¿Los bytes de este teléfono son el original? (no una copia descargada). */
+export const hasOriginal = p => !!p?.blob && localFileSha(p) === originalSha(p);
+export const hasOnlyCopy = p => !!p?.blob && !hasOriginal(p);
+/** Copia descargada que ya no es el archivo de la nube (allá hay uno mejor). Un ORIGINAL local nunca lo es. */
+export const isStaleCopy = p => hasOnlyCopy(p) && !!remoteSha(p) && localFileSha(p) !== remoteSha(p);
+/** Guarda en una copia descargada el archivo nuevo. Devuelve null si pisaría un original. */
+export function withDownloaded(cur, blob, sha) {
+  if (!cur || remoteSha(cur) !== sha || (cur.blob && !isStaleCopy(cur))) return null;
+  const {blobSha, ...rest} = cur;
+  return {...rest, blob, ...(sha !== originalSha(cur) ? {blobSha: sha} : {})};
+}
+export const CLOUD_STATES = {
+  'solo-local': {label: 'Solo en este teléfono', short: 'Solo local'},
+  pendiente: {label: 'Pendiente de subir', short: 'Pendiente'},
+  mini: {label: 'Miniatura sincronizada', short: 'Miniatura en la nube', tag: 'Miniatura'},
+  copia: {label: 'Copia optimizada sincronizada', short: 'Copia en la nube', tag: 'Copia'},
+  original: {label: 'Original respaldado en la nube', short: 'Original en la nube', tag: 'Original'},
+};
+/** Estado de una foto respecto de la nube. `sync`: estado remoto · `queue`: entrada de la cola. Solo cuenta lo que el servidor
+ *  confirmó: una elección sin confirmar es «pendiente». → {state, issue, was: archivo anterior que sigue en la nube, dirty} */
+export function cloudState(p, sync = null, queue = null) {
+  if (isLocalOnly(p) || !remoteSha(p)) return {state: 'solo-local', issue: null, was: null, dirty: false};
+  const sha = remoteSha(p), known = Number.isInteger(sync?.remoteRev), at = sync?.cloud?.sha || null;
+  // Sin la anotación de F4 (fotos anteriores): el servidor solo acepta la ficha si ya verificó ese archivo.
+  const ok = known && (at ? at === sha : sync.blob === sha || (sync.status === 'sincronizado' && !queue));
+  const issue = queue && ['error', 'conflicto'].includes(queue.status) ? queue.status : null;
+  return ok ? {state: cloudKind(p), issue, was: null, dirty: !!queue} : {state: 'pendiente', issue, was: known && at && at !== sha ? sync.cloud.kind : null, dirty: false};
+}
+/** Original que existe solo en este teléfono: ni en la nube ni en un respaldo comprobado (`backup`: photoBackupState). */
+export const originalAtRisk = (p, st, backup) => hasOriginal(p) && !p.deletedAt && st.state !== 'original' && backup !== 'confirmada';
+/* La elección de archivo viaja como un grupo: nunca se mezclan huellas de dos versiones. */
+export const FILE_FIELDS = ['sha256', 'originalSha256', 'originalSize', 'cloudPolicy', 'cloudSize', 'cloudAt'];
+export const fileGroup = p => Object.fromEntries(FILE_FIELDS.filter(k => p?.[k] !== undefined).map(k => [k, p[k]]));
+/** Conflicto entre dos equipos: gana el archivo de más calidad; a igual calidad, el del servidor. Nunca se degrada. */
+export function mergeFile(record, mine, theirs) {
+  const out = {...record}; for (const k of FILE_FIELDS) delete out[k];
+  return {...out, ...fileGroup(cloudRank(mine) > cloudRank(theirs) && originalSha(mine) === originalSha(theirs) ? mine : theirs)};
+}
 
 /** Une la ficha recibida con el archivo local. El archivo y la miniatura de este teléfono NUNCA se descartan: si la
  *  ficha pasó a describir otro archivo remoto, los bytes locales conservan su propia huella en `blobSha`. */
@@ -56,7 +108,7 @@ export function downloadFailure(prev, outcome, {sha, epoch = null, now = Date.no
 }
 /** ¿Corresponde intentar la descarga ahora? */
 export function shouldDownload(p, dl, {epoch = null, now = Date.now()} = {}) {
-  if (!p || p.blob || p.deletedAt || !remoteSha(p) || p.unavailable) return false;
+  if (!p || (p.blob && !isStaleCopy(p)) || p.deletedAt || !remoteSha(p) || p.unavailable) return false;
   if (!dl || dl.sha !== remoteSha(p) || dl.epoch !== epoch) return true;   // otro archivo u otra sesión: se empieza de nuevo
   return dl.nextAt !== null && dl.nextAt <= now;
 }

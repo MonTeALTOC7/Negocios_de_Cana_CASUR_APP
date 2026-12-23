@@ -13,6 +13,7 @@ import {labelFor} from './label-source.js';
 import {photoName} from './views-label.js';
 import {MAX_PHOTOS, applyOptions, blockTitle, changedSince, fichaContent, fichaName, lastCommunication, messageText, recText, signatureLines} from './ficha-data.js';
 import {buildFicha, paintPage} from './ficha.js';
+import {copyNote, originalsFirst} from './views-cloud.js';
 
 const kb = n => n >= 1048576 ? `${(n / 1048576).toLocaleString('es-NI', {maximumFractionDigits: 1})} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 export const VIAS = ['WhatsApp', 'En persona', 'Llamada', 'Otro medio'];
@@ -42,6 +43,8 @@ export async function openShare(target, {after = null} = {}) {
   const visit = target.store === 'visits' ? base : base.visitId ? data.visits.find(v => v.id === base.visitId) || null : null;
   const recordOf = key => key ? (visit && M.recordOf(visit, key)) || reader?.byKey(key) || null : null;
   const content = fichaContent({[{findings: 'finding', followups: 'followup', visits: 'visit'}[target.store]]: base}, data, {recordOf});
+  const use = await originalsFirst(content.blocks.flatMap(b => b.photos), {what: 'Enviar'}); if (!use) return;
+  const byId = new Map(use.map(p => [p.id, p])); for (const b of content.blocks) b.photos = b.photos.filter(p => byId.has(p.id)).map(p => byId.get(p.id));
   const photos = content.blocks.flatMap(b => b.photos), opts = {diagnostico: true, cultivo: false, mapa: false, noPhotos: new Set(content.blocks.flatMap(b => b.photos.slice(MAX_PHOTOS).map(p => p.id))), noRecs: new Set()};
   let mode = 'ficha', ready = null, turn = 0, timer = null, alive = true, edited = false, urls = [];
   const lines = signatureLines(sign, author), has = {diagnostico: content.blocks.some(b => b.texts.some(t => t.id === 'diagnostico' && t.text)), cultivo: content.blocks.some(b => b.record), mapa: !!reader && !!content.producer?.code};
@@ -49,7 +52,7 @@ export async function openShare(target, {after = null} = {}) {
   for (const p of photos) urls.push([p.id, URL.createObjectURL(p.thumb || p.blob)]);
   const s = sheet(`<div class="vc-share" data-share-screen>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Qué se comparte">${MODES.filter(([id]) => photos.length || !['fotos', 'ambas'].includes(id)).map(([id, l]) => `<button type="button" data-mode="${id}" aria-pressed="${id === mode}">${l}</button>`).join('')}</div>
-      <div class="vc-share__pages" data-pages aria-label="Vista previa de la ficha"></div><p class="vc-note vc-note--warn" data-share-warn hidden></p>
+      ${copyNote(photos)}<div class="vc-share__pages" data-pages aria-label="Vista previa de la ficha"></div><p class="vc-note vc-note--warn" data-share-warn hidden></p>
       ${content.recs.length > 1 ? `<fieldset class="vc-lab__recs"><legend class="vc-label">Recomendaciones que lleva</legend>${content.recs.map(r => `<label class="vc-check"><input type="checkbox" data-rec-on="${esc(r.id)}" checked><span>${esc(r.text)}</span></label>`).join('')}</fieldset>` : ''}
       ${photos.length ? `<p class="vc-label">Fotos${content.blocks.length > 1 ? ` (hasta ${MAX_PHOTOS} por registro)` : ` (hasta ${MAX_PHOTOS})`}</p><div class="vc-share__photos">${photos.map((p, i) => `<label><input type="checkbox" data-photo-on="${esc(p.id)}" ${opts.noPhotos.has(p.id) ? '' : 'checked'} aria-label="Foto ${i + 1}"><img alt="" src="${urls[i][1]}"></label>`).join('')}</div>` : ''}
       <div class="vc-lab__data" role="group" aria-label="Datos de la ficha">${[['diagnostico', 'Diagnóstico'], ['cultivo', 'Datos del cultivo'], ['mapa', 'Mapa de la finca']].filter(([k]) => has[k]).map(([k, l]) => `<label class="vc-lab__item"><input type="checkbox" data-opt="${k}" ${opts[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>

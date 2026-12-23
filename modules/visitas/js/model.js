@@ -14,6 +14,7 @@ import {gps, latestFix, reliableLot} from './geo.js';
 import {phenology} from './agro.js';
 import {STATES, category} from './catalog.js';
 import * as R from './rules.js';
+import {communication} from './ficha-data.js';
 import * as E from './edits.js';
 import * as T from './trash.js';
 import {compactHistory} from './annotations.js';
@@ -238,6 +239,16 @@ export async function quickFinding(categoryId, {visitId = null, id = null, targe
 
 /* ---------- Recomendaciones, solicitudes, compromisos ---------- */
 /** El contexto sale, en este orden, del hallazgo, de la visita o del productor/suerte indicados (`context`). */
+/** Constancia de comunicación (F3.3): fecha, medio, quién y la versión exacta que recibió el productor. No cambia el estado de
+ *  la recomendación ni su texto. `recs`: [{id, text}] tal como se comunicaron. */
+export async function recordCommunication(recs, via) {
+  const by = await author(), at = nowIso();
+  for (const r of recs) await alter('followups', r.id, cur => {
+    if (!cur) throw Error('La recomendación ya no está en este teléfono.');
+    return E.assertFits('followups', {...cur, communications: [...(cur.communications || []), communication({at, by, id: store.newId('com'), rev: cur.rev || 0, text: r.text, via})],
+      history: [...(cur.history || []), {state: cur.state, at, note: `Comunicada al productor: ${via}`, by, event: 'Comunicada al productor'}], updatedAt: at, rev: (cur.rev || 0) + 1});
+  });
+}
 /** Recomendación, solicitud, compromiso o atención al productor. Emitir NO crea pendientes: un seguimiento solo existe
     si se pasa `followup` (activado por el usuario) o si es un compromiso. `lotKeys` admite varias suertes.
     Una atención «general» puede no tener productor (solo se sincroniza con perfiles que el servidor autorice). */

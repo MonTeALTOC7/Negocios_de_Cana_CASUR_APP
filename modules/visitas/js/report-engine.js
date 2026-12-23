@@ -24,7 +24,7 @@ export const INDIVIDUAL_TYPES = [
   {id: 'visita', title: 'Informe de visita técnica', from: 'Ficha de la visita'},
   {id: 'atencion', title: 'Informe de atención al productor', from: 'Ficha de la atención'},
   {id: 'solicitud', title: 'Reporte de solicitud de insumos, labores o servicios', from: 'Ficha de la solicitud'},
-  {id: 'ficha', title: 'Ficha de seguimiento técnico', from: 'Hallazgo o registro vinculado a un hallazgo'},
+  {id: 'ficha', title: 'Ficha de seguimiento', from: 'Hallazgo o registro vinculado a un hallazgo'},
 ];
 
 /* ---------- Filtros en cascada del informe de evidencias (todos opcionales) ----------

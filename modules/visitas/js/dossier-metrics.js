@@ -376,6 +376,8 @@ export {round};
    (abiertos / cerrados / vencidos) se evalúa AL DÍA DE CONSULTA. Las evidencias no tienen estado: con un filtro de
    estado quedan fuera y el informe lo dice. `systemOf(r)` y `zoneOf(r)` los resuelve la vista con el Maestro. */
 export const SCOPE_TYPES = {visitas: 'Visitas formales', hallazgos: 'Hallazgos', atenciones: 'Atenciones', recomendaciones: 'Recomendaciones', solicitudes: 'Solicitudes', compromisos: 'Compromisos', evidencias: 'Evidencias'};
+/** Quien hizo o tiene a cargo el registro (filtro «Responsable»). */
+export const peopleOf = r => [...new Set([typeof r.author === 'string' ? r.author : r.author?.name, r.responsible, r.followup?.responsible].map(v => String(v || '').trim()).filter(Boolean))];
 export const SCOPE_STATES = {abiertos: 'Sin estado final', cerrados: 'Con estado final', vencidos: 'Vencidos'};
 const TYPE_OF = {visita: 'visitas', hallazgo: 'hallazgos', foto: 'evidencias', atencion: 'atenciones', recomendacion: 'recomendaciones', solicitud: 'solicitudes', compromiso: 'compromisos'};
 export function scopeFilter({visits = [], findings = [], followups = [], photos = []} = {}, f = {}, {systemOf = () => 'no identificado', zoneOf = r => r?.producer?.zone || null, day = R.today()} = {}) {
@@ -388,6 +390,7 @@ export function scopeFilter({visits = [], findings = [], followups = [], photos 
     if (f.productor && String(code(r)) !== String(f.productor)) return false;
     if (f.suerte && !(type === 'visita' ? r.scope !== 'finca' && (r.lotKeys || []).includes(f.suerte) : lots(r).includes(f.suerte))) return false;
     if (f.sistema && systemOf(r) !== f.sistema) return false;
+    if (f.responsable && !peopleOf(r).includes(f.responsable)) return false;
     if (f.categoria) { const c = type === 'hallazgo' ? r.category : type === 'foto' ? r.category || catOf.get(r.findingId) || catOf.get(fuById.get(r.followupId)?.findingId) : type === 'seguimiento' ? catOf.get(r.findingId) : null; if (c !== f.categoria) return false; }
     if (f.estado) {
       if (type === 'foto') return false;

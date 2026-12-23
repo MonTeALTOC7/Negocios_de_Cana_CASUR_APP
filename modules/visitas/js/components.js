@@ -57,7 +57,7 @@ export function phenologyHtml(record, at, corrected = null) {
   const c = agroCard(record, at), ph = c?.phenology;
   if (!ph) return '';
   if (!ph.stage) return `<span class="vc-chip vc-chip--ghost">${icon('info')}Etapa no determinable · ${esc(ph.reason)}</span>`;
-  return `<span class="vc-chip">${icon('desarrollo')}<span class="vc-phen">${esc(corrected || ph.stage)} <small>${corrected ? 'corregida en campo' : 'probable por edad'}</small></span></span>`;
+  return `<span class="vc-chip">${icon('desarrollo')}<span class="vc-phen">${esc(corrected || ph.stage.replace(/\s+probable$/i, ''))} <small>${corrected ? 'corregida en campo' : 'probable por edad'}</small></span></span>`;
 }
 export const stageOptions = (current) => STAGES.map(s => `<option ${s === current ? 'selected' : ''}>${s}</option>`).join('');
 

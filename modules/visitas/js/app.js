@@ -21,7 +21,7 @@ import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
 import {initRecordActions} from './views-actions.js';
 
-export const VISITAS_VERSION = '1.19.0';
+export const VISITAS_VERSION = '1.20.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 

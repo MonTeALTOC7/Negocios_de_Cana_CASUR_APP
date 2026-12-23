@@ -411,7 +411,7 @@ html.casur-embedded .vc-tabs { top: 0; }
 .vc-report__rec { margin-top: 4px; padding-left: 10px; border-left: 2px solid #CBD5E1; }
 .vc-report__photos figure { break-inside: avoid; }
 .vc-report__finding { break-inside: avoid-page; border-left: 3px solid var(--p5); padding: 4px 0 4px 10px; margin-bottom: 10px; }
-.vc-report-wrap { display: grid; gap: 12px; }
+.vc-report-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 @media print {
   @page { size: letter; margin: 13mm 12mm 15mm; }
   body { background: #fff; } .vc-head, .vc-nav, .vc-no-print, .vc-toast, .casur-update { display: none !important; }

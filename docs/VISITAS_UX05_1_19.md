@@ -2,7 +2,7 @@
 
 App Maestra 1.12.0. Parte de Visitas 1.18.0 (`df984d9`).
 
-**Estado: en PR, sin publicar, y con la subida selectiva apagada.** Publicar esta versión no la enciende. No cambia IndexedDB
+**Estado: publicada el 23-Dic-2026 (PR #94, `main` `62b142c`), con la subida selectiva apagada.** Publicar esta versión no la enciende. No cambia IndexedDB
 (v5), Supabase, el Worker ni R2, no necesita migraciones y no usa servicios nuevos. Costo adicional: US$0. F4.3 no está incluida.
 
 ## 1. Dictamen técnico
@@ -127,7 +127,18 @@ Gate rechaza la PR y la aplicación ignora una activación inválida.
 5. Subir los números de versión y publicar por PR.
 
 Se niega si hay un equipo incompatible, si se declararon más equipos de los que aparecen, o si el inventario tiene más de 7 días.
-Un equipo que ya no se usa se excluye con `--retirado "ID=motivo"`; el motivo queda publicado, así que no debe llevar nombres.
+Un equipo que ya no se usa se excluye con `--retirado "Equipo 2=motivo"`; el motivo queda publicado, así que no debe llevar nombres.
+El inventario y la activación nombran «Equipo 1», «Equipo 2»…: nunca salen identificadores de equipos ni de personas.
+
+**Inventario del 23-Dic-2026 (13:05 UTC, solo lectura).** Ninguno de los dos equipos que han enviado registros es compatible:
+
+| Equipo | Visitas | Formato | Registros | Último envío (Nicaragua) |
+|---|---|---|---|---|
+| Equipo 1 | 1.14.1 | 1 | 59 | 22-Dic-2026 · 18:17 |
+| Equipo 2 | 1.10.0 o anterior | 0 | 1 | 19-Dic-2026 · 13:49 |
+
+Refleja la versión del último envío; puede que ya estén actualizados. La activación sigue pendiente: falta un inventario nuevo con
+todos en 1.19.0 o posterior y la cantidad real de equipos en uso.
 
 ## 7. Reversión
 

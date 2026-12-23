@@ -338,7 +338,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report svg');
     const txt = await page.locator('.vc-report').innerText(); fs.writeFileSync(path.join(out, 'informe-visita.txt'), txt); assert.match(txt, /Informe de visita formal[\s\S]*Negocios de Caña · CASUR[\s\S]*Hallazgos[\s\S]*Malezas/i); assert.doesNotMatch(txt, /undefined|NaN|null/);
     await shot(page, '24-informe-visita', true);
-    await page.goto(V + '#/informe/hallazgo/' + findingId); await ready(page); await page.waitForSelector('.vc-report');
+    await page.goto(V + '#/informe/hallazgo/' + findingId); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Informe de visita formal"))');
     const t2 = await page.locator('.vc-report').innerText(); assert.match(t2, /Hallazgo de campo · Malezas/); assert.match(t2, /Aplicar control químico dirigido en la cabecera norte\./); assert.match(t2, /Evidencias del seguimiento/i);
     await page.pdf?.({path: path.join(out, 'muestra-informe-hallazgo.pdf'), format: 'A4', printBackground: true}).catch(() => {});
     await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report');

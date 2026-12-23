@@ -49,9 +49,9 @@ export function evidenceCascade(photos, filters = {}, {topicOf = () => ({id: NON
   return {filters: f, options, photos: pool, applied};
 }
 
-export const DEFAULT_OPTIONS = {color: 'color', chrono: 'asc', photos: true, map: true, detail: 'detallado'};
+export const DEFAULT_OPTIONS = {color: 'color', chrono: 'asc', photos: true, map: true, detail: 'detallado', audience: 'interno'};
 export function normalizeOptions(o = {}) {
-  return {color: o.color === 'gris' ? 'gris' : 'color', chrono: o.chrono === 'desc' ? 'desc' : 'asc', photos: o.photos !== false, map: o.map !== false, detail: o.detail === 'resumido' ? 'resumido' : 'detallado'};
+  return {color: o.color === 'gris' ? 'gris' : 'color', chrono: o.chrono === 'desc' ? 'desc' : 'asc', photos: o.photos !== false, map: o.map !== false, detail: o.detail === 'resumido' ? 'resumido' : 'detallado', audience: o.audience === 'compartir' ? 'compartir' : 'interno'};
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
@@ -100,7 +100,7 @@ export function numberedPoints(items) {
 export function niceScale(maxM) { const p = 10 ** Math.floor(Math.log10(Math.max(maxM, 1e-9))); return [5, 2, 1].map(f => f * p).find(v => v <= maxM) || p; }
 
 /** SVG del mapa de finca. features: geometrías (fragmentadas) de las suertes de la finca. */
-export function farmMapSvg(features, {highlight = new Set(), labels = new Map(), points = [], width = 720, height = 400, title = 'Mapa de la finca'} = {}) {
+export function farmMapSvg(features, {highlight = new Set(), labels = new Map(), points = [], width = 720, height = 400, title = 'Mapa de la finca', pointNote = true} = {}) {
   if (!features?.length) return '';
   const W = width, H = height, pad = 30;
   const coords = features.flatMap(f => partsOf(f.geometry).map(p => p[0])).flat().concat(points.map(p => [p.lon, p.lat]));
@@ -126,7 +126,7 @@ export function farmMapSvg(features, {highlight = new Set(), labels = new Map(),
   const mPerPx = 111320 / s, m = niceScale(W * 0.22 * mPerPx), px = m / mPerPx;
   const scale = `<g class="m-scale" transform="translate(${pad},${H - 14})"><rect x="-6" y="-20" width="${f1(px + 12)}" height="26" fill="#fff" fill-opacity=".85" rx="3"/><path d="M0 -6 V0 H${f1(px)} V-6" fill="none" stroke="#0F2A33" stroke-width="2"/><path d="M0 0 H${f1(px / 2)}" stroke="#0F2A33" stroke-width="4"/><text x="${f1(px / 2)}" y="-9" font-size="10" font-weight="700" fill="#0F2A33" text-anchor="middle">${m >= 1000 ? m / 1000 + ' km' : m + ' m'}</text></g>`;
   return `<figure class="vc-report__map"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(title)}" style="background:#F7F9FA;border:1px solid #CBD5E1;border-radius:6px">${contour}${lots}${lbl}${pts}${north}${scale}</svg>
-    <figcaption class="vc-report__legend"><span><i class="lg-sw lg-sw--on"></i>Suerte visitada o con registros</span><span><i class="lg-sw"></i>Otras suertes de la finca</span><span><i class="lg-line"></i>Contorno de la finca</span>${points.length ? '<span><i class="lg-pt">1</i>Punto GPS verificable (numerado por hora)</span>' : '<span>Sin puntos GPS verificables</span>'}</figcaption></figure>
+    <figcaption class="vc-report__legend"><span><i class="lg-sw lg-sw--on"></i>Suerte visitada o con registros</span><span><i class="lg-sw"></i>Otras suertes de la finca</span><span><i class="lg-line"></i>Contorno de la finca</span>${points.length ? '<span><i class="lg-pt">1</i>Punto GPS verificable (numerado por hora)</span>' : pointNote ? '<span>Sin puntos GPS verificables</span>' : ''}</figcaption></figure>
     ${points.length ? `<table class="vc-report__points"><thead><tr><th>N.º</th><th>Registro</th><th>Suerte</th><th>Fecha</th><th>Coordenadas</th></tr></thead><tbody>${points.map(p => `<tr><td><strong>${p.n}</strong></td><td>${esc(p.label)}</td><td>${esc(p.lot || '—')}</td><td>${fdate(p.at)} ${ftime(p.at)}</td><td>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${Number.isFinite(p.accuracy) ? ` · ±${p.accuracy} m` : ''}</td></tr>`).join('')}</tbody></table>` : ''}`;
 }
 

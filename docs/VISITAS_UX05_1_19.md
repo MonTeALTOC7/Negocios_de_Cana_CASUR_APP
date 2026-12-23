@@ -74,8 +74,8 @@ En entornos aislados, con datos sintéticos. No consulté Supabase, R2 ni regist
 | Convivencia con 1.10.0 a 1.18.0, y actualización desde 1.18.0 | Todas aprobadas |
 
 **Falla intermitente anterior a esta versión.** `qa-visitas-165` se detuvo en algunas corridas y pasó en otras: en la primera
-instalación, si se abre una segunda pestaña enseguida, Visitas puede quedarse en «Cargando…» hasta recargar. Lo medí en 1.18.0, ya
-publicada: 4 de 69 intentos. No pierde datos. Está en `sw.js`, que comparten todos los módulos, y no se corrigió aquí.
+instalación, si se abre una segunda pestaña enseguida, Visitas puede quedarse en «Cargando…» hasta recargar. En 1.18.0, ya
+publicada, ocurrió en 4 de 69 intentos; en 1.19.0, en 5 de 69. No pierde datos. Está en `sw.js`, que comparten todos los módulos, y no se corrigió aquí.
 
 `tools/qa-visitas-f4.cjs` usa el Worker, los permisos, PostgreSQL y R2 locales. Cubre: cero subidas sin elegir; textos que
 siguen sincronizando; copia derecha y dentro del límite; corte a mitad de la subida; respuesta perdida seguida de cancelación o

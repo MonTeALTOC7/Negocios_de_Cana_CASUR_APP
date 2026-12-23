@@ -45,3 +45,27 @@ conserva al editar.
 - En un registro suelto se puede cambiar la finca o la suerte sin perder lo escrito.
 
 
+## Pruebas
+
+Código probado: `b3cb6c5`, en entornos aislados y con datos sintéticos.
+
+| Control | Resultado |
+|---|---|
+| Pruebas unitarias | 375 de 375, ninguna omitida |
+| Servidor de prueba (PostgreSQL, permisos, Worker, R2 local, respaldo) | 198 de 198, ninguna omitida |
+| 21 recorridos de navegador, incluido el nuevo `tools/qa-visitas-flujo.cjs` | 569 de 569 |
+| Compatibilidad con 1.14.1 y 1.10.0, y eliminaciones frente a 1.14.0, con el esquema documentado de producción | 48 de 48 |
+| Actualización con dos ventanas abiertas y un hallazgo a medias | 6 de 6 |
+| Reversión 1.14.1 → 1.15.0 → paquete de reversión | Registros, borradores y fotos idénticos |
+
+**Pruebas adaptadas** porque cambió la pantalla, sin quitar comprobaciones: Registrar tiene ocho opciones en lugar de seis;
+la lista de suertes se despliega con «Agregar o cambiar»; el orden de las secciones de la visita; la observación se lee en su
+cuadro. En `qa-visitas-compat` la sección D ya no se mide contra 1.14.1 o posterior, porque esa versión impide lo que mide.
+
+**No comprobado:** todo se ejecutó en Chromium, no en un teléfono Android real. El esquema real de Supabase no se consultó.
+
+## Reversión
+
+Rama `claude/visitas-reversion-1-8-1` (`7cf9bd4`): el código de 1.14.1 como App 1.8.1 · Visitas 1.15.1. Se activa con una PR
+a `main`. No toca datos. Las observaciones por suerte dejan de verse, pero siguen guardadas en cada visita. Reemplaza a
+`claude/visitas-reversion-1-7-10`, que ya no puede publicarse porque su número es menor.

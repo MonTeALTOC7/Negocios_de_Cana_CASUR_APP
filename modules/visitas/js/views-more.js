@@ -30,6 +30,8 @@ import {longText, isLong} from './texts.js';
 import {serverDiff} from './edits.js';
 import {relatedHtml, bindRelated} from './views-links.js';
 import {deletionClash} from './trash.js';
+import {openShare, askCommunicated, communicationHtml} from './views-share.js';
+import {recText} from './ficha-data.js';
 import {openRemove, removeAction, bindSelection, keptSelection, selectButton, trashCount} from './views-trash.js';
 import {mount, view, contextOf, chooseTarget, lotNum, retroNote, refresh, paintSync, showFollowupSheet} from './views-main.js';
 
@@ -164,7 +166,7 @@ export async function viewVisit(id) {
       ${others.length ? `<div class="vc-stack">${others.map(followupCard).join('')}</div>` : '<p class="vc-muted">Sin solicitudes, compromisos ni atenciones.</p>'}
       <div class="vc-row-actions vc-row-actions--start">${nf('solicitud')}${nf('compromiso')}${nf('atencion', 'Atención')}</div></section>
     <section class="vc-card" data-vsec="relacionados">${relatedHtml('visits', v, {counts: {'findings:visitId': live.length, 'followups:visitId': fus.length, 'photos:visitId': photos.length}})}</section>
-    <div class="vc-row-actions vc-no-print"><a class="vc-btn" href="#/informe/visita/${esc(v.id)}">${icon('report')}Informe</a>${v.status === 'abierta' ? `<button class="vc-btn vc-btn--primary" type="button" data-close>${icon('check')}Finalizar visita</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}<button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar visita</button></div>`);
+    <div class="vc-row-actions vc-no-print"><button class="vc-btn" type="button" data-communicate>${icon('share')}Comunicar al productor</button><a class="vc-btn" href="#/informe/visita/${esc(v.id)}">${icon('report')}Informe</a>${v.status === 'abierta' ? `<button class="vc-btn vc-btn--primary" type="button" data-close>${icon('check')}Finalizar visita</button>` : `<button class="vc-btn" type="button" data-reopen>Reabrir</button>`}<button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar visita</button></div>`);
   const draft = openDraft({form: 'visita-datos', key: v.id, title: `Observación de visita · ${v.producer.name}`, hash: '#/visita/' + v.id}), general = $('[data-visit-form]', el);
   if (draft.restored) general.insertAdjacentHTML('afterbegin', draftNote(draft));
   // La edición parte de la visita como estaba al empezar a escribir (también si se retoma el borrador más tarde).
@@ -210,6 +212,7 @@ export async function viewVisit(id) {
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'visits', id: v.id}], {after: async () => { draft.done(); leaveTo('#/visitas'); }}); return; }
     if (e.target.closest('[data-close]')) { await once('cerrar:' + v.id, async () => { try { await view.flush?.(); await M.closeVisit(v.id); toast('Visita finalizada'); await refresh(); } catch (err) { toast('No se finalizó: ' + err.message, {kind: 'error'}); } }); return; }
+    if (e.target.closest('[data-communicate]')) { try { await view.flush?.(); } catch (err) { toast('Hay cambios sin guardar: ' + err.message, {kind: 'error'}); return; } await openShare({store: 'visits', id: v.id}, {after: refresh}); return; }
     if (e.target.closest('[data-reopen]')) { draft.flush(); await M.reopenVisit(v.id); await refresh(); return; }
     if (e.target.closest('[data-move-open]')) { draft.flush(); await openLocation('visits', v.id); return; }
     const cb = e.target.closest('[data-cond]'); if (cb && general.contains(cb)) { cond = pickCondition(general, cb); draft.mark(); autosave(); return; }
@@ -326,6 +329,8 @@ export async function viewFollowup(id) {
       <div class="vc-row-actions vc-row-actions--start" data-edit-actions><a class="vc-btn" href="#/editar/${esc(f.id)}" data-edit-open>${icon('edit')}Editar</a><button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button></div>
       <dl class="vc-fudates" data-fu-dates>${dates.map(([k, v, warn]) => `<div class="${warn ? 'is-late' : ''}"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${f.kind === 'recomendacion' ? `<p class="vc-note">${icon('info')}<span>Emitida no significa que se haya implementado: la ejecución se registra abajo, en «${stateLabel('recomendacion')}».</span></p>` : ''}
+      ${f.kind === 'recomendacion' ? communicationHtml(f) : ''}
+      ${['recomendacion', 'atencion'].includes(f.kind) && (f.producer?.code || f.producerCode) ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-communicate>${icon('share')}Comunicar al productor</button>${f.kind === 'recomendacion' ? `<button class="vc-btn" type="button" data-told>${icon('check')}Ya se lo comuniqué</button>` : ''}</div>` : ''}
       <p class="vc-fuhead__who">${esc(f.producerName || f.producer?.name || 'General (sin finca)')}${f.lotKey || f.lotKeys ? ' · ' + esc(R.scopeLabel(f, lotNum)) : ''}${finding ? ` · <a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : ''}</p>
       <p class="vc-muted">${[f.product, f.quantity ? `${f.quantity} ${f.unit || ''}` : '', f.area ? `${f.area} ha` : '', f.priority ? 'Prioridad ' + f.priority : '', f.responsible ? 'Responsable: ' + f.responsible : ''].filter(Boolean).map(esc).join(' · ')}</p>
       ${f.notes ? longText(f.notes, {label: 'Observaciones', lead: 'Observaciones:'}) : ''}
@@ -362,6 +367,8 @@ export async function viewFollowup(id) {
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-move-open]')) { draft.flush(); await openLocation('followups', f.id); return; }
     if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'followups', id: f.id}], {after: async () => { draft.done(); leaveTo(R.isLive(finding) ? '#/hallazgo/' + finding.id : R.isLive(visit) ? '#/visita/' + visit.id : '#/gestion?k=' + f.kind); }}); return; }
+    if (e.target.closest('[data-communicate]')) { draft.flush(); await openShare({store: 'followups', id: f.id}, {after: refresh}); return; }
+    if (e.target.closest('[data-told]')) { draft.flush(); await askCommunicated([{id: f.id, text: recText(f)}], {after: refresh}); return; }
     const fs = e.target.closest('[data-fsheet]'); if (fs) { fs.disabled = true; try { await showFollowupSheet(finding.id); } finally { fs.disabled = false; } return; }
     if (!e.target.closest('[data-apply]')) return;
     const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim();
@@ -672,7 +679,7 @@ function liveSync(el) {
 /* ---------- 1.6.6: borrador del formulario Configuración de Datos ----------
    Vive en la memoria de ESTA pestaña, separado del DOM: si Datos se vuelve a pintar (actualización ordinaria, llamada
    directa a viewData, navegación), los cambios sin guardar se reponen, con el foco y el cursor del nombre si los tenía.
-   Solo «Nombre del técnico», categorías favoritas y ubicación automática: nunca servidor, usuario, contraseña ni
+   Solo «Nombre del técnico», la firma, categorías favoritas y ubicación automática: nunca servidor, usuario, contraseña ni
    tokens. Nunca se guarda como configuración: eso lo hace solo el botón Guardar. Se descarta al guardar, con el acceso
    local bloqueado, con la sesión cerrada y si cambia la identidad del equipo o la sesión (época). */
 let cfgDraft = null, shownSession = null;
@@ -680,8 +687,8 @@ let cfgDraft = null, shownSession = null;
 export const datosShownSession = () => shownSession;
 export const sessionKey = c => JSON.stringify([c?.endpoint ?? null, c?.user ?? null, c?.environment ?? null, c?.epoch ?? null, !!c?.sessionExpired, !!c?.sessionEnded]);
 const draftScope = cfg => JSON.stringify([store.boundIdentity() ?? null, cfg?.sessionEnded ? 'cerrada' : cfg?.epoch ?? null]);
-const readCfg = el => ({author: $('[data-author]', el).value, favorites: $$('[data-fav]', el).filter(i => i.checked).map(i => i.value), gpsAuto: $('[data-gpsauto]', el).checked});
-const sameCfg = (a, b) => a.author === b.author && a.gpsAuto === b.gpsAuto && a.favorites.join() === b.favorites.join();
+const readCfg = el => ({author: $('[data-author]', el).value, favorites: $$('[data-fav]', el).filter(i => i.checked).map(i => i.value), gpsAuto: $('[data-gpsauto]', el).checked, sign: $('[data-sign]', el).checked, role: $('[data-sign-role]', el).value, phone: $('[data-sign-phone]', el).value});
+const sameCfg = (a, b) => a.author === b.author && a.gpsAuto === b.gpsAuto && ['sign', 'role', 'phone'].every(k => (a[k] || '') === (b[k] || '')) && a.favorites.join() === b.favorites.join();
 /** Antes de reemplazar la pantalla: foco y cursor del nombre, tal como están en el DOM que se va a descartar. */
 function keepCaret() {
   const prev = $('[data-author]');
@@ -692,7 +699,7 @@ function bindCfgDraft(el, saved, scope) {
   if (cfgDraft && cfgDraft.scope !== scope) cfgDraft = null;   // otra identidad o sesión: el borrador no se traslada
   if (cfgDraft) {
     const v = cfgDraft.values;
-    input.value = v.author; $$('[data-fav]', el).forEach(i => { i.checked = v.favorites.includes(i.value); }); $('[data-gpsauto]', el).checked = v.gpsAuto;
+    input.value = v.author; $$('[data-fav]', el).forEach(i => { i.checked = v.favorites.includes(i.value); }); $('[data-gpsauto]', el).checked = v.gpsAuto; $('[data-sign]', el).checked = !!v.sign; $('[data-sign-role]', el).value = v.role || ''; $('[data-sign-phone]', el).value = v.phone || '';
     if (cfgDraft.caret) { input.focus({preventScroll: true}); try { input.setSelectionRange(...cfgDraft.caret); } catch { /* sin selección */ } }
   }
   const mark = () => { if (dirty) dirty.hidden = !cfgDraft; };
@@ -709,7 +716,7 @@ function bindCfgDraft(el, saved, scope) {
   return {saved: () => { Object.assign(saved, readCfg(el)); cfgDraft = null; mark(); }};
 }
 export async function viewData() {
-  const [photos, backups, storage, visits, authorName, favs, gpsAuto, syncCfg] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true), store.getSetting('sync', null)]);
+  const [photos, backups, storage, visits, authorName, favs, gpsAuto, syncCfg, signature] = await Promise.all([store.all('photos'), store.all('backups'), store.storageState(), store.all('visits'), store.getSetting('author', ''), store.getSetting('favorites', DEFAULT_FAVORITES), store.getSetting('gpsAuto', true), store.getSetting('sync', null), store.getSetting('signature', null)]), sign = signature || {};
   await refreshBackupIndex();
   const [sum, endpoint, lock, removal, avail, documents, deviceId, owner] = await Promise.all([SY.summary(), SY.lastEndpoint(), SY.lockState(), SY.removalCheck(), SY.removalAvailability(), store.all('documents'), store.getSetting('deviceId', null), store.getSetting('deviceOwner', null)]);
   const key = ownerKey(owner), visibleDocs = lock.locked ? [] : documents.filter(d => !d.removedAt && docContentVisible(d, key));
@@ -741,6 +748,9 @@ export async function viewData() {
     <section class="vc-card vc-form" data-cfg-form><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2><span class="vc-chip vc-chip--warn" data-cfg-dirty hidden>Cambios sin guardar</span></div>
       <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
       <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>
+      <details class="vc-details" data-sign-box ${sign.on ? 'open' : ''}><summary>${icon('edit')}Firma en fichas y mensajes al productor${icon('chevron')}</summary><div class="vc-details__body vc-form">
+        <label class="vc-opt" style="align-self:start"><input type="checkbox" data-sign ${sign.on ? 'checked' : ''}><span>Firmar con mi nombre</span></label>
+        <div class="vc-grid2"><label class="vc-field"><span>Cargo (opcional)</span><input data-sign-role value="${esc(sign.role || '')}" autocomplete="organization-title"></label><label class="vc-field"><span>Teléfono (opcional)</span><input type="tel" data-sign-phone value="${esc(sign.phone || '')}" autocomplete="off"></label></div><p class="vc-muted vc-small">Si agregás un teléfono, el productor lo verá.</p></div></details>
       <div><p class="vc-label" style="margin-bottom:6px">Categorías favoritas (registro rápido)</p><div class="vc-opts">${CATEGORIES.map(c => `<label class="vc-opt"><input type="checkbox" value="${c.id}" data-fav ${favs.includes(c.id) ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>
       <div class="vc-row-actions"><button class="vc-btn vc-btn--soft" type="button" data-save-cfg>Guardar</button></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('archive')}Almacenamiento</h2></div>
@@ -773,7 +783,7 @@ export async function viewData() {
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('sync')}Restaurar</h2></div><p class="vc-muted">Elegí una o varias partes, de uno o varios respaldos, en cualquier orden. Cada parte se valida antes de escribir nada (dueño, integridad de los datos, SHA-256 y tipo de cada archivo); no se duplica nada, se conserva lo más reciente y nunca se pisa un archivo local distinto.</p>
       <div class="vc-row-actions vc-row-actions--start"><label class="vc-btn">${icon('folder')}Elegir archivos<input type="file" accept=".zip,application/zip" multiple data-restore hidden></label></div><div data-report role="status"></div></section>`);
   liveSync(el);
-  const draft = bindCfgDraft(el, {author: authorName, favorites: [...favs], gpsAuto}, draftScope(syncCfg));
+  const draft = bindCfgDraft(el, {author: authorName, favorites: [...favs], gpsAuto, sign: !!sign.on, role: sign.role || '', phone: sign.phone || ''}, draftScope(syncCfg));
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
       const b = e.target.closest('[data-sync-login]'); b.disabled = true;
@@ -808,8 +818,8 @@ export async function viewData() {
     const rec = e.target.closest('[data-doc-recover]'); if (rec) { try { await D.recoverDocument(rec.dataset.docRecover); toast('Documento recuperado (queda registrada la evidencia)'); await viewData(); } catch (err) { toast(err.message, {kind: 'error'}); } return; }
     const t = e.target.closest('[data-save-cfg],[data-persist],[data-backup]'); if (!t) return;
     if (t.matches('[data-save-cfg]')) {
-      const name = $('[data-author]', el).value, auto = $('[data-gpsauto]', el).checked, favs = $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8);   // se lee todo antes de guardar
-      await M.setAuthor(name, {gpsAuto: auto, favorites: favs}); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
+      const name = $('[data-author]', el).value, auto = $('[data-gpsauto]', el).checked, favs = $$('[data-fav]:checked', el).map(i => i.value).slice(0, 8), c = readCfg(el);   // se lee todo antes de guardar
+      await M.setAuthor(name, {gpsAuto: auto, favorites: favs, signature: {on: c.sign, role: c.role.trim(), phone: c.phone.trim()}}); draft.saved(); auto ? startGps() : stopGps(); toast('Configuración guardada');
     }
     if (t.matches('[data-persist]')) { const ok = await store.requestPersistence(); toast(ok ? 'Almacenamiento persistente concedido' : 'El navegador no lo concedió; seguí exportando respaldos'); await viewData(); }
     if (t.matches('[data-backup]')) {

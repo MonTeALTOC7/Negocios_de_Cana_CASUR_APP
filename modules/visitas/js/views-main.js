@@ -28,6 +28,7 @@ import {labelFor} from './label-source.js';
 import {hasDrawings, describeAnnotations} from './annotations.js';
 import {openDraw, overlayDrawings} from './views-draw.js';
 import {openLabel} from './views-label.js';
+import {openShare} from './views-share.js';
 import {BACKUP_STATES, backupStateOf, beginCapture, photoExtension} from './photos.js';
 
 export const view = {el: null, cleanup: []};
@@ -486,7 +487,7 @@ export async function viewFinding(id) {
       ${p ? agroContextHtml({producer: p, records: rec ? [rec] : [], at: f.observedAt, scope: f.lotKey ? 'suertes' : 'finca', histNote: false}) : ''}
       ${rec ? `<div class="vc-chips" style="margin:10px 0 0">${phenologyHtml(rec, f.observedAt, f.phenology?.corrected)}</div>` : ''}
       ${gpsKept('findings', f)}
-      <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn" href="#/registrar?hallazgo=${esc(f.id)}">${icon('edit')}Ampliar o editar</a>${p ? `<button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button>` : ''}<button class="vc-btn vc-btn--primary" type="button" data-card-img>${icon('report')}Ficha de seguimiento</button><a class="vc-btn" href="#/informe/hallazgo/${esc(f.id)}">${icon('print')}Informe</a><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button></div></section>
+      <div class="vc-row-actions vc-row-actions--start"><a class="vc-btn" href="#/registrar?hallazgo=${esc(f.id)}">${icon('edit')}Ampliar o editar</a>${p ? `<button class="vc-btn" type="button" data-move-open>${icon('pin')}Corregir ubicación</button>` : ''}${p ? `<button class="vc-btn vc-btn--primary" type="button" data-communicate>${icon('share')}Comunicar al productor</button>` : ''}<button class="vc-btn" type="button" data-card-img>${icon('report')}Ficha de seguimiento</button><a class="vc-btn" href="#/informe/hallazgo/${esc(f.id)}">${icon('print')}Informe</a><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar</button></div></section>
     <section class="vc-card"><div class="vc-card__head"><h2><span class="vc-secnum">1</span>Lo observado</h2></div>
       ${f.observation ? longText(f.observation, {label: 'Observación'}) : '<p class="vc-muted">Sin observación escrita.</p>'}
       ${f.diagnosis ? longText(f.diagnosis, {label: 'Diagnóstico', cls: 'vc-prose vc-diag', lead: 'Diagnóstico o hipótesis:'}) : ''}
@@ -517,11 +518,12 @@ export async function viewFinding(id) {
     if (e.target.closest('[data-identify]')) { const c = await chooseTarget({title: 'Identificar hacienda y suerte'}); if (c?.farmCode) { await M.setFindingContext(f.id, c.farmCode, c.lotKey); toast('Hallazgo identificado'); await refresh(); } }
     if (e.target.closest('[data-apply]')) { const st = $('select[data-state]', el).value, note = $('[data-note]', el).value.trim(); if (st === stateOf('hallazgo', f.status) && !note) { toast('Sin cambios'); return; } await once('estado:' + f.id, async () => { await M.setFindingState(f.id, st, note); draft.done(); toast('Estado registrado'); await refresh(); }, e.target.closest('[data-apply]')); }
     if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'findings', id: f.id}], {after: async () => { draft.done(); leaveTo(f.visitId && R.isLive(visit) ? '#/visita/' + f.visitId : '#/gestion?k=hallazgos'); }}); return; }
+    if (e.target.closest('[data-communicate]')) { draft.flush(); await openShare({store: 'findings', id: f.id}, {after: refresh}); return; }
     if (e.target.closest('[data-card-img]')) { const btn = e.target.closest('[data-card-img]'); btn.disabled = true; try { await showFollowupSheet(f.id); } finally { btn.disabled = false; } }
   });
 }
 
-/** Ficha de seguimiento técnico (imagen) de un hallazgo: se abre desde el hallazgo y desde los registros vinculados a él. */
+/** Ficha de seguimiento (imagen) de un hallazgo: se abre desde el hallazgo y desde los registros vinculados a él. */
 export async function showFollowupSheet(findingId) {
   try {
     const f = await M.getLive('findings', findingId, 'El hallazgo no existe en este teléfono.');
@@ -532,7 +534,7 @@ export async function showFollowupSheet(findingId) {
     const ids = new Set(fus.map(x => x.id)), all = await store.all('photos');
     const blob = await followupSheet({finding: f, visit, record: rec, photos: photos.filter(x => x.blob), followPhotos: all.filter(x => ids.has(x.followupId) && x.blob && M.isLive(x)), followups: fus, features: feats});
     const url = URL.createObjectURL(blob), name = `Ficha_seguimiento_${safeName(cat.label)}_${safeName(p?.name || 'sin_identificar')}_${fdate(f.observedAt)}.png`;
-    const s = sheet(`<img src="${url}" alt="Ficha de seguimiento técnico" style="width:100%;border-radius:12px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-sh>${icon('share')}Compartir</button></div>`, {title: 'Ficha de seguimiento técnico', wide: true, onClose: () => URL.revokeObjectURL(url)});
+    const s = sheet(`<img src="${url}" alt="Ficha de seguimiento" style="width:100%;border-radius:12px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-sh>${icon('share')}Compartir</button></div>`, {title: 'Ficha de seguimiento', wide: true, onClose: () => URL.revokeObjectURL(url)});
     s.body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(blob, name); if (ev.target.closest('[data-sh]')) void share([blob], [name], `${cat.label} · ${p?.name || ''}`); });
   } catch (err) { toast('No se pudo generar la ficha: ' + err.message, {kind: 'error'}); }
 }

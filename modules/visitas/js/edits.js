@@ -87,7 +87,7 @@ export function mergeServer(mine, theirs, keys, choice = {}, {by = '', at = new 
     const c = choice[g] || 'mine'; put(k, c === 'theirs' ? theirs[k] : mine[k]);
     if (!['record', 'masterSnapshot', 'dataVersion', 'lotSources', 'producerCode', 'producerName'].includes(k)) kept[k] = (c === 'theirs' ? mine[k] : theirs[k]) ?? null;
   }
-  for (const k of ['history', 'linkHistory', 'revisions']) if (mine[k] || theirs[k]) out[k] = union(theirs[k], mine[k]);
+  for (const k of ['history', 'linkHistory', 'revisions', 'communications']) if (mine[k] || theirs[k]) out[k] = union(theirs[k], mine[k]);
   const changed = Object.keys(kept);
   return {...(changed.length ? withRevision(out, out, {by, at, changed, kind: 'edicion-simultanea', previous: kept}) : out), updatedAt: at, rev: Math.max(mine.rev || 0, theirs.rev || 0) + 1};
 }

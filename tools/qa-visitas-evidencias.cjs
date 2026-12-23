@@ -64,7 +64,7 @@ const check = async (name, fn) => { try { await fn(); results.push(['PASS', name
     assert.equal(w, 1080); assert.ok(h > 810 + 150); assert.equal(r.exact, ''); assert.equal(r.place.ok, false); assert.match(r.place.text, /aproximada/i);
   });
   let oneH = 0;
-  await check('Ficha de seguimiento técnico con una foto', async () => {
+  await check('Ficha de seguimiento con una foto', async () => {
     const r = await run(async ({L, photo, rec, visit, toBytes}) => {
       const f = {id: 'hallazgo-qa-000001', category: 'plagas', observedAt: '2026-11-28T08:40:00', observation: 'Daño de barrenador en tallos (QA).', details: {}, status: 'Abierto', history: [{state: 'Abierto', at: '2026-11-28T08:40:00', note: ''}], gps: {source: 'none'}};
       const p = [{id: 'p1', blob: await photo(1200, 900, 'Plagas', 15), takenAt: '2026-11-28T08:41:00', location: {source: 'none'}}];
@@ -72,7 +72,7 @@ const check = async (name, fn) => { try { await fn(); results.push(['PASS', name
     });
     save('muestra-ficha-seguimiento-simple.png', r); const [w, h] = await dims(r); oneH = h; assert.equal(w, 1240); assert.ok(h > 1400);
   });
-  await check('Ficha de seguimiento técnico completa: 5 fotos verticales y horizontales, textos largos, recomendaciones, historial y antes/después', async () => {
+  await check('Ficha de seguimiento completa: 5 fotos verticales y horizontales, textos largos, recomendaciones, historial y antes/después', async () => {
     const r = await run(async ({L, photo, rec, visit, toBytes}, text) => {
       const f = {id: 'hallazgo-qa-000002', category: 'malezas', observedAt: '2026-11-10T08:40:00', observation: text, details: {distribucion: 'Parches', cobertura: 35, especies: 'Coquillo (Cyperus rotundus), caminadora (Rottboellia cochinchinensis) y bejuco en bordes del dren principal'},
         severity: {value: 'Alta', source: 'tecnico'}, status: 'Verificado', phenology: {computed: 'Macollamiento', corrected: null},

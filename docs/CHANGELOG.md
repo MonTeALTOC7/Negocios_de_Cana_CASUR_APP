@@ -2,6 +2,14 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.11.0 · Visitas de Campo 1.18.0
+
+- **Visitas 1.18.0 (MINOR): comunicar al productor (UX05 F3.3).** Ver `docs/VISITAS_UX05_1_18.md`.
+  - **Ficha de atención** en PDF, fotos etiquetadas y mensaje con las palabras exactas, también sin conexión.
+  - **Constancia** de qué se comunicó, cuándo y por qué medio; avisa si la recomendación cambió después.
+  - **Firma opcional** desde Configuración. «Ficha de seguimiento técnico» pasa a llamarse «Ficha de seguimiento».
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.10.0 · Visitas de Campo 1.17.0
 
 - **Visitas 1.17.0 (MINOR): evidencia rápida en una pantalla (UX05 F3.2).** Ver `docs/VISITAS_UX05_1_17.md`.

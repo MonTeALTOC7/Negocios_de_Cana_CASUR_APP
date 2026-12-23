@@ -1317,4 +1317,17 @@ body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400
   .vc-evid__form .vc-evid__go { position: sticky; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 5; background: #fff; padding: 8px 0; box-shadow: 0 -10px 10px -8px rgba(6, 30, 40, .14); }
   body:has(.vc-evid__go) .vc-toast { bottom: calc(var(--nav-h) + var(--safe-b) + 80px); }
 }
+
+/* ---------- UX05 F3.3 · comunicar al productor ---------- */
+[data-communication] { margin-top: 8px; }
+.vc-share { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.vc-share__pages { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 8px; min-height: 120px; }
+.vc-share__pages[hidden] { display: none; }
+.vc-share__pages canvas { flex: 0 0 min(100%, 420px); width: min(100%, 420px); height: auto; scroll-snap-align: start; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.vc-share__photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.vc-share__photos label { position: relative; display: block; width: 84px; height: 84px; }
+.vc-share__photos img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 2px solid transparent; opacity: .55; }
+.vc-share__photos input { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; z-index: 1; margin: 0; }
+.vc-share__photos input:checked + img { opacity: 1; border-color: var(--p7); }
+.vc-share .vc-lab__bar .vc-btn[disabled] { opacity: .6; }
 @media (max-width: 360px) { .vc-lab__bar .vc-btn { padding-inline: 10px; } .vc-lab__bar .vc-btn[data-lab="download"] .ic, .vc-lab__bar .vc-btn[data-sh="download"] .ic { display: none; } }

@@ -2,7 +2,7 @@
    - Foto etiquetada: la fotografía queda ENTERA y sin cubrir; debajo se agrega un pie compacto (sin bloques blancos)
      con finca y suerte, código de finca, categoría, fecha, ubicación verificable o su caso de integridad GPS, la
      descripción completa y un minimapa vectorial offline (15–22 % del ancho). Variantes: Compacta, Técnica, Sin mapa.
-   - Ficha de seguimiento técnico: documento vertical con Observación → Recomendación y solicitudes → Seguimiento,
+   - Ficha de seguimiento: documento vertical con Observación → Recomendación y solicitudes → Seguimiento,
      evidencias numeradas (sin recorte: cada foto completa dentro de su celda), antes/después y minimapa vectorial.
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
    Los campos vacíos se omiten; la severidad solo aparece si el técnico la evaluó; las coordenadas solo si son verificables. */
@@ -16,7 +16,7 @@ import {locationLabel} from './photos.js';
 import {originalSha} from './photo-file.js';
 import {byLot, coordsOf, drawUnion, northArrow, projector} from './geo-draw.js';
 import {drawAnnotations} from './annotations.js';
-import {LABEL_TEMPLATES, isTemplate, labelValues, templateItems} from './label-data.js';
+import {LABEL_TEMPLATES, isTemplate, labelValues, templateItems, stageName} from './label-data.js';
 import {GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
 import {LABEL_VARIANTS} from './label-model.js';
 export {LABEL_VARIANTS};
@@ -286,7 +286,7 @@ function drawMiniMap(ctx, x, y, w, h, {features = [], focusId = null, point = nu
   ctx.restore();
 }
 
-/* ---------- Ficha de seguimiento técnico ---------- */
+/* ---------- Ficha de seguimiento ---------- */
 /** Dibuja la foto COMPLETA dentro de la celda (sin recorte), centrada sobre fondo neutro. */
 function containImage(ctx, b, x, y, w, h) {
   ctx.save(); ctx.fillStyle = '#EEF2F4'; rr(ctx, x, y, w, h, 12); ctx.fill(); ctx.clip();
@@ -308,9 +308,9 @@ export async function followupSheet({finding, visit = null, record = null, photo
   // Bloques medidos (altura exacta antes de dibujar: nada se corta).
   const F = {title: font(800, 46), body: font(400, 30), meta: font(500, 25), small: font(500, 23), sec: font(800, 28), label: font(600, 22), val: font(700, 26)};
   const nameL = L(F.title, producer.name || ''), subL = L(F.meta, [producer.code ? `Hacienda ${producer.code}` : '', producer.zone, record ? `Suerte ${record.identity.lot} · código ${record.identity.lotCode}` : finding.lotKey ? `Suerte ${finding.lotKey.split('|')[1]}` : 'Finca completa',
-    finding.visitId ? 'Registrado en una visita formal' : 'Hallazgo de campo independiente', author ? `Técnico: ${author}` : ''].filter(Boolean).join(' · '));
+    finding.visitId ? 'Registrado en una visita formal' : 'Hallazgo de campo', author ? `Registró: ${author}` : ''].filter(Boolean).join(' · '));
   const agro = card ? [card.variety ? `Variedad ${card.variety}` : '', card.age !== null ? `Edad ${ageLabel(card.age)}` : '', card.area ? `${card.area.toLocaleString('es-NI', {maximumFractionDigits: 2})} ha` : '', card.irrigation ? `Riego ${card.irrigation}` : '',
-    card.phenology?.stage ? `${finding.phenology?.corrected || card.phenology.stage} (${finding.phenology?.corrected ? 'corregida en campo' : 'probable por edad'})` : ''].filter(Boolean).join(' · ') : '';
+    stageName(finding, record, finding.observedAt)].filter(Boolean).join(' · ') : '';
   const agroL = agro ? L(F.meta, agro) : [], obsL = finding.observation ? L(F.body, finding.observation) : [], diagL = finding.diagnosis ? L(F.body, 'Diagnóstico o hipótesis: ' + finding.diagnosis) : [];
   const detL = details.map(d => ({label: d.label, lines: L(F.val, d.value, IW / 2 - 24)}));
   const detRows = []; for (let i = 0; i < detL.length; i += 2) detRows.push(Math.max(...detL.slice(i, i + 2).map(d => d.lines.length)));
@@ -333,7 +333,7 @@ export async function followupSheet({finding, visit = null, record = null, photo
   ctx.fillStyle = C.white; ctx.fillRect(0, 0, W, H); ctx.fillStyle = fam.color; ctx.fillRect(0, 0, 14, H);
   // Encabezado documental: logo, título y referencia.
   const lg = await logo(); if (lg) { const lh = 70, lw = lh * lg.width / lg.height; ctx.drawImage(lg, P, 52, lw, lh); }
-  ctx.textAlign = 'right'; ctx.fillStyle = C.petrol900; ctx.font = font(800, 32); ctx.fillText('Ficha de seguimiento técnico', W - P, 82);
+  ctx.textAlign = 'right'; ctx.fillStyle = C.petrol900; ctx.font = font(800, 32); ctx.fillText('Ficha de seguimiento', W - P, 82);
   ctx.fillStyle = C.soft; ctx.font = F.small; ctx.fillText(`Negocios de Caña · CASUR · Ref. ${finding.id.slice(-8)} · Emitida ${fdate(new Date().toISOString())}`, W - P, 118); ctx.textAlign = 'left';
   ctx.fillStyle = C.line; ctx.fillRect(P, 158, IW, 2);
   let y = 200; ctx.fillStyle = C.ink; ctx.font = F.title; for (const l of nameL) { ctx.fillText(l, P, y + 30); y += 56; }

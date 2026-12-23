@@ -300,6 +300,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.waitForFunction(() => /Pansaco · Suerte 21/.test(document.querySelector('main')?.innerText || ''), null, {timeout: 15000});
     await page.fill('[data-caption]', 'Fuga en el hidrante de la cabecera; el agua corre hacia el dren (QA sintética, comentario largo para probar el ajuste de líneas sin cortes).');
     await page.waitForTimeout(900);
+    await page.click('[data-evid-more]:not([open]) > summary');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-dl-label]')]); await dl.saveAs(path.join(out, 'muestra-evidencia-rapida-etiquetada.jpg'));
     const [dlo] = await Promise.all([page.waitForEvent('download'), page.click('[data-dl-orig]')]); await dlo.saveAs(path.join(out, 'evidencia-rapida-original.jpg'));
     assert.equal(sha(fs.readFileSync(path.join(out, 'evidencia-rapida-original.jpg'))), sha(jpeg), 'el original descargado es idéntico');

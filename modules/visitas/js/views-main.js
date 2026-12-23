@@ -15,7 +15,7 @@ import {civilDate, civilToday, civilAddDays, civilParts} from './dates.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {agroHtml, phenologyHtml, stageOptions, mountGallery, addPhotos, followupRow, followupCard, visitRow, findingRow, detailsFields, readDetails, familyBadge, famVars, progressHtml, photoKind, openViewer, stateChip, planHtml, bindPlan, chronologyHtml, goneTag, planTag, agroContextHtml, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel, dataDateOf} from './agro.js';
-import {replaceUrl, leaveTo} from './nav.js';
+import {replaceUrl, leaveTo, finishTo} from './nav.js';
 import {once, stateGuard, openDraft, draftNote, bindDraftNote, resumeHash} from './drafts.js';
 import {openLocation, saveWithCompare, gpsKept} from './views-edit.js';
 import {openRemove} from './views-trash.js';
@@ -162,7 +162,7 @@ export const placeQuery = (farmCode, lotKey = null) => `finca=${encodeURICompone
 /* ---------- Evidencia rápida: foto → identificar → comentar → etiquetar/compartir. Nunca crea una visita. ---------- */
 /** `context`: destino explícito de la pantalla (suerte o mapa). El destino se CONGELA al tocar el botón: al volver de la
     cámara el GPS puede tardar o indicar otra suerte, y la foto es de donde se tomó. */
-export function bindEvidence(el, {visit = null, context = null} = {}) {
+export function bindEvidence(el, {visit = null, context = null, join = null} = {}) {
   let capture = null, frozen = null, saving = false;
   const freeze = () => { frozen = {at: Date.now(), t: M.resolveTarget({context: typeof context === 'function' ? context() : context}).catch(() => null)}; };
   el.addEventListener('pointerdown', e => { if (e.target.closest('[data-capture]')) { capture = beginCapture(); freeze(); } });
@@ -173,6 +173,7 @@ export function bindEvidence(el, {visit = null, context = null} = {}) {
     try {
       let ctx = null, old = 0;
       if (visit?.producer) ctx = {producer: visit.producer, lotKey: visit.lotKeys.length === 1 ? visit.lotKeys[0] : null, record: M.recordOf(visit, visit.lotKeys[0]), dataVersion: visit.masterSnapshot?.dataVersion ?? null};
+      else if (join?.()?.context) ctx = join().context;   // otra foto de la misma captura: mismo lugar, sin volver a preguntar
       else {
         if (!frozen || Date.now() - frozen.at > 15 * 60000) freeze();
         let t = await frozen.t;
@@ -185,7 +186,9 @@ export function bindEvidence(el, {visit = null, context = null} = {}) {
       const added = await addPhotos(files, source, source === 'camera' ? capture || beginCapture() : null, {visitId: visit?.id || null, context: ctx || {producer: null, lotKey: null, record: null, dataVersion: null}, onChange: () => {}});
       capture = null; frozen = null;
       if (old) toast('Fotos anteriores de la galería: indicá a qué suerte pertenecen (no se usó tu ubicación actual)');
-      if (added.length) location.hash = `#/evidencia/${added[0].id}${added.length > 1 ? '?grupo=' + added.map(p => p.id).join(',') : ''}`;
+      if (!added.length) return;
+      const more = join?.(), ids = [...(more?.ids || []), ...added.map(p => p.id)], to = `#/evidencia/${added[0].id}${ids.length > 1 ? '?grupo=' + ids.join(',') : ''}`;
+      if (more) { await view.flush?.(); if (more.category) for (const p of added) await M.savePhotoInfo(p.id, {category: more.category}); finishTo(to); } else location.hash = to;
     } finally { saving = false; }
   });
 }
@@ -534,51 +537,64 @@ export async function showFollowupSheet(findingId) {
   } catch (err) { toast('No se pudo generar la ficha: ' + err.message, {kind: 'error'}); }
 }
 
-/* ---------- Evidencia (una foto): identificar, comentar, etiquetar, compartir, convertir en hallazgo ---------- */
+/* ---------- Evidencia (una foto) ----------
+   F3.2: lo que se usa en el campo está a la vista (suerte, texto, categoría, dibujo, guardar y compartir); el resto de las
+   funciones, en «Más». La foto ya está guardada desde que se tomó: aquí nada puede perderla. */
+const moreOpen = new Set();   // «Más» sigue abierto al repintar la misma foto
 export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   let photo = await M.getLive('photos', id, 'La fotografía no existe en este teléfono.');
   const avail = photo.blob ? null : await SY.availabilityOf(photo), av = AVAILABILITY[avail];
-  const group = (params.get('grupo') || '').split(',').filter(Boolean);
+  const asked = (params.get('grupo') || '').split(',').filter(Boolean), group = (await Promise.all(asked.map(g => store.get('photos', g)))).filter(R.isLive).map(g => g.id);   // sin las que se eliminaron
   const finding = photo.findingId ? await store.get('findings', photo.findingId) : null, visit = photo.visitId ? await store.get('visits', photo.visitId) : null;
   const followup = photo.followupId ? await store.get('followups', photo.followupId) : null;
   const linked = !!(finding || visit || followup), p = M.producerOf(photo) || M.producerOf(finding) || visit?.producer || null;
   const src = photo.blob || photo.thumb ? blobUrl(photo.blob || photo.thumb) : null, cat = finding ? category(finding.category) : photo.category ? category(photo.category) : null;
   const kind = linked ? 'Evidencia · ' + photoKind(photo) : 'Evidencia rápida';
+  const lotText = photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}` : 'Finca completa';
   const el = mount(`
     <section class="vc-card vc-evid"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(kind)}</p>
-        <h1>${p ? `${esc(p.name)} · ${photo.lotKey ? 'Suerte ' + esc(lotNum(photo.lotKey)) : 'Finca completa'}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[backupStateOf(photo)] || '')}</span></div>
+        <h1>${p ? `${esc(p.name)} · ${lotText}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[backupStateOf(photo)] || '')}</span></div>
+      ${group.length > 1 ? `<div class="vc-evid__strip" role="group" aria-label="Fotos de esta captura">${group.map((g, i) => `<button type="button" class="vc-ph ${g === id ? 'is-current' : ''}" data-peer="${esc(g)}" ${g === id ? 'aria-current="true"' : ''} aria-label="Foto ${i + 1} de ${group.length}"><img alt="" data-src-photo="${esc(g)}"></button>`).join('')}</div>` : ''}
       <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original${hasDrawings(photo.annotations) ? ' con dibujos encima' : ''}" data-evid-img>` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
-      <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)</p>
       ${av ? `<p class="vc-note ${avail === 'por-descargar' || avail === 'solo-origen' ? '' : 'vc-note--warn'}" data-avail="${avail}">${icon(av.retry ? 'alert' : 'info')}<span>${esc(av.label)}.${photo.thumb ? ' Se muestra la miniatura.' : ''}</span>${av.retry ? '<button class="vc-btn vc-btn--sm" type="button" data-retry-photo>Reintentar</button>' : ''}</p>` : ''}
       ${linked ? `<p class="vc-origin-line">${icon('info')}<span>Vinculada a ${finding ? `<a class="vc-link" href="#/hallazgo/${esc(finding.id)}">${esc(category(finding.category).label)}</a>` : followup ? `<a class="vc-link" href="#/seguimiento/${esc(followup.id)}">${esc(KIND[followup.kind].label)}</a>` : `<a class="vc-link" href="#/visita/${esc(visit.id)}">la visita del ${fdate(visit.startedAt)}</a>`}${goneTag(finding || followup || visit)}</span></p>` : ''}
     </section>
-    <section class="vc-card vc-form" data-autosave>
-      ${p ? `<div class="vc-target"><span class="vc-item__ic">${icon('pin')}</span><div class="vc-target__body"><strong>${esc(p.name)}</strong><span class="vc-muted">${photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}` : 'Finca completa'}</span></div><button class="vc-btn vc-btn--sm" type="button" data-move-open>Corregir</button></div>${gpsKept('photos', photo)}` : ''}
-      ${!linked && !p ? `<div class="vc-target"><span class="vc-item__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-target__body"><strong>${p ? esc(p.name) : 'Hacienda y suerte sin indicar'}</strong><span class="vc-muted">${p ? (photo.record ? `Suerte ${esc(photo.record.identity.lot)} · código ${esc(photo.record.identity.lotCode)}` : 'Finca completa') : 'Indicalas para etiquetar la foto'}</span></div><button class="vc-btn vc-btn--sm ${p ? '' : 'vc-btn--primary'}" type="button" data-identify>${p ? 'Cambiar' : 'Identificar'}</button></div>` : ''}
-      <label class="vc-field"><span>Comentario de la foto</span><textarea rows="3" data-caption placeholder="Opcional · aparece completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
-      ${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
-      ${changesHtml('photos', photo)}
+    <section class="vc-card vc-form vc-evid__form" data-autosave>
+      <div class="vc-target"><span class="vc-item__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-target__body"><strong>${p ? esc(p.name) : '¿En qué suerte fue?'}</strong><span class="vc-muted">${p ? lotText : linked ? 'Se toma del registro vinculado' : 'Podés indicarla ahora o después'}</span></div>${p ? '<button class="vc-btn vc-btn--sm" type="button" data-move-open>Cambiar</button>' : linked ? '' : '<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify>Elegir</button>'}</div>${p ? gpsKept('photos', photo) : ''}
+      <label class="vc-field"><span>¿Qué se ve? (opcional)</span><textarea rows="2" data-caption placeholder="Sale completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
+      <div class="vc-evid__row">${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+        <button class="vc-btn vc-btn--soft" type="button" data-draw>${icon('edit')}${hasDrawings(photo.annotations) ? 'Editar dibujos' : 'Dibujar'}</button></div>
+      ${hasDrawings(photo.annotations) ? `<p class="vc-muted vc-small" data-drawings>${esc(describeAnnotations(photo.annotations))}</p>` : ''}
+      ${group.length > 1 ? `<p class="vc-muted vc-small" data-group-note>La suerte y la categoría valen para las ${group.length} fotos de esta captura. El texto y los dibujos son de cada una.</p>` : ''}
+      <div class="vc-evid__go"><button class="vc-btn" type="button" data-evid-save>${icon('check')}Guardar</button><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Guardar y compartir</button></div>
+      <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
+      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start">${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
+    <details class="vc-card vc-details vc-evid__more" data-evid-more ${moreOpen.has(id) ? 'open' : ''}><summary>${icon('more')}Más<span class="vc-muted vc-small">Vincular, hallazgo, descargar, historial, eliminar</span>${icon('chevron')}</summary><div class="vc-details__body vc-form">
+      <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}</p>
+      ${!finding && !followup ? `<button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>` : ''}
       ${relatedHtml('photos', photo, {links: {visit, finding, followup, allowFinding: true, allowFollowup: true}})}
       <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
-      <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
-      <p class="vc-label">Dibujar, etiquetar y compartir <span class="vc-muted vc-small">(la foto original no se modifica)</span></p>
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Etiquetar y compartir</button><button class="vc-btn vc-btn--soft" type="button" data-draw>${icon('edit')}${hasDrawings(photo.annotations) ? 'Editar dibujos' : 'Dibujar'}</button>${hasDrawings(photo.annotations) ? `<span class="vc-muted vc-small" data-drawings>${esc(describeAnnotations(photo.annotations))}</span>` : ''}</div>
+      <p class="vc-label">Etiqueta para descargar</p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_CHOICES.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
-      ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start"><button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></section>
-    ${group.length > 1 ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Esta captura</h2><span class="vc-muted vc-small">${group.length} fotos</span></div><div class="vc-gallery">${group.map((g, i) => `<a class="vc-ph ${g === id ? 'is-current' : ''}" href="#/evidencia/${esc(g)}?grupo=${esc(group.join(','))}" aria-label="Foto ${i + 1}"><img alt="" data-src-photo="${esc(g)}"></a>`).join('')}</div></section>` : ''}`);
+      ${changesHtml('photos', photo)}
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></div></details>`);
+  $('[data-evid-more]', el).addEventListener('toggle', e => { if (e.target.matches('[data-evid-more]')) moreOpen[e.target.open ? 'add' : 'delete'](id); });
+  const peers = group.filter(g => g !== id), mates = async test => (await Promise.all(peers.map(g => store.get('photos', g)))).filter(x => R.isLive(x) && test(x)), spot = x => `${M.producerOf(x)?.code || ''}|${x.lotKey || ''}`;
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
-  bindEvidence(el); void paintSync(el);
+  bindEvidence(el, {join: () => ({ids: group.length ? group : [id], category: $('[data-category]', el)?.value || null, context: p ? {producer: p, lotKey: photo.lotKey, record: photo.record || null, dataVersion: photo.dataVersion || null} : null})}); void paintSync(el);
   bindRelated(el, 'photos', photo, async () => { await view.flush?.(); await refresh(); });
   if ($('[data-evid-img]', el)) overlayDrawings($('[data-evid-img]', el), photo.annotations);
   const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
   if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
-  let timer = null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
+  let timer = null, cat0 = photo.category || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
   const saveCaption = async () => {
     const sel = $('[data-category]', el);   // «Sin categoría» también se guarda: la elección del técnico manda
     photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined}) || photo;
+    if (sel && peers.length && (sel.value || null) !== cat0) {   // la categoría es de toda la captura; una que ya se cambió por separado se respeta
+      for (const m of await mates(x => !x.findingId && (x.category || null) === cat0)) await M.savePhotoInfo(m.id, {category: sel.value || null}); cat0 = sel.value || null;
+    }
     const s = $('[data-saved]', el); if (s) s.textContent = 'Guardado en este teléfono.';
     draft.clean();
   };
@@ -589,7 +605,14 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   view.flush = async () => { if (timer) { clearTimeout(timer); timer = null; await saveCaption(); } };
   view.cleanup.push(() => { view.flush = null; });
   el.addEventListener('click', async e => {
-    if (e.target.closest('[data-move-open]')) { await openLocation('photos', id); return; }
+    const peer = e.target.closest('[data-peer]'); if (peer) { if (peer.dataset.peer !== id) { await view.flush?.(); finishTo(`#/evidencia/${peer.dataset.peer}?grupo=${group.join(',')}`); } return; }
+    if (e.target.closest('[data-evid-save]')) { await saveCaption(); toast(group.length > 1 ? `${group.length} fotos guardadas en este teléfono` : 'Evidencia guardada en este teléfono'); leaveTo('#/evidencias'); return; }
+    if (e.target.closest('[data-move-open]')) {
+      const was = spot(photo); await openLocation('photos', id, async () => {
+        const now = await store.get('photos', id), others = spot(now) === was ? [] : await mates(x => spot(x) === was); await refresh();
+        if (others.length) toast(`¿Cambiar también ${others.length === 1 ? 'la otra foto' : `las otras ${others.length} fotos`} de esta captura?`, {ms: 12000, actions: [{label: 'Cambiar', run: async () => { try { for (const o of others) await M.correctLocation('photos', o.id, {farmCode: M.producerOf(now).code, lotKeys: now.lotKey ? [now.lotKey] : []}, {reason: 'Misma captura'}); toast('Ubicación corregida en toda la captura'); await refresh(); } catch (err) { toast(err.message, {kind: 'error'}); } }}]});
+      }); return;
+    }
     if (e.target.closest('[data-delete]')) { await openRemove([{store: 'photos', id}], {after: async () => { const live = [[finding, 'hallazgo'], [followup, 'seguimiento'], [visit, 'visita']].find(([r]) => R.isLive(r)); leaveTo(live ? `#/${live[1]}/${live[0].id}` : '#/evidencias'); }}); return; }
     if (e.target.closest('[data-open]') && photo.blob) openViewer([photo], 0, {visit, findingFor: () => finding, author: finding?.author});
     const rt = e.target.closest('[data-retry-photo]');
@@ -597,8 +620,9 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     if (e.target.closest('[data-identify]')) {
       const c = await chooseTarget({title: 'Hacienda y suerte de la foto'}); if (!c?.farmCode) return;
       await view.flush?.(); const ctx = await M.contextFor(c.farmCode, c.lotKey);
-      await M.alter('photos', id, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
-      toast('Evidencia identificada'); await refresh(); return;
+      const all = [id, ...(await mates(x => !M.producerOf(x) && !x.findingId && !x.followupId && !x.visitId)).map(x => x.id)];   // las demás de la captura que tampoco la tienen
+      for (const x of all) await M.alter('photos', x, cur => ({...cur, ...ctx, producerCode: ctx.producer.code, draft: false, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}));
+      toast(all.length > 1 ? `${all.length} fotos identificadas` : 'Evidencia identificada'); await refresh(); return;
     }
     const vb = e.target.closest('[data-variant]');
     if (vb) { setLabelVariant(vb.dataset.variant); for (const b of $$('[data-variant]', el)) b.setAttribute('aria-pressed', String(b === vb)); return; }

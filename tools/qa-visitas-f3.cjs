@@ -75,7 +75,7 @@ async function dibujo(browser) {
   });
   await check('En una foto de otro día, quitar los dibujos queda en el historial', async () => {
     await run(p, async (imp, id) => (await imp('store.js')).update('photos', id, c => ({...c, addedAt: '2026-11-02T10:00:00.000Z'})), x.id); await p.click('[data-draw]'); await p.waitForSelector('.vc-draw'); await p.click('[data-d="clear"]'); await p.click('[data-d="save"]'); await p.waitForSelector('.vc-draw', {state: 'detached'});
-    const r = await get(p, 'photos', x.id); assert.equal(r.annotations, null); assert.equal(r.revisions.at(-1).previous.annotations.items.length, 5); await p.waitForSelector('[data-changes]'); assert.match(await p.locator('[data-changes]').textContent(), /Dibujos.*1 círculo.*«Foco inicial».*sin dibujos/s);
+    const r = await get(p, 'photos', x.id); assert.equal(r.annotations, null); assert.equal(r.revisions.at(-1).previous.annotations.items.length, 5); await p.waitForSelector('[data-evid-more]'); await p.click('[data-evid-more]:not([open]) > summary'); await p.waitForSelector('[data-changes]'); assert.match(await p.locator('[data-changes]').textContent(), /Dibujos.*1 círculo.*«Foco inicial».*sin dibujos/s);
   });
   await check('Zoom con dos dedos: acerca sin dibujar y el trazo siguiente cae donde se toca', async () => {
     await p.click('[data-draw]'); await p.waitForSelector('.vc-draw'); const c = await photoBox(p), X = c.x + c.w / 2, Y = c.y + c.h / 2, cdp = await ctx.newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: pts.map(([x, y], id) => ({x, y, id}))});
@@ -143,7 +143,54 @@ async function variantes(browser) {
     return out; }); await ctx.close(); return r; };
   await check('Compacta, Técnica y Sin mapa: archivos idénticos a los de la versión anterior', async () => { const [a, b] = [await make(old), await make(base)]; assert.equal(Object.keys(a).length, 12); assert.deepEqual(b, a); return '12 combinaciones'; });
 }
-const SECTIONS = {dibujo, etiqueta, variantes};
+/* ---------- F3.2 · evidencia rápida en una pantalla ---------- */
+const all = p => run(p, async imp => (await (await imp('store.js')).all('photos')).map(({blob, thumb, ...r}) => r));
+async function jpg(p, w = 800, h = 600) { return Buffer.from(await p.evaluate(async ([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#5b8a3c'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillText('QA ' + Math.random(), 30, 60); const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); return [...new Uint8Array(await b.arrayBuffer())]; }, [w, h])); }
+const shaBuf = b => require('crypto').createHash('sha256').update(b).digest('hex');
+/** Toma `n` fotos con el botón de la pantalla actual, como la cámara o la galería del teléfono. */
+async function take(p, css, n = 1, name = 'IMG') { const files = []; for (let i = 0; i < n; i++) files.push({name: `${name}_${i}.jpg`, mimeType: 'image/jpeg', buffer: await jpg(p)}); await p.locator(css).first().evaluate(i => i.closest('[data-capture]')?.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))); await p.setInputFiles(css, n === 1 ? files[0] : files); return files; }
+async function evidencia(browser) {
+  const {ctx, p} = await open(browser), lots = await run(p, async imp => { const M = await imp('model.js'), {reader} = await (await imp('maestro.js')).maestro(); await (await imp('store.js')).setSetting('author', 'Técnico QA'); const l = reader.lotsOf('993').filter(r => r.state.presence !== 'absent').map(r => r.key); await M.setManualTarget('993', l[0]); return l; }); let id, files;
+  await check('La foto queda guardada al tomarla, con la suerte del destino, sin crear visita ni hallazgo', async () => {
+    await go(p, '#/registrar', '[data-op="evidencia"]'); await go(p, '#/inicio', '.vc-quick4'); files = await take(p, '.vc-quick4 [data-evidence]'); await p.waitForSelector('[data-evid-save]'); const [r, ...more] = await all(p); id = r.id; assert.equal(more.length, 0); assert.deepEqual([r.lotKey, r.producer.code, r.visitId, r.findingId, r.sha256], [lots[0], '993', null, null, shaBuf(files[0].buffer)]);
+    assert.deepEqual(await run(p, async imp => { const s = await imp('store.js'); return [(await s.all('visits')).length, (await s.all('findings')).length]; }), [0, 0]);
+  });
+  await check('Una sola pantalla: suerte, texto, categoría, dibujar y guardar visibles; el resto en «Más», sin perder funciones', async () => {
+    const y = await p.evaluate(() => ['[data-move-open]', '[data-caption]', '[data-category]', '[data-draw]', '[data-evid-save]', '[data-preview-label]'].map(c => { const b = document.querySelector(c).getBoundingClientRect(); return [c, Math.round(b.bottom + scrollY), Math.round(b.height)]; })); await shot(p, 'evidencia-rapida', {fullPage: true});
+    assert.ok(y.every(([, , h]) => h >= 36), JSON.stringify(y)); const seen = await p.evaluate(() => { const b = document.querySelector('[data-evid-save]').getBoundingClientRect(), e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!e?.closest('[data-evid-save]'); }); assert.ok(seen, 'Guardar visible sin desplazar'); await shot(p, 'evidencia-inicial'); assert.equal(await p.locator('[data-evid-more]').getAttribute('open'), null); assert.equal(await p.isVisible('[data-delete]'), false); await p.click('[data-evid-more] > summary');
+    for (const c of ['[data-to-finding]', '[data-related]', '[data-dl-label]', '[data-dl-orig]', '[data-report-link="evidencia"]', '[data-delete]', '[data-variants]']) assert.ok(await p.isVisible(c), c); await shot(p, 'evidencia-mas', {fullPage: true}); await p.click('[data-evid-more] > summary');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sin desborde'); return 'último control a ' + Math.max(...y.map(v => v[1])) + ' px';
+  });
+  await check('«Guardar» confirma el texto recién escrito y vuelve a donde estaba', async () => { await p.fill('[data-caption]', 'Fuga en la compuerta'); await p.click('[data-evid-save]'); await p.waitForSelector('.vc-quick4'); assert.equal((await get(p, 'photos', id)).caption, 'Fuga en la compuerta'); });
+  await check('«Guardar y compartir»: el texto y la categoría quedan guardados antes de compartir; dos toques', async () => {
+    await go(p, '#/evidencia/' + id, '[data-caption]'); await p.fill('[data-caption]', 'Fuga corregida'); await p.selectOption('[data-category]', 'riego'); await p.click('[data-preview-label]'); await p.waitForSelector('[data-lab="share"]'); await p.waitForFunction(() => /Compartir · /.test(document.querySelector('[data-lab-share]').textContent) && document.querySelector('[data-busy]').hidden); const r = await get(p, 'photos', id); assert.deepEqual([r.caption, r.category], ['Fuga corregida', 'riego']);
+    await p.click('[data-lab="share"]'); await p.waitForFunction(() => window.__shared.length === 1); assert.equal(await shaOf(p, id), shaBuf(files[0].buffer)); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  });
+  await check('Varias fotos seguidas: heredan suerte y categoría; el texto es de cada una', async () => {
+    await go(p, '#/inicio', '.vc-quick4'); await go(p, '#/evidencia/' + id, '[data-evid-save]'); await take(p, '[data-evidence]', 1, 'DOS'); await p.waitForSelector('.vc-evid__strip'); let l = await all(p); assert.equal(l.length, 2); const b = l.find(x => x.originalName === 'DOS_0.jpg'); assert.deepEqual([b.lotKey, b.category, b.caption || ''], [lots[0], 'riego', '']); assert.match(p.url(), new RegExp('evidencia/' + b.id));
+    await p.fill('[data-caption]', 'Segunda foto'); await p.click(`[data-peer="${id}"]`); await p.waitForFunction(() => document.querySelector('[data-caption]')?.value === 'Fuga corregida'); assert.equal((await get(p, 'photos', b.id)).caption, 'Segunda foto'); await shot(p, 'evidencia-grupo', {fullPage: true});
+    await p.selectOption('[data-category]', 'malezas'); await p.waitForTimeout(900); assert.deepEqual((await all(p)).map(x => x.category), ['malezas', 'malezas']);
+    await p.goBack(); await p.waitForTimeout(400); assert.match(p.url(), /#\/inicio/, 'Atrás sale de la captura, no recorre foto por foto');
+  });
+  await check('Cambiar la suerte ofrece corregir toda la captura; sin aceptarlo solo cambia esa foto', async () => {
+    const l = await all(p), b = l.find(x => x.id !== id).id; await go(p, `#/evidencia/${id}?grupo=${id},${b}`, '[data-move-open]'); await p.click('[data-move-open]'); await p.waitForSelector('[data-move-save]'); await p.locator(`[data-move-lots] label:has([value="${lots[1]}"])`).click(); await p.click('[data-move-save]'); await p.waitForFunction(() => /otra foto/.test(document.querySelector('#toast').innerText));
+    assert.deepEqual([(await get(p, 'photos', id)).lotKey, (await get(p, 'photos', b)).lotKey], [lots[1], lots[0]]); await p.click('#toast button'); await p.waitForFunction(() => /toda la captura/.test(document.querySelector('#toast').innerText)); assert.equal((await get(p, 'photos', b)).lotKey, lots[1]); assert.equal(await shaOf(p, id), shaBuf(files[0].buffer));
+  });
+  await check('«Por ordenar»: reúne lo que falta con su cantidad, abre la foto y no modifica nada', async () => {
+    const lone = await scene(p, {loose: true}); await run(p, async (imp, id) => { await (await imp('store.js')).update('photos', id, c => ({...c, producer: null, producerCode: null, lotKey: null, record: null, caption: ''})); }, lone.id); const full = await scene(p, {obs: 'Con observación'}), before = JSON.stringify(await all(p));
+    await go(p, '#/evidencias?f=por-ordenar', '[data-tidy-k]'); const chips = Object.fromEntries((await p.locator('[data-tidy-k]').allInnerTexts()).map(t => /^(.*) \((\d+)\)$/.exec(t).slice(1))); assert.deepEqual(chips, {Todas: '3', 'Sin suerte': '1', 'Sin vínculo': '3', 'Sin descripción': '1'}); assert.equal(await p.locator(`[data-list] a[href*="${full.id}"]`).count(), 0, 'la completa no aparece'); await shot(p, 'por-ordenar', {fullPage: true});
+    await p.click('[data-tidy-k="suerte"]'); assert.deepEqual(await p.locator('[data-list] a[href^="#/evidencia/"]').evaluateAll(l => l.map(a => a.getAttribute('href').split('/').pop())), [lone.id]); assert.equal(JSON.stringify(await all(p)), before); await p.click(`[data-list] a[href*="${lone.id}"]`); await p.waitForSelector('[data-identify]'); await p.goBack(); await p.waitForSelector('[data-tidy-k="suerte"][aria-pressed="true"]');
+  });
+  await check('Foto antigua de la galería: no recibe la ubicación actual; al elegir la suerte se identifica toda la captura', async () => {
+    await run(p, async imp => { const m = await imp('model.js'); await m.clearTarget(); }); await go(p, '#/registrar', '.vc-galleryimport'); await take(p, '[data-evidence-gallery]', 2, 'VIEJA'); await p.waitForSelector('[data-identify]'); const mine = async () => (await all(p)).filter(x => /VIEJA/.test(x.originalName)); assert.deepEqual((await mine()).map(x => x.lotKey), [null, null]);
+    await p.click('[data-identify]'); await p.fill('.vc-sheet [data-q]', '99321'); await p.click('.vc-sheet [data-pre="993|21"]'); await p.waitForFunction(() => /2 fotos identificadas/.test(document.querySelector('#toast').innerText)); assert.deepEqual((await mine()).map(x => x.lotKey), ['993|21', '993|21']);
+  });
+  await check('Eliminar una foto de la captura no toca las demás y va a la papelera', async () => { const mine = (await all(p)).filter(x => /VIEJA/.test(x.originalName)); await p.click('[data-evid-more] > summary'); await p.click('[data-delete]'); await p.waitForTimeout(300); const ok = p.locator('.vc-sheet [data-ok], .vc-sheet [data-del-ok], .vc-sheet .vc-btn--danger').first(); if (await ok.count()) await ok.click(); await p.waitForTimeout(600); const l = (await all(p)).filter(x => mine.some(m => m.id === x.id)); assert.equal(l.length, 2, 'el registro se conserva'); assert.equal(l.filter(x => x.deletedAt).length, 1); });
+  await check('En 320 px y con letra grande no se desborda', async () => { await p.setViewportSize({width: 320, height: 640}); await go(p, '#/evidencia/' + id, '[data-evid-save]'); await p.addStyleTag({content: 'html{font-size:130%}'}); await p.waitForTimeout(200); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await shot(p, 'evidencia-320', {fullPage: true}); });
+  await ctx.close();
+}
+
+const SECTIONS = {dibujo, etiqueta, variantes, evidencia};
 (async () => {
   const browser = await chromium.launch();
   try { for (const [k, fn] of Object.entries(SECTIONS)) if (!only || only === 'todas' || only.split(',').includes(k)) { console.log('— ' + k); try { await fn(browser); } catch (e) { results.push(['FAIL', k, first(e)]); console.log('FAIL · sección ' + k + ' · ' + first(e)); } } } finally { await browser.close(); }

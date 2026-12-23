@@ -1319,6 +1319,7 @@ body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400
 }
 
 /* ---------- UX05 F3.3 · comunicar al productor ---------- */
+[data-communication] { margin-top: 8px; }
 .vc-share { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .vc-share__pages { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 8px; min-height: 120px; }
 .vc-share__pages[hidden] { display: none; }

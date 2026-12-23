@@ -2,6 +2,14 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.10.0 · Visitas de Campo 1.17.0
+
+- **Visitas 1.17.0 (MINOR): evidencia rápida en una pantalla (UX05 F3.2).** Ver `docs/VISITAS_UX05_1_17.md`.
+  - Suerte, texto, categoría y dibujo a la vista, con **Guardar** y **Guardar y compartir**. El resto, en **Más**.
+  - **Varias fotos seguidas** comparten suerte y categoría.
+  - **Por ordenar:** fotos sin suerte, sin vínculo o sin descripción.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.9.0 · Visitas de Campo 1.16.0
 
 - **Visitas 1.16.0 (MINOR): dibujos sobre la foto y etiqueta por datos (UX05 F3.1).** Ver `docs/VISITAS_UX05_1_16.md`.

@@ -1,6 +1,6 @@
 {
   "appVersion": "1.11.0",
-  "releaseId": "1.11.0-e29c1dc2438b2250",
+  "releaseId": "1.11.0-2f34c45ca81f73db",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -148,7 +148,7 @@
     "modules/tch/js/visit-evidence.js": "bec2488bfe6c9bc714219ed37911d409cdc4356a9adf2308ff6206cfd0998db6",
     "modules/tch/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/tch/vite.config.js": "62888309642341485f816909e93bed3bb536d235eacb66c62498e83c1c65c260",
-    "modules/visitas/css/visitas.css": "4603beea941a9eb04a98a8b98c1fd53f85c2c0e85260f0c56fd186d3897231f7",
+    "modules/visitas/css/visitas.css": "816fc67fb5c620815f058da06b09c9e04abbfbe5ec7cbc8971172f1bb69fb121",
     "modules/visitas/icons/visitas-192.png": "29e220a1b3ac116d27353700628297ebedfd3275f679560819874427e8053b45",
     "modules/visitas/icons/visitas-512.png": "5da9a7ec7fcc69a878b90ca59e03115f83ae41bd9d6e6ec998b8a08aa056d536",
     "modules/visitas/icons/visitas-maskable-192.png": "7dd2425b465652a962970eb1f72d54c7d4ff41d0443a238536fe64b85ccd4bb0",
@@ -170,7 +170,7 @@
     "modules/visitas/js/drafts.js": "1ca11dca8ae0cb4f233dcb67272af9afce2a136df0cc238c0993656d69fb6990",
     "modules/visitas/js/edits.js": "a2cf1a2c96c2cf92e72151d4c710399d1f7a12c595684f1814208a3fccdcb7af",
     "modules/visitas/js/ficha-data.js": "df6d115f516c1ac116b832120f9587fb5f6a6f08f01367210d6a7c3554cb0ac1",
-    "modules/visitas/js/ficha.js": "d4a94f7d8e681eccc473c7c474b73f13983857d678c98a0d389df7e25826e780",
+    "modules/visitas/js/ficha.js": "66507d8ca7218f296435b247fb43e41a21b90d2cb7764bd1afbc65cf9554580b",
     "modules/visitas/js/formats.js": "5ac9f295dcf3e21771f88edf68bd146d5fddae6ecce3d00f9213ab984560bb2a",
     "modules/visitas/js/geo-draw.js": "2f291da5511bc6e570e9a7a627898d7134b7c8308a3a561b90819baa909866a3",
     "modules/visitas/js/geo.js": "4f4d65b5752a61f0aa10fe9ffd5c3f8fc47d0f3bea5a595df85e69b3cd73cbd1",

@@ -55,7 +55,7 @@ async function farmMap(codes, own) {
  * Devuelve {pages, blob}: las páginas para la vista previa y el PDF.
  */
 export async function buildFicha(c, {sign = [], map = [], now = new Date().toISOString(), wide = 1600} = {}) {
-  const {fonts, logo} = await load(), pdf = newPdf(fonts), pages = []; let ops, y;
+  const {fonts, logo} = await load(), pdf = newPdf(fonts); let pages = [], ops, y;
   const width = (s, z, w) => { pdf.setFont('Inter', w); if (unsupported(pdf, s)) { probe.font = css(w, z); return probe.measureText(s).width; } pdf.setFontSize(z); return pdf.getTextWidth(s); };
   const wrap = (text, z, w, max) => String(text).split('\n').flatMap(par => {
     const out = []; let line = '';
@@ -73,6 +73,11 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
   const para = (value, {z = 10.5, lh = 15, w = 'normal', color = C.ink, x = M, max = IW, box = null} = {}) => { for (const l of wrap(value, z, w, max)) { ensure(lh); if (box) box(lh); text(l, x, y + lh - (lh - z) / 2 - z * 0.16, z, w, color); y += lh; } };
   const title = (value, keep) => { ensure(18 + keep); text(value.toUpperCase(), M, y + 10, 8.5, 'bold', C.petrol); y += 17; };
 
+  const many = c.blocks.reduce((n, b) => n + b.photos.length, 0) > 8, pics = new Map();
+  for (const b of c.blocks) pics.set(b.id, (await Promise.all(b.photos.map(p => picture(p, many ? 900 : b.photos.length > 1 ? Math.min(wide, 1200) : wide)))).map((cv, k) => ({cv, p: b.photos[k]})).filter(x => x.cv));
+  const plan = map.length ? await farmMap(map, new Set(c.lots)) : null;
+  /** Compone todas las páginas. `k`: tamaño de las fotos (1 = el normal). */
+  const compose = k => { pages = []; y = 0;
   page();
   if (logo) put({t: 'img', c: logo, x: M, y: y - 4, w: 30 * logo.width / logo.height, h: 30, png: true});
   text('Negocios de Caña · CASUR', PW - M, y + 8, 9.5, 'semi', C.petrol, 'right'); text('Consulta: ' + dateText(now, true), PW - M, y + 21, 8.5, 'normal', C.soft, 'right'); y += 48;
@@ -82,13 +87,12 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
   para([same ? (code ? `Hacienda ${code}` : '') : `${c.farm}${code ? ` (${code})` : ''}`, lotsText(c.lots), dateText(c.at)].filter(Boolean).join(' · '), {z: 11, lh: 17, color: C.soft});
   y += 6; put({t: 'line', x: M, y, x2: PW - M, color: C.petrol, h: 1.4}); y += 16;
 
-  const many = c.blocks.reduce((n, b) => n + b.photos.length, 0) > 8;
   for (const [i, b] of c.blocks.entries()) {
     if (i) { y += 8; ensure(90); put({t: 'line', x: M, y, x2: PW - M, color: C.line}); y += 16; }
     const name = blockTitle(c, b); if (name) { ensure(60); para(name, {z: 13, lh: 18, w: 'bold', color: C.dark}); y += 6; }
-    const pics = (await Promise.all(b.photos.map(p => picture(p, many ? 900 : b.photos.length > 1 ? Math.min(wide, 1200) : wide)))).map((cv, k) => ({cv, p: b.photos[k]})).filter(x => x.cv), cols = pics.length > 1 ? 2 : 1, cw = (IW - (cols - 1) * 12) / cols, maxH = pics.length === 1 ? 330 : pics.length === 2 ? 220 : 165;
-    for (let k = 0; k < pics.length; k += cols) {
-      const row = pics.slice(k, k + cols).map(({cv, p}) => { const s = Math.min(cw / cv.width, maxH / cv.height); return {cv, w: cv.width * s, h: cv.height * s, cap: String(p.caption || '').trim() ? wrap(String(p.caption).trimEnd(), 9, 'normal', cw) : []}; });
+    const list = pics.get(b.id), cols = list.length > 1 ? 2 : 1, cw = (IW - (cols - 1) * 12) / cols, maxH = k * (list.length === 1 ? 330 : list.length === 2 ? 220 : 165);
+    for (let j = 0; j < list.length; j += cols) {
+      const row = list.slice(j, j + cols).map(({cv, p}) => { const s = Math.min(cw / cv.width, maxH / cv.height); return {cv, w: cv.width * s, h: cv.height * s, cap: String(p.caption || '').trim() ? wrap(String(p.caption).trimEnd(), 9, 'normal', cw) : []}; });
       const rh = Math.max(...row.map(r => r.h)), lines = Math.max(...row.map(r => r.cap.length)); ensure(rh + 12 + Math.min(lines, 3) * 12.5);
       row.forEach((r, n) => put({t: 'img', c: r.cv, x: M + n * (cw + 12), y, w: r.w, h: r.h})); y += rh + 4;
       for (let l = 0; l < lines; l++) { ensure(12.5); row.forEach((r, n) => text(r.cap[l] || '', M + n * (cw + 12), y + 9.5, 9, 'normal', C.soft)); y += 12.5; } y += 8;
@@ -102,7 +106,6 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
     if (b.crop) { title('Cultivo', 16); para(b.crop); y += 9; }
     if (b.next) { ensure(22); text('Próxima revisión: ' + dateText(b.next), M, y + 12, 11.5, 'bold', C.petrol); y += 24; }
   }
-  const plan = map.length ? await farmMap(map, new Set(c.lots)) : null;
   if (plan) {
     title('Ubicación en la finca', plan.h + 6); const taken = [];
     for (const p of [...plan.polys].sort((a, b) => a.on - b.on)) for (const r of p.rings) put({t: 'poly', pts: r.map(([a, b]) => [M + a, y + b]), fill: p.on ? C.lot : C.land, color: p.on ? C.petrol : '#B4C0C4', lw: p.on ? 1 : 0.5});
@@ -110,6 +113,9 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
     y += plan.h + 14;
   }
   if (sign.length) { ensure(20 + sign.length * 14); y += 6; sign.forEach((s, i) => para(s, {z: i ? 9.5 : 11, lh: 14, w: i ? 'normal' : 'semi', color: i ? C.soft : C.dark})); }
+  return pages; };
+  // Una última página casi vacía se evita achicando un poco las fotos: nunca los textos.
+  let best = compose(1); if (best.length > 1) for (const k of [0.82, 0.66]) { const t = compose(k); if (t.length < best.length) { best = t; break; } } pages = best;
   pages.forEach((p, i) => { ops = p; put({t: 'line', x: M, y: PH - 34, x2: PW - M, color: C.line}); text('Negocios de Caña · CASUR', M, PH - 21, 8.5, 'normal', C.soft); text(`Página ${i + 1} de ${pages.length}`, PW - M, PH - 21, 8.5, 'normal', C.soft, 'right'); });
   return {pages, blob: write(pdf, pages, c)};
 }

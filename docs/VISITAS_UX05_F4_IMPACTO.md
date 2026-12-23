@@ -1,6 +1,7 @@
 # F4 · Impacto técnico para autorizar
 
-**Estado: propuesta. No hay código de F4 ni se tocó el servidor.** Se basa en el código y las migraciones del repositorio.
+**Estado: F4.1 y F4.2 autorizadas y desarrolladas el 23-Dic-2026, apagadas (`docs/VISITAS_UX05_1_19.md`). F4.3 no está
+autorizada. Decisión que cambió: si no se elige nada, no se sube nada.** Lo que sigue es la propuesta original. Se basa en el código y las migraciones del repositorio.
 No consulté Supabase, R2 ni tus registros.
 
 ## Lo principal

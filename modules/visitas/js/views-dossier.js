@@ -4,7 +4,7 @@
    se agrupa por el productor que lleva cada registro. Ningún número se presenta como impacto agronómico. */
 import {icon} from './icons.js';
 import {civilDate} from './dates.js';
-import {$, $$, esc, fdate, fdt, fha, fnum, relTime, blobUrl} from './ui.js';
+import {$, $$, esc, fdate, fdt, fha, fnum, relTime, blobUrl, toast} from './ui.js';
 import * as M from './model.js';
 import {maestro, searchFarms} from './maestro.js';
 import {featuresFor} from './geo.js';
@@ -13,7 +13,10 @@ import * as R from './rules.js';
 import {agroHtml, phenologyHtml, findingRow, followupRow, visitRow, recordMenu, familyBadge, famVars, photoKind, compareHtml, photoTile} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {farmMapSvg} from './reports.js';
-import {backupStateOf} from './photos.js';
+import {atRisk, backupStateOf, cloudStateOf} from './photos.js';
+import {CLOUD_STATES, isManaged} from './photo-file.js';
+import {exportOriginals, loadCloud, openCloudBulk, riskNote} from './views-cloud.js';
+import {f4Active} from './formats.js';
 import {numberedPoints} from './report-engine.js';
 import {mount, initials, lotNum, errorCard, bindEvidence, placeQuery} from './views-main.js';
 import {replaceUrl, keepView, recallView} from './nav.js';
@@ -439,24 +442,24 @@ export async function viewGestion(params) {
 const TIDY = {'por-ordenar': ['Por ordenar', (p, d) => TIDY.suerte[1](p) || TIDY.vinculo[1](p) || TIDY.texto[1](p, d)], suerte: ['Sin suerte', p => !M.producerOf(p) || !p.lotKey], vinculo: ['Sin vínculo', p => !p.visitId && !p.findingId && !p.followupId], texto: ['Sin descripción', (p, d) => !String(p.caption || '').trim() && !(p.findingId && d.noted.has(p.findingId))]};
 const KINDS = ['Evidencia rápida', 'Visita', 'Hallazgo', 'Seguimiento', 'Verificación'];
 export async function viewEvidence(params) {
-  let data; try { data = await M.everything(); } catch (e) { mount(errorCard('No se pudieron leer los registros de este teléfono', e)); return; }
-  let prod = params.get('productor') || '', kind = '', backup = '', only = params.get('f') || '';
-  const kept = recallView('evidencias', {explicit: params.has('productor') || params.has('f')});
+  let data; try { data = await M.everything(); await loadCloud(); } catch (e) { mount(errorCard('No se pudieron leer los registros de este teléfono', e)); return; }
+  let prod = params.get('productor') || '', kind = '', backup = params.get('respaldo') || '', only = params.get('f') || '';
+  const kept = recallView('evidencias', {explicit: params.has('productor') || params.has('f') || params.has('respaldo')});
   if (kept) ({prod, kind, backup, only} = {prod, kind, backup, only, ...kept});
   let picker = null; keepView('evidencias', () => ({prod, kind, backup, only, sel: picker?.state() || null}));
   data.noted = new Set(data.findings.filter(f => String(f.observation || '').trim()).map(f => f.id));
   const producers = [...M.attendedProducers(data).values()].sort((a, b) => a.name.localeCompare(b.name));
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Evidencias</h1><p class="vc-muted">Fotografías originales: rápidas, de hallazgos, de visitas y de seguimiento</p></div>
       <label class="vc-btn vc-btn--sm vc-btn--primary" data-capture>${icon('camera')}Nueva<input type="file" accept="image/*" capture="environment" data-evidence hidden></label></div>${data.photos.length ? `<div class="vc-row-actions vc-row-actions--start" style="margin:0 0 8px">${selectButton}</div>` : ''}
-    <div class="vc-filters" style="margin-bottom:10px"><button type="button" data-only="" aria-pressed="${!only}">Todas</button><button type="button" data-only="sin-identificar" aria-pressed="${only === 'sin-identificar'}">Sin identificar</button><button type="button" data-only="por-ordenar" aria-pressed="${only in TIDY}">Por ordenar</button><button class="vc-link" type="button" data-reset hidden>Limpiar filtros</button></div>
+    ${riskNote(data.photos.filter(p => isManaged(p) && atRisk(p)))}<div class="vc-filters" style="margin-bottom:10px"><button type="button" data-only="" aria-pressed="${!only}">Todas</button><button type="button" data-only="sin-identificar" aria-pressed="${only === 'sin-identificar'}">Sin identificar</button><button type="button" data-only="por-ordenar" aria-pressed="${only in TIDY}">Por ordenar</button><button class="vc-link" type="button" data-reset hidden>Limpiar filtros</button></div>
     <div class="vc-seg vc-seg--wrap" role="group" aria-label="Qué falta" data-tidy hidden style="margin-bottom:10px"></div>
     <div class="vc-grid3"><label class="vc-field"><span>Productor</span><select data-prod><option value="">Todos</option>${producers.map(p => `<option value="${esc(p.code)}" ${p.code === prod ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label class="vc-field"><span>Origen</span><select data-kind><option value="">Todo</option>${KINDS.map(x => `<option ${x === kind ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="vc-field"><span>Respaldo</span><select data-backup><option value="">Todos</option><option value="pendiente" ${backup === 'pendiente' ? 'selected' : ''}>Sin respaldo confirmado</option><option value="confirmada" ${backup === 'confirmada' ? 'selected' : ''}>Respaldo confirmado</option></select></label></div></section>
+      <label class="vc-field"><span>Respaldo</span><select data-backup><option value="">Todos</option><option value="pendiente" ${backup === 'pendiente' ? 'selected' : ''}>Sin respaldo confirmado</option><option value="confirmada" ${backup === 'confirmada' ? 'selected' : ''}>Respaldo confirmado</option>${[['riesgo', 'Original solo en este teléfono'], ...Object.entries(CLOUD_STATES).map(([k, v]) => ['nube-' + k, 'Nube: ' + v.short.toLowerCase()])].map(([k, l]) => `<option value="${k}" ${backup === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div></section>
     <div class="vc-stack" data-list></div>`);
   const render = () => {
     $('[data-reset]', el).hidden = !(prod || kind || backup || only);
-    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)) && (!(only in TIDY) || TIDY[only][1](p, data)));
+    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'riesgo' ? atRisk(p) : backup.startsWith('nube-') ? cloudStateOf(p).state === backup.slice(5) : backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)) && (!(only in TIDY) || TIDY[only][1](p, data)));
     const tidy = $('[data-tidy]', el), base = data.photos.filter(p => !prod || codeOf(p) === prod); tidy.hidden = !(only in TIDY);
     if (!tidy.hidden) tidy.innerHTML = Object.entries(TIDY).map(([k, [l, t]]) => `<button type="button" data-tidy-k="${k}" aria-pressed="${only === k}">${k === 'por-ordenar' ? 'Todas' : l} (${base.filter(p => t(p, data)).length})</button>`).join('');
     const pairs = only || kind || backup ? [] : beforeAfter(data.findings.filter(f => !prod || codeOf(f) === prod), data.followups, data.photos);
@@ -468,7 +471,8 @@ export async function viewEvidence(params) {
         : only in TIDY ? '<p class="vc-empty">No hay fotografías por ordenar.</p>' : '<p class="vc-empty">Sin fotografías con estos filtros.</p>');
     hydrate($('[data-list]', el), data.photos); picker?.paint();
   };
-  picker = bindSelection(el, {list: () => $('[data-list]', el), records: () => data.photos.map(rec => ({store: 'photos', rec})), action: removeAction, kept: keptSelection(kept)});
+  picker = bindSelection(el, {list: () => $('[data-list]', el), records: () => data.photos.map(rec => ({store: 'photos', rec})), action: removeAction,
+    extra: [...(f4Active() || data.photos.some(isManaged) ? [{label: 'Subir', icon: 'sync', run: openCloudBulk}] : []), {label: 'Exportar', icon: 'archive', run: async (refs, after) => { try { if (await exportOriginals(refs.map(r => r.id))) await after(); } catch (e) { toast('No se pudo exportar: ' + e.message, {kind: 'error'}); } }}], kept: keptSelection(kept)});
   el.addEventListener('change', e => { if (e.target.matches('[data-prod]')) prod = e.target.value; if (e.target.matches('[data-kind]')) kind = e.target.value; if (e.target.matches('[data-backup]')) backup = e.target.value; if (e.target.matches('select')) render(); });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-reset]')) { prod = kind = backup = only = ''; for (const x of $$('select', el)) x.value = ''; $$('[data-only]', el).forEach(x => x.setAttribute('aria-pressed', String(!x.dataset.only))); render(); return; }

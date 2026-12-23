@@ -1331,3 +1331,9 @@ body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400
 .vc-share__photos input:checked + img { opacity: 1; border-color: var(--p7); }
 .vc-share .vc-lab__bar .vc-btn[disabled] { opacity: .6; }
 @media (max-width: 360px) { .vc-lab__bar .vc-btn { padding-inline: 10px; } .vc-lab__bar .vc-btn[data-lab="download"] .ic, .vc-lab__bar .vc-btn[data-sh="download"] .ic { display: none; } }
+/* F4 · Subida selectiva */
+.vc-ph.has-cloud .vc-ph__tag { flex-wrap: nowrap; overflow: hidden; } .vc-ph.has-cloud .vc-ph__tag i { white-space: nowrap; }
+[data-cloud] .vc-note, [data-cloud] .vc-ask { margin-top: 10px; } [data-cloud] .vc-row-actions { margin-top: 10px; flex-wrap: wrap; }
+.vc-selbar:has([data-sel-extra]) .vc-selbar__acts { grid-row: auto; grid-column: 1 / -1; flex-wrap: wrap; } .vc-selbar:has([data-sel-extra]) > p { grid-column: 1 / -1; } .vc-selbar:has([data-sel-extra]) .vc-btn { flex: 1 1 auto; justify-content: center; }
+.is-selecting:has([data-sel-extra]) { padding-bottom: 60px; } .vc-has-selbar .vc-main:has([data-sel-extra]) { padding-bottom: 210px; }
+@media (max-width: 360px) { .vc-evid__go .vc-btn { padding-inline: 8px; font-size: .92rem; } .vc-evid__go .vc-btn .ic { display: none; } }

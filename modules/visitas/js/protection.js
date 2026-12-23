@@ -22,7 +22,7 @@
    No bastan: cola vacía, miniatura, ruta de carpeta, existencia de ficha, id + revisión, ZIP generado, una comprobación
    histórica, `markExported`, «Es mío» ni un estado local «sincronizado» sin confirmación verificable. */
 /** Clave de identidad: usuario + entorno + servidor. Dos claves distintas nunca comparten datos. */
-import {localFileSha, isOnlyHere} from './photo-file.js';
+import {localFileSha, isOnlyHere, isHeld} from './photo-file.js';
 export function ownerKey(o) {
   if (!o?.id) return null;
   const endpoint = String(o.endpoint || '').trim().replace(/\/+$/, '');
@@ -237,6 +237,7 @@ export function evaluateRemoval(snap, ctx = {}) {
   const queued = new Set((snap.outbox || []).map(o => o.key));
   for (const name of SYNCED_STORES) for (const r of snap[name] || []) {
     const k = `${name}:${r.id}`; if (queued.has(k)) continue;
+    if (name === 'photos' && isHeld(r)) { add('sin-confirmar', name, r.id, 'foto solo en este equipo: no se eligió subirla'); continue; }
     const s = sync.get(k);
     if (s?.status !== 'sincronizado') { add('sin-confirmar', name, r.id, 'sin confirmación del servidor'); continue; }
     if (!validRev(s.remoteRev)) { add('sin-confirmar', name, r.id, 'confirmación del servidor sin revisión válida'); continue; }

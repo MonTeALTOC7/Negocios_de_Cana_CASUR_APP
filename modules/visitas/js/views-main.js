@@ -22,14 +22,15 @@ import {openRemove} from './views-trash.js';
 import {relatedHtml, bindRelated} from './views-links.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
-import {originalSha, originalSize, AVAILABILITY} from './photo-file.js';
+import {originalSha, originalSize, hasOnlyCopy, AVAILABILITY} from './photo-file.js';
 import {followupSheet, placeText, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
 import {labelFor} from './label-source.js';
 import {hasDrawings, describeAnnotations} from './annotations.js';
 import {openDraw, overlayDrawings} from './views-draw.js';
 import {openLabel} from './views-label.js';
 import {openShare} from './views-share.js';
-import {BACKUP_STATES, backupStateOf, beginCapture, photoExtension} from './photos.js';
+import {availabilityOf, beginCapture, photoExtension} from './photos.js';
+import {bindCloud, cloudCard, loadCloud, originalsFirst} from './views-cloud.js';
 
 export const view = {el: null, cleanup: []};
 /** Monta una vista nueva (contenedor fresco: los manejadores de la vista anterior se descartan con ella). */
@@ -532,7 +533,9 @@ export async function showFollowupSheet(findingId) {
     const lots = visit?.masterSnapshot ? snapshotLotCodes(visit.masterSnapshot) : rec ? [rec.identity.lotCode] : [];
     const feats = lots.length ? await featuresFor(lots).catch(() => []) : [];
     const ids = new Set(fus.map(x => x.id)), all = await store.all('photos');
-    const blob = await followupSheet({finding: f, visit, record: rec, photos: photos.filter(x => x.blob), followPhotos: all.filter(x => ids.has(x.followupId) && x.blob && M.isLive(x)), followups: fus, features: feats});
+    const own = photos.filter(x => x.blob), later = all.filter(x => ids.has(x.followupId) && x.blob && M.isLive(x)), use = await originalsFirst([...own, ...later], {what: 'Usar'}); if (!use) return;
+    const pick = list => list.map(x => use.find(u => u.id === x.id)).filter(Boolean);
+    const blob = await followupSheet({finding: f, visit, record: rec, photos: pick(own), followPhotos: pick(later), followups: fus, features: feats});
     const url = URL.createObjectURL(blob), name = `Ficha_seguimiento_${safeName(cat.label)}_${safeName(p?.name || 'sin_identificar')}_${fdate(f.observedAt)}.png`;
     const s = sheet(`<img src="${url}" alt="Ficha de seguimiento" style="width:100%;border-radius:12px;border:1px solid var(--line)"><div class="vc-row-actions"><button class="vc-btn" type="button" data-dl>${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-sh>${icon('share')}Compartir</button></div>`, {title: 'Ficha de seguimiento', wide: true, onClose: () => URL.revokeObjectURL(url)});
     s.body.addEventListener('click', ev => { if (ev.target.closest('[data-dl]')) download(blob, name); if (ev.target.closest('[data-sh]')) void share([blob], [name], `${cat.label} · ${p?.name || ''}`); });
@@ -545,7 +548,7 @@ export async function showFollowupSheet(findingId) {
 const moreOpen = new Set();   // «Más» sigue abierto al repintar la misma foto
 export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   let photo = await M.getLive('photos', id, 'La fotografía no existe en este teléfono.');
-  const avail = photo.blob ? null : await SY.availabilityOf(photo), av = AVAILABILITY[avail];
+  await loadCloud(); const avail = photo.blob ? null : await SY.availabilityOf(photo), av = AVAILABILITY[avail];
   const asked = (params.get('grupo') || '').split(',').filter(Boolean), group = (await Promise.all(asked.map(g => store.get('photos', g)))).filter(R.isLive).map(g => g.id);   // sin las que se eliminaron
   const finding = photo.findingId ? await store.get('findings', photo.findingId) : null, visit = photo.visitId ? await store.get('visits', photo.visitId) : null;
   const followup = photo.followupId ? await store.get('followups', photo.followupId) : null;
@@ -555,7 +558,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const lotText = photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}` : 'Finca completa';
   const el = mount(`
     <section class="vc-card vc-evid"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${esc(kind)}</p>
-        <h1>${p ? `${esc(p.name)} · ${lotText}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip">${esc(BACKUP_STATES[backupStateOf(photo)] || '')}</span></div>
+        <h1>${p ? `${esc(p.name)} · ${lotText}` : 'Evidencia sin identificar'}</h1></div><span class="vc-chip" data-photo-place>${esc(AVAILABILITY[availabilityOf(photo)].short || 'Original aquí')}</span></div>
       ${group.length > 1 ? `<div class="vc-evid__strip" role="group" aria-label="Fotos de esta captura">${group.map((g, i) => `<button type="button" class="vc-ph ${g === id ? 'is-current' : ''}" data-peer="${esc(g)}" ${g === id ? 'aria-current="true"' : ''} aria-label="Foto ${i + 1} de ${group.length}"><img alt="" data-src-photo="${esc(g)}"></button>`).join('')}</div>` : ''}
       <button class="vc-evid__img" type="button" data-open aria-label="Ver la fotografía original">${src ? `<img src="${src}" alt="Fotografía original${hasDrawings(photo.annotations) ? ' con dibujos encima' : ''}" data-evid-img>` : '<span class="vc-ph__missing">Original no disponible en este teléfono</span>'}</button>
       ${av ? `<p class="vc-note ${avail === 'por-descargar' || avail === 'solo-origen' ? '' : 'vc-note--warn'}" data-avail="${avail}">${icon(av.retry ? 'alert' : 'info')}<span>${esc(av.label)}.${photo.thumb ? ' Se muestra la miniatura.' : ''}</span>${av.retry ? '<button class="vc-btn vc-btn--sm" type="button" data-retry-photo>Reintentar</button>' : ''}</p>` : ''}
@@ -571,6 +574,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <div class="vc-evid__go"><button class="vc-btn" type="button" data-evid-save>${icon('check')}Guardar</button><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Guardar y compartir</button></div>
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start">${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
+    ${cloudCard(photo)}
     <details class="vc-card vc-details vc-evid__more" data-evid-more ${moreOpen.has(id) ? 'open' : ''}><summary>${icon('more')}Más<span class="vc-muted vc-small">Vincular, hallazgo, descargar, historial, eliminar</span>${icon('chevron')}</summary><div class="vc-details__body vc-form">
       <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}</p>
       ${!finding && !followup ? `<button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>` : ''}
@@ -578,14 +582,14 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
       <p class="vc-label">Etiqueta para descargar</p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_CHOICES.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
-      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar original</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
+      <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar ${hasOnlyCopy(photo) ? 'la copia' : 'original'}</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
       ${changesHtml('photos', photo)}
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></div></details>`);
   $('[data-evid-more]', el).addEventListener('toggle', e => { if (e.target.matches('[data-evid-more]')) moreOpen[e.target.open ? 'add' : 'delete'](id); });
   const peers = group.filter(g => g !== id), mates = async test => (await Promise.all(peers.map(g => store.get('photos', g)))).filter(x => R.isLive(x) && test(x)), spot = x => `${M.producerOf(x)?.code || ''}|${x.lotKey || ''}`;
   if (group.length > 1) for (const img of $$('[data-src-photo]', el)) { const g = await store.get('photos', img.dataset.srcPhoto); const b = g?.thumb || g?.blob; if (b) img.src = blobUrl(b); }
   bindEvidence(el, {join: () => ({ids: group.length ? group : [id], category: $('[data-category]', el)?.value || null, context: p ? {producer: p, lotKey: photo.lotKey, record: photo.record || null, dataVersion: photo.dataVersion || null} : null})}); void paintSync(el);
-  bindRelated(el, 'photos', photo, async () => { await view.flush?.(); await refresh(); });
+  bindCloud(el, id); bindRelated(el, 'photos', photo, async () => { await view.flush?.(); await refresh(); });
   if ($('[data-evid-img]', el)) overlayDrawings($('[data-evid-img]', el), photo.annotations);
   const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
   if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
@@ -635,7 +639,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       if (!photo.blob) { toast('El original no está en este teléfono'); return; }
       act.disabled = true;
       try {
-        await view.flush?.();
+        await view.flush?.(); const use = await originalsFirst([photo], {what: 'Descargar'}); if (!use) return; [photo] = use;
         if (act.matches('[data-dl-orig]')) download(photo.blob, name('.' + photoExtension(photo)));
         else {
           if (!p) toast('La foto se etiqueta como «sin productor identificado»: podés identificarla antes.');

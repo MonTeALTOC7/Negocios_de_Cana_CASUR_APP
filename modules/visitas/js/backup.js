@@ -22,7 +22,7 @@
 import {createStoredZip, readStoredZip} from './zip.js';
 import * as store from './store.js';
 import {sha256, photoExtension} from './photos.js';
-import {localFileSha, originalSha} from './photo-file.js';
+import {hasOnlyCopy, localFileSha, originalSha} from './photo-file.js';
 import {ownerKey, docVisibility, docContentVisible, coverageIndex, docBackupState, declaredFingerprint, photoBackupState, docMetaSha256, canonicalDoc, canonicalJson, sha256Text, isDeleted,
   sanitizeFolderPath, LOCAL_PHOTO_FIELDS, extOf, sniffMime, sameFamily, safeZipPath} from './protection.js';
 
@@ -67,7 +67,7 @@ export function partition(items, {limit, base = 0}) {
   return groups;
 }
 
-export async function buildBackup({scope = 'pending', limit = partLimitBytes(), onProgress = () => {}} = {}) {
+export async function buildBackup({scope = 'pending', photoIds = null, limit = partLimitBytes(), onProgress = () => {}} = {}) {
   const [visits, findings, followups, photos, allDocs, backups, owner, lock] = await Promise.all([store.all('visits'), store.all('findings'), store.all('followups'), store.all('photos'),
     store.all('documents').catch(() => []), store.all('backups'), store.getSetting('deviceOwner', null), store.getSetting('localLock', null)]);
   if (lock) throw Error('El acceso local está bloqueado: volvé a iniciar sesión para exportar un respaldo.');
@@ -75,12 +75,13 @@ export async function buildBackup({scope = 'pending', limit = partLimitBytes(), 
   const key = ownerKey(owner), documents = allDocs.filter(d => docContentVisible(d, key));
   const byVisit = new Map(visits.map(v => [v.id, v])), cov = coverageIndex(backups, key);
   const items = [];
-  for (const p of photos.filter(p => p.blob && (scope === 'all' || photoBackupState(p, cov) !== 'confirmada')).sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))))
+  for (const p of photos.filter(p => p.blob && (photoIds ? photoIds.includes(p.id) : scope === 'all' || photoBackupState(p, cov) !== 'confirmada')).sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))))
     items.push({kind: 'foto', id: p.id, path: photoPath(p, byVisit.get(p.visitId)), blob: p.blob, size: p.blob.size, type: p.blob.type || p.type || 'image/jpeg', sha256: localFileSha(p), date: new Date(p.takenAt || p.addedAt)});
   const fichas = [];
   for (const d of documents.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
     const metaSha256 = await docMetaSha256(d);
     fichas.push({id: d.id, rev: d.rev ?? null, metaSha256, deleted: isDeleted(d), recordStore: d.recordStore ?? null, recordId: d.recordId ?? null, mode: d.mode ?? null});
+    if (photoIds) continue;   // exportación de fotos elegidas: los documentos van solo como ficha
     if (scope !== 'all' && docBackupState(d, cov, await declaredFingerprint(d)) === 'comprobado') continue;
     if (d.copy && !d.copyCorrupt) items.push({kind: 'copia', id: d.id, rev: d.rev ?? 0, path: docPath(d), blob: d.copy, size: d.copy.size, type: d.copyType || d.copy.type, sha256: d.copySha256, date: new Date(d.createdAt), metaSha256});
     else if (!d.copy && d.thumb) items.push({kind: 'miniatura', id: d.id, rev: d.rev ?? 0, path: docPath(d, 'miniatura'), blob: d.thumb, size: d.thumb.size, type: d.thumb.type || 'image/jpeg', sha256: await sha256(d.thumb), date: new Date(d.createdAt), metaSha256});
@@ -202,7 +203,9 @@ export async function inspectBackup(files, {currentKey = null} = {}) {
       const photoMeta = new Map(data.photos.map(p => [p.id, p]));
       for (const it of manifest.photos || []) {
         const m = photoMeta.get(it.id);
-        const r = await checkItem(byName, it, {expectedSha: m?.sha256 ?? it.sha256, expectedType: m?.type || it.type});
+        // El ZIP lleva los bytes de aquel teléfono: el original o, si no lo tenía, la copia. La ficha declara las dos huellas.
+        const own = !m || [m.sha256, m.originalSha256].includes(it.sha256), isCopy = !!m?.originalSha256 && it.sha256 !== m.originalSha256;
+        const r = await checkItem(byName, it, {expectedSha: own ? it.sha256 : m.sha256, expectedType: isCopy ? it.type : m?.type || it.type});
         part.photos.push({id: it.id, item: it, ...r});
       }
       const docMetaById = new Map(data.documents.map(d => [d.id, d]));
@@ -337,6 +340,8 @@ export async function restoreBackup(files, {onProgress = () => {}} = {}) {
     for (const m of photoMeta.map(meta)) {   // los campos de respaldo del ZIP no se importan: el estado se deriva aquí
       const current = localPhotos.get(m.id), c = checked.get(m.id);
       if (current?.blob) {
+        // Este teléfono solo tenía una copia de la nube y el respaldo trae el ORIGINAL: se recupera (la ficha no cambia).
+        if (c?.status === 'ok' && hasOnlyCopy(current) && c.sha256 === originalSha(current)) { const {blobSha, ...rest} = current; ops.push(['photos', {...rest, blob: c.blob, restoredAt: new Date().toISOString()}]); report.photos.restored++; continue; }
         if (c && c.status === 'ok' && localFileSha(current) !== c.sha256) report.photos.conflicts.push(m.id);   // mismo id, otro contenido: no se toca
         else if (c) report.photos.alreadyPresent++;
         continue;
@@ -345,7 +350,9 @@ export async function restoreBackup(files, {onProgress = () => {}} = {}) {
       if (c.status === 'faltante') { report.photos.missing.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason, file: part.file}); continue; }
       if (c.status !== 'ok' || ![m.sha256, m.originalSha256].includes(c.sha256)) { report.photos.corrupt.push(m.id); report.incompleteItems.push({kind: 'foto', id: m.id, reason: c.reason || 'SHA-256 distinto', file: part.file}); continue; }
       // Un respaldo puede contener el original o la copia remota (formatos futuros): los bytes conservan su propia huella.
-      ops.push(['photos', {...m, blob: c.blob, thumb: null, ...(c.sha256 !== originalSha(m) ? {blobSha: c.sha256} : {}), restoredAt: new Date().toISOString()}]);
+      const base = current && !newer(m, current) ? current : m;   // si la ficha de este teléfono es más nueva (ya sincronizó), se conserva
+      if (![base.sha256, base.originalSha256].includes(c.sha256)) { report.photos.conflicts.push(m.id); continue; }
+      ops.push(['photos', {...base, blob: c.blob, thumb: current?.thumb || null, ...(c.sha256 !== originalSha(base) ? {blobSha: c.sha256} : {}), restoredAt: new Date().toISOString()}]);
       report.photos.restored++;
     }
     // Documentos: ficha + (si llegó íntegro) su archivo. Procedencia: solo se conserva el dueño si es esta identidad.

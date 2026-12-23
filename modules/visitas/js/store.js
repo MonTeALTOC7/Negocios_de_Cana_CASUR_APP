@@ -13,6 +13,7 @@ export const DB_VERSION = 5;
    Los documentos históricos NO se atribuyen al dueño actual: quedan «en revisión» con el dueño probable como pista.
    La carpeta elegida antes de 1.6 (`docFolder`) no se reutiliza sola: queda como carpeta anterior por revincular. */
 import {ownerKey, evaluateRemoval, stamp, authProblem, isGuardedSetting} from './protection.js';
+import {isHeld} from './photo-file.js';
 const STORES = {
   visits: {keyPath: 'id', indexes: [['updatedAt', 'updatedAt'], ['producerCode', 'producer.code'], ['status', 'status']]},
   findings: {keyPath: 'id', indexes: [['visitId', 'visitId'], ['producerCode', 'producerCode'], ['observedAt', 'observedAt'], ['lotKey', 'lotKey']]},
@@ -27,6 +28,8 @@ const STORES = {
 };
 /** Almacenes cuyos cambios se sincronizan. Cada escritura deja su entrada en la cola en la MISMA transacción. */
 export const SYNC_STORES = new Set(['visits', 'findings', 'followups', 'photos']);
+/** ¿Este cambio debe entrar en la cola? Una foto que nadie eligió subir (F4) se guarda sin encolarse. */
+const queues = (store, value) => SYNC_STORES.has(store) && !(store === 'photos' && isHeld(value));
 const outboxEntry = (store, value) => ({key: `${store}:${value.id}`, store, id: value.id, rev: value.rev ?? null, deleted: !!value.deletedAt,
   blob: store === 'photos' && value.blob ? value.sha256 : null, queuedAt: new Date().toISOString(), attempts: 0, nextAt: 0, status: 'pendiente', error: null});
 
@@ -212,7 +215,7 @@ const SKIP = Symbol('sin cambios');
 export function putMany(ops, {fromSync = false, epoch} = {}) {
   if (!ops.length) return Promise.resolve();
   return serial(async () => {
-    const queued = fromSync ? [] : ops.filter(([s]) => SYNC_STORES.has(s)), touches = ops.some(([s, v]) => personal(s, v)) || queued.length > 0;
+    const queued = fromSync ? [] : ops.filter(([s, v]) => queues(s, v)), touches = ops.some(([s, v]) => personal(s, v)) || queued.length > 0;
     const names = [...new Set([...ops.map(([s]) => s), ...(queued.length ? ['outbox'] : [])])];
     await guardedWrite(names, {touches, epoch}, tx => {
       for (const [store, value] of ops) tx.objectStore(store).put(value);
@@ -231,7 +234,7 @@ export function update(store, key, fn, {fromSync = false, epoch} = {}) {
     const result = await guardedWrite(sync ? [store, 'outbox'] : [store], {touches, epoch}, async tx => {
       const s = tx.objectStore(store), next = fn((await req(s.get(key))) ?? null);
       if (!next) return SKIP;
-      s.put(next); if (sync) tx.objectStore('outbox').put(outboxEntry(store, next));
+      s.put(next); if (sync && queues(store, next)) tx.objectStore('outbox').put(outboxEntry(store, next));
       return next;
     });
     if (result === SKIP) return null;
@@ -241,18 +244,18 @@ export function update(store, key, fn, {fromSync = false, epoch} = {}) {
 }
 /** Lectura-modificación-escritura de VARIOS registros en una sola transacción: todo o nada (F2.1). `keys`: [[almacén, id], …];
  *  `fn(actuales)` recibe los valores guardados en ese orden y devuelve [[almacén, valor], …] (vacío: no escribe) o lanza. Si
- *  la app se cierra o una escritura falla a la mitad, no queda ningún cambio. */
+ *  [almacén, null, id] lo quita. Si la app se cierra o una escritura falla a la mitad, no queda ningún cambio. */
 export function updateMany(keys, fn) {
   return serial(async () => {
     const names = [...new Set(keys.map(([s]) => s))], sync = names.some(s => SYNC_STORES.has(s));
     const ops = await guardedWrite(sync ? [...names, 'outbox'] : names, {touches: true}, async tx => {
       const list = fn((await Promise.all(keys.map(([s, k]) => req(tx.objectStore(s).get(k))))).map(x => x ?? null));
       if (!list?.length) return SKIP;
-      for (const [s, v] of list) { tx.objectStore(s).put(v); if (SYNC_STORES.has(s)) tx.objectStore('outbox').put(outboxEntry(s, v)); }
+      for (const [s, v, id] of list) { if (v === null) { tx.objectStore(s).delete(id); continue; } tx.objectStore(s).put(v); if (queues(s, v)) tx.objectStore('outbox').put(outboxEntry(s, v)); }
       return list;
     });
     if (ops === SKIP) return [];
-    announce(ops);
+    announce(ops.filter(([, v]) => v !== null));
     return ops;
   });
 }
@@ -264,6 +267,10 @@ export function deleteOutboxIf(key, rev, {epoch} = {}) {
     if (!cur || (rev !== undefined && cur.rev !== rev)) return SKIP;
     os.delete(key);
   }));
+}
+/** Quita la copia temporal de una foto (F4) si sigue siendo esa. Nunca toca la foto. */
+export function dropCopy(key, sha, {epoch} = {}) {
+  return serial(() => guardedWrite(['syncState'], {touches: true, epoch}, async tx => { const s = tx.objectStore('syncState'), c = await req(s.get(key)); if (!c || c.sha !== sha) return SKIP; s.delete(key); }));
 }
 /** Escritura con control de concurrencia: falla si el registro guardado ya no tiene la revisión `baseRev`. */
 export function putChecked(store, value, baseRev) {

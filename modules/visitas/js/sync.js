@@ -21,15 +21,16 @@ import * as store from './store.js';
 import {sha256, thumbnail} from './photos.js';
 import {ownerKey, evaluateRemoval, AUTH_TTL_MS, LOCAL_PHOTO_FIELDS} from './protection.js';
 import {DOC_SYNC} from './documents.js';
-import {remoteSha, canUpload, isLocalOnly, mergeLocalFile, keepConfirmation, shouldDownload, downloadFailure, photoAvailability} from './photo-file.js';
+import {MAX_COPY, fileGroup, isStaleCopy, remoteSha, canUpload, cloudKind, cloudRank, isHeld, isLocalOnly, localFileSha, mergeFile, mergeLocalFile, keepConfirmation, shouldDownload, downloadFailure, photoAvailability, withDownloaded} from './photo-file.js';
 import {clientTag} from './formats.js';
+import {copyKey} from './cloud.js';
 import {LOCAL_VISIT_FIELDS, RECORD_SAFE_BYTES, jsonBytes, repairOversizedVisits} from './snapshot.js';
 import {mergeServer, assertFits} from './edits.js';
 import {EDITABLE, flat, unflat} from './model.js';
 import * as R from './rules.js';
 import {deletionClash, lostDeletion} from './trash.js';
 
-export const SYNC_LABEL = {local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
+export const SYNC_LABEL = {retenida: 'Solo en este teléfono: no se eligió subirla', local: 'Guardado localmente', pendiente: 'Pendiente de sincronizar', sincronizando: 'Sincronizando', sincronizado: 'Sincronizado', conflicto: 'Conflicto: requiere atención', error: 'Requiere atención'};
 export const ENV_LABEL = {desarrollo: 'Desarrollo', pruebas: 'Pruebas', produccion: 'Producción'};
 const STORES = ['visits', 'findings', 'followups', 'photos'];
 const BATCH = 50, MAX_BLOB = 25 * 1024 * 1024, DOWNLOADS_PER_CYCLE = 300;
@@ -288,7 +289,7 @@ async function expire(epoch) {
 export async function enqueueAll(epoch) {
   const [syncState, outbox] = await Promise.all([store.all('syncState'), store.all('outbox')]);
   const known = new Set([...syncState.filter(s => s.status === 'sincronizado').map(s => s.key), ...outbox.map(o => o.key)]), ops = [];
-  for (const name of STORES) for (const r of await store.all(name)) if (!known.has(`${name}:${r.id}`))
+  for (const name of STORES) for (const r of await store.all(name)) if (!known.has(`${name}:${r.id}`) && !(name === 'photos' && isHeld(r)))
     ops.push(['outbox', {key: `${name}:${r.id}`, store: name, id: r.id, rev: r.rev ?? null, deleted: !!r.deletedAt, blob: name === 'photos' && r.blob ? remoteSha(r) : null, queuedAt: new Date().toISOString(), attempts: 0, nextAt: 0, status: 'pendiente', error: null}]);
   if (ops.length) await store.putMany(ops, {fromSync: true, epoch: epoch ?? (await config())?.epoch ?? null});
   return ops.length;
@@ -297,6 +298,7 @@ export async function enqueueAll(epoch) {
 /* ---------- Estado visible ---------- */
 export async function statusOf(storeName, id) {
   const key = `${storeName}:${id}`, [o, s, cfg] = await Promise.all([store.get('outbox', key), store.get('syncState', key), config()]);
+  if (storeName === 'photos' && isHeld(await store.get('photos', id))) return 'retenida';
   if (!cfg) return 'local';
   if (o) return o.status === 'conflicto' ? 'conflicto' : o.status === 'error' ? 'error' : state.running ? 'sincronizando' : 'pendiente';
   return s?.status === 'sincronizado' ? 'sincronizado' : 'pendiente';
@@ -326,8 +328,8 @@ export function describeRecord(storeName, rec, id = rec?.id) {
 function originalsSummary(photos, states, epoch) {
   const byKey = new Map(states.map(s => [s.key, s.download])), out = {missingOriginals: 0, unavailable: {}, retryable: 0};
   for (const p of photos) {
-    if (p.blob || p.deletedAt || p.unavailable) continue;
-    const dl = byKey.get('photos:' + p.id) || null, st = photoAvailability(p, dl);
+    if ((p.blob && !isStaleCopy(p)) || p.deletedAt || p.unavailable) continue;
+    const dl = byKey.get('photos:' + p.id) || null, st = photoAvailability(isStaleCopy(p) ? {...p, blob: null} : p, dl);
     if (st === 'sin-archivo') continue;
     if (st === 'por-descargar' || shouldDownload(p, dl, {epoch})) { out.missingOriginals++; if (st === 'por-descargar') continue; }
     out.unavailable[st] = (out.unavailable[st] || 0) + 1; if (st !== 'solo-origen') out.retryable++;
@@ -347,6 +349,7 @@ export async function summary() {
     sessionEnded: !!cfg?.sessionEnded, locked: !!(await store.getSetting('localLock', null)),
     pending: open.filter(o => o.status === 'pendiente').length, errors: errs.length, reactivated: await reactivated(),
     conflicts: await Promise.all(outbox.filter(o => o.status === 'conflicto').map(async o => ({...o, clash: deletionClash(await store.get(o.store, o.id), o.remote)}))),
+    heldPhotos: photos.filter(p => isHeld(p) && !p.deletedAt).length,
     pendingRecords: open.filter(o => o.store !== 'photos').length, pendingPhotos: open.filter(o => o.store === 'photos').length,
     ...originalsSummary(photos, syncState, cfg?.epoch ?? null), errorSamples: errorDetails.slice(0, 3).map(x => ({key: x.key, error: x.error})), errorDetails,
     synced: syncState.filter(s => s.status === 'sincronizado').length, lastSyncAt: (await store.getSetting('lastSyncAt', null)), lastError: (await store.getSetting('lastSyncError', null)),
@@ -440,13 +443,16 @@ async function push(cfg, report, epoch) {
     const batch = [], blobOk = new Map();
     for (const o of all.slice(i, i + BATCH)) {
       const rec = await store.get(o.store, o.id); if (!rec) { await store.putMany([['syncState', {key: o.key, status: 'sincronizado', remoteRev: validRev(o.rev) ? o.rev : null, syncedAt: new Date().toISOString(), gone: true}]], w); await store.deleteOutboxIf(o.key, o.rev, {epoch}); continue; }
-      // Foto: el original se sube (y el Worker verifica su SHA-256) ANTES de los datos; si falla, el registro no avanza.
+      // F4: retenida (nadie eligió subirla) o eliminada antes de haberse enviado: ni el archivo ni la ficha salen.
+      const prior = await store.get('syncState', o.key);
+      if (o.store === 'photos' && (isHeld(rec) || (rec.deletedAt && rec.cloudPolicy && !validRev(prior?.remoteRev)))) { await store.deleteOutboxIf(o.key, o.rev, {epoch}); continue; }
+      // Foto: el archivo elegido (el original, en las anteriores a F4) se sube (y el Worker verifica su SHA-256) ANTES de los datos; si falla, el registro no avanza.
       // Solo se suben los bytes que la ficha declara como archivo remoto; sin archivo remoto por decisión, nada se sube.
       if (o.store === 'photos' && rec.blob && !isLocalOnly(rec)) {
-        try { if (await uploadBlob(rec, epoch)) report.blobs++; blobOk.set(o.key, remoteSha(rec)); }
+        try { if (await uploadBlob(rec, epoch)) report.blobs++; if (localFileSha(rec) === remoteSha(rec)) blobOk.set(o.key, remoteSha(rec)); }   // `blob` confirma los bytes de ESTE teléfono: una copia no confirma al original
         catch (e) { if (e.code === 'STALE_SESSION') throw e; await markError(o, e, epoch); report.errors++; if (['AUTH', 'NETWORK'].includes(e.code)) throw e; continue; }
       }
-      const s = await store.get('syncState', o.key); if (s?.download) downloads.set(o.key, s.download);
+      const s = prior; if (s?.download) downloads.set(o.key, s.download);
       // Registro que el servidor rechazaría por tamaño: no se envía (sin solicitud inútil) y queda con un motivo claro.
       const bytes = jsonBytes(meta(o.store, rec));
       if (bytes > RECORD_SAFE_BYTES) { await markError(o, fail(`Registro demasiado grande para el servidor (${Math.round(bytes / 1024)} KB; máximo 64 KB). Queda guardado en el teléfono.`, 'TOO_LARGE'), epoch); report.errors++; continue; }
@@ -463,8 +469,9 @@ async function push(cfg, report, epoch) {
         if (!validRev(res.remoteRev)) { await markError(o, fail('El servidor confirmó sin una revisión válida', 'HTTP'), epoch); report.errors++; continue; }
         // Solo se limpia la cola si nadie cambió el registro mientras viajaba (misma revisión). El original de una foto
         // queda confirmado solo si el servidor confirmó ESE SHA-256 en este envío.
-        await store.putMany([['syncState', {key, status: 'sincronizado', remoteRev: res.remoteRev, syncedAt: new Date().toISOString(), blob: blobOk.get(key) || null, ...(downloads.has(key) ? {download: downloads.get(key)} : {})}]], w);
+        await store.putMany([['syncState', {key, status: 'sincronizado', remoteRev: res.remoteRev, syncedAt: new Date().toISOString(), blob: blobOk.get(key) || null, ...cloudMark(res.store, sent.data), ...(downloads.has(key) ? {download: downloads.get(key)} : {})}]], w);
         await store.deleteOutboxIf(key, sent.rev, {epoch});
+        if (res.store === 'photos') await settleCopy(sent.id, sent.data, epoch);
         report.pushed++;
       } else if (res.status === 'conflict') {
         await store.putMany([['outbox', {...o, status: 'conflicto', remote: res.remote || null, remoteRev: res.remoteRev ?? null, error: 'Otra versión en el servidor'}]], w); report.conflicts++;
@@ -480,21 +487,35 @@ async function push(cfg, report, epoch) {
 async function refreshQuota(epoch) {
   try { const r = await call('/v1/quota', {}, {epoch}); if (r.ok) state.quota = await r.json(); } catch (e) { if (['AUTH', 'NETWORK', 'STALE_SESSION'].includes(e.code)) throw e; state.quota = null; }
 }
+/** Archivo que el servidor confirmó para una foto. Se compara con la ficha para decir qué hay realmente en la nube. */
+const cloudMark = (name, data) => name === 'photos' && remoteSha(data) ? {cloud: {sha: remoteSha(data), kind: cloudKind(data)}} : {};
+/** Confirmado el envío: la copia temporal ya no hace falta (el original sigue intacto). Si mientras viajaba se canceló la subida,
+ *  la ficha vuelve a decir la verdad: ese archivo está en la nube. */
+async function settleCopy(id, data, epoch) {
+  const c = await store.get('syncState', copyKey(id));
+  if (c && (c.sha === remoteSha(data) || c.sha !== remoteSha(await store.get('photos', id)))) await store.dropCopy(copyKey(id), c.sha, {epoch});
+  else if (c) await store.update('syncState', copyKey(id), cur => cur && {...cur, prev: fileGroup(data)}, {fromSync: true, epoch});   // se eligió otra mientras viajaba esta
+  if (isHeld(await store.get('photos', id))) await adoptFile(id, data, epoch);
+}
+/** La nube ya tiene un archivo que la ficha local dice que no se subió: la ficha vuelve a decir la verdad y sus cambios se envían. */
+const adoptFile = (id, data, epoch) => store.update('photos', id, cur => cur && remoteSha(data) ? isHeld(cur) ? {...cur, ...fileGroup(data)} : {...cur} : null, {epoch});
 const quotaFail = e => e.status === 507 ? fail('Almacenamiento de fotos originales lleno (límite de 8 GB). La foto queda guardada en el teléfono; avisá a la administración.', 'QUOTA_BYTES')
   : e.status === 429 ? fail('Se alcanzó el tope mensual de operaciones del almacenamiento. La foto queda en el teléfono y se enviará cuando se renueve el cupo.', 'QUOTA_OPS')
   : e.status === 503 ? fail('El servidor no pudo verificar el almacenamiento de originales. Se reintentará más tarde.', 'QUOTA_UNVERIFIABLE') : e;
 const QUOTA_CODES = ['QUOTA_BYTES', 'QUOTA_OPS'];
 /** Sube el original si el servidor no lo tiene. Devuelve true si lo subió. */
 async function uploadBlob(photo, epoch) {
-  const sha = remoteSha(photo), size = photo.blob.size;
+  const sha = remoteSha(photo), saved = canUpload(photo) ? null : await store.get('syncState', copyKey(photo.id));
+  const body = canUpload(photo) ? photo.blob : saved?.sha === sha ? saved.blob : null, size = (body || photo.blob).size;
+  if (body && body !== photo.blob && size > MAX_COPY) throw fail('La copia supera los 2 MB: no se subió. Volvé a elegir qué subir.', 'TOO_LARGE');
   if (size > MAX_BLOB) throw fail(`Foto de ${(size / 1048576).toFixed(1)} MB: supera el máximo de 25 MB`, 'TOO_LARGE');
   const head = await call('/v1/blobs/' + sha, {method: 'HEAD'}, {epoch});
-  if (!head.ok && !canUpload(photo)) throw fail('Falta la copia de esta foto en la nube y este teléfono tiene otro archivo (el original). No se subió nada para no mezclarlos.', 'BLOB_MISMATCH');
+  if (!head.ok && !body) throw fail(photo.cloudPolicy && localFileSha(photo) !== sha ? 'La copia elegida ya no está en este teléfono. El original sigue intacto: volvé a elegir qué subir.' : 'Falta la copia de esta foto en la nube y este teléfono tiene otro archivo (el original). No se subió nada para no mezclarlos.', 'BLOB_MISMATCH');
   if (head.ok) return false;   // ya estaba (subida previa completa): idempotente
-  let r; try { r = await call('/v1/blobs/' + sha, {method: 'PUT', headers: {'Content-Type': photo.type || 'image/jpeg', 'X-Photo-Id': photo.id}, body: photo.blob}, {epoch}); } catch (e) { throw quotaFail(e); }
-  const body = await r.json().catch(() => ({}));
-  if (body.quota) state.quota = body.quota;
-  if (!r.ok || body.sha256 !== sha) throw fail('El servidor no confirmó el archivo original', 'BLOB');
+  let r; try { r = await call('/v1/blobs/' + sha, {method: 'PUT', headers: {'Content-Type': body === photo.blob ? photo.type || 'image/jpeg' : 'image/jpeg', 'X-Photo-Id': photo.id}, body}, {epoch}); } catch (e) { throw quotaFail(e); }
+  const ack = await r.json().catch(() => ({}));
+  if (ack.quota) state.quota = ack.quota;
+  if (!r.ok || ack.sha256 !== sha) throw fail('El servidor no confirmó el archivo original', 'BLOB');
   return true;
 }
 async function markError(o, e, epoch) {
@@ -525,7 +546,11 @@ async function pull(cfg, report, epoch) {
       if (!validRev(c.rev)) continue;                           // sin revisión válida no se confirma nada
       const key = `${c.store}:${c.id}`, [local, pending, prevState] = await Promise.all([store.get(c.store, c.id), store.get('outbox', key), store.get('syncState', key)]);
       if (pending) continue;                                    // hay un cambio local sin enviar: se resuelve al empujar
-      if (local && (local.rev || 0) > c.rev) continue;          // lo local es más nuevo
+      if (local && (local.rev || 0) > c.rev) {                  // lo local es más nuevo
+        // F4: el servidor recibió la foto pero la respuesta se perdió, y después aquí se canceló o se eliminó. Se anota lo que hay en la nube.
+        if (c.store === 'photos' && local.cloudPolicy && remoteSha(c.data) && (isHeld(local) || !validRev(prevState?.remoteRev))) { await store.putMany([['syncState', {key, status: 'sincronizado', remoteRev: c.rev, syncedAt: new Date().toISOString(), blob: null, ...cloudMark('photos', c.data)}]], w); await adoptFile(c.id, c.data, epoch); }
+        continue;
+      }
       // La revisión local se alinea con la del servidor (que puede haberla aumentado al resolver un conflicto).
       const data = {...c.data, rev: Math.max(c.rev, c.data.rev || 0)};
       let value = c.store === 'visits' ? keepLocalVisit(data, local) : data, blob = null;
@@ -535,7 +560,7 @@ async function pull(cfg, report, epoch) {
       }
       // El aviso se anota ANTES: si la app se cierra entre las dos escrituras, no se pierde (solo cuentan los que están activos).
       if (lostDeletion(local, data)) await noteReactivated({key, store: c.store, id: c.id, deletedAt: local.deletedAt, deletedBy: local.deletedBy || '', reason: local.deleteReason || ''}, epoch);
-      await store.putMany([[c.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: c.rev, syncedAt: new Date().toISOString(), blob}]], w);
+      await store.putMany([[c.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: c.rev, syncedAt: new Date().toISOString(), blob, ...cloudMark(c.store, c.data)}]], w);
       report.pulled++;
     }
     since = cursor; more = hasMore && changes.length > 0;
@@ -558,7 +583,7 @@ async function downloadOriginals(report, epoch) {
   for (let i = 0; i < Math.min(missing.length, DOWNLOADS_PER_CYCLE); i++) {
     if (i % 20 === 0) { const est = await navigator.storage?.estimate?.().catch(() => null); if (est?.quota && est.usage / est.quota > 0.9) return; }
     emit({status: 'running', phase: 'originales', done: i, total: missing.length});
-    const p = await store.get('photos', missing[i]), sha = remoteSha(p); if (!p || p.blob || !sha) continue;
+    const p = await store.get('photos', missing[i]), sha = remoteSha(p); if (!shouldDownload(p, null) || !sha) continue;
     let r;
     try { r = await call('/v1/blobs/' + sha, {}, {epoch}); }
     catch (e) {
@@ -573,7 +598,7 @@ async function downloadOriginals(report, epoch) {
     inRow = 0;
     const thumb = p.thumb || await thumbnail(blob).catch(() => null);
     // La descarga no es un cambio del técnico: no entra en la cola (fromSync) y se aplica solo si el registro no cambió.
-    const saved = await store.update('photos', p.id, cur => cur && !cur.blob && remoteSha(cur) === sha ? {...cur, blob, thumb: cur.thumb || thumb, ...(cur.originalSha256 && cur.originalSha256 !== sha ? {blobSha: sha} : {})} : null, {fromSync: true, epoch}).catch(keepStale);
+    const saved = await store.update('photos', p.id, cur => { const next = withDownloaded(cur, blob, sha); return next && {...next, thumb: cur.thumb || thumb}; }, {fromSync: true, epoch}).catch(keepStale);   // nunca sobre un original
     // El servidor entregó esos bytes y coinciden con el SHA-256: el archivo remoto está confirmado.
     if (saved) await store.update('syncState', `photos:${p.id}`, cur => { if (!cur) return null; const {download, ...rest} = cur; return cur.status === 'sincronizado' ? {...rest, blob: sha} : download ? rest : null; }, {fromSync: true, epoch}).catch(keepStale);
     report.downloaded++;
@@ -616,10 +641,12 @@ export async function resolveConflict(key, choice, picks = {}) {
     // revisión del servidor que se comparó.
     const local = await store.get(o.store, o.id); if (!local) return;
     const by = await store.getSetting('author', ''), rev = Math.max(local.rev || 0, o.remoteRev || 0) + 1;
-    const merged = {...unflat(o.store, mergeServer(flat(o.store, local), flat(o.store, o.remote), EDITABLE[o.store], picks, {by})), rev};
+    const joined = {...unflat(o.store, mergeServer(flat(o.store, local), flat(o.store, o.remote), EDITABLE[o.store], picks, {by})), rev}, merged = o.store === 'photos' ? mergeFile(joined, local, o.remote) : joined;
     const value = assertFits(o.store, o.store === 'photos' ? keepLocalPhoto(merged, local) : o.store === 'visits' ? keepLocalVisit(merged, local) : merged);
     await store.putMany([[o.store, value], ['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, rev, deleted: !!value.deletedAt, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null, remoteRev: null}]], {fromSync: true, epoch});
   } else if (choice === 'mine') {
+    // La versión del teléfono queda, pero el archivo de la nube nunca se cambia por uno de menor calidad.
+    if (o.store === 'photos' && o.remote && cloudRank(o.remote) >= cloudRank(here)) await store.update('photos', o.id, cur => cur ? mergeLocalFile(mergeFile(cur, cur, o.remote), cur) : null, {fromSync: true, epoch});
     await store.putMany([['syncState', {key, status: 'pendiente', remoteRev: o.remoteRev}], ['outbox', {...o, status: 'pendiente', attempts: 0, nextAt: 0, error: null, remote: null}]], {fromSync: true, epoch});
   } else if (o.remote) {
     if (!validRev(o.remoteRev)) throw fail('La versión del servidor no tiene una revisión válida: sincronizá de nuevo.', 'HTTP');
@@ -627,8 +654,9 @@ export async function resolveConflict(key, choice, picks = {}) {
     // La versión del servidor se adopta sin perder lo que solo existe en el teléfono: el archivo de la foto y la
     // instantánea original archivada de la visita (antes, esta última se perdía al resolver el conflicto).
     const value = o.store === 'photos' ? keepLocalPhoto(o.remote, local) : o.store === 'visits' ? keepLocalVisit(o.remote, local) : o.remote;
-    await store.putMany([[o.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: o.remoteRev, syncedAt: new Date().toISOString(), blob: null}]], {fromSync: true, epoch});
+    await store.putMany([[o.store, value], ['syncState', {key, status: 'sincronizado', remoteRev: o.remoteRev, syncedAt: new Date().toISOString(), blob: null, ...cloudMark(o.store, o.remote)}]], {fromSync: true, epoch});
     await store.deleteOutboxIf(key, undefined, {epoch});
+    if (o.store === 'photos') { const c = await store.get('syncState', copyKey(o.id)); if (c) await store.dropCopy(c.key, c.sha, {epoch}); }   // la copia elegida aquí ya no se usa
   }
   schedule(300);
 }

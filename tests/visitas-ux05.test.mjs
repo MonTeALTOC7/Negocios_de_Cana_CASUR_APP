@@ -50,13 +50,14 @@ test('disponibilidad · distingue inexistente, temporal, sin permiso, dañado y 
   assert.equal(F.photoAvailability(local), 'solo-origen'); assert.equal(F.photoAvailability({id: 'x'}), 'sin-archivo'); assert.equal(F.photoAvailability(legacy), 'por-descargar'); assert.equal(F.photoAvailability({...legacy, blob}), 'original');
   for (const k of ['inexistente', 'temporal', 'agotado', 'sin-permiso', 'danado', 'por-descargar']) assert.equal(F.AVAILABILITY[k].retry, true, k); assert.equal(F.AVAILABILITY['solo-origen'].retry, undefined);
 });
-test('formatos · se leen los futuros y no se escribe ninguno; la base sigue en la versión 5', () => {
-  assert.equal(READS_FORMAT, 1); assert.deepEqual(Object.values(WRITES), [false, false, false]); assert.ok(Object.isFrozen(WRITES)); assert.equal(DB_VERSION, 5);
-  const dir = new URL('../modules/visitas/js/', import.meta.url);   // ninguna ruta produce los campos nuevos
-  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js') && f !== 'photo-file.js')) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /(originalSha256|cloudPolicy)\s*:/, f);
+test('formatos · se leen los futuros; con el control apagado no se escribe ninguno; la base sigue en la versión 5', () => {
+  assert.equal(READS_FORMAT, 2); assert.deepEqual(Object.values(WRITES), [false, false, false]); assert.ok(Object.isFrozen(WRITES)); assert.equal(DB_VERSION, 5);
+  const dir = new URL('../modules/visitas/js/', import.meta.url);   // solo cloud.js y la foto nueva con el control encendido producen los campos nuevos (F4)
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js') && !['photo-file.js', 'cloud.js', 'photos.js'].includes(f))) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /(originalSha256|cloudPolicy)\s*:/, f);
+  assert.match(fs.readFileSync(new URL('photos.js', dir), 'utf8'), /\.\.\.\(f4Active\(\) \? \{cloudPolicy: 'local'\} : \{\}\)/); assert.equal(fs.readFileSync(new URL('photos.js', dir), 'utf8').match(/cloudPolicy\s*:/g).length, 1);
 });
 test('identificación del equipo · versión y formato en cada envío; 1.10.0 se reconoce por su ausencia', () => {
-  const t = clientTag('dispositivo-' + '1'.repeat(36), '1.11.0'); assert.ok(t.length <= 80); assert.deepEqual(parseClientTag(t), {deviceId: 'dispositivo-' + '1'.repeat(36), version: '1.11.0', reads: 1});
+  const t = clientTag('dispositivo-' + '1'.repeat(36), '1.11.0'); assert.ok(t.length <= 80); assert.deepEqual(parseClientTag(t), {deviceId: 'dispositivo-' + '1'.repeat(36), version: '1.11.0', reads: 2});
   assert.deepEqual(parseClientTag('dispositivo-abc'), {deviceId: 'dispositivo-abc', version: null, reads: 0}); assert.deepEqual(parseClientTag(null), {deviceId: null, version: null, reads: 0});
 });
 test('destino · una selección manual vale 4 h; después es historia y no decide', () => {

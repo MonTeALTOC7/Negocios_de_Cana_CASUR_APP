@@ -57,8 +57,8 @@ async function simultaneo(browser, T) {
       const keys = await q(`select id, (select array_agg(k order by k) from jsonb_object_keys(data) k) as k from visitas.records where id = any($1)`, [[fa, fb]]), of = id => keys.find(x => x.id === id).k; assert.deepEqual(of(fa), of(fb)); return rows.length + ' registros';
     });
     if (OLD === '1.10.0') await check('A4 · Identificación de equipos: la base distingue quién sigue en 1.10.0 (08_clientes.sql)', async () => {
-      const ids = (await q(`select distinct device_id from visitas.records`)).map(r => r.device_id); assert.ok(ids.some(x => x.endsWith(`;v${NEW};f1`)), ids.join()); assert.ok(ids.some(x => !x.includes(';')));
-      const text = fs.readFileSync(path.join(repo, 'infra/visitas/operacion/08_clientes.sql'), 'utf8'), sql = text.slice(text.indexOf('with envios'), text.lastIndexOf('rollback;')), r = await q(sql); assert.deepEqual(r.map(x => [x.version, x.formato, Number(x.equipos)]), [['≤ 1.10.0', 0, 1], [NEW, 1, 1]]);
+      const ids = (await q(`select distinct device_id from visitas.records`)).map(r => r.device_id); assert.ok(ids.some(x => x.endsWith(`;v${NEW};f2`)), ids.join()); assert.ok(ids.some(x => !x.includes(';')));
+      const text = fs.readFileSync(path.join(repo, 'infra/visitas/operacion/08_clientes.sql'), 'utf8'), sql = text.slice(text.indexOf('with envios'), text.lastIndexOf('rollback;')), r = await q(sql); assert.deepEqual(r.map(x => [x.version, x.formato, Number(x.equipos)]), [['≤ 1.10.0', 0, 1], [NEW, 2, 1]]);
     });
     await check('A5 · Eliminar y recuperar un hallazgo entre versiones', async () => {
       const id = await run(nuevo, async (imp, a) => { const M = await imp('model.js'); return (await M.quickFinding('malezas', {target: {farmCode: a.farm, lotKey: a.key}})).finding.id; }, A); await sync(nuevo); await sync(viejo); const seen = p => run(p, async (imp, id) => (await (await imp('model.js')).everything()).findings.some(f => f.id === id), id); assert.equal(await seen(viejo), true);

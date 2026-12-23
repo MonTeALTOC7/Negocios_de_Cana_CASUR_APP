@@ -11,19 +11,26 @@
 import {newId, all, getSetting} from './store.js';
 import {coverageIndex, photoBackupState, ownerKey} from './protection.js';
 import {latestFix, readOnce} from './geo.js';
-import {photoAvailability} from './photo-file.js';
+import {photoAvailability, cloudState, hasOnlyCopy, originalAtRisk} from './photo-file.js';
+import {f4Active} from './formats.js';
 
-export const BACKUP_STATES = {local: 'Solo en el teléfono', exportada: 'En un respaldo descargado', confirmada: 'Respaldo confirmado',
+export const BACKUP_STATES = {local: 'Sin respaldo ZIP', exportada: 'En un respaldo descargado', confirmada: 'Respaldo confirmado',
   restaurada: 'Restaurada desde respaldo', 'no-disponible': 'No disponible en este dispositivo'};
 /* Estado de respaldo de una foto: se DERIVA de la evidencia local (registros de respaldos generados y comprobados) y
    ya no se escribe en la foto (1.6.1 F0-R1): comprobar o exportar un respaldo no cambia la foto, su revisión ni la cola.
    `refreshBackupIndex` se llama al cambiar de pantalla; `backupStateOf` es síncrono para la interfaz. */
-let backupCov = null, downloads = new Map();
+let backupCov = null, downloads = new Map(), remote = new Map(), queue = new Map();
 export async function refreshBackupIndex() {
   try { const [backups, owner] = await Promise.all([all('backups'), getSetting('deviceOwner', null)]); backupCov = coverageIndex(backups, ownerKey(owner)); } catch { backupCov = null; }
-  downloads = new Map((await all('syncState').catch(() => [])).filter(s => s.download).map(s => [s.key, s.download]));
+  const [states, open] = await Promise.all([all('syncState').catch(() => []), all('outbox').catch(() => [])]);
+  downloads = new Map(states.filter(s => s.download).map(s => [s.key, s.download]));
+  remote = new Map(states.map(s => [s.key, s])); queue = new Map(open.map(o => [o.key, o]));
   return backupCov;
 }
+/** Estado de la foto en la nube (síncrono, según la última lectura de `refreshBackupIndex`). */
+export const cloudStateOf = p => cloudState(p, remote.get('photos:' + p.id), queue.get('photos:' + p.id));
+/** ¿El original existe solo en este teléfono, sin nube ni respaldo comprobado? */
+export const atRisk = p => originalAtRisk(p, cloudStateOf(p), backupStateOf(p));
 /** Disponibilidad del archivo de una foto en este teléfono (síncrono; claves de AVAILABILITY en photo-file.js). */
 export const availabilityOf = p => photoAvailability(p, downloads.get('photos:' + p.id) || null);
 export const backupStateOf = p => photoBackupState(p, backupCov);
@@ -121,6 +128,7 @@ export async function createPhotoRecord(file, {visitId = null, findingId = null,
     blob: original, thumb, originalName: file.name || 'foto.jpg', type: original.type, size: original.size, sha256: hash,
     source, addedAt: new Date().toISOString(), takenAt: exif?.takenAt ?? (captureT ? new Date(captureT).toISOString() : file.lastModified ? new Date(file.lastModified).toISOString() : null),
     location, caption, ...(author ? {author} : {}),
+    ...(f4Active() ? {cloudPolicy: 'local'} : {}),   // F4: nada se sube hasta que la persona lo elija
   };
   // Lectura cercana al retorno de la cámara: puede mejorar la asociación (más cercana en tiempo o más precisa).
   const refine = !exif?.gps && source === 'camera' && capture ? Promise.all([capture.fresh, readOnce(8000)]).then(([a, b]) => pickDevice(captureT, [capture.before, a, b])) : null;
@@ -128,6 +136,7 @@ export async function createPhotoRecord(file, {visitId = null, findingId = null,
 }
 
 export function photoExtension(photo) {
+  if (hasOnlyCopy(photo)) return 'jpg';   // copia de la nube: siempre JPEG, aunque el original fuera de otro tipo
   const fromName = String(photo.originalName || '').match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
   return fromName || ({'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/webp': 'webp'})[photo.type] || 'jpg';
 }

@@ -9,20 +9,23 @@ import {LABEL_DATA, isTemplate, templateItems, labelValues} from './label-data.j
 import {LABEL_CHOICES, SIZES, canSide, coordsText, labelConfig, labelVariant, labeledPhoto, photoBitmap, setLabelConfig, setLabelVariant} from './labels.js';
 import {labelSource, chooseRecommendation} from './label-source.js';
 import {openDraw} from './views-draw.js';
+import {copyNote, originalsFirst} from './views-cloud.js';
+import {hasOnlyCopy} from './photo-file.js';
 
 const kb = n => n >= 1048576 ? `${(n / 1048576).toLocaleString('es-NI', {maximumFractionDigits: 1})} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 export const photoName = (photo, suffix) => `${safeName(M.producerOf(photo)?.name || photo.producer?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
 
 export async function openLabel(id, {after = null} = {}) {
   let photo; try { photo = await M.getLive('photos', id, 'La fotografía no existe en este teléfono.'); if (!photo.blob) throw Error('El original no está en este teléfono: descargalo antes de etiquetar o compartir.'); } catch (e) { toast(e.message, {kind: 'error'}); return; }
+  const use = await originalsFirst([photo], {what: 'Etiquetar'}); if (!use) return; [photo] = use; const isCopy = hasOnlyCopy(photo);
   const bmp = await photoBitmap(photo.blob); if (!bmp) { toast('Formato de imagen no compatible para etiquetar', {kind: 'error'}); return; }
   let src = await labelSource(photo), size = SIZES.some(s => s.id === labelConfig().tam) ? labelConfig().tam : 'liviana', ready = null, url = null, turn = 0, timer = null, changed = false, alive = true;
   const s = sheet(`<div class="vc-lab" data-label-screen><div class="vc-lab__pic"><img alt="Vista previa de la foto etiquetada" data-label-preview><span class="vc-lab__busy" data-busy role="status">Preparando…</span></div><p class="vc-note vc-note--warn" data-lab-warn hidden></p>
-    <div data-lab-opts></div>
+    ${copyNote([photo])}<div data-lab-opts></div>
     <div class="vc-lab__bar"><button class="vc-btn" type="button" data-lab="download">${icon('download')}Descargar</button><button class="vc-btn vc-btn--primary" type="button" data-lab="share">${icon('share')}<span data-lab-share>Compartir</span></button></div></div>`,
     {title: 'Etiquetar y compartir', wide: true, onClose: () => { alive = false; clearTimeout(timer); turn++; bmp.close?.(); if (url) URL.revokeObjectURL(url); if (changed) after?.(); }});
   s.host.classList.add('vc-sheet--lab');
-  const args = () => { const v = labelVariant(); return {...src, variant: v, author: ''}; };
+  const same = isCopy ? 'Mismos píxeles que la copia' : 'Mismos píxeles que la cámara', args = () => { const v = labelVariant(); return {...src, variant: v, author: ''}; };
   function paintOptions() {
     const v = labelVariant(), tpl = isTemplate(v), cfg = labelConfig(), items = tpl ? templateItems(v, cfg[v]) : {dibujos: cfg.dibujos !== false}, has = labelValues({...src, items, coords: coordsText(photo.location)}).has; has.recomendacion = src.recs.length > 0;
     const list = tpl ? LABEL_DATA : LABEL_DATA.filter(d => d.id === 'dibujos'), seg = (name, opts, cur) => `<div class="vc-seg vc-seg--wrap" role="group" aria-label="${name}">${opts.map(o => `<button type="button" data-${name === 'Etiqueta' ? 'variant' : name === 'Tamaño' ? 'size' : 'side'}="${o.id}" aria-pressed="${o.id === cur}" title="${esc(o.hint || '')}">${esc(o.label)}</button>`).join('')}</div>`;
@@ -32,8 +35,8 @@ export async function openLabel(id, {after = null} = {}) {
       <div class="vc-lab__data" role="group" aria-label="Datos de la etiqueta">${list.map(d => `<label class="vc-lab__item ${has[d.id] ? '' : 'is-empty'}"><input type="checkbox" data-item="${d.id}" ${items[d.id] && has[d.id] ? 'checked' : ''} ${has[d.id] ? '' : 'disabled'}><span>${esc(d.label)}${has[d.id] ? '' : ` <small>${d.id === 'coordenadas' ? 'sin lectura confiable' : d.id === 'dibujos' ? 'sin dibujos' : 'sin dato'}</small>`}</span></label>`).join('')}</div>
       ${tpl && canSide({w: bmp.width, h: bmp.height}) ? `<p class="vc-label">Texto</p>${seg('Posición', [{id: 'pie', label: 'Al pie'}, {id: 'lado', label: 'Al costado'}], cfg.lado ? 'lado' : 'pie')}` : ''}
       <p class="vc-label">Tamaño</p>${seg('Tamaño', SIZES, size)}
-      <p class="vc-muted vc-small">${size === 'liviana' ? 'Liviana: hasta 2048 px, para chat.' : size === 'original' ? `Mismos píxeles que la cámara (${bmp.width} × ${bmp.height}), JPEG de calidad alta.` : `Mismos píxeles que la cámara (${bmp.width} × ${bmp.height}), sin compresión con pérdida. El archivo puede ser grande.`} La foto original se conserva intacta.</p>
-      <button class="vc-link" type="button" data-lab="original">Compartir la foto original, sin etiqueta (${kb(photo.blob.size)})</button>`;
+      <p class="vc-muted vc-small">${size === 'liviana' ? 'Liviana: hasta 2048 px, para chat.' : size === 'original' ? `${same} (${bmp.width} × ${bmp.height}), JPEG de calidad alta.` : `${same} (${bmp.width} × ${bmp.height}), sin compresión con pérdida. El archivo puede ser grande.`} La foto original se conserva intacta.</p>
+      <button class="vc-link" type="button" data-lab="original">Compartir la ${isCopy ? 'copia' : 'foto original'}, sin etiqueta (${kb(photo.blob.size)})</button>`;
   }
   const shareText = () => { const b = $('[data-lab-share]', s.body); if (b) b.textContent = ready ? `Compartir · ${kb(ready.size)}` : size === 'liviana' ? 'Compartir' : 'Preparar la foto'; };
   const warn = t => { const w = $('[data-lab-warn]', s.body); if (!w) return; w.hidden = !t; w.textContent = t; };

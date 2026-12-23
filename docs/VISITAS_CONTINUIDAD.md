@@ -29,6 +29,8 @@ repositorio.
 > **F3.1 (23-Dic-2026):** App 1.9.0 · Visitas **1.16.0**, dibujos y etiqueta por datos, bajo las diez condiciones de
 > publicación: `docs/VISITAS_UX05_1_16.md`.
 >
+> **F3.2 (23-Dic-2026):** App 1.10.0 · Visitas **1.17.0**, evidencia rápida y «Por ordenar»: `docs/VISITAS_UX05_1_17.md`.
+>
 > **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
 > `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
 > eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.

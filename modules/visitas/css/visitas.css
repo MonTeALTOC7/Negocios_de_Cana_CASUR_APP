@@ -1293,7 +1293,7 @@ body[data-locked] .vc-nav > :not([data-r="datos"]), body[data-locked] #moreBtn {
 .vc-lab__item.is-empty { color: #5F6F7A; cursor: default; }
 .vc-lab__recs { border: 1px solid var(--line-2); border-radius: 12px; padding: 4px 12px 8px; margin: 0; min-width: 0; }
 .vc-lab__recs .vc-check { margin: 4px 0; font-weight: 500; white-space: pre-wrap; }
-.vc-lab__bar { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px; margin: 0 -16px; padding: 10px 16px calc(12px + var(--safe-b)); background: #fff; border-top: 1px solid var(--line); }
+.vc-lab__bar { position: sticky; bottom: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 0 -16px; padding: 10px 16px calc(12px + var(--safe-b)); background: #fff; border-top: 1px solid var(--line); }
 /* Los avisos se leen también con el editor o la etiqueta abiertos, arriba para no tapar los botones. */
 body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400; bottom: auto; top: calc(62px + env(safe-area-inset-top, 0px)); }
 
@@ -1317,3 +1317,4 @@ body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400
   .vc-evid__form .vc-evid__go { position: sticky; bottom: calc(var(--nav-h) + var(--safe-b)); z-index: 5; background: #fff; padding: 8px 0; box-shadow: 0 -10px 10px -8px rgba(6, 30, 40, .14); }
   body:has(.vc-evid__go) .vc-toast { bottom: calc(var(--nav-h) + var(--safe-b) + 80px); }
 }
+@media (max-width: 360px) { .vc-lab__bar .vc-btn { padding-inline: 10px; } .vc-lab__bar .vc-btn[data-lab="download"] .ic, .vc-lab__bar .vc-btn[data-sh="download"] .ic { display: none; } }

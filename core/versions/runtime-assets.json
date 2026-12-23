@@ -1,6 +1,6 @@
 {
   "appVersion": "1.10.0",
-  "releaseId": "1.10.0-6330bf8e349f9927",
+  "releaseId": "1.10.0-b1d00d3b5acdd579",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "92b345526b2762b2a79035065fd0c4d7fbaf26c9a246bf270b4eaac6a0285807",
@@ -148,7 +148,7 @@
     "modules/tch/js/visit-evidence.js": "bec2488bfe6c9bc714219ed37911d409cdc4356a9adf2308ff6206cfd0998db6",
     "modules/tch/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/tch/vite.config.js": "62888309642341485f816909e93bed3bb536d235eacb66c62498e83c1c65c260",
-    "modules/visitas/css/visitas.css": "d88a9c742e1c85cf67c1f4d4526b0cd8a2db7850e0112735267d186fdeb27ed1",
+    "modules/visitas/css/visitas.css": "698c9af193499d74cdfe4ee5aff6a73dd76279fd18d155a43b11aa5b3db527e6",
     "modules/visitas/icons/visitas-192.png": "29e220a1b3ac116d27353700628297ebedfd3275f679560819874427e8053b45",
     "modules/visitas/icons/visitas-512.png": "5da9a7ec7fcc69a878b90ca59e03115f83ae41bd9d6e6ec998b8a08aa056d536",
     "modules/visitas/icons/visitas-maskable-192.png": "7dd2425b465652a962970eb1f72d54c7d4ff41d0443a238536fe64b85ccd4bb0",

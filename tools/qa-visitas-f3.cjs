@@ -75,7 +75,7 @@ async function dibujo(browser) {
   });
   await check('En una foto de otro día, quitar los dibujos queda en el historial', async () => {
     await run(p, async (imp, id) => (await imp('store.js')).update('photos', id, c => ({...c, addedAt: '2026-11-02T10:00:00.000Z'})), x.id); await p.click('[data-draw]'); await p.waitForSelector('.vc-draw'); await p.click('[data-d="clear"]'); await p.click('[data-d="save"]'); await p.waitForSelector('.vc-draw', {state: 'detached'});
-    const r = await get(p, 'photos', x.id); assert.equal(r.annotations, null); assert.equal(r.revisions.at(-1).previous.annotations.items.length, 5); await p.waitForSelector('[data-changes]'); assert.match(await p.locator('[data-changes]').textContent(), /Dibujos.*1 círculo.*«Foco inicial».*sin dibujos/s);
+    const r = await get(p, 'photos', x.id); assert.equal(r.annotations, null); assert.equal(r.revisions.at(-1).previous.annotations.items.length, 5); await p.waitForSelector('[data-evid-more]'); await p.click('[data-evid-more]:not([open]) > summary'); await p.waitForSelector('[data-changes]'); assert.match(await p.locator('[data-changes]').textContent(), /Dibujos.*1 círculo.*«Foco inicial».*sin dibujos/s);
   });
   await check('Zoom con dos dedos: acerca sin dibujar y el trazo siguiente cae donde se toca', async () => {
     await p.click('[data-draw]'); await p.waitForSelector('.vc-draw'); const c = await photoBox(p), X = c.x + c.w / 2, Y = c.y + c.h / 2, cdp = await ctx.newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: pts.map(([x, y], id) => ({x, y, id}))});

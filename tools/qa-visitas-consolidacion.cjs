@@ -145,7 +145,7 @@ async function seed() {
     await page.screenshot({path: path.join(out, 'c05-agenda-periodo.png'), fullPage: true});
   });
   await check('Informe individual de evidencia (desde la ficha de la foto)', async () => {
-    await go('#/evidencia/qa-con-3'); await page.click('[data-report-link="evidencia"]'); await page.waitForURL(/#\/informe\/evidencia\/qa-con-3/); await page.waitForSelector('.vc-report');
+    await go('#/evidencia/qa-con-3'); await page.click('[data-evid-more]:not([open]) > summary'); await page.click('[data-report-link="evidencia"]'); await page.waitForURL(/#\/informe\/evidencia\/qa-con-3/); await page.waitForSelector('.vc-report');
     assert.equal(await page.locator('.vc-report[data-doc="evidencia"], .vc-report [data-doc="evidencia"]').count() >= 1, true);
     assert.match(await text(), /SHA-256/); assert.ok(await page.locator('.vc-report img').count() >= 1);
     await page.screenshot({path: path.join(out, 'c06-informe-evidencia.png'), fullPage: true});

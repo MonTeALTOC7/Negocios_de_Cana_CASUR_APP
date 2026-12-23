@@ -144,7 +144,7 @@ async function render(cases) {
       return id;
     });
     const size0 = await page.evaluate(async id => { const s = await import(new URL('js/store.js', location.href).href); return (await s.get('photos', id)).blob.size; }, pid);
-    await page.goto(V + '#/evidencia/' + pid); await page.waitForSelector('[data-variants]');
+    await page.goto(V + '#/evidencia/' + pid); await page.click('[data-evid-more]:not([open]) > summary'); await page.waitForSelector('[data-variants]');
     await page.click('[data-variant="tecnica"]');
     assert.equal(await page.evaluate(() => localStorage.getItem('casur-visitas-label-variant')), 'tecnica');
     await page.click('[data-preview-label]'); await page.waitForSelector('[data-label-preview]');

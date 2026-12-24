@@ -19,9 +19,10 @@ import {viewRequestNew, viewAttentionNew} from './views-requests.js';
 import {viewFollowupEdit} from './views-edit.js';
 import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
+import {viewStorage} from './views-storage.js';
 import {initRecordActions} from './views-actions.js';
 
-export const VISITAS_VERSION = '1.20.0';
+export const VISITAS_VERSION = '1.21.0';
 protectModuleActivity(window);
 const state = {routing: false, keepScroll: false};
 
@@ -71,7 +72,7 @@ async function updateBadge() {
    Las pantallas principales están en el menú; en las demás la cabecera ofrece «Volver», igual que el botón Atrás del
    teléfono: a la pantalla anterior y como estaba. Si la app se abrió ahí mismo, a la sección a la que pertenece. */
 const ROOTS = new Set(['inicio', 'mapa', 'registrar', 'productores', 'gestion', 'evidencias', 'visitas', 'informes', 'datos']);
-const PARENT = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion?k=hallazgos', seguimiento: 'gestion?k=todos', editar: 'gestion?k=todos', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', solicitud: 'gestion?k=solicitud', atencion: 'gestion?k=atencion', papelera: 'datos', registrar: 'inicio'};
+const PARENT = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion?k=hallazgos', seguimiento: 'gestion?k=todos', editar: 'gestion?k=todos', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', solicitud: 'gestion?k=solicitud', atencion: 'gestion?k=atencion', papelera: 'datos', almacenamiento: 'datos', registrar: 'inicio'};
 function paintBack(name, params) { const b = $('#backBtn'); if (!b) return; const root = ROOTS.has(name) && !(name === 'registrar' && [...params.keys()].length); b.hidden = root; b.dataset.to = '#/' + (PARENT[name] || 'inicio'); document.body.classList.toggle('vc-has-back', !root); }
 document.addEventListener('click', e => { const b = e.target.closest?.('#backBtn'); if (!b) return; if (entry().vi > 0) history.back(); else location.hash = b.dataset.to; });   // un formulario empezado queda como borrador, igual que con Atrás
 /* ---------- Rutas ---------- */
@@ -83,7 +84,7 @@ const ROUTES = {
   visitas: () => viewVisits(), nueva: (_, p) => viewNewVisit(p), visita: id => viewVisit(id),
   solicitud: (id, p) => id === 'nueva' ? viewRequestNew(p) : go('#/seguimiento/' + id), atencion: (id, p) => id === 'nueva' ? viewAttentionNew(p) : go('#/seguimiento/' + id),
   seguimiento: (id, p) => id === 'nuevo' ? viewFollowupNew(p) : id ? viewFollowup(id) : go('#/gestion?k=' + (p.get('k') || 'recomendacion')),
-  editar: id => viewFollowupEdit(id), papelera: (_, p) => viewTrash(p),
+  editar: id => viewFollowupEdit(id), papelera: (_, p) => viewTrash(p), almacenamiento: () => viewStorage(),
   productor: (id, p) => viewProducer(id, p), informes: () => viewReports(), informe: (id, p, rest) => viewReport(id, rest, p), datos: () => viewData(),
 };
 async function route() {
@@ -105,7 +106,7 @@ async function route() {
     if (moved && here(saved).some(d => store.getDraft(d.id))) toast('Lo escrito quedó como borrador en Inicio');   // lo que la pantalla guardó al salir no es un borrador
     releaseUrls(); releaseView(); beginView(); state.shown = location.hash;
     const [path, query = ''] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?'), [name, id, rest] = path.split('/'), params = new URLSearchParams(query);
-    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', papelera: 'datos'}[name] || name;
+    const active = {visita: 'visitas', nueva: 'visitas', hallazgo: 'gestion', seguimiento: 'gestion', editar: 'gestion', bitacora: 'gestion', informe: 'informes', productor: 'productores', suerte: 'productores', evidencia: 'evidencias', papelera: 'datos', almacenamiento: 'datos'}[name] || name;
     $$('#nav [data-r]').forEach(a => { if (a.dataset.r === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     paintBack(name, params); if (['nueva', 'editar', 'solicitud', 'atencion'].includes(name) || id === 'nuevo') dropOldToast();
     // Acceso local bloqueado (sesión cerrada con datos en el equipo): solo la pantalla Datos, sin registros a la vista.

@@ -34,3 +34,8 @@ test('XLSX · fechas en hora de Nicaragua, texto que no se vuelve fórmula y nom
   const b = await workbook([{name: 'A/B:*', rows: [['Texto', 'N', 'F'], ['=1+1 <&>\u0001', 2.5, day('2026-12-23')], ['x'.repeat(40000), null, '']]}, {name: 'a b', rows: [['Solo encabezado']]}]), t = new TextDecoder().decode(await b.arrayBuffer());
   assert.match(t, /t="inlineStr"><is><t xml:space="preserve">=1\+1 &lt;&amp;&gt;<\/t>/); assert.doesNotMatch(t, /<f>/); assert.match(t, /<c r="B2"><v>2\.5<\/v>/); assert.match(t, /<c r="C2" s="2"><v>46379<\/v>/); assert.match(t, /<autoFilter ref="A1:C3"\/>/); assert.ok(!t.includes('x'.repeat(32768)) && t.includes('x'.repeat(32767))); assert.match(t, /sheet name="A B  "/);
 });
+test('Excel · recomendaciones, compromisos y atenciones se distinguen y se filtran por la primera columna', async () => {
+  const all = data(), sheets = F.reportSheets(F.periodScope(all, period), {all, period}), s = sheets.find(x => x.name === 'Seguimiento'), p = sheets.find(x => x.name === 'Pendientes');
+  assert.equal(s.rows[0][0], 'Tipo'); assert.deepEqual(new Set(s.rows.slice(1).map(r => r[0])), new Set(['Recomendación', 'Atención al productor', 'Compromiso'])); assert.ok(p.rows[0].includes('Tipo')); assert.equal(s.rows.length - 1, new Set(s.rows.slice(1).map(r => r[s.rows[0].indexOf('ID')])).size);
+  const t = new TextDecoder().decode(await (await workbook([s])).arrayBuffer()); assert.match(t, /<autoFilter ref="A1:[A-Z]+4"\/>/, 'el filtro cubre todas las columnas y filas');
+});

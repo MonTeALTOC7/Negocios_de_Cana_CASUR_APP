@@ -1,6 +1,6 @@
 # Visitas 1.20.0 · App Maestra 1.13.0 (UX05 F5): informes en PDF y Excel
 
-**Estado: en PR, sin publicar.** No cambia IndexedDB (sigue en v5), ni Supabase, ni el Worker, ni R2, ni el formato de los
+**Estado: publicada el 24-Dic-2026 (PR #95, `main` `562e56c`).** No cambia IndexedDB (sigue en v5), ni Supabase, ni el Worker, ni R2, ni el formato de los
 registros. La subida selectiva de F4 sigue apagada.
 
 ## 1. Qué cambia
@@ -25,7 +25,8 @@ Resumen, Productores, Suertes, Visitas formales, Observaciones, Hallazgos, Segui
 Entregas, Pendientes y Fotos. Fechas y cantidades son valores reales, con encabezado fijo y filtros. Las columnas que ya existían
 conservan su nombre y su orden; las nuevas van al final. En los informes de un solo registro se omiten las hojas vacías.
 
-No encontré registrada la lista de las «diez hojas» pedidas; estas doce son una elección que se puede ajustar.
+Las doce hojas fueron aceptadas el 24-Dic-2026. En «Seguimiento», la primera columna («Tipo») distingue y filtra recomendaciones,
+compromisos, atenciones y solicitudes.
 
 ## 3. Fotografías
 

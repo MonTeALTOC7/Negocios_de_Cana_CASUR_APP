@@ -32,8 +32,10 @@ repositorio.
 > **F3.3 (23-Dic-2026):** App 1.11.0 · Visitas **1.18.0**, comunicar al productor: `docs/VISITAS_UX05_1_18.md`. F3 completa.
 > **F4.1 y F4.2 (23-Dic-2026):** App 1.12.0 · Visitas **1.19.0**, subida selectiva de fotos. **Publicada apagada** (PR #94,
 > `main` `62b142c`): `docs/VISITAS_UX05_1_19.md`. F4.3 no está autorizada.
-> **F5 (23-Dic-2026):** App 1.13.0 · Visitas **1.20.0**, informes en PDF y Excel. En PR, sin publicar:
-> `docs/VISITAS_UX05_1_20.md`.
+> **F5 (23-Dic-2026):** App 1.13.0 · Visitas **1.20.0**, informes en PDF y Excel. Publicada (PR #95,
+> `main` `562e56c`): `docs/VISITAS_UX05_1_20.md`.
+> **F7 (24-Dic-2026):** App 1.14.0 · Visitas **1.21.0**, panel de almacenamiento, solo consulta. En PR, sin publicar:
+> `docs/VISITAS_UX05_1_21.md`.
 >
 > **F3.2 (23-Dic-2026):** App 1.10.0 · Visitas **1.17.0**, evidencia rápida y «Por ordenar»: `docs/VISITAS_UX05_1_17.md`.
 >

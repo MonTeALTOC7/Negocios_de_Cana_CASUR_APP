@@ -1337,3 +1337,10 @@ body:has(.vc-draw) .vc-toast, body:has(.vc-sheet--lab) .vc-toast { z-index: 1400
 .vc-selbar:has([data-sel-extra]) .vc-selbar__acts { grid-row: auto; grid-column: 1 / -1; flex-wrap: wrap; } .vc-selbar:has([data-sel-extra]) > p { grid-column: 1 / -1; } .vc-selbar:has([data-sel-extra]) .vc-btn { flex: 1 1 auto; justify-content: center; }
 .is-selecting:has([data-sel-extra]) { padding-bottom: 60px; } .vc-has-selbar .vc-main:has([data-sel-extra]) { padding-bottom: 210px; }
 @media (max-width: 360px) { .vc-evid__go .vc-btn { padding-inline: 8px; font-size: .92rem; } .vc-evid__go .vc-btn .ic { display: none; } }
+/* F7 · Almacenamiento */
+.vc-usage { margin: 0 0 8px; } .vc-usage strong { font-size: 1.5rem; color: var(--p9); }
+.vc-meter { height: 10px; border-radius: 5px; background: var(--p05); overflow: hidden; margin-bottom: 10px; } .vc-meter i { display: block; height: 100%; border-radius: 5px; background: var(--p7); }
+.vc-meter--warn i { background: #C77700; } .vc-meter--err i { background: #B3261E; }
+[data-storage] h3 { font-size: .92rem; margin: 14px 0 6px; color: var(--p9); } [data-storage] .vc-agro { grid-template-columns: repeat(2, minmax(0, 1fr)); } [data-storage] dd small { display: block; font-weight: 500; font-size: .76rem; color: var(--ink-3); }
+[data-storage] .vc-card p { margin-block: 6px; } [data-storage] .vc-agro > div:last-child:nth-child(odd) { grid-column: 1 / -1; } .vc-options { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+[data-files] .vc-item__sub { white-space: normal; overflow: visible; }

@@ -28,7 +28,11 @@ for f in sorted(glob.glob(REPO + '/tools/qa-visitas*.cjs')):
         for k in re.search(r'const SECTIONS = \{([^}]*)\}', open(f).read()).group(1).split(','): add(f'{n}-{k.strip()}', ['node', f, BASE, f'{OUT}/{n}-{k.strip()}', k.strip(), OLD])
     else: add(n, ['node', f, BASE, f'{OUT}/{n}'], {'QA_PORTS': {'qa-visitas-f4': '500', 'qa-visitas-f7': '600'}[n]} if n in ('qa-visitas-f4', 'qa-visitas-f7') else {})
 add('qa-visitas-update', ['node', REPO + '/tools/qa-visitas-update.cjs', OUT + '/qa-visitas-update'])
-for i, (v, c, s) in enumerate(VERSIONES): name = f"compat-{v}-{s.replace(',', '')}"; add(name, ['node', REPO + '/tools/qa-visitas-compat.cjs', f'{OUT}/{name}', c, s], {'QA_PORTS': str(1000 + i * 100)})   # puertos separados: corren a la vez
+actual = re.search(r"^  visitas: '([\d.]+)'", open(REPO + '/core/versions/versions.js').read(), re.M).group(1)
+for i, (v, c, s) in enumerate(VERSIONES):
+    name = f"compat-{v}-{s.replace(',', '')}"
+    if s == 'c' and v == actual: print(f'NO APLICA {name}: el código todavía lleva el número {v}; no hay actualización que probar', flush=True); continue
+    add(name, ['node', REPO + '/tools/qa-visitas-compat.cjs', f'{OUT}/{name}', c, s], {'QA_PORTS': str(1000 + i * 100)})   # puertos separados: corren a la vez
 tests = sorted(glob.glob(REPO + '/tests/*.test.mjs')); add('unit', ['node', '--test', *tests])
 match = lambda n: not only or any(n == o or (o.endswith('*') and n.startswith(o[:-1])) for o in only)
 root = subprocess.run(['npm', 'root', '-g'], capture_output=True, text=True).stdout.strip(); NODE_PATH = os.pathsep.join(x for x in (os.environ.get('NODE_PATH'), '/opt/node-tools/node_modules', root) if x)

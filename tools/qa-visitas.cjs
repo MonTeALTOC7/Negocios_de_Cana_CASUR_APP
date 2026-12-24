@@ -315,7 +315,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     assert.match(await page.locator('main').innerText(), /Pansaco[\s\S]*De hallazgos/); await page.waitForTimeout(500); await shot(page, '22-evidencias', true);
     await page.goto(V + '#/informe/hallazgo/' + fr.id); await ready(page); await page.waitForSelector('.vc-report');
     const txt = await page.locator('.vc-report').innerText(); assert.match(txt, /Hallazgo de campo · Riego/); assert.match(txt, /Pansaco/); assert.doesNotMatch(txt, /undefined|NaN|null/);
-    await page.goto(V + '#/informe/periodo/2026-01-01_2030-12-31'); await ready(page); await page.waitForSelector('.vc-report');
+    await page.goto(V + '#/informe/periodo/2026-01-01_2030-12-31'); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Hallazgo de campo · Riego"))');   // el informe anterior sigue en pantalla hasta que se dibuja este
     assert.match(await page.locator('.vc-report').innerText(), /Hallazgos de campo \(sin visita formal\)[\s\S]*Pansaco/i);
   });
   await check('Visita formal retrospectiva: hallazgo con la fecha de la visita, sin GPS actual ni atributos actuales', async () => {
@@ -341,7 +341,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/informe/hallazgo/' + findingId); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Informe de visita formal"))');
     const t2 = await page.locator('.vc-report').innerText(); assert.match(t2, /Hallazgo de campo · Malezas/); assert.match(t2, /Aplicar control químico dirigido en la cabecera norte\./); assert.match(t2, /Evidencias del seguimiento/i);
     await page.pdf?.({path: path.join(out, 'muestra-informe-hallazgo.pdf'), format: 'A4', printBackground: true}).catch(() => {});
-    await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report');
+    await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report h1:text-is("Informe de visita formal")');
     await page.pdf?.({path: path.join(out, 'muestra-informe-visita.pdf'), format: 'A4', printBackground: true}).catch(() => {});
     await page.goto(V + '#/informes'); await ready(page);
     const [x] = await Promise.all([page.waitForEvent('download'), page.click('[data-xlsx]')]); await x.saveAs(path.join(out, 'muestra-visitas.xlsx'));

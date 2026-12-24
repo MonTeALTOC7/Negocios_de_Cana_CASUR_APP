@@ -114,7 +114,7 @@ previstas y exige que estén apagadas. Las de identificación del equipo esperan
 Está apagada en `modules/visitas/js/f4-activation.js`. Tres controles impiden encenderla mal: la herramienta se niega, el Release
 Gate rechaza la PR y la aplicación ignora una activación inválida.
 
-1. Publicar 1.19.0, apagada.
+1. Publicar 1.19.0, apagada. **Hecho.**
 2. Abrir Visitas en **todos** los equipos, comprobar que diga 1.19.0 y guardar algún cambio en cada uno, para que aparezca en el
    inventario.
 3. Sacar el inventario con `tools/f4-inventario.sql`. Es de solo lectura, pero consulta producción: **necesita tu autorización**.

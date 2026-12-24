@@ -1,6 +1,6 @@
 # Visitas 1.21.0 · App Maestra 1.14.0 (UX05 F7): panel de almacenamiento
 
-**Estado: en PR, sin publicar.** Es una pantalla de consulta. No borra nada, no cambia registros, IndexedDB, Supabase, Worker ni R2,
+**Estado: publicada el 24-Dic-2026 (PR #96, `main` `422b000`).** Es una pantalla de consulta. No borra nada, no cambia registros, IndexedDB, Supabase, Worker ni R2,
 y no usa servicios de pago. F4 sigue apagada.
 
 ## 1. Qué muestra

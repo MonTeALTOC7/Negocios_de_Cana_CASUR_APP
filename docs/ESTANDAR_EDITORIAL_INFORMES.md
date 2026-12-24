@@ -56,6 +56,9 @@ impreso debe tener utilidad para decidir; lo demás se omite.
 
 Los textos eliminados **no se sustituyen** por otras explicaciones.
 
+**Excepción de Visitas:** los informes de gestión llevan en el encabezado una sola línea de alcance («Registros de este equipo ·
+sincronizado el … · N sin enviar»). Es un dato que cambia la lectura de los totales. La ficha para el productor no la lleva.
+
 ## 4. Dónde vive la trazabilidad
 
 La procedencia de cada cifra (columna, archivo, motor o regla de cálculo) se documenta en el código, en las pruebas y

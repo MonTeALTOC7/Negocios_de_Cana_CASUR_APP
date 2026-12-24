@@ -13,7 +13,7 @@ const held = {id: 'p', sha256: O, cloudPolicy: 'local', blob}, copia = {id: 'p',
 
 test('GATE F4 · el archivo publicado está apagado o tiene un inventario válido, y salió de la herramienta', () => {
   assert.ok(F4_ACTIVATION.active === false || activationProblems(F4_ACTIVATION).length === 0, activationProblems(F4_ACTIVATION).join(' · '));
-  assert.equal(fs.readFileSync(new URL('../modules/visitas/js/f4-activation.js', import.meta.url), 'utf8'), render(F4_ACTIVATION)); assert.equal(READS_FORMAT, F4_MIN_FORMAT);
+  assert.equal(fs.readFileSync(new URL('../modules/visitas/js/f4-activation.js', import.meta.url), 'utf8'), render(F4_ACTIVATION)); for (const d of F4_ACTIVATION.devices || []) assert.match(d.id, /^Equipo \d+$/); assert.equal(READS_FORMAT, F4_MIN_FORMAT);
   assert.deepEqual([WRITES.optimizedCopies, WRITES.localOnlyPhotos, WRITES.deleteAllEntities], [f4Active(), f4Active(), false]);
 });
 test('activación · un equipo incompatible, faltante, repetido o un inventario viejo la impiden', () => {
@@ -22,9 +22,9 @@ test('activación · un equipo incompatible, faltante, repetido o un inventario 
   assert.match(bad({inventoryAt: new Date(now - 8 * day).toISOString()}), /7 días/); assert.match(bad({inventoryAt: new Date(+now + day).toISOString()}), /7 días/); assert.match(bad({inventoryAt: null}), /fecha/); assert.match(bad({devicesInUse: undefined}), /cuántos/); assert.equal(bad({active: 'true'}), 'apagada'); assert.deepEqual(activationProblems(null), ['apagada']);
   assert.equal(bad({devices: [dev('a'), dev('b'), dev('v', 0, {retired: 'Teléfono dañado'})]}), ''); assert.match(bad({devices: [dev('a'), dev('b'), dev('v', 0, {retired: 'x'})]}), /motivo/); assert.match(bad({devices: [dev('a'), dev('b', 2, {retired: 'Teléfono dañado'})]}), /solo 1/);
 });
-test('herramienta · lee el CSV, recorta los identificadores y rechaza lo que no entiende', () => {
+test('herramienta · lee el CSV, no publica identificadores y rechaza lo que no entiende', () => {
   const list = parseInventory('equipo,version,formato,ultimo_envio\ndispositivo-11111111-2222-3333,1.19.0,2,x\ndispositivo-99999999-2222-3333,1.10.0 o anterior,0,x\n'); assert.deepEqual(list.map(d => d.format), [2, 0]);
-  const a = activation(list, {inUse: 1, inventoryAt: now.toISOString(), retired: {'dispositivo-99999999-2222-3333': 'Teléfono vendido'}, now}); assert.deepEqual(activationProblems(a), []); assert.equal(a.devices[0].id, '11111111-2222'); assert.ok(activationProblems(activation(list, {inUse: 1, inventoryAt: now.toISOString(), now})).length);
+  const a = activation(list, {inUse: 1, inventoryAt: now.toISOString(), retired: {'dispositivo-99999999-2222-3333': 'Teléfono vendido'}, now}); assert.deepEqual(activationProblems(a), []); assert.deepEqual(a.devices.map(d => d.id), ['Equipo 1', 'Equipo 2']); assert.doesNotMatch(render(a), /1111|9999|dispositivo/); assert.throws(() => activation([list[0], list[0]], {inUse: 1, inventoryAt: ''}), /repetidos/); assert.ok(activationProblems(activation(list, {inUse: 1, inventoryAt: now.toISOString(), now})).length);
   assert.throws(() => parseInventory('version,equipos\n1,2'), /columnas/); assert.throws(() => activation(list, {inUse: 1, inventoryAt: '', retired: {zzz: 'x'}}), /no está/);
 });
 test('estados · solo local, pendiente, miniatura, copia y original, siempre según lo que confirmó el servidor', () => {

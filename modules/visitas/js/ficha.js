@@ -13,7 +13,7 @@ const C = {ink: '#16262D', soft: '#5A6B72', petrol: '#1B4D5C', dark: '#0F2B34', 
 const WEIGHT = {normal: 400, semi: 600, bold: 700}, FILES = {normal: 'Inter-Regular.ttf', semi: 'Inter-SemiBold.ttf', bold: 'Inter-Bold.ttf'};
 const at = f => new URL('../vendor/' + f, import.meta.url).href;
 let kit = null;
-async function load() {
+export async function load() {
   kit ??= (async () => {
     if (!window.jspdf) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = at('jspdf/jspdf.umd.min.js'); s.onload = ok; s.onerror = () => { s.remove(); no(Error('No se pudo cargar el generador de PDF. Abrí la aplicación una vez con conexión y volvé a intentar.')); }; document.head.append(s); });
     const fonts = {};
@@ -24,17 +24,18 @@ async function load() {
   })().catch(e => { kit = null; throw e; });
   return kit;
 }
-function newPdf(fonts) {
+export function newPdf(fonts) {
   const pdf = new window.jspdf.jsPDF({unit: 'pt', format: 'letter', compress: true, putOnlyUsedFonts: true});
   for (const [w, b] of Object.entries(fonts)) { pdf.addFileToVFS(FILES[w], b); pdf.addFont(FILES[w], 'Inter', w); }
   pdf.setFont('Inter', 'normal'); return pdf;
 }
 /** Signos que la fuente del PDF no tiene (emojis, otros alfabetos): esa línea se dibuja como imagen. Nada se pierde. */
-function unsupported(pdf, s) { const map = pdf.getFont().metadata?.cmap?.unicode?.codeMap; return !!map && [...s].some(ch => !map[ch.codePointAt(0)] && !/\s/.test(ch)); }
-const probe = document.createElement('canvas').getContext('2d'), css = (w, px) => `${WEIGHT[w]} ${px}px Inter, system-ui, sans-serif`;
+export function unsupported(pdf, s) { const map = pdf.getFont().metadata?.cmap?.unicode?.codeMap; return !!map && [...s].some(ch => !map[ch.codePointAt(0)] && !/\s/.test(ch)); }
+export const probe = document.createElement('canvas').getContext('2d');
+export const css = (w, px) => `${WEIGHT[w]} ${px}px Inter, system-ui, sans-serif`;
 
 /** Foto con sus dibujos, reducida para el documento. El original del teléfono no se modifica. */
-async function picture(photo, side) {
+export async function picture(photo, side) {
   let b; try { b = await createImageBitmap(photo.blob, {imageOrientation: 'from-image'}); } catch { return null; }
   const k = Math.min(1, side / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close?.();
@@ -117,17 +118,26 @@ export async function buildFicha(c, {sign = [], map = [], now = new Date().toISO
   // Una última página casi vacía se evita achicando un poco las fotos: nunca los textos.
   let best = compose(1); if (best.length > 1) for (const k of [0.82, 0.66]) { const t = compose(k); if (t.length < best.length) { best = t; break; } } pages = best;
   pages.forEach((p, i) => { ops = p; put({t: 'line', x: M, y: PH - 34, x2: PW - M, color: C.line}); text('Negocios de Caña · CASUR', M, PH - 21, 8.5, 'normal', C.soft); text(`Página ${i + 1} de ${pages.length}`, PW - M, PH - 21, 8.5, 'normal', C.soft, 'right'); });
-  return {pages, blob: write(pdf, pages, c), lost, noMap: map.length > 0 && !plan};
+  return {pages, blob: write(pdf, pages, {title: 'Ficha de atención', subject: [c.producer?.name, lotsText(c.lots)].filter(Boolean).join(' · ')}), lost, noMap: map.length > 0 && !plan};
 }
 
-function write(pdf, pages, c) {
-  pdf.setProperties({title: 'Ficha de atención', subject: [c.producer?.name, lotsText(c.lots)].filter(Boolean).join(' · '), author: 'Negocios de Caña · CASUR', creator: 'Negocios de Caña · CASUR'});
+/** Escribe las páginas. Lo usan la ficha y los informes (pdf-report.js), que agregan trazos de mapa y fotos ya comprimidas. */
+export function write(pdf, pages, {title, subject = ''}) {
+  pdf.setProperties({title, subject, author: 'Negocios de Caña · CASUR', creator: 'Negocios de Caña · CASUR'});
   pages.forEach((ops, i) => {
     if (i) pdf.addPage('letter');
     for (const o of ops) {
       if (o.t === 'rect') { pdf.setFillColor(o.color); pdf.rect(o.x, o.y, o.w, o.h, 'F'); }
       else if (o.t === 'line') { pdf.setDrawColor(o.color); pdf.setLineWidth(o.h || 0.6); pdf.line(o.x, o.y, o.x2, o.y); }
       else if (o.t === 'img') pdf.addImage(o.c.toDataURL(o.png ? 'image/png' : 'image/jpeg', 0.88), o.png ? 'PNG' : 'JPEG', o.x, o.y, o.w, o.h, undefined, 'FAST');
+      else if (o.t === 'jpg') pdf.addImage(o.data, 'JPEG', o.x, o.y, o.w, o.h, o.key, 'FAST');
+      else if (o.t === 'path') {   // mapa: varios contornos en un solo trazo, relleno, borde o ambos
+        if (o.fill) pdf.setFillColor(o.fill); if (o.color) { pdf.setDrawColor(o.color); pdf.setLineWidth(o.lw); pdf.setLineJoin('round'); }
+        for (const ring of o.rings) { ring.pts.forEach(([x, y], k) => k ? pdf.lineTo(x, y) : pdf.moveTo(x, y)); if (ring.close) pdf.close(); }
+        if (o.fill && o.color) pdf.fillStroke(); else if (o.fill) pdf.fill(); else pdf.stroke();
+      }
+      else if (o.t === 'circle') { pdf.setFillColor(o.fill); pdf.setDrawColor(o.color); pdf.setLineWidth(o.lw); pdf.circle(o.x, o.y, o.r, 'FD'); }
+      else if (o.t === 'halo') { pdf.setFont('Inter', o.w); pdf.setFontSize(o.z); pdf.setDrawColor('#FFFFFF'); pdf.setLineWidth(o.lw); pdf.setLineJoin('round'); pdf.text(o.s, o.x, o.y, {renderingMode: 'stroke'}); pdf.setTextColor(o.color); pdf.text(o.s, o.x, o.y, {renderingMode: 'fill'}); }
       else if (o.t === 'poly') { pdf.setFillColor(o.fill); pdf.setDrawColor(o.color); pdf.setLineWidth(o.lw); const [f, ...r] = o.pts; pdf.lines(r.map((p, k) => { const q = k ? r[k - 1] : f; return [p[0] - q[0], p[1] - q[1]]; }), f[0], f[1], [1, 1], 'FD', true); }
       else {
         pdf.setFont('Inter', o.w);

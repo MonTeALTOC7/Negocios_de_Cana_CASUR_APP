@@ -137,8 +137,15 @@ El inventario y la activación nombran «Equipo 1», «Equipo 2»…: nunca sale
 | Equipo 1 | 1.14.1 | 1 | 59 | 22-Dic-2026 · 18:17 |
 | Equipo 2 | 1.10.0 o anterior | 0 | 1 | 19-Dic-2026 · 13:49 |
 
-Refleja la versión del último envío; puede que ya estén actualizados. La activación sigue pendiente: falta un inventario nuevo con
-todos en 1.19.0 o posterior y la cantidad real de equipos en uso.
+**Inventario del 24-Dic-2026 (17:12 UTC, solo lectura).** El Equipo 1 ya es compatible:
+
+| Equipo | Visitas | Formato | Registros | Último envío (Nicaragua) |
+|---|---|---|---|---|
+| Equipo 1 | 1.19.0 | 2 | 70 | 24-Dic-2026 · 09:19 |
+| Equipo 2 | 1.10.0 o anterior | 0 | 1 | 19-Dic-2026 · 13:49 |
+
+La activación sigue pendiente: falta que el Equipo 2 envíe un cambio con 1.19.0 o posterior, o declararlo retirado, y la cantidad
+real de equipos en uso.
 
 ## 7. Reversión
 

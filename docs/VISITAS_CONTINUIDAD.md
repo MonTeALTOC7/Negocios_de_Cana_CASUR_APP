@@ -11,7 +11,10 @@ Actualizado: 25-Dic-2026.
 ## 1. Estado actual
 
 **Publicado: App Maestra 1.14.0 · Visitas 1.21.0** (PR #96, `main` `422b000`, 24-Dic-2026). No hay candidatas en espera.
-Los cambios posteriores de `main` son solo de documentación y herramientas (PR #97 y siguientes).
+Los cambios posteriores de `main` son solo de documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
+(`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
+
+**Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
 queda fuera de alcance figura en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
@@ -208,10 +211,17 @@ bash tools/release-gate-local.sh origin/main
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
 | Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
 
-**Fallo intermitente sin explicar:** el 25-Dic-2026, en una corrida, `compat-1.20.0-c` (C4b) no mostró el aviso de actualización en 60 s. No se
-reprodujo en 38 repeticiones de esa sección, 20 de ellas con carga adicional. No se sabe si es de la prueba o de la aplicación
-(`core/updates/pwa-update.js`); en ese control la versión instalada sigue funcionando. Si vuelve a ocurrir, el registro dice en qué estado
-quedó el actualizador.
+**Fallo intermitente ABIERTO, causa no identificada: `compat-1.20.0-c`, comprobación C4b.**
+
+- **Qué pasó:** el 25-Dic-2026, en una corrida completa sobre `b2e2c79`, el aviso de actualización no apareció en 60 s. C5 también falló en esa corrida.
+- **Qué no se sabe:** si es de la prueba o de la aplicación (`core/updates/pwa-update.js` y `sw.js`). En ese control la versión instalada
+  sigue funcionando.
+- **Qué se intentó:** no se reprodujo en 38 repeticiones de esa sección, 20 de ellas con carga adicional, ni en las tres corridas completas siguientes.
+  Recargar la página mientras se instala la versión nueva no lo provoca (6 de 6 mostraron el aviso).
+- **Qué se cambió:** solo el diagnóstico. Si vuelve a ocurrir, la línea `FAIL` dice en qué estado quedó el actualizador. Además C5 ya no hereda
+  el teléfono «lleno» que deja C4b al cortarse. **Nada de eso lo corrige.**
+- **Si vuelve a ocurrir:** conservar el `.log` y el `resumen.json` antes de repetir, informar las dos corridas y agregar acá la línea `FAIL`.
+- **No se da por resuelto porque deje de aparecer:** hay que identificar la causa y tener una prueba que la reproduzca.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.

@@ -42,7 +42,8 @@ resultados se informan separados: aprobadas, fallidas, no ejecutadas y no aplica
 4. `git add` de los archivos nuevos y después `node tools/runtime-assets.mjs --write` y `node tools/sync-versions.mjs`. Sin esto, el
    service worker no reparte los cambios. Hay que repetirlo tras cada edición de JS o CSS.
 5. Pruebas: `python3 tools/bateria-visitas.py /tmp/qa`. Requisitos y estados en `docs/VISITAS_CONTINUIDAD.md` § 5. Si se agregan o quitan
-   comprobaciones, se actualiza su total en `tools/bateria-visitas.json`.
+   comprobaciones, se actualiza su total en `tools/bateria-visitas.json`. Para pedir una publicación solo sirve «BATERÍA COMPLETA APROBADA»,
+   desde un clon limpio del commit que se propone (completo, sin `--depth`, y con `npm ci --prefix infra/visitas`).
 6. Documento `docs/VISITAS_UX05_<versión>.md` (qué cambia, pruebas, riesgos, reversión), `docs/CHANGELOG.md` y § 1, 6 y 7 de la
    continuidad.
 7. PR a `main` y pedido de autorización con el número de PR y el commit completo.
@@ -55,12 +56,17 @@ resultados se informan separados: aprobadas, fallidas, no ejecutadas y no aplica
 4. `python3 tools/verificar-publicacion.py`: todos los archivos idénticos a `main`.
 5. Crear el archivo SENAL: la prueba acepta la actualización y revisa los nueve módulos, con y sin conexión.
 6. Si está autorizada la lectura, comparar la huella de los registros del servidor de antes y después.
-7. Actualizar la continuidad e informar versión, commits, pruebas e integridad.
+7. Actualizar la continuidad e informar versión, commits, pruebas e integridad. Ese cambio va en otra PR, con su propia autorización.
+
+Si la PR solo cambia documentación o herramientas, `releaseId` no cambia y no hay actualización que aceptar: los pasos 2 y 5 no aplican.
+Antes de fusionar se comprueba que `core/`, `modules/`, `shared/`, `master/`, `private/` y la raíz publicada son idénticos a `main`.
 
 **Reversión:** `tools/preparar-reversion.mjs`. Los teléfonos solo avanzan: el código anterior se publica con un número mayor.
 
 ## Trampas conocidas
 
+- **Fallo intermitente abierto:** `compat-1.20.0-c` (C4b), sin causa identificada. Si aparece, seguí la continuidad § 6: guardar el registro
+  antes de repetir. No lo des por resuelto porque la repetición pase.
 - El Release Gate no tiene Chromium y omite las pruebas que lo usan: no reemplaza a la batería completa.
 - `sha256` de una foto es la huella del archivo de la nube; `originalSha256`, la del original. Confundirlas puede borrar un original.
 - Las versiones 1.10.0 en adelante conviven: un formato nuevo exige que todos los equipos sepan leerlo (`formats.js`).

@@ -223,12 +223,6 @@ bash tools/release-gate-local.sh origin/main
 
 **Fallo intermitente ABIERTO, causa no identificada: `compat-1.20.0-c`, comprobación C4b.**
 
-**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux06`, «Un cambio de datos mientras se consulta…».**
-Falló una vez (23/24) el 25-Dic-2026 en la batería de Cosecha, que no cambia Visitas ni esa prueba. La prueba toca la pestaña «Suertes» sin
-esperar a que termine la navegación anterior al mismo productor; con la máquina cargada, esa navegación termina después y abre «Resumen».
-Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegación terminada y la misma demora, la comprobación pasa.
-En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
-corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
 - **Qué pasó:** el 25-Dic-2026, en una corrida completa sobre `b2e2c79`, el aviso de actualización no apareció en 60 s. C5 también falló en esa corrida.
 - **Qué no se sabe:** si es de la prueba o de la aplicación (`core/updates/pwa-update.js` y `sw.js`). En ese control la versión instalada
@@ -239,6 +233,13 @@ corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
   el teléfono «lleno» que deja C4b al cortarse. **Nada de eso lo corrige.**
 - **Si vuelve a ocurrir:** conservar el `.log` y el `resumen.json` antes de repetir, informar las dos corridas y agregar acá la línea `FAIL`.
 - **No se da por resuelto porque deje de aparecer:** hay que identificar la causa y tener una prueba que la reproduzca.
+
+**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux06`, «Un cambio de datos mientras se consulta…».**
+Falló una vez (23/24) el 25-Dic-2026 en la batería de Cosecha, que no cambia Visitas ni esa prueba. La prueba toca la pestaña «Suertes» sin
+esperar a que termine la navegación anterior al mismo productor; con la máquina cargada, esa navegación termina después y abre «Resumen».
+Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegación terminada y la misma demora, la comprobación pasa.
+En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
+corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.

@@ -6,11 +6,12 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 24-Dic-2026.
+Actualizado: 25-Dic-2026.
 
 ## 1. Estado actual
 
 **Publicado: App Maestra 1.14.0 · Visitas 1.21.0** (PR #96, `main` `422b000`, 24-Dic-2026). No hay candidatas en espera.
+Los cambios posteriores de `main` son solo de documentación y herramientas (PR #97 y siguientes).
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
 queda fuera de alcance figura en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
@@ -102,20 +103,48 @@ La etapa UX05 está publicada, salvo lo que se indica:
   - `tests/`: PostgreSQL 16 real (`dev/pg.mjs`) y el Worker en Node.
   - Guías: `ENTREGA_DESPLIEGUE.md`, `DOCUMENTOS_WORK.md` y `CPU_WORKER_WORK.md`.
 - **QA: `tools/qa-visitas*.cjs`** (Playwright con datos sintéticos).
-  - `tools/bateria-visitas.py`: las corre todas, con la compatibilidad entre versiones, las unitarias y el backend.
+  - `tools/bateria-visitas.py`: las corre todas, con la compatibilidad entre versiones, las unitarias y el backend. El catálogo
+    `tools/bateria-visitas.json` dice cuántas comprobaciones tiene que ejecutar cada una.
   - `tools/qa-modulos-actualizacion.cjs`: actualización real con los nueve módulos, en local o sobre el sitio publicado.
   - `tools/verificar-publicacion.py`: archivos publicados frente a `main`.
   - `tools/activar-f4.mjs` y `tools/f4-inventario.sql`: inventario y activación de F4.
 
 ## 5. Cómo verificar
 
-Una sola vez, en un clon nuevo (hacen falta PostgreSQL 16, Playwright con Chromium, poppler, LibreOffice y `openpyxl` para Python):
+### Requisitos
+
+El clon debe tener el historial completo (sin `--depth`): se compara con versiones publicadas. Una sola vez, en cada clon:
 
 ```bash
 npm ci --prefix infra/visitas
 ```
 
-La batería completa, 8 a 10 minutos. Deja un registro por suite y termina con «TODO BIEN» o la lista de fallos:
+| Requisito | Para qué | Comprobado con |
+|---|---|---|
+| **Obligatorios para todo** | | |
+| Linux, git, bash y tar | Copias de versiones anteriores | Ubuntu 24.04 |
+| Node 22 o posterior, con npm | Todas las suites | 22.24 |
+| Python 3.9 o posterior | La batería y algunas suites | 3.13 |
+| Playwright con su Chromium, visible para Node (global o en la raíz del clon) | Todas, salvo el backend | Playwright 1.63 · Chromium 159 |
+| **Obligatorios para algunas suites** | | |
+| PostgreSQL 16 en `/usr/lib/postgresql/16`, `psql`, `runuser`, usuario `postgres` y ejecutar como **root** | `backend`, `compat-*`, `qa-visitas-166`, `-remoto`, `-f4` y `-f7` | 16.16 |
+| Paquetes de `infra/visitas` (`npm ci`) | Las mismas | |
+| `poppler-utils` | `qa-visitas-f3-*` y `-f5-*` | |
+| LibreOffice y `openpyxl`, en el `python3` del PATH | `qa-visitas-f5-*` | openpyxl 3.1 |
+| `Pillow`, en el `python3` del PATH | `qa-visitas-documentos` | 13.0 |
+| **Opcionales** | | |
+| Permiso para crear espacios de nombres (`unshare`) | Correr cuatro suites a la vez con puertos y procesos privados. Sin él va de a una y tarda más | util-linux 2.39 |
+| PostgreSQL 17 | Solo si se cambia `infra/` | |
+
+Si Chromium está en una ruta no habitual, hay que exportar `PLAYWRIGHT_BROWSERS_PATH`. Este comando dice qué falta, sin correr pruebas:
+
+```bash
+python3 tools/bateria-visitas.py --requisitos
+```
+
+### Batería
+
+La completa tarda de 8 a 10 minutos. Cada corrida crea una subcarpeta con un registro por suite y `resumen.json`:
 
 ```bash
 python3 tools/bateria-visitas.py /tmp/qa
@@ -126,6 +155,24 @@ Solo una parte, mientras se desarrolla:
 ```bash
 python3 tools/bateria-visitas.py /tmp/qa unit 'qa-visitas-f5*'
 ```
+
+| Estado | Significa |
+|---|---|
+| **APROBADA** | Terminó bien y ejecutó exactamente las comprobaciones que declara `tools/bateria-visitas.json`, todas correctas |
+| **FALLIDA** | Ejecutó comprobaciones, pero algo falló, se omitió, faltó o se interrumpió |
+| **NO EJECUTADA** | No hay evidencia de ninguna comprobación: falta un requisito o un archivo, no arrancó o no escribió nada |
+| **NO APLICABLE** | Lo dice una regla del catálogo. Hoy: comparar una versión consigo misma |
+
+- **Solo «BATERÍA COMPLETA APROBADA» sirve para pedir una publicación.** «SELECCIÓN APROBADA» es una parte. Al informar, los cuatro
+  estados van por separado.
+- Código de salida: 0 aprobada; 1 hay fallidas; 2 hay no ejecutadas; 3 uso o catálogo inválido; 130 interrumpida.
+- **El total de cada suite es exacto.** Al agregar o quitar pruebas se cambia en `tools/bateria-visitas.json`, en la misma PR. No se
+  baja para que una suite pase. Las suites nuevas y los grupos `compat-*` de cada versión publicada también se declaran ahí.
+- **Si algo falla y al repetirlo pasa, se informan las dos corridas.** La batería no reintenta sola: un fallo intermitente se investiga.
+- No hace falta reservar puertos ni cambiar el sistema. Al terminar o interrumpirse, la batería cierra todo lo que abrió. Si la
+  matan con SIGKILL no quedan procesos, pero sí una carpeta `casur-bat-*` en el directorio temporal, que se puede borrar.
+- `tests/bateria-visitas.test.mjs` prueba que la herramienta rechaza falsos positivos. Corre también en el Release Gate.
+- **El Release Gate no tiene Chromium:** ahí las pruebas unitarias que lo usan se omiten. Que esté aprobado no reemplaza a la batería.
 
 El backend, también en PostgreSQL 17 si se cambia algo de `infra/` (Supabase QA usa 17.11):
 
@@ -160,6 +207,14 @@ bash tools/release-gate-local.sh origin/main
 | Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
 | Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
+
+**Fallo intermitente sin explicar:** el 25-Dic-2026, en una corrida, `compat-1.20.0-c` (C4b) no mostró el aviso de actualización en 60 s. No se
+reprodujo en 38 repeticiones de esa sección, 20 de ellas con carga adicional. No se sabe si es de la prueba o de la aplicación
+(`core/updates/pwa-update.js`); en ese control la versión instalada sigue funcionando. Si vuelve a ocurrir, el registro dice en qué estado
+quedó el actualizador.
+
+**Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
+sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.
 
 **Sin verificar automáticamente:** teléfonos Android reales, aplicaciones de mensajería, memoria con cientos de fotos y Microsoft Excel.
 

@@ -30,7 +30,8 @@ Las diez condiciones de publicación vigentes:
 9. Ante un riesgo material para los datos, se detiene la publicación.
 10. Presupuesto adicional: US$0.
 
-Nunca se omite, desactiva ni relaja una prueba para que pase. Las pruebas usan datos sintéticos y servidores locales.
+Nunca se omite, desactiva ni relaja una prueba para que pase, ni se baja su total esperado. Una suite NO EJECUTADA no está aprobada, y los
+resultados se informan separados: aprobadas, fallidas, no ejecutadas y no aplicables. Las pruebas usan datos sintéticos y servidores locales.
 
 ## Cómo se trabaja
 
@@ -40,7 +41,8 @@ Nunca se omite, desactiva ni relaja una prueba para que pase. Las pruebas usan d
 3. Versión, solo si cambia la aplicación: `node tools/subir-version.mjs APP VISITAS cambios.json`.
 4. `git add` de los archivos nuevos y después `node tools/runtime-assets.mjs --write` y `node tools/sync-versions.mjs`. Sin esto, el
    service worker no reparte los cambios. Hay que repetirlo tras cada edición de JS o CSS.
-5. Pruebas: `docs/VISITAS_CONTINUIDAD.md` § 5.
+5. Pruebas: `python3 tools/bateria-visitas.py /tmp/qa`. Requisitos y estados en `docs/VISITAS_CONTINUIDAD.md` § 5. Si se agregan o quitan
+   comprobaciones, se actualiza su total en `tools/bateria-visitas.json`.
 6. Documento `docs/VISITAS_UX05_<versión>.md` (qué cambia, pruebas, riesgos, reversión), `docs/CHANGELOG.md` y § 1, 6 y 7 de la
    continuidad.
 7. PR a `main` y pedido de autorización con el número de PR y el commit completo.
@@ -59,6 +61,7 @@ Nunca se omite, desactiva ni relaja una prueba para que pase. Las pruebas usan d
 
 ## Trampas conocidas
 
+- El Release Gate no tiene Chromium y omite las pruebas que lo usan: no reemplaza a la batería completa.
 - `sha256` de una foto es la huella del archivo de la nube; `originalSha256`, la del original. Confundirlas puede borrar un original.
 - Las versiones 1.10.0 en adelante conviven: un formato nuevo exige que todos los equipos sepan leerlo (`formats.js`).
 - `modules/produccion/data/` tiene su propio ciclo de publicación: no reemplazarlo con una copia vieja.

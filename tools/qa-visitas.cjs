@@ -142,7 +142,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await shot(page, '08-ficha-preview'); await page.click('.vc-sheet [data-close] >> nth=1');
     const size = fs.statSync(path.join(out, 'muestra-ficha-seguimiento.png')).size; assert.ok(size > 50000);
     // Proporciones: el pie documental va DEBAJO de la foto (la imagen original no se cubre) en vertical y horizontal.
-    const scaleOf = (w, h) => Math.min(2048 / Math.max(w, h), Math.max(1, 1080 / w)), sources = [[1000, 1400], [1600, 1200], [900, 700]];
+    const scaleOf = () => 1, /* se descarga a resolución completa */ sources = [[1000, 1400], [1600, 1200], [900, 700]];
     for (const file of ['muestra-foto-etiquetada-vertical.jpg', 'muestra-foto-etiquetada-horizontal.jpg']) {
       const b = fs.readFileSync(path.join(out, file)); let i = 2, W = 0, H = 0; while (i < b.length) { const m = b[i + 1], len = b.readUInt16BE(i + 2); if (m >= 0xC0 && m <= 0xC2) { H = b.readUInt16BE(i + 5); W = b.readUInt16BE(i + 7); break; } i += 2 + len; }
       const src = sources.find(([w, h]) => Math.round(w * scaleOf(w, h)) === W && H > Math.round(h * scaleOf(w, h)) + 150);

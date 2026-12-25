@@ -99,8 +99,8 @@ export function locationLabel(loc) {
   if (!loc || loc.source === 'none') return 'Sin ubicación verificable';
   const acc = Number.isFinite(loc.accuracy) ? ` · ±${loc.accuracy} m` : ' · precisión desconocida';
   if (loc.source === 'exif') return `GPS de la cámara${acc}`;
-  const when = loc.deltaS <= 2 ? 'al tomar la foto' : `${loc.deltaS} s ${loc.source === 'device-before' ? 'antes' : 'después'}`;
-  return loc.approximate ? `Posición aproximada del teléfono (${when}${loc.moved ? ', en movimiento' : ''})${acc}` : `GPS del teléfono ${when}${acc}`;
+  const when = !Number.isFinite(loc.deltaS) ? '' : loc.deltaS <= 2 ? 'al tomar la foto' : `${loc.deltaS} s ${loc.source === 'device-before' ? 'antes' : 'después'}`;
+  return loc.approximate ? `Posición aproximada del teléfono (${when || 'sin hora de lectura'}${loc.moved ? ', en movimiento' : ''})${acc}` : `GPS del teléfono${when && ' ' + when}${acc}`;
 }
 
 export async function thumbnail(blob) {

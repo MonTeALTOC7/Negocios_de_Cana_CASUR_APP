@@ -22,9 +22,10 @@ import {openRemove} from './views-trash.js';
 import {relatedHtml, bindRelated} from './views-links.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
-import {originalSha, originalSize, hasOnlyCopy, AVAILABILITY} from './photo-file.js';
-import {followupSheet, placeText, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
-import {labelFor} from './label-source.js';
+import {hasOnlyCopy, AVAILABILITY} from './photo-file.js';
+import {followupSheet, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
+import {labelToShare} from './label-source.js';
+import {techPanel} from './photo-tech.js';
 import {hasDrawings, describeAnnotations} from './annotations.js';
 import {openDraw, overlayDrawings} from './views-draw.js';
 import {openLabel} from './views-label.js';
@@ -576,14 +577,14 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start">${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${cloudCard(photo)}
     <details class="vc-card vc-details vc-evid__more" data-evid-more ${moreOpen.has(id) ? 'open' : ''}><summary>${icon('more')}Más<span class="vc-muted vc-small">Vincular, hallazgo, descargar, historial, eliminar</span>${icon('chevron')}</summary><div class="vc-details__body vc-form">
-      <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}</p>
+      <p class="vc-muted vc-small">Tomada el ${fdt(photo.takenAt || photo.addedAt)}</p>
       ${!finding && !followup ? `<button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>` : ''}
       ${relatedHtml('photos', photo, {links: {visit, finding, followup, allowFinding: true, allowFollowup: true}})}
       <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
       <p class="vc-label">Etiqueta para descargar</p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_CHOICES.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar ${hasOnlyCopy(photo) ? 'la copia' : 'original'}</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
-      ${changesHtml('photos', photo)}
+      ${techPanel(photo)}${changesHtml('photos', photo)}
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></div></details>`);
   $('[data-evid-more]', el).addEventListener('toggle', e => { if (e.target.matches('[data-evid-more]')) moreOpen[e.target.open ? 'add' : 'delete'](id); });
   const peers = group.filter(g => g !== id), mates = async test => (await Promise.all(peers.map(g => store.get('photos', g)))).filter(x => R.isLive(x) && test(x)), spot = x => `${M.producerOf(x)?.code || ''}|${x.lotKey || ''}`;
@@ -643,7 +644,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
         if (act.matches('[data-dl-orig]')) download(photo.blob, name('.' + photoExtension(photo)));
         else {
           if (!p) toast('La foto se etiqueta como «sin productor identificado»: podés identificarla antes.');
-          download(await labelFor(await M.getLive('photos', id)), name('_etiquetada.jpg'));
+          download(await labelToShare(await M.getLive('photos', id)), name('_etiquetada.jpg'));
         }
       } catch (err) { toast('No se pudo preparar la foto: ' + err.message, {kind: 'error'}); } finally { act.disabled = false; }
     }

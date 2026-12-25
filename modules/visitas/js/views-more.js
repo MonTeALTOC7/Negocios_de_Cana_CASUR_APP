@@ -14,6 +14,7 @@ import {supportsHtml, bindSupports} from './views-supports.js';
 import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, followupCard, visitRow, stateChip, planHtml, bindPlan, agroContextHtml, kindTag, stateLabel, changesHtml} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
 import {BACKUP_STATES, atRisk, backupStateOf, refreshBackupIndex} from './photos.js';
+import {themeHtml} from './theme.js';
 import {copyNote, exportOriginals, riskNote} from './views-cloud.js';
 import {f4Active} from './formats.js';
 import * as SY from './sync.js';
@@ -802,6 +803,7 @@ export async function viewData() {
         <p class="vc-muted vc-small" data-session-help><strong>Cerrar sesión</strong> revoca el acceso y siempre se puede, aunque haya pendientes: los datos quedan en este equipo, bloqueados para cualquier otro usuario hasta que vuelvas a entrar. <strong>Retirar datos del equipo</strong> exige sesión activa, conexión, volver a verificar tu identidad y elegir en ese paso los respaldos ZIP: borra solo si cada registro, foto y documento puede recuperarse tal como está ahora. Los documentos en cuarentena y los archivos de la carpeta local nunca se borran.</p>`
       : `<p class="vc-note">${icon('info')}<span><strong>Guardado localmente.</strong> Los registros y fotos están en este teléfono (respaldo ZIP disponible abajo). La sincronización entre dispositivos requiere el servidor de Visitas autorizado por CASUR; hasta conectarse, no se envía nada a ningún servidor.</span></p>
         ${SY.isPreview() ? `<p class="vc-note vc-note--warn" data-preview-note>${icon('alert')}<span><strong>Vista previa.</strong> El acceso al servidor está desactivado aquí: no escribás tu contraseña. Todo lo que registrés queda solo en este navegador.</span></p>` : loginForm(false)}`}</section>
+    <section class="vc-card" data-theme-card><div class="vc-card__head"><h2>${icon('settings')}Pantalla</h2></div>${themeHtml()}<p class="vc-muted vc-small">Claro es el más legible al sol. Vale solo para este equipo; los informes y las etiquetas no cambian.</p></section>
     <section class="vc-card vc-form" data-cfg-form><div class="vc-card__head"><h2>${icon('settings')}Configuración</h2><span class="vc-chip vc-chip--warn" data-cfg-dirty hidden>Cambios sin guardar</span></div>
       <label class="vc-field"><span>Nombre del técnico</span><input data-author value="${esc(authorName)}" autocomplete="name"></label>
       <label class="vc-opt" style="align-self:start"><input type="checkbox" data-gpsauto ${gpsAuto ? 'checked' : ''}><span>Ubicación automática al abrir</span></label>

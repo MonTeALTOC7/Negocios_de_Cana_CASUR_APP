@@ -4,11 +4,12 @@ import {esc, fdate, fdt, fha, fnum, blobUrl, lightbox, download, share, safeName
 import {agroCard, ageLabel, STAGES} from './agro.js';
 import {category, KIND, filledDetails, familyStyle, PROGRESS, progressOf, stateOf, isFinal, PRIORITY} from './catalog.js';
 import {plannedFollowup, isOverdue as overdueOf, chronology, requiredDateOf, scopeLabel, isLive} from './rules.js';
-import {AVAILABILITY, CLOUD_STATES, hasOnlyCopy, isManaged} from './photo-file.js';
+import {AVAILABILITY, hasOnlyCopy, isManaged} from './photo-file.js';
 import {cloudTag, originalsFirst} from './views-cloud.js';
-import {BACKUP_STATES, backupStateOf, cloudStateOf, availabilityOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
-import {labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
-import {labelFor} from './label-source.js';
+import {backupStateOf, availabilityOf, beginCapture, createPhotoRecord, locationLabel, photoExtension} from './photos.js';
+import {labelConfig, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
+import {labelFor, labelToShare} from './label-source.js';
+import {techPanel} from './photo-tech.js';
 import * as store from './store.js';
 import {snapshotRecordOf} from './snapshot.js';
 import {author} from './model.js';
@@ -141,13 +142,17 @@ export async function addPhotos(files, source, capture, ctx) {
 }
 export function openViewer(photos, start, ctx) {
   const names = (p, mode) => `${safeName((p.producer || ctx.visit?.producer)?.name || 'Evidencia')}_${fdate(p.takenAt || p.addedAt)}_${p.id.slice(-6)}${mode === 'etiquetada' ? '_etiquetada.jpg' : '.' + photoExtension(p)}`;
-  const label = p => labelFor(p, {visit: ctx.visit, finding: ctx.findingFor?.(p), record: ctx.recordFor?.(p), author: ctx.author || null});
+  const src = p => ({visit: ctx.visit, finding: ctx.findingFor?.(p), record: ctx.recordFor?.(p), author: ctx.author || null}), label = p => labelFor(p, src(p));
+  // Lo que se comparte sale a resolución completa. Se prepara mientras se mira la foto: compartir es un solo toque.
+  let ready = null; const full = p => { const key = `${p.id}|${labelVariant()}|${JSON.stringify(labelConfig())}`; if (ready?.key !== key) { const job = labelToShare(p, src(p)); ready = {key, job}; job.catch(() => { if (ready?.job === job) ready = null; }); } return ready.job; };
+  const file = async (p, mode, what) => { if (!p.blob) return null; const use = await originalsFirst([p], {what}); return use ? {p: use[0], blob: mode === 'etiquetada' ? await full(use[0]) : use[0].blob} : null; };
   lightbox(photos, start, {
-    onLabel: label,
-    onDownload: async (p, mode) => { if (!p.blob) return; const use = await originalsFirst([p], {what: 'Descargar'}); if (!use) return; [p] = use; download(mode === 'etiquetada' ? await label(p) : p.blob, names(p, mode)); },
-    onShare: async (p, mode) => { if (!p.blob) return; const use = await originalsFirst([p], {what: 'Compartir'}); if (!use) return; [p] = use; await share([mode === 'etiquetada' ? await label(p) : p.blob], [names(p, mode)]); },
-    describe: p => [[(p.producer || ctx.visit?.producer)?.name, p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), 'Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(),
-      fdt(p.takenAt || p.addedAt), locationLabel(p.location), CLOUD_STATES[cloudStateOf(p).state].label, BACKUP_STATES[backupStateOf(p)], !p.blob || hasOnlyCopy(p) ? AVAILABILITY[availabilityOf(p)].label : '', p.caption].filter(Boolean).map(esc).join(' · '),
+    onLabel: label, prepare: (p, mode) => { if (mode === 'etiquetada') void full(p).catch(() => {}); },
+    onDownload: async (p, mode) => { const f = await file(p, mode, 'Descargar'); if (f) download(f.blob, names(f.p, mode)); },
+    onShare: async (p, mode) => { const f = await file(p, mode, 'Compartir'); if (f) await share([f.blob], [names(f.p, mode)]); },
+    onConfig: p => void import('./views-label.js').then(v => v.openLabel(p.id, {after: () => ctx.onChange?.()})),
+    who: p => ({title: [(p.producer || ctx.visit?.producer)?.name || 'Sin productor identificado', p.lotKey ? 'Suerte ' + String(p.lotKey).split('|')[1] : ''].filter(Boolean).join(' · '), sub: fdt(p.takenAt || p.addedAt)}),
+    describe: p => `<p>${['Evidencia ' + STAGE_LABEL[photoStage(p)].toLowerCase(), p.caption].filter(Boolean).map(esc).join(' · ')}</p>${hasOnlyCopy(p) ? `<p><b>${icon('info')}</b> Este teléfono tiene una copia optimizada, no el original.</p>` : ''}${techPanel(p)}`,
     menu: p => `photos:${p.id}`,
     variants: {list: LABEL_CHOICES, get: labelVariant, set: setLabelVariant},
   });

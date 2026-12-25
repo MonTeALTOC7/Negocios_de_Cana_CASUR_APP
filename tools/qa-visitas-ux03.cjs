@@ -151,15 +151,15 @@ async function seed() {
     });
     await check(`${label} · Visor: navegación entre fotos e identificación de la etapa`, async () => {
       await page.goto(V + 'index.html#/hallazgo/' + ids.f0, {waitUntil: 'load'}); await ready(page); await page.waitForTimeout(1200);
-      const t = page.locator('[data-photo]').first(); assert.ok(await t.count(), 'el hallazgo no muestra su foto'); { await t.click(); await page.waitForSelector('.vc-lightbox'); const info = await page.locator('.vc-lightbox__info').innerText(); assert.match(info, /Pansaco · Suerte 21/); assert.match(info, /Evidencia (inicial|verificación)/); await page.locator('[data-a="close"]').click(); }
+      const t = page.locator('[data-photo]').first(); assert.ok(await t.count(), 'el hallazgo no muestra su foto'); { await t.click(); await page.waitForSelector('.vc-lightbox'); const info = await page.locator('.vc-lightbox__who').innerText() + ' ' + await page.locator('.vc-lightbox__info').innerText(); assert.match(info, /Pansaco · Suerte 21/); assert.match(info, /Evidencia (inicial|verificación)/); await page.locator('[data-a="close"]').click(); }
     });
 
     // ---------- Etiquetas (una vez en móvil y una en PC) ----------
-    if (w === 390 || w === 1536) await check(`${label} · Etiquetas: vertical/horizontal, con y sin minimapa (15–22 %), GPS aproximado rotulado y original intacto`, async () => {
+    if (w === 390 || w === 1536) await check(`${label} · Etiquetas: vertical/horizontal, con y sin mapa legible, GPS aproximado sin punto inventado y original intacto`, async () => {
       const r = await page.evaluate(async ({before, after}) => {
         const s = await import(new URL('js/store.js', location.href).href), L = await import(new URL('js/labels.js', location.href).href), P = await import(new URL('js/photos.js', location.href).href);
         const out = [];
-        for (const [id, variant] of [[before, 'compacta'], [after, 'tecnica'], [before, 'sinmapa']]) {
+        for (const [id, variant] of [[before, 'interna'], [after, 'tecnica'], [before, 'sinmapa']]) {
           const p = await s.get('photos', id), sha0 = p.sha256, b = await L.labeledPhoto({photo: p, variant});
           const again = await s.get('photos', id), shaNow = await P.sha256(again.blob);
           out.push({variant, layout: b.layout, same: again.sha256 === sha0 && again.blob.size === p.blob.size, shaNow: shaNow || null, sha0, url: URL.createObjectURL(b), orient: b.layout.W > b.layout.H ? 'h' : 'v'});
@@ -168,8 +168,8 @@ async function seed() {
         const qb = await L.labeledPhoto({photo: quick, variant: 'sinmapa'}); out.push({variant: 'rapida', layout: qb.layout, url: URL.createObjectURL(qb)});
         return out;
       }, ids);
-      for (const x of r.slice(0, 2)) { const ratio = x.layout.mapW / x.layout.W; assert.ok(x.layout.withMap && ratio >= 0.15 && ratio <= 0.22, `${x.variant}: minimapa ${ratio}`); assert.ok(x.same, 'el original cambió'); if (x.shaNow) assert.equal(x.shaNow, x.sha0); }
-      assert.deepEqual(r.slice(0, 2).map(x => x.orient), ['v', 'h']); assert.equal(r[2].layout.mapW, 0); assert.equal(r[1].layout.gps, 'aproximada');
+      for (const x of r.slice(0, 2)) { const ratio = x.layout.mapW / x.layout.W; assert.ok(x.layout.withMap && ratio >= 0.25 && ratio <= 0.38, `${x.variant}: mapa ${ratio}`); assert.ok(x.same, 'el original cambió'); if (x.shaNow) assert.equal(x.shaNow, x.sha0); }
+      assert.deepEqual(r.slice(0, 2).map(x => x.orient), ['v', 'h']); assert.equal(r[2].layout.mapW, 0); assert.equal(r[1].layout.gps, 'aproximada'); assert.equal(r[1].layout.map.punto, null, 'una posición aproximada no se dibuja como punto');
       for (const [i, x] of r.entries()) { const b64 = await page.evaluate(async u => { const b = await (await fetch(u)).blob(); return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(b); }); }, x.url); fs.writeFileSync(path.join(out, `${label}-etiqueta-${i + 1}-${x.variant}.jpg`), Buffer.from(b64, 'base64')); }
     });
 

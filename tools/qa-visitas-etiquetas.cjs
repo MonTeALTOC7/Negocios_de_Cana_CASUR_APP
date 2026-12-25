@@ -84,12 +84,12 @@ async function render(cases) {
     {id: 'c04-horizontal-compacta', w: 4000, h: 3000, variant: 'compacta', gps: 'dentro', caption: 'Vista general del lote desde la ronda.'},
     {id: 'c05-horizontal-tecnica', w: 4000, h: 3000, variant: 'tecnica', gps: 'dentro', caption: 'Vista general del lote desde la ronda.'},
     {id: 'c06-horizontal-sinmapa', w: 4000, h: 3000, variant: 'sinmapa', gps: 'dentro'},
-    {id: 'c07-gps-fuera', w: 3000, h: 4000, variant: 'compacta', gps: 'fuera', caption: 'Foto tomada desde el camino vecinal.'},
-    {id: 'c08-gps-aproximada', w: 3000, h: 4000, variant: 'compacta', gps: 'aproximada'},
-    {id: 'c09-sin-ubicacion', w: 4000, h: 3000, variant: 'compacta', gps: 'ninguna'},
-    {id: 'c10-sin-identificar', w: 3000, h: 4000, variant: 'compacta', gps: 'ninguna', anon: true},
-    {id: 'c11-gis-automatico', w: 3000, h: 4000, variant: 'compacta', gps: 'dentro', autoFeatures: true},
-    {id: 'c12-cuadrada-texto-largo', w: 3000, h: 3000, variant: 'compacta', gps: 'dentro', caption: 'Observación extensa para comprobar que el texto se ajusta en varias líneas sin cortarse: presencia de malezas de hoja ancha y gramíneas en los bordes, con mayor densidad cerca del canal de riego. El productor informa que la última aplicación fue hace 45 días.'},
+    {id: 'c07-gps-fuera', w: 3000, h: 4000, variant: 'tecnica', gps: 'fuera', caption: 'Foto tomada desde el camino vecinal.'},
+    {id: 'c08-gps-aproximada', w: 3000, h: 4000, variant: 'tecnica', gps: 'aproximada'},
+    {id: 'c09-sin-ubicacion', w: 4000, h: 3000, variant: 'tecnica', gps: 'ninguna'},
+    {id: 'c10-sin-identificar', w: 3000, h: 4000, variant: 'tecnica', gps: 'ninguna', anon: true},
+    {id: 'c11-gis-automatico', w: 3000, h: 4000, variant: 'tecnica', gps: 'dentro', autoFeatures: true},
+    {id: 'c12-cuadrada-texto-largo', w: 3000, h: 3000, variant: 'tecnica', gps: 'dentro', caption: 'Observación extensa para comprobar que el texto se ajusta en varias líneas sin cortarse: presencia de malezas de hoja ancha y gramíneas en los bordes, con mayor densidad cerca del canal de riego. El productor informa que la última aplicación fue hace 45 días.'},
   ];
   let R = null;
   await check('Se generan las 12 etiquetas de prueba (Maestro y GIS del repositorio)', async () => {
@@ -99,13 +99,15 @@ async function render(cases) {
     assert.equal(R.out.length, CASES.length);
   });
   const get = id => R.out.find(o => o.id === id);
-  await check('Variantes con mapa: minimapa entre 15 % y 22 % del ancho; «Sin mapa» no reserva espacio', async () => {
+  await check('Mapa legible: 36 % del ancho (27 % en horizontales), con escala; «Compacta» sin él salvo que se encienda; «Sin mapa» nunca', async () => {
     for (const o of R.out) {
       if (o.layout.variant === 'sinmapa') { assert.equal(o.layout.withMap, false, o.id); assert.equal(o.layout.mapW, 0, o.id); continue; }
       if (!o.layout.withMap) continue;
-      const r = o.layout.mapW / o.layout.W; assert.ok(r >= 0.15 && r <= 0.22, `${o.id}: ${r}`);
+      const r = o.layout.mapW / o.layout.W, wide = o.layout.W > o.layout.H * 1.05; assert.ok(wide ? r >= 0.25 && r <= 0.29 : r >= 0.34 && r <= 0.38, `${o.id}: ${r}`); assert.ok(o.layout.map.escala > 0, o.id + ' sin escala');
     }
-    for (const id of ['c01-vertical-compacta', 'c04-horizontal-compacta', 'c02-vertical-tecnica', 'c05-horizontal-tecnica']) assert.ok(get(id).layout.withMap, id + ' sin mapa');
+    for (const id of ['c02-vertical-tecnica', 'c05-horizontal-tecnica', 'c07-gps-fuera', 'c08-gps-aproximada', 'c09-sin-ubicacion', 'c11-gis-automatico', 'c12-cuadrada-texto-largo']) assert.ok(get(id).layout.withMap, id + ' sin mapa');
+    for (const id of ['c01-vertical-compacta', 'c04-horizontal-compacta']) assert.equal(get(id).layout.withMap, false, id);
+    const all = JSON.stringify(R.out.map(o => o.layout.lines)); assert.doesNotMatch(all, /SHA|qa-label|GPS|Punto|verificable|sincroniz|respald|ID /i, 'texto informático impreso');
   });
   await check('Pie compacto: sin bloques blancos (ninguna celda de 32 px blanca) y sin franjas vacías grandes', async () => {
     for (const o of R.out) {
@@ -116,8 +118,9 @@ async function render(cases) {
     for (const id of ['c01-vertical-compacta', 'c04-horizontal-compacta']) assert.ok(get(id).layout.footH / get(id).layout.H < 0.3, id + ' pie demasiado alto');
   });
   await check('Integridad GPS: dentro/fuera verificables; aproximada y sin ubicación nunca se dibujan como punto', async () => {
-    assert.equal(get('c01-vertical-compacta').layout.gps, 'exacta');
-    assert.equal(get('c07-gps-fuera').layout.gps, 'fuera');
+    assert.equal(get('c02-vertical-tecnica').layout.gps, 'exacta'); assert.ok(get('c02-vertical-tecnica').layout.map.punto);
+    assert.equal(get('c07-gps-fuera').layout.gps, 'fuera'); const far = get('c07-gps-fuera').layout.map.punto; assert.ok(far && far.every(v => v > 0 && v < 1), 'el punto de afuera se ve en su posición');
+    for (const id of ['c08-gps-aproximada', 'c09-sin-ubicacion']) assert.equal(get(id).layout.map.punto, null, id + ': punto inventado');
     assert.equal(get('c08-gps-aproximada').layout.gps, 'aproximada');
     assert.equal(get('c09-sin-ubicacion').layout.gps, 'ninguna');
     assert.ok(get('c08-gps-aproximada').layout.withMap, 'la suerte se muestra aunque no haya punto');
@@ -151,7 +154,7 @@ async function render(cases) {
     await page.waitForFunction(() => document.querySelector('[data-label-preview]')?.naturalWidth > 0);
     await page.screenshot({path: path.join(out, 'c20-evidencia-vista-previa.png')});
     await page.evaluate(() => document.querySelectorAll('.vc-sheet').forEach(n => n.remove()));
-    await page.click('[data-variant="compacta"]');
+    await page.click('[data-variants] [data-variant="compacta"]');
     const size1 = await page.evaluate(async id => { const s = await import(new URL('js/store.js', location.href).href); return (await s.get('photos', id)).blob.size; }, pid);
     assert.equal(size1, size0, 'el original cambió');
   });

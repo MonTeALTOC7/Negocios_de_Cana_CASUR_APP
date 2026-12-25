@@ -1,7 +1,7 @@
 // Visitas 1.5 · Etapa C: modelo puro de la foto etiquetada (identidad, integridad GPS y geometría del pie).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {labelIdentity, gpsCase, footerLayout, mapWidth, variantOf, mapLots, pointInGeometry, GPS_NOTE, LABEL_VARIANTS} from '../modules/visitas/js/label-model.js';
+import {labelIdentity, gpsCase, footerLayout, labelSpot, mapWidth, variantOf, mapLots, pointInGeometry, GPS_NOTE, LABEL_VARIANTS} from '../modules/visitas/js/label-model.js';
 
 const square = {type: 'Feature', properties: {lotId: '99301'}, geometry: {type: 'Polygon', coordinates: [[[-85.84, 11.53], [-85.83, 11.53], [-85.83, 11.54], [-85.84, 11.54], [-85.84, 11.53]]]}};
 
@@ -33,15 +33,20 @@ test('punto en polígono con huecos y multipolígonos', () => {
   assert.equal(pointInGeometry({type: 'MultiPolygon', coordinates: [holed.coordinates, [[[20, 20], [30, 20], [30, 30], [20, 20]]]]}, [28, 22]), true);
 });
 
-test('pie: minimapa entre 15 % y 22 % del ancho, alto acompaña al texto y sin mapa ocupa el ancho completo', () => {
-  for (const W of [720, 1080, 1536, 2048]) { const r = mapWidth(W) / W; assert.ok(r >= 0.15 && r <= 0.22, String(W)); }
+test('pie: mapa legible (36 % del ancho; 27 % en horizontales), alto acompaña al texto y sin mapa ocupa el ancho completo', () => {
+  for (const W of [720, 1080, 1536, 2048]) { const r = mapWidth(W, W * 4 / 3) / W; assert.ok(r >= 0.34 && r <= 0.38, String(W)); const h = mapWidth(W, W * 3 / 4) / W; assert.ok(h >= 0.25 && h <= 0.29, String(W)); }
   const a = footerLayout({W: 1536, textH: 120, pad: 30, gap: 20, withMap: true});
-  assert.ok(a.mapH >= a.mapW * 0.7 - 1 && a.mapH <= a.mapW * 1.1 + 1);
+  assert.ok(a.mapH >= a.mapW * 0.7 - 1 && a.mapH <= a.mapW * 1.2 + 1);
   assert.equal(a.footH, Math.round(Math.max(120, a.mapH) + 60));
-  const tall = footerLayout({W: 1536, textH: 600, pad: 30, gap: 20, withMap: true});
-  assert.equal(tall.mapH, Math.round(tall.mapW * 1.1)); assert.equal(tall.footH, 660, 'el texto manda: el mapa no estira el pie');
+  const tall = footerLayout({W: 1536, textH: 900, pad: 30, gap: 20, withMap: true});
+  assert.equal(tall.mapH, Math.round(tall.mapW * 1.2)); assert.equal(tall.footH, 960, 'el texto manda: el mapa no estira el pie');
   const nomap = footerLayout({W: 1536, textH: 200, pad: 30, gap: 20, withMap: false});
   assert.deepEqual([nomap.mapW, nomap.textW, nomap.footH], [0, 1476, 260]);
+});
+
+test('número de la suerte: dentro del polígono y lejos del punto de captura', () => {
+  const L = {type: 'Feature', properties: {lotId: 'A'}, geometry: {type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 2], [2, 2], [2, 10], [0, 10], [0, 0]]]}}, p = labelSpot([L]); assert.ok(pointInGeometry(L.geometry, p), 'en una suerte en L el centro geométrico cae afuera');
+  const q = labelSpot([L], p, 3); assert.ok(pointInGeometry(L.geometry, q)); assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1]) >= 3); assert.equal(labelSpot([]), null);
 });
 
 test('variantes y lotes del minimapa', () => {

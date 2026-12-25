@@ -393,6 +393,7 @@ const keepLocalPhoto = (incoming, local) => {
 const validRev = r => Number.isInteger(r) && r >= 0;
 
 /* ---------- Ciclo de sincronización ---------- */
+export const isSyncing = () => !!state.running;
 export function syncNow() { state.running ??= cycle().finally(() => { state.running = null; }); return state.running; }
 export function schedule(ms = 4000) { clearTimeout(state.timer); if (state.paused) return; state.timer = setTimeout(() => void syncNow(), ms); }
 /** Sesión guardada por una versión anterior a 1.6.1 (sin generación `epoch`): se adopta UNA vez si es del mismo dueño

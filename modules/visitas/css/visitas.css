@@ -1396,3 +1396,10 @@ html[data-tema="oscuro"] :is(.vc-report, .vc-share__pages, .leaflet-popup, .leaf
   --p3: #8DBCCB; --p1: #DCEBF0; --p05: #EEF5F7; --p9: #0F2A33; --p5: #2F7E97; --ok: #1F6B4B; --ok-bg: #E3F3EA; --warn: #7A4A00; --warn-bg: #FFF4DB; --err: #A3241A; --err-bg: #FBE9E7; --tono: 100%; color-scheme: light; color: #0B1720;
 }
 @media print { html[data-tema="oscuro"] body { background: #fff; } }
+/* UX06.1 · Revisión antes de subir a la nube */
+.vc-cloudrev { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.vc-cloudrev__pic { position: relative; height: 40dvh; border-radius: 12px; overflow: hidden; background: #0B1C22; cursor: zoom-in; } .vc-cloudrev__pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vc-cloudrev__pic.is-zoom { overflow: auto; cursor: zoom-out; overscroll-behavior: contain; } .vc-cloudrev__pic.is-zoom img { width: 350%; height: auto; max-width: none; }
+.vc-cloudrev__sum { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .vc-cloudrev__sum div { padding: 8px 10px; border-radius: 10px; background: var(--s2); min-width: 0; }
+.vc-cloudrev__sum dt { font-size: .74rem; font-weight: 700; color: var(--ink-2); } .vc-cloudrev__sum dd { margin: 0; font-size: .95rem; font-weight: 800; color: var(--t9); } .vc-cloudrev__sum small { display: block; font-size: .72rem; font-weight: 600; color: var(--ink-2); }
+.vc-cloud__more { margin-top: 8px; } .vc-cloud__more .vc-ask { margin-top: 0; }

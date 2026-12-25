@@ -111,7 +111,9 @@ function store() {
 function forget(from) { for (const id of Object.keys(load().entries)) if (Number(id) >= from) delete mem.entries[id]; }
 /** La pantalla actual describe su estado con `get()`; se guarda al salir de ella. */
 export function keepView(key, get) { active = {key, get, link: linked === key ? JSON.stringify(get()) : null}; linked = null; }
-export function releaseView() { active = null; }
+/** Al repintar, la pantalla anterior sigue a la vista hasta que la nueva está lista: lo que se toque entretanto no se pierde. */
+let before = null;
+export function releaseView() { before = repainting ? active : null; active = null; }
 export function captureView() {
   const m = load(), slot = m.entries[cur.vi] = {y: Math.round(window.scrollY), key: active?.key || null, hash: viewUrl ?? location.hash};
   if (active) { try { slot.data = active.get(); if (active.link !== JSON.stringify(slot.data)) m.keys[active.key] = slot.data; } catch { /* pantalla ya desmontada */ } }
@@ -121,12 +123,13 @@ export function captureView() {
  *  traiga filtros propios: mandan los del enlace, y no pasan a ser los recordados mientras el usuario no los cambie). */
 export function recallView(key, {explicit = false} = {}) {
   const m = load(), e = m.entries[cur.vi]; linked = explicit ? key : null;
+  if (repainting && before?.key === key) { try { return before.get(); } catch { /* se usa lo guardado al empezar */ } }
   if ((isReturn() || repainting) && e?.key === key && e.data) return e.data;
   return explicit ? null : m.keys[key] || null;
 }
 /** Repintar la MISMA pantalla (cambio de datos): se retoma tal como estaba, también si su dirección trae filtros. */
 export function beginRepaint() { captureView(); repainting = true; }
-export function endRoute() { repainting = false; }
+export function endRoute() { repainting = false; before = null; }
 /** Desplazamiento a restaurar en la pantalla actual (0 en una navegación nueva). */
 export const savedScroll = () => isReturn() ? load().entries[cur.vi]?.y || 0 : 0;
 export function forgetViews() { mem = {entries: {}, keys: {}}; active = null; try { sessionStorage.removeItem(KEY); } catch { /* sin almacenamiento */ } }

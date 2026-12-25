@@ -12,10 +12,10 @@ function anonymous(src) {
 }
 const now = () => new Date().toISOString();
 const ACTIVE = () => `export const F4_ACTIVATION = Object.freeze(${JSON.stringify({active: true, activatedAt: now(), inventoryAt: now(), devicesInUse: 1, devices: [{id: 'demo', version: '1.19.0', format: 2}]})});`;
-/** Servidor local. `f4`: simula la activación solo en la respuesta (el archivo del repositorio no cambia). */
+/** Servidor local. `opts.root` se puede cambiar en marcha (otra versión en la misma dirección). `f4`: simula la activación solo en la respuesta (el archivo del repositorio no cambia). */
 async function serve(root, opts = {}) {
   const s = http.createServer((req, res) => { let f = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (!f.startsWith(P)) return void res.writeHead(404).end(); f = f.slice(P.length) || 'index.html'; if (f.endsWith('/')) f += 'index.html';
-    const full = path.join(root, f); if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return void res.writeHead(404).end();
+    const top = opts.root || root, full = path.join(top, f); if (!full.startsWith(top) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) return void res.writeHead(404).end();
     let body = fs.readFileSync(full); if (f === 'core/shared-data/maestro-central.js') body = anonymous(body.toString()); if (opts.f4 && f.endsWith('js/f4-activation.js')) body = ACTIVE();
     res.writeHead(200, {'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store'}); res.end(body); });
   await new Promise(r => s.listen(0, '127.0.0.1', r)); return {url: `http://127.0.0.1:${s.address().port}${P}modules/visitas/`, close: () => s.close(), opts};

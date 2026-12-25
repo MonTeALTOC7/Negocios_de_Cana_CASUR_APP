@@ -70,7 +70,7 @@ export function labelValues({photo, visit = null, finding = null, followup = nul
   const all = {
     lugar: id.identified ? {title: name || `Hacienda ${code}`, sub: [both ? `${farm}${code ? ` (${code})` : ''}` : code ? `Hacienda ${code}` : '', where].filter(Boolean).join(' · ')} : null,
     fecha: when[0], hora: when[1] || '', categoria: activityText({photo, finding, followup, visit}),
-    observacion: full(finding?.observation) || full(photo.caption), recomendacion: full(rec?.text), dibujos: hasDrawings(photo.annotations), diagnostico: full(finding?.diagnosis),
+    observacion: full(finding?.observation) || full(photo.caption) || full(photo.subject), recomendacion: full(rec?.text), dibujos: hasDrawings(photo.annotations), diagnostico: full(finding?.diagnosis),
     variedad: cropText(record, at), etapa: stageName(finding, record, at), agro: agroText(record, at), estado: stateText({finding, followup}), coordenadas: coords,
     responsable: full(photo.author || finding?.author?.name || finding?.author || visit?.author?.name || author), mapa: !!record?.identity?.lotCode,
   };

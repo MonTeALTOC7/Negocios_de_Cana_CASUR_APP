@@ -69,7 +69,7 @@ export function mergeVersions({base, mine, theirs, keys, choice = {}, by = '', a
 /* Conflicto con el servidor: dos equipos cambiaron el mismo registro sin verse. No hay una base común: se comparan los
    campos editables uno por uno y el resto por grupos con sentido propio. El historial de los dos se une siempre. */
 export const GROUPS = {lugar: {label: 'Finca y suerte', keys: ['producer', 'producerCode', 'producerName', 'lotKey', 'lotKeys', 'scope', 'lotSources', 'record', 'dataVersion', 'masterSnapshot']},
-  estado: {label: 'Estado', keys: ['status', 'state', 'closedAt', 'draft']}, vinculos: {label: 'Vínculos', keys: ['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo']},
+  estado: {label: 'Estado', keys: ['status', 'state', 'closedAt', 'draft']}, vinculos: {label: 'Vínculos', keys: ['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo', 'observationId']},
   seguimiento: {label: 'Seguimiento programado', keys: ['followup']}, reservas: {label: 'Reservas y entregas', keys: ['reservations']}, eliminado: {label: 'Eliminación', keys: ['deletedAt', 'removedFromVisit', 'deletedBy', 'deleteReason']}};
 const union = (a, b) => { const seen = new Set(), out = []; for (const x of [...(a || []), ...(b || [])]) { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); out.push(x); } } return out.sort((x, y) => String(x.at || '').localeCompare(String(y.at || ''))); };
 /** Qué difiere entre lo de este teléfono y lo del servidor: {fields: [editables], groups: [grupos]}. */

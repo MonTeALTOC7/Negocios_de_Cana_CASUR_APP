@@ -553,8 +553,9 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const asked = (params.get('grupo') || '').split(',').filter(Boolean), group = (await Promise.all(asked.map(g => store.get('photos', g)))).filter(R.isLive).map(g => g.id);   // sin las que se eliminaron
   const finding = photo.findingId ? await store.get('findings', photo.findingId) : null, visit = photo.visitId ? await store.get('visits', photo.visitId) : null;
   const followup = photo.followupId ? await store.get('followups', photo.followupId) : null;
-  const linked = !!(finding || visit || followup), p = M.producerOf(photo) || M.producerOf(finding) || visit?.producer || null;
-  const src = photo.blob || photo.thumb ? blobUrl(photo.blob || photo.thumb) : null, cat = finding ? category(finding.category) : photo.category ? category(photo.category) : null;
+  const linked = !!(finding || visit || followup), p = M.producerOf(photo) || M.producerOf(finding) || visit?.producer || null, visitObs = visit?.observationList || [];
+  const subjects = M.subjectsOf(await M.liveAll('photos'), p?.code || null).slice(0, 20);
+  const src = photo.blob || photo.thumb ? blobUrl(photo.blob || photo.thumb) : null, cat = photo.category ? category(photo.category) : finding ? category(finding.category) : null;
   const kind = linked ? 'Evidencia · ' + photoKind(photo) : 'Evidencia rápida';
   const lotText = photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}` : 'Finca completa';
   const el = mount(`
@@ -568,10 +569,13 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     <section class="vc-card vc-form vc-evid__form" data-autosave>
       <div class="vc-target"><span class="vc-item__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-target__body"><strong>${p ? esc(p.name) : '¿En qué suerte fue?'}</strong><span class="vc-muted">${p ? lotText : linked ? 'Se toma del registro vinculado' : 'Podés indicarla ahora o después'}</span></div>${p ? '<button class="vc-btn vc-btn--sm" type="button" data-move-open>Cambiar</button>' : linked ? '' : '<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify>Elegir</button>'}</div>${p ? gpsKept('photos', photo) : ''}
       <label class="vc-field"><span>¿Qué se ve? (opcional)</span><textarea rows="2" data-caption placeholder="Sale completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
-      <div class="vc-evid__row">${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+      <div class="vc-evid__row"><label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">${finding ? 'La del hallazgo: ' + esc(category(finding.category).label) : 'Sin categoría'}</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
         <button class="vc-btn vc-btn--soft" type="button" data-draw>${icon('edit')}${hasDrawings(photo.annotations) ? 'Editar dibujos' : 'Dibujar'}</button></div>
       ${hasDrawings(photo.annotations) ? `<p class="vc-muted vc-small" data-drawings>${esc(describeAnnotations(photo.annotations))}</p>` : ''}
-      ${group.length > 1 ? `<p class="vc-muted vc-small" data-group-note>La suerte y la categoría valen para las ${group.length} fotos de esta captura. El texto y los dibujos son de cada una.</p>` : ''}
+      <details class="vc-details vc-evid__subj" data-subject-box ${photo.subject || photo.observationId ? 'open' : ''}><summary>${icon('folder')}Asunto${visitObs.length ? ' y observación' : ''}<span class="vc-muted vc-small">${photo.subject ? esc(photo.subject) : 'Agrupar con otras fotos'}</span>${icon('chevron')}</summary><div class="vc-details__body">
+        <label class="vc-field"><span>Asunto</span><input data-subject maxlength="80" list="vc-asuntos" autocomplete="off" placeholder="Ej.: compuerta del canal 3" value="${esc(photo.subject || '')}"><small class="vc-muted">Las fotos con el mismo asunto se ven juntas. No hace falta crear un hallazgo.</small></label><datalist id="vc-asuntos">${subjects.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+        ${visitObs.length ? `<label class="vc-field"><span>Observación de la visita</span><select data-observation><option value="">Ninguna en particular</option>${visitObs.map(o => `<option value="${esc(o.id)}" ${o.id === photo.observationId ? 'selected' : ''}>${esc(`${o.lotKey ? 'Suerte ' + lotNum(o.lotKey) + ': ' : ''}${o.text.length > 60 ? o.text.slice(0, 60) + '…' : o.text}`)}</option>`).join('')}</select></label>` : ''}</div></details>
+      ${group.length > 1 ? `<p class="vc-muted vc-small" data-group-note>La suerte, la categoría y el asunto valen para las ${group.length} fotos de esta captura. El texto y los dibujos son de cada una.</p>` : ''}
       <div class="vc-evid__go"><button class="vc-btn" type="button" data-evid-save>${icon('check')}Guardar</button><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Guardar y compartir</button></div>
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start">${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
@@ -595,18 +599,20 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
   if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
-  let timer = null, cat0 = photo.category || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
+  let timer = null, cat0 = photo.category || null, subj0 = photo.subject || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
   const saveCaption = async () => {
     const sel = $('[data-category]', el);   // «Sin categoría» también se guarda: la elección del técnico manda
-    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined}) || photo;
+    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined, subject: $('[data-subject]', el)?.value.trim() || null, observationId: $('[data-observation]', el) ? $('[data-observation]', el).value || null : undefined}) || photo;
+    const subj = photo.subject || null;
+    if (peers.length && subj !== subj0) { for (const m of await mates(x => (x.subject || null) === subj0)) await M.savePhotoInfo(m.id, {subject: subj}); subj0 = subj; }   // igual que la categoría: es de toda la captura
     if (sel && peers.length && (sel.value || null) !== cat0) {   // la categoría es de toda la captura; una que ya se cambió por separado se respeta
       for (const m of await mates(x => !x.findingId && (x.category || null) === cat0)) await M.savePhotoInfo(m.id, {category: sel.value || null}); cat0 = sel.value || null;
     }
     const s = $('[data-saved]', el); if (s) s.textContent = 'Guardado en este teléfono.';
     draft.clean();
   };
-  el.addEventListener('input', e => { if (e.target.matches('[data-caption]')) { $('[data-saved]', el).textContent = 'Guardando…'; clearTimeout(timer); timer = setTimeout(() => void saveCaption(), 500); } });
-  el.addEventListener('change', e => { if (e.target.matches('[data-category]')) void saveCaption(); });
+  el.addEventListener('input', e => { if (e.target.matches('[data-caption],[data-subject]')) { $('[data-saved]', el).textContent = 'Guardando…'; clearTimeout(timer); timer = setTimeout(() => void saveCaption(), 500); } });
+  el.addEventListener('change', e => { if (e.target.matches('[data-category],[data-subject],[data-observation]')) void saveCaption(); });
   const draft = openDraft({form: 'comentario-foto', key: id, title: 'Comentario de una foto', hash: '#/evidencia/' + id});
   draft.bind($('[data-caption]', el).closest('[data-autosave]'));
   view.flush = async () => { if (timer) { clearTimeout(timer); timer = null; await saveCaption(); } };

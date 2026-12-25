@@ -202,7 +202,7 @@ export async function setFindingContext(id, farmCode, lotKey = null) {
    guardados automáticos seguidos de una misma edición son un solo cambio (edits.js). */
 const TRACKED = {findings: ['category', 'observation', 'details', 'severity', 'lotKey', 'lotKeys', 'scope', 'observedAt', 'diagnosis', 'phenology', 'author'],
   followups: ['text', 'category', 'lotKey', 'lotKeys', 'scope', 'items', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
-  photos: ['caption', 'category', 'annotations']};
+  photos: ['caption', 'category', 'subject', 'observationId', 'annotations']};
 const settled = r => !r.draft && Date.now() - Date.parse(r.createdAt || r.addedAt || 0) >= 30 * 60000;
 function trace(storeName, cur, next, {by, reason = '', at = nowIso()}) {
   if (!cur || !settled(cur)) return next;
@@ -271,7 +271,7 @@ export async function createFollowup({kind, visit = null, finding = null, findin
    Campos que cambia cada editor. La ubicación, los vínculos y el estado tienen su propia acción. */
 export const EDITABLE = {findings: ['category', 'observation', 'diagnosis', 'details', 'severity', 'author', 'observedAt', 'phenology'],
   followups: ['text', 'items', 'category', 'product', 'quantity', 'unit', 'area', 'priority', 'responsible', 'dueDate', 'requiredDate', 'notes', 'medium', 'attendedAt', 'agreements', 'participants'],
-  visits: ['notes', 'condition', 'observationList', 'startedAt', 'technician'], photos: ['caption', 'category', 'annotations']};
+  visits: ['notes', 'condition', 'observationList', 'startedAt', 'technician'], photos: ['caption', 'category', 'subject', 'annotations']};
 /** Una visita se compara y se une por sus campos editables, no por el objeto que los contiene. */
 export const flat = (storeName, r) => storeName === 'visits' && r ? {...r, notes: r.general?.notes ?? '', technician: r.author?.name ?? ''} : r;
 export const unflat = (storeName, r) => { if (storeName !== 'visits') return r; const {notes, technician, ...v} = r; return {...v, general: {...v.general, notes}, author: {...v.author, name: technician}}; };
@@ -304,12 +304,15 @@ export async function saveEdit(storeName, base, mine, {reason = '', choice = nul
 }
 /** Los dibujos anteriores más viejos se resumen en el historial si la ficha de la foto no cabría en el servidor. */
 const fitPhoto = (storeName, rec) => storeName === 'photos' ? compactHistory(rec, r => E.recordBytes('photos', r) <= RECORD_SAFE_BYTES) : rec;
-/** Comentario y categoría de una foto (guardado automático). El archivo y la ubicación no se tocan. */
-export async function savePhotoInfo(id, {caption, category: cat} = {}) {
+/** Comentario, categoría, asunto y observación de una foto. El archivo y la ubicación no se tocan.
+ *  `subject` (UX06): texto que agrupa varias fotos bajo un mismo asunto, sin crear un hallazgo ni copiar archivos.
+ *  `observationId` (UX06): observación de SU visita a la que corresponde. Las versiones anteriores conservan ambos campos. */
+export async function savePhotoInfo(id, {caption, category: cat, subject, observationId} = {}) {
   const by = await author();
   return alter('photos', id, cur => {
-    if (!cur) return null; const next = {...cur, ...(caption === undefined ? {} : {caption}), ...(cat === undefined ? {} : {category: cat})};
-    return E.diffKeys(cur, next, ['caption', 'category']).length ? E.assertFits('photos', fitPhoto('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1})) : null;
+    if (!cur) return null; const next = {...cur, ...(caption === undefined ? {} : {caption}), ...(cat === undefined ? {} : {category: cat}),
+      ...(subject === undefined || (subject || null) === (cur.subject || null) ? {} : {subject: subject || null}), ...(observationId === undefined || (observationId || null) === (cur.observationId || null) ? {} : {observationId: observationId || null})};
+    return E.diffKeys(cur, next, ['caption', 'category', 'subject', 'observationId']).length ? E.assertFits('photos', fitPhoto('photos', {...trace('photos', cur, next, {by}), updatedAt: nowIso(), rev: (cur.rev || 0) + 1})) : null;
   });
 }
 export const saveFollowup = async (f, baseRev, {reason = ''} = {}) => store.putChecked('followups', await traced('followups', {...f, updatedAt: nowIso()}, reason), baseRev);
@@ -318,6 +321,8 @@ export async function setFollowupState(id, state, note = '', evidence = null) {
   return alter('followups', id, cur => (cur.state === state && !note && !evidence) || repeated(cur, state, note) ? null : {...cur, state, updatedAt: nowIso(), rev: cur.rev + 1,
     history: [...(cur.history || []), {state, at: nowIso(), note, by, visitId: evidence?.visitId || null}]});
 }
+/** Asuntos ya usados en las fotos de un productor (o en todas), del más reciente al más antiguo. */
+export const subjectsOf = (photos, code = null) => [...new Set(photos.filter(p => p.subject && (!code || (producerOf(p)?.code ?? null) === code)).sort((a, b) => String(b.takenAt || b.addedAt).localeCompare(String(a.takenAt || a.addedAt))).map(p => p.subject))];
 /** Vencido: SOLO compromisos explícitos o seguimientos activados por el usuario (ver rules.js). */
 export const isOverdue = r => R.isOverdue(r);
 export const isRealPending = r => R.isRealPending(r);
@@ -342,6 +347,7 @@ const LINK_STORE = {visitId: 'visits', findingId: 'findings', followupId: 'follo
 function linkedRec(storeName, cur, field, target, {by, at, note = ''}) {
   const targetStore = LINK_STORE[field]; if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
   let next = R.link(cur, field, target?.id ?? null, {by, at, note}); if (!next) return null;
+  if (field === 'visitId' && next.observationId) next = {...next, observationId: null};   // la observación era de la visita anterior
   if (target && !(cur.producer?.code || cur.producerCode)) {
     const ctx = targetStore === 'visits' ? contextOfVisit(target, cur.lotKey && target.lotKeys?.includes(cur.lotKey) ? cur.lotKey : target.lotKeys?.length === 1 ? target.lotKeys[0] : null)
       : {producer: {...target.producer}, lotKey: target.lotKey ?? null, record: target.record ?? null, dataVersion: target.dataVersion ?? null};
@@ -480,6 +486,8 @@ export async function deletedRecords() {
 }
 export const isLive = R.isLive;
 /** Registros vivos por índice (fotos de un hallazgo, seguimientos de una visita…). */
+/** Registros vigentes de un almacén. */
+export const liveAll = async storeName => (await store.all(storeName)).filter(R.isLive);
 export const liveBy = async (storeName, index, value) => (await store.byIndex(storeName, index, value)).filter(R.isLive);
 export const categoryLabel = id => category(id).label;
 /** Productores atendidos en un conjunto de registros: visitas de campo, hallazgos independientes y evidencias. */

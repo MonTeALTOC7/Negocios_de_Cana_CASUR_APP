@@ -11,9 +11,9 @@ import * as R from './rules.js';
 import {snapshotLotCodes, snapshotRecords} from './snapshot.js';
 import {viewRequestNew, viewAttentionNew, freezeTarget, placeConfirmed, changeBtn, changePlace, originOf, savedToast, requestDetailHtml, attentionDetailHtml} from './views-requests.js';
 import {supportsHtml, bindSupports} from './views-supports.js';
-import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, followupCard, visitRow, stateChip, planHtml, bindPlan, agroContextHtml, kindTag, stateLabel, changesHtml} from './components.js';
+import {agroHtml, galleryHtml, hydrateGallery, bindGallery, mountGallery, findingRow, followupRow, followupCard, visitRow, stateChip, planHtml, bindPlan, agroContextHtml, kindTag, stateLabel, changesHtml, photoTile, addPhotos} from './components.js';
 import {agroCard, ageLabel} from './agro.js';
-import {BACKUP_STATES, atRisk, backupStateOf, refreshBackupIndex} from './photos.js';
+import {BACKUP_STATES, atRisk, backupStateOf, refreshBackupIndex, beginCapture} from './photos.js';
 import {themeHtml} from './theme.js';
 import {copyNote, exportOriginals, riskNote} from './views-cloud.js';
 import {f4Active} from './formats.js';
@@ -34,7 +34,7 @@ import {once, openDraft, draftNote, bindDraftNote, cancelForm, stateGuard} from 
 import {openLocation, saveWithCompare, compareBox, nameOf} from './views-edit.js';
 import {longText, isLong} from './texts.js';
 import {serverDiff} from './edits.js';
-import {relatedHtml, bindRelated} from './views-links.js';
+import {relatedHtml, bindRelated, pickSheet, rowOf} from './views-links.js';
 import {deletionClash} from './trash.js';
 import {openShare, askCommunicated, communicationHtml} from './views-share.js';
 import {recText} from './ficha-data.js';
@@ -141,7 +141,8 @@ export async function viewVisit(id) {
   const nf = (k, l) => `<a class="vc-btn vc-btn--sm" href="#/seguimiento/nuevo?tipo=${k}&visita=${esc(v.id)}">${icon(KIND[k].icon)}${l || KIND[k].label}</a>`;
   const lotSelect = (attr, value = null) => pickable.length > 1 ? `<label class="vc-field"><span>Suerte</span><select ${attr}><option value="">${v.scope === 'finca' ? 'Finca completa' : 'Todas las de la visita'}</option>${pickable.map(r => `<option value="${esc(r.key)}" ${r.key === value ? 'selected' : ''}>Suerte ${esc(r.identity.lot)}</option>`).join('')}</select></label>` : '';
   const oneLot = pickable.length === 1 ? pickable[0].key : null;
-  const obsRow = o => `<div class="vc-obs" data-obs="${esc(o.id)}"><p class="vc-obs__h"><b>${o.lotKey ? 'Suerte ' + esc(lotNum(o.lotKey)) : 'General'}</b>${conditionTag(o.condition)}</p>${longText(o.text, {label: 'Observación'})}<div class="vc-reccard__acts"><button class="vc-btn vc-btn--sm" type="button" data-obs-edit>${icon('edit')}Editar</button><button class="vc-btn vc-btn--sm" type="button" data-obs-del>${icon('trash')}Eliminar</button></div></div>`;
+  const obsPhotos = o => photos.filter(p => p.observationId === o.id);
+  const obsRow = o => `<div class="vc-obs" data-obs="${esc(o.id)}"><p class="vc-obs__h"><b>${o.lotKey ? 'Suerte ' + esc(lotNum(o.lotKey)) : 'General'}</b>${conditionTag(o.condition)}</p>${longText(o.text, {label: 'Observación'})}${obsPhotos(o).length ? `<div class="vc-gallery">${obsPhotos(o).map(p => photoTile(p, {href: '#/evidencia/' + esc(p.id)})).join('')}</div>` : ''}<div class="vc-reccard__acts"><label class="vc-btn vc-btn--sm" data-capture>${icon('camera')}Foto<input type="file" accept="image/*" capture="environment" data-obs-photo hidden></label>${photos.length ? `<button class="vc-btn vc-btn--sm" type="button" data-obs-pick>${icon('link')}Elegir fotos</button>` : ''}<button class="vc-btn vc-btn--sm" type="button" data-obs-edit>${icon('edit')}Editar</button><button class="vc-btn vc-btn--sm" type="button" data-obs-del>${icon('trash')}Eliminar</button></div></div>`;
   const el = mount(`
     <section class="vc-card vc-vhead" data-vsec="general"><div class="vc-card__head"><div style="min-width:0"><p class="vc-eyebrow">${v.followupOf ? 'Visita de seguimiento' : 'Visita de campo'} · ${fdt(v.startedAt)}</p><h1>${esc(v.producer.name)}</h1></div><span class="vc-chip ${v.status === 'abierta' ? 'vc-chip--warn' : 'vc-chip--ok'}">${v.status === 'abierta' ? 'En curso' : 'Cerrada'}</span></div>
       ${agroContextHtml({producer: v.producer, records: lots, at: v.startedAt, scope: v.scope, histNote: false})}
@@ -215,6 +216,18 @@ export async function viewVisit(id) {
       await once('obs:' + v.id, async () => { try { const oid = o?.id || d.rid('obs'); d.flush(); await view.flush?.(); await M.saveVisitObservation(v.id, {id: oid, text, condition: c, lotKey: $('[data-obs-lot]', box) ? $('[data-obs-lot]', box).value || null : o?.lotKey ?? oneLot}); d.done(); s.dismiss(); toast('Observación guardada'); await refresh(); } catch (err) { toast(err.message, {kind: 'error', ms: 7000}); } }, ok);
     });
   };
+  let shot = null; el.addEventListener('pointerdown', e => { if (e.target.closest('[data-obs] [data-capture]')) shot = beginCapture(); });
+  el.addEventListener('change', async e => {
+    if (!e.target.matches('[data-obs-photo]') || !e.target.files?.length) return; const files = [...e.target.files], o = obs.find(x => x.id === e.target.closest('[data-obs]').dataset.obs), lotKey = o.lotKey || oneLot; e.target.value = '';
+    const added = await addPhotos(files, 'camera', shot || beginCapture(), {visitId: v.id, context: {producer: v.producer, lotKey, record: M.recordOf(v, lotKey), dataVersion: v.masterSnapshot?.dataVersion ?? null}, onChange: () => {}}); shot = null;
+    for (const p of added) await M.savePhotoInfo(p.id, {observationId: o.id}); if (added.length) { toast('Foto agregada a la observación'); await view.flush?.(); await refresh(); }
+  });
+  /** Fotos de la visita que muestran esta observación: es una marca en cada foto, no una copia. */
+  const pickObsPhotos = async o => {
+    const list = photos.filter(p => p.observationId !== o.id), mine = obsPhotos(o); if (!list.length && !mine.length) return;
+    const got = await pickSheet({title: 'Fotos de esta observación', multi: true, action: 'Agregar', rows: (list.length ? list : mine).map(p => rowOf('photos', p)), intro: list.length ? 'Fotos ya tomadas en esta visita.' : 'Todas las fotos de la visita ya están en esta observación.'}); if (!got || !list.length) return;
+    for (const x of got) await M.savePhotoInfo(x.rec.id, {observationId: o.id}); toast(got.length === 1 ? 'Foto agregada' : `${got.length} fotos agregadas`); await view.flush?.(); await refresh();
+  };
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-delete]')) { draft.flush(); await openRemove([{store: 'visits', id: v.id}], {after: async () => { draft.done(); leaveTo('#/visitas'); }}); return; }
     if (e.target.closest('[data-close]')) { await once('cerrar:' + v.id, async () => { try { await view.flush?.(); await M.closeVisit(v.id); toast('Visita finalizada'); await refresh(); } catch (err) { toast('No se finalizó: ' + err.message, {kind: 'error'}); } }); return; }
@@ -224,6 +237,7 @@ export async function viewVisit(id) {
     const cb = e.target.closest('[data-cond]'); if (cb && general.contains(cb)) { cond = pickCondition(general, cb); draft.mark(); autosave(); return; }
     if (e.target.closest('[data-obs-add]')) { editObs(null); return; }
     const row = e.target.closest('[data-obs]'), o = row && obs.find(x => x.id === row.dataset.obs);
+    if (o && e.target.closest('[data-obs-pick]')) { await pickObsPhotos(o); return; }
     if (o && e.target.closest('[data-obs-edit]')) { editObs(o); return; }
     if (o && e.target.closest('[data-obs-del]')) { await once('obs:' + v.id, async () => { try { await view.flush?.(); await M.saveVisitObservation(v.id, {id: o.id, text: ''}); toast('Observación eliminada', {actions: [{label: 'Deshacer', run: async () => { await M.saveVisitObservation(v.id, o); await refresh(); }}]}); await refresh(); } catch (err) { toast(err.message, {kind: 'error'}); } }, e.target.closest('[data-obs-del]')); return; }
     if (e.target.closest('[data-qr-save]')) {

@@ -250,7 +250,7 @@ export function evidencePhotoReportHtml({photo: p, labeled = null, finding = nul
     ${img ? `<figure class="vc-report__evidence"><img src="${blobUrl(img)}" alt="Evidencia de campo"></figure>` : '<p>Original no disponible en este teléfono.</p>'}
     <h2>Datos de la evidencia</h2>${kv([['Fecha y hora', `${fdate(at)} ${ftime(at)}`], ['Productor', esc(pname(p))], ['Hacienda', esc(p.producer?.code || '')], ['Suerte', p.lotKey ? esc(lotNum(p.lotKey)) : 'Finca completa'],
       ['Ubicación', internal() || !placeText(p.location).ok ? esc(placeText(p.location).text) : ''], ['Origen', photoOrigin(p)], ['Hallazgo', finding ? esc(category(finding.category).label) : ''], ['Visita', visit ? fdate(visit.startedAt) : ''],
-      ['Seguimiento', followup ? esc(`${KIND[followup.kind].label}: ${followup.text || ''}`) : ''], ['Comentario', esc(p.caption || '')], ['SHA-256 del original', internal() && originalSha(p) ? `<code>${esc(originalSha(p))}</code>` : '']])}
+      ['Seguimiento', followup ? esc(`${KIND[followup.kind].label}: ${followup.text || ''}`) : ''], ['Asunto', esc(p.subject || '')], ['Comentario', esc(p.caption || '')], ['SHA-256 del original', internal() && originalSha(p) ? `<code>${esc(originalSha(p))}</code>` : '']])}
     ${footer()}</article>`;
 }
 /** Informe de atención al productor: medio, acuerdos y lo que se derivó de ella (solicitudes, compromisos). */

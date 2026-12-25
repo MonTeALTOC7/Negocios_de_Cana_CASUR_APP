@@ -24,6 +24,7 @@ import {tenureOf} from './views-map.js';
 import * as D from './dossier-metrics.js';
 import * as DOC from './documents.js';
 import {longText} from './texts.js';
+import {openTidy} from './views-tidy.js';
 import {bindSelection, keptSelection, removeAction, selectButton} from './views-trash.js';
 
 const byDate = (a, b) => String(b).localeCompare(String(a));
@@ -194,10 +195,10 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   const observations = visits.flatMap(D.observationsOf), byId = new Map([...visits, ...findings, ...followups, ...photos, ...observations].map(x => [x.id, x]));
   // Otras haciendas del Maestro con exactamente el mismo nombre: se enlazan; no se mezclan sus registros.
   const sameName = farm.name ? reader.farms().filter(f => f.code !== farm.code && normName(f.name) === normName(farm.name)) : [];
-  let tab = params.get('tab') || 'resumen', period = D.periodRange(params.get('p') || 'todo', {from: params.get('desde') || '', to: params.get('hasta') || ''}), kpiSel = '', tl = {lot: '', type: '', category: ''}, lf = {q: '', state: '', sys: '', find: false, cut: '', sort: 'lot'}, ef = {lot: '', kind: ''};
+  let tab = params.get('tab') || 'resumen', period = D.periodRange(params.get('p') || 'todo', {from: params.get('desde') || '', to: params.get('hasta') || ''}), kpiSel = '', tl = {lot: '', type: '', category: ''}, lf = {q: '', state: '', sys: '', find: false, cut: '', sort: 'lot'}, ef = {lot: '', kind: '', subj: ''};
   const memo = 'productor:' + farm.code, kept = recallView(memo, {explicit: true});   // solo al volver: abrir el expediente empieza en su resumen
-  if (kept) ({kpiSel, tl, lf, ef = ef} = kept);
-  keepView(memo, () => ({kpiSel, tl, lf, ef}));
+  if (kept) ({kpiSel, tl, lf, ef = ef, tab = tab, period = period} = kept);
+  keepView(memo, () => ({kpiSel, tl, lf, ef, tab, period}));
   const inPeriod = () => { const inP = iso => { const x = civilDate(iso || ''); return !!x && x >= (period.from || '') && x <= period.to; }; return {visits: visits.filter(v => inP(v.startedAt)), findings: findings.filter(f => inP(f.observedAt))}; };
   const q = placeQuery(farm.code), act2 = (href, ic, label, attr = '') => `<a class="vc-dossier__act" href="${href}" ${attr}>${icon(ic)}<span>${label}</span></a>`;
   const tenures = [...new Set(records.map(tenureOf))], zones = [...new Set(records.map(r => r.farm.zone).filter(Boolean))];
@@ -264,11 +265,11 @@ export async function viewProducer(code, params = new URLSearchParams()) {
         ${followupBoard({findings, followups, photos, visits})}`; },
     solicitudes: () => requestsHtml(requests),
     evidencias: () => {
-      const pairs = beforeAfter(findings, followups, photos), all = photos.filter(p => p.thumb || p.blob), lots = [...new Set(all.map(p => p.lotKey || ''))].sort(), kinds = [...new Set(all.map(photoKind))].sort(), inP = D.inPeriod(period);
-      const live = all.filter(p => (!ef.lot || (p.lotKey || 'finca') === ef.lot) && (!ef.kind || photoKind(p) === ef.kind) && inP(when(p))), thumbOnly = live.filter(p => !p.blob);
+      const pairs = ef.lot || ef.kind || ef.subj ? [] : beforeAfter(findings, followups, photos), all = photos.filter(p => p.thumb || p.blob), lots = [...new Set(all.map(p => p.lotKey || ''))].sort(), kinds = [...new Set(all.map(photoKind))].sort(), subjects = M.subjectsOf(all), inP = D.inPeriod(period);
+      const live = all.filter(p => (!ef.lot || (p.lotKey || 'finca') === ef.lot) && (!ef.kind || photoKind(p) === ef.kind) && (!ef.subj || p.subject === ef.subj) && inP(when(p))), thumbOnly = live.filter(p => !p.blob);
       return `${pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2><span class="vc-muted vc-small">solo pares reales: hallazgo y seguimiento de su recomendación</span></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : ''}
         <section class="vc-card"><div class="vc-card__head"><h2>${icon('evidence')}Galería</h2><span class="vc-muted vc-small" data-ev-count>${live.length === all.length ? plural(all.length, 'fotografía') : `${live.length} de ${plural(all.length, 'fotografía')}`}</span></div>
-        ${all.length ? `${periodBarHtml(period)}<div class="vc-filtergrid"><select class="vc-input vc-input--pill" data-ev-lot aria-label="Finca o suerte"><option value="">Toda la finca y suertes</option>${lots.map(k => `<option value="${esc(k || 'finca')}" ${(k || 'finca') === ef.lot ? 'selected' : ''}>${k ? 'Suerte ' + esc(lotNum(k)) : 'Finca completa'}</option>`).join('')}</select><select class="vc-input vc-input--pill" data-ev-kind aria-label="Origen"><option value="">Todo origen</option>${kinds.map(k => `<option ${k === ef.kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>` : ''}
+        ${all.length ? `${periodBarHtml(period)}<div class="vc-filtergrid"><select class="vc-input vc-input--pill" data-ev-lot aria-label="Finca o suerte"><option value="">Toda la finca y suertes</option>${lots.map(k => `<option value="${esc(k || 'finca')}" ${(k || 'finca') === ef.lot ? 'selected' : ''}>${k ? 'Suerte ' + esc(lotNum(k)) : 'Finca completa'}</option>`).join('')}</select><select class="vc-input vc-input--pill" data-ev-kind aria-label="Origen"><option value="">Todo origen</option>${kinds.map(k => `<option ${k === ef.kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>${subjects.length ? `<select class="vc-input vc-input--pill" data-ev-subj aria-label="Asunto"><option value="">Todo asunto</option>${subjects.map(x => `<option ${x === ef.subj ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}</div>` : ''}
         ${thumbOnly.length ? `<p class="vc-note">${icon('info')}<span>${plural(thumbOnly.length, 'evidencia se muestra', 'evidencias se muestran')} con miniatura: el original no está en este teléfono (sin original local).</span></p>` : ''}
         ${lots.map(k => group(live.filter(p => (p.lotKey || '') === k).sort((a, b) => byDate(when(a), when(b))), k ? `Suerte ${esc(lotNum(k))}` : 'Finca completa')).join('') || `<p class="vc-muted">${all.length ? 'Sin fotografías con estos filtros.' : 'Sin fotografías.'}</p>`}</section>`;
     },
@@ -310,7 +311,7 @@ export async function viewProducer(code, params = new URLSearchParams()) {
   el.addEventListener('change', e => {
     const x = e.target;
     if (x.matches('[data-pfrom],[data-pto]')) { const f = $('[data-pfrom]', el)?.value, to = $('[data-pto]', el)?.value; if (f && to) { period = D.periodRange('rango', {from: f, to}); render(); } return; }
-    if (x.matches('[data-tl-lot]')) tl.lot = x.value; else if (x.matches('[data-tl-type]')) tl.type = x.value; else if (x.matches('[data-tl-cat]')) tl.category = x.value; else if (x.matches('[data-ev-lot]')) ef.lot = x.value; else if (x.matches('[data-ev-kind]')) ef.kind = x.value;
+    if (x.matches('[data-tl-lot]')) tl.lot = x.value; else if (x.matches('[data-tl-type]')) tl.type = x.value; else if (x.matches('[data-tl-cat]')) tl.category = x.value; else if (x.matches('[data-ev-lot]')) ef.lot = x.value; else if (x.matches('[data-ev-kind]')) ef.kind = x.value; else if (x.matches('[data-ev-subj]')) ef.subj = x.value;
     else if (x.matches('[data-lstate]')) { lf.state = x.value; lotsList(); return; } else if (x.matches('[data-lsys]')) { lf.sys = x.value; lotsList(); return; } else if (x.matches('[data-lfind]')) { lf.find = x.checked; lotsList(); return; } else if (x.matches('[data-lcut]')) { lf.cut = x.value; lotsList(); return; } else if (x.matches('[data-lsort]')) { lf.sort = x.value; lotsList(); return; } else return;
     render();
   });
@@ -465,30 +466,33 @@ export async function viewGestion(params) {
 
 /* ---------- Evidencias ---------- */
 /** «Por ordenar»: qué le falta a una foto. Solo se muestra: nada se completa, vincula ni elimina solo. */
-const TIDY = {'por-ordenar': ['Por ordenar', (p, d) => TIDY.suerte[1](p) || TIDY.vinculo[1](p) || TIDY.texto[1](p, d)], suerte: ['Sin suerte', p => !M.producerOf(p) || !p.lotKey], vinculo: ['Sin vínculo', p => !p.visitId && !p.findingId && !p.followupId], texto: ['Sin descripción', (p, d) => !String(p.caption || '').trim() && !(p.findingId && d.noted.has(p.findingId))]};
+const TIDY = {'por-ordenar': ['Por ordenar', (p, d) => TIDY.suerte[1](p) || TIDY.vinculo[1](p) || TIDY.texto[1](p, d)], suerte: ['Sin suerte', p => !M.producerOf(p) || !p.lotKey], vinculo: ['Sin vínculo', p => !p.visitId && !p.findingId && !p.followupId], texto: ['Sin descripción', (p, d) => !String(p.caption || '').trim() && !p.subject && !(p.findingId && d.noted.has(p.findingId))]};
 const KINDS = ['Evidencia rápida', 'Visita', 'Hallazgo', 'Seguimiento', 'Verificación'];
 export async function viewEvidence(params) {
   let data; try { data = await M.everything(); await loadCloud(); } catch (e) { mount(errorCard('No se pudieron leer los registros de este teléfono', e)); return; }
-  let prod = params.get('productor') || '', kind = '', backup = params.get('respaldo') || '', only = params.get('f') || '';
-  const kept = recallView('evidencias', {explicit: params.has('productor') || params.has('f') || params.has('respaldo')});
-  if (kept) ({prod, kind, backup, only} = {prod, kind, backup, only, ...kept});
-  let picker = null; keepView('evidencias', () => ({prod, kind, backup, only, sel: picker?.state() || null}));
+  let prod = params.get('productor') || '', kind = '', backup = params.get('respaldo') || '', only = params.get('f') || '', subj = params.get('asunto') || '', cate = '';
+  const kept = recallView('evidencias', {explicit: ['productor', 'f', 'respaldo', 'asunto'].some(k => params.has(k))});
+  if (kept) ({prod, kind, backup, only, subj, cate} = {prod, kind, backup, only, subj, cate, ...kept});
+  let picker = null; keepView('evidencias', () => ({prod, kind, backup, only, subj, cate, sel: picker?.state() || null}));
   data.noted = new Set(data.findings.filter(f => String(f.observation || '').trim()).map(f => f.id));
+  const catById = new Map(data.findings.map(f => [f.id, f.category])), catOf = p => p.category || catById.get(p.findingId) || '', cats = [...new Set(data.photos.map(catOf).filter(Boolean))].sort((a, b) => category(a).label.localeCompare(category(b).label)), subjects = M.subjectsOf(data.photos);
   const producers = [...M.attendedProducers(data).values()].sort((a, b) => a.name.localeCompare(b.name));
   const el = mount(`<section class="vc-card"><div class="vc-card__head"><div><h1>Evidencias</h1><p class="vc-muted">Fotografías originales: rápidas, de hallazgos, de visitas y de seguimiento</p></div>
       <label class="vc-btn vc-btn--sm vc-btn--primary" data-capture>${icon('camera')}Nueva<input type="file" accept="image/*" capture="environment" data-evidence hidden></label></div>${data.photos.length ? `<div class="vc-row-actions vc-row-actions--start" style="margin:0 0 8px">${selectButton}</div>` : ''}
     ${riskNote(data.photos.filter(p => isManaged(p) && atRisk(p)))}<div class="vc-filters" style="margin-bottom:10px"><button type="button" data-only="" aria-pressed="${!only}">Todas</button><button type="button" data-only="sin-identificar" aria-pressed="${only === 'sin-identificar'}">Sin identificar</button><button type="button" data-only="por-ordenar" aria-pressed="${only in TIDY}">Por ordenar</button><button class="vc-link" type="button" data-reset hidden>Limpiar filtros</button></div>
     <div class="vc-seg vc-seg--wrap" role="group" aria-label="Qué falta" data-tidy hidden style="margin-bottom:10px"></div>
-    <div class="vc-grid3"><label class="vc-field"><span>Productor</span><select data-prod><option value="">Todos</option>${producers.map(p => `<option value="${esc(p.code)}" ${p.code === prod ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-      <label class="vc-field"><span>Origen</span><select data-kind><option value="">Todo</option>${KINDS.map(x => `<option ${x === kind ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="vc-field"><span>Respaldo</span><select data-backup><option value="">Todos</option><option value="pendiente" ${backup === 'pendiente' ? 'selected' : ''}>Sin respaldo confirmado</option><option value="confirmada" ${backup === 'confirmada' ? 'selected' : ''}>Respaldo confirmado</option>${[['riesgo', 'Original solo en este teléfono'], ...Object.entries(CLOUD_STATES).map(([k, v]) => ['nube-' + k, 'Nube: ' + v.short.replace(' en la nube', '').toLowerCase()])].map(([k, l]) => `<option value="${k}" ${backup === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div></section>
+    <div class="vc-filtergrid"><select class="vc-input vc-input--pill" data-prod aria-label="Productor"><option value="">Todo productor</option>${producers.map(p => `<option value="${esc(p.code)}" ${p.code === prod ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <select class="vc-input vc-input--pill" data-kind aria-label="Origen"><option value="">Todo origen</option>${KINDS.map(x => `<option ${x === kind ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      ${subjects.length ? `<select class="vc-input vc-input--pill" data-subj aria-label="Asunto"><option value="">Todo asunto</option>${subjects.map(x => `<option ${x === subj ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}
+      ${cats.length ? `<select class="vc-input vc-input--pill" data-cate aria-label="Categoría"><option value="">Toda categoría</option>${cats.map(c => `<option value="${esc(c)}" ${c === cate ? 'selected' : ''}>${esc(category(c).label)}</option>`).join('')}</select>` : ''}
+      <select class="vc-input vc-input--pill" data-backup aria-label="Respaldo"><option value="">Todo respaldo</option><option value="pendiente" ${backup === 'pendiente' ? 'selected' : ''}>Sin respaldo confirmado</option><option value="confirmada" ${backup === 'confirmada' ? 'selected' : ''}>Respaldo confirmado</option>${[['riesgo', 'Original solo en este teléfono'], ...Object.entries(CLOUD_STATES).map(([k, v]) => ['nube-' + k, 'Nube: ' + v.short.replace(' en la nube', '').toLowerCase()])].map(([k, l]) => `<option value="${k}" ${backup === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div></section>
     <div class="vc-stack" data-list></div>`);
   const render = () => {
-    $('[data-reset]', el).hidden = !(prod || kind || backup || only);
-    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'riesgo' ? atRisk(p) : backup.startsWith('nube-') ? cloudStateOf(p).state === backup.slice(5) : backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)) && (!(only in TIDY) || TIDY[only][1](p, data)));
+    $('[data-reset]', el).hidden = !(prod || kind || backup || only || subj || cate);
+    const sel = data.photos.filter(p => (!prod || codeOf(p) === prod) && (!subj || p.subject === subj) && (!cate || catOf(p) === cate) && (!kind || photoKind(p) === kind) && (!backup || (backup === 'riesgo' ? atRisk(p) : backup.startsWith('nube-') ? cloudStateOf(p).state === backup.slice(5) : backup === 'confirmada' ? backupStateOf(p) === 'confirmada' : backupStateOf(p) !== 'confirmada')) && (only !== 'sin-identificar' || !M.producerOf(p)) && (!(only in TIDY) || TIDY[only][1](p, data)));
     const tidy = $('[data-tidy]', el), base = data.photos.filter(p => !prod || codeOf(p) === prod); tidy.hidden = !(only in TIDY);
     if (!tidy.hidden) tidy.innerHTML = Object.entries(TIDY).map(([k, [l, t]]) => `<button type="button" data-tidy-k="${k}" aria-pressed="${only === k}">${k === 'por-ordenar' ? 'Todas' : l} (${base.filter(p => t(p, data)).length})</button>`).join('');
-    const pairs = only || kind || backup ? [] : beforeAfter(data.findings.filter(f => !prod || codeOf(f) === prod), data.followups, data.photos);
+    const pairs = only || kind || backup || subj || cate ? [] : beforeAfter(data.findings.filter(f => !prod || codeOf(f) === prod), data.followups, data.photos);
     const groups = Object.entries(sel.reduce((a, p) => { const k = `${civilDate(when(p))}|${codeOf(p) || '—'}`; (a[k] ??= []).push(p); return a; }, {})).sort((a, b) => byDate(a[0], b[0]));
     $('[data-list]', el).innerHTML = (pairs.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('compare')}Antes y después</h2></div><div class="vc-stack">${compareBlock(pairs)}</div></section>` : '')
       + (groups.length ? groups.map(([key, list]) => { const [day] = key.split('|'), p = M.producerOf(list[0]);
@@ -498,10 +502,10 @@ export async function viewEvidence(params) {
     hydrate($('[data-list]', el), data.photos); picker?.paint();
   };
   picker = bindSelection(el, {list: () => $('[data-list]', el), records: () => data.photos.map(rec => ({store: 'photos', rec})), action: removeAction,
-    extra: [...(f4Active() || data.photos.some(isManaged) ? [{label: 'Subir', icon: 'sync', run: openCloudBulk}] : []), {label: 'Exportar', icon: 'archive', run: async (refs, after) => { try { if (await exportOriginals(refs.map(r => r.id))) await after(); } catch (e) { toast('No se pudo exportar: ' + e.message, {kind: 'error'}); } }}], kept: keptSelection(kept)});
-  el.addEventListener('change', e => { if (e.target.matches('[data-prod]')) prod = e.target.value; if (e.target.matches('[data-kind]')) kind = e.target.value; if (e.target.matches('[data-backup]')) backup = e.target.value; if (e.target.matches('select')) render(); });
+    extra: [{label: 'Ordenar', icon: 'folder', run: (refs, after) => openTidy(refs.map(r => r.id), after)}, ...(f4Active() || data.photos.some(isManaged) ? [{label: 'Subir', icon: 'sync', run: openCloudBulk}] : []), {label: 'Exportar', icon: 'archive', run: async (refs, after) => { try { if (await exportOriginals(refs.map(r => r.id))) await after(); } catch (e) { toast('No se pudo exportar: ' + e.message, {kind: 'error'}); } }}], kept: keptSelection(kept)});
+  el.addEventListener('change', e => { if (e.target.matches('[data-prod]')) prod = e.target.value; if (e.target.matches('[data-kind]')) kind = e.target.value; if (e.target.matches('[data-backup]')) backup = e.target.value; if (e.target.matches('[data-subj]')) subj = e.target.value; if (e.target.matches('[data-cate]')) cate = e.target.value; if (e.target.matches('select')) render(); });
   el.addEventListener('click', e => {
-    if (e.target.closest('[data-reset]')) { prod = kind = backup = only = ''; for (const x of $$('select', el)) x.value = ''; $$('[data-only]', el).forEach(x => x.setAttribute('aria-pressed', String(!x.dataset.only))); render(); return; }
+    if (e.target.closest('[data-reset]')) { prod = kind = backup = only = subj = cate = ''; for (const x of $$('select', el)) x.value = ''; $$('[data-only]', el).forEach(x => x.setAttribute('aria-pressed', String(!x.dataset.only))); render(); return; }
     const td = e.target.closest('[data-tidy-k]'); if (td) { only = td.dataset.tidyK; render(); return; }
     const b = e.target.closest('[data-only]'); if (b) { only = b.dataset.only; $$('[data-only]', el).forEach(x => x.setAttribute('aria-pressed', String(x === b))); render(); } });
   bindEvidence(el);

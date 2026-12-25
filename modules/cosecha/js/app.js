@@ -24,6 +24,7 @@ async function paint(keep = false) {
   try { html = await ROUTES[route](id ? decodeURIComponent(id) : null, new URLSearchParams(q)); }
   catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Hoy</a></div></section>`; }
   if (mine !== turn) return;
+  if (route === 'lotes' && q) history.replaceState(null, '', '#/lotes');   // el filtro de «Hoy» se aplica una vez; después mandan los que elija la persona
   // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
   const typed = keep && formOpen() ? $$('form[data-form=area],form[data-form=bloque]').map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value])]) : [];
   view.innerHTML = html; dirty = false;
@@ -40,7 +41,10 @@ const results = limit => { $('#results').innerHTML = V.results(limit); };
 const ACTIONS = {
   async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null; await decide('estado', b.dataset.id, v, v ? {last: r?.lastSeen || null, cut: r?.cut?.date || null} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
   async aptitud(b) { await decide('aptitud', b.dataset.id, b.dataset.value || null); toast('Decisión guardada.'); },
-  async separar(b) { await decide('division', b.dataset.id, 'separados'); toast('Los dos lotes se muestran por separado.'); },
+  async separar(b) { const v = b.dataset.value === '' ? null : 'separados'; await decide('division', b.dataset.id, v); toast(v ? 'Los dos lotes se muestran por separado.' : 'Los dos lotes se muestran en conjunto.'); },
+  async 'quitar-area'(b) { dirty = false; await decide('area', b.dataset.id, null); toast('Área quitada.'); },
+  async reusar(b) { await decide('deshacer', b.dataset.id, null); toast('La carga vuelve a usarse.'); },
+  async omitir() { D.next(); },
   async deshacer(b) { if (!confirm('¿Deshacer esta carga? Queda en el historial y podés volver a cargar el archivo.')) return false; await decide('deshacer', b.dataset.id, true); toast('Carga deshecha.'); },
   async externo(b) { await decide('alias', b.dataset.id, '@externo'); toast('Marcado como externo.'); },
   async 'quitar-alias'(b) { await decide('alias', b.dataset.id, null); toast('Conciliación deshecha.'); },
@@ -57,13 +61,13 @@ const prime = () => { if (/^#\/datos/.test(location.hash)) void ready().catch(()
 window.addEventListener('hashchange', prime);
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault();
-  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar'].includes(b.dataset.act)); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
+  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act)); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
 });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
   try {
-    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); dirty = false; toast('Área guardada.'); return void await paint(true); }
-    if (kind === 'bloque') { const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); dirty = false; S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
+    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { dirty = false; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); dirty = false; toast('Área guardada.'); return void await paint(true); }
+    if (kind === 'bloque') { if (!v.name.trim()) { toast('Escribí un nombre para el bloque.'); f.elements.name.focus(); return; } const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); dirty = false; S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     busy(true); let done; try { done = await D.commit(f); } finally { busy(false); }
     if (done) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
@@ -74,6 +78,7 @@ let wait = 0; document.addEventListener('input', e => { if (e.target.type === 's
 document.addEventListener('change', async e => {
   const n = e.target;
   if (n.matches('[data-files]') && n.files.length) { await D.openFiles([...n.files]); await paint(); }
+  else if (n.closest('form[data-form=bascula]') && n.name !== 'confirmed') D.updateReview(n.form);
   else if (n.matches('[data-select]')) { S.selected[n.checked ? 'add' : 'delete'](n.dataset.select); $$(`[data-select="${CSS.escape(n.dataset.select)}"]`).forEach(c => { c.checked = n.checked; }); $('[data-selbar]').innerHTML = V.selbar(); }
   else if (n.matches('[data-act-change=zafra]')) { S.zafra = n.value; await db.setMeta('zafra', n.value); await reload(); await paint(); }
 });

@@ -90,3 +90,16 @@ test('división sin TCH de diciembre en el lote original: el terreno no se cuent
 test('los segundos no pasan un ingreso al día siguiente', () => {
   const at = (h, m, s) => 46380 + (h * 3600 + m * 60 + s) / 86400; assert.equal(excelDate(at(23, 59, 40), true), '2026-12-24T23:59'); assert.equal(excelDate(at(0, 0, 30), true), '2026-12-24T00:00'); for (let m = 0; m < 1440; m++) assert.equal(excelDate(46380 + m / 1440, true).slice(11), `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 });
+const lotsWith = (code, f) => [src('op', F.operativo(F.LOTS.map(r => r[2] === code ? f([...r]) : r))), src('plan', F.plan())], put = (i, v) => r => { r[i] = v; return r; };
+test('división con el lote original no apto: el lote nuevo sigue contando', () => {
+  const sources = lotsWith(80109, r => { r[6] = '-'; r[7] = 'No Apta para Cosecha'; return r; });
+  for (const [ds, step] of [[[], 'pendiente'], [[dec('aptitud', '801|09', 'excluir')], 'excluida']]) { const p = build(ds, sources), T = p.totals, s = Object.fromEntries(T.steps.map(x => [x.key, x])); assert.ok(s[step].ids.includes('801|09')); assert.equal(s.division.tons, 120, step); assert.equal(p.lots.get('801|09A').inTarget, true); near(T.target.tons, T.steps.reduce((n, x) => n + x.tons, 0)); }
+  const back = build([dec('aptitud', '801|09', 'incluir')], sources); assert.equal(back.lots.get('801|09').target.basis, 'plan'); assert.equal(back.totals.steps.find(s => s.key === 'division').lots, 0);
+});
+test('lote nuevo de una división sin TCH de diciembre: no se presenta como cero y se avisa', () => {
+  const p = build([], lotsWith('80109A', put(6, '-'))), b = p.lots.get('801|09A'); assert.equal(b.splitFrom, '801|09'); assert.equal(b.current, null); assert.equal(b.dic.area, 3); assert.deepEqual(p.totals.splitPending, ['801|09A']); assert.deepEqual(build().totals.splitPending, []);
+});
+test('el aforo de otra zafra no se usa como estimación de esta', () => {
+  const later = maestro.map(r => ({...r, estimate: {...r.estimate, season: '27/28'}})), plan = [src('plan', F.plan())], get = (m, a = aforo) => buildProgram({sources: plan, maestro: m, aforo: a, zafra: '26/27'}).lots.get('803|05').current;
+  assert.equal(get(maestro).tch, 70); assert.equal(get(later), null); assert.equal(get(maestro.map(r => ({...r, estimate: {...r.estimate, season: null}})), {date: '2027-10-25', season: '27/28'}), null);
+});

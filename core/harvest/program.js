@@ -86,7 +86,8 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
   for (const r of maestro) {
     const l = lotOf(r.key, {farm: r.identity.farmCode, lot: r.identity.lot, code: cleanCode(r.identity.lotCode), name: r.farm.name, zone: r.farm.zone, variety: r.attributes?.variety, irrigation: r.attributes?.irrigationType});
     l.inMaestro = true; l.maestroArea = isNum(r.attributes?.area) ? r.attributes.area : null; index(r.identity.lotCode, r.key);
-    if (r.estimate?.status === 'usable' && isNum(r.estimate.tch)) l.app = {area: l.maestroArea, tch: r.estimate.tch, tons: isNum(r.estimate.tons) ? r.estimate.tons : null};
+    const season = r.estimate?.season ?? aforo.season;   // un aforo de otra zafra no estima esta
+    if (r.estimate?.status === 'usable' && isNum(r.estimate.tch) && (!zafra || !season || season === zafra)) l.app = {area: l.maestroArea, tch: r.estimate.tch, tons: isNum(r.estimate.tons) ? r.estimate.tons : null};
   }
   for (const r of parts.maestro?.rows || []) {
     const id = identityKey(canonicalFarm(r.farm), canonicalLot(r.lot)), l = lotOf(id, {farm: canonicalFarm(r.farm), lot: canonicalLot(r.lot), code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
@@ -138,7 +139,8 @@ export function detectSplits(lots) {
 
 function finishLot(l, map, parts, aforo) {
   const src = parts.maestro?.source; l.dicState = estimateState(l.dic, l.classification);
-  const options = ['dic', 'nov', 'oct'].map(m => ({month: m, e: l.estimates[m], state: estimateState(l.estimates[m], l.classification)}));
+  const options = ['dic', 'nov', 'oct'].map(m => ({month: m, e: l.estimates[m], state: estimateState(l.estimates[m], l.classification)}))
+    .filter(o => !l.splitFrom || o.month === 'dic' || o.e?.area > 0);   // antes de dividirse, el lote nuevo no existía: su 0 de octubre no es una estimación
   const hit = options.find(o => usable(o.state));
   // Vigente: diciembre si es válido; si no, el último dato disponible con su mes y su fuente, sin llamarlo diciembre.
   l.current = hit ? {...withTons(hit.e), month: hit.month, monthLabel: MONTH_LABEL[hit.month], isDecember: hit.month === 'dic', zero: hit.state === 'cero', source: src?.fileName || null, sourceAt: src?.loadedAt || null}
@@ -168,7 +170,7 @@ export function totals(list) {
   const A = l => l.plan.area || 0, T = l => l.plan.tons || 0, pend = plan.filter(l => l.aptitude === 'pendiente'), out = plan.filter(l => l.aptitude === 'excluida'), apt = plan.filter(l => l.target);
   const tr = apt.filter(l => l.extra), adj = apt.filter(l => l.target.basis === 'dic');
   // Si el lote original conserva las toneladas del plan, esas ya cubren toda el área anterior: el lote nuevo no se suma otra vez.
-  const split = list.filter(l => l.splitFrom && !l.plan && adj.some(p => p.id === l.splitFrom) && usable(l.dicState));
+  const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState));
   const xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
     group('plan', 'Plan original', plan, sum(plan, A), sum(plan, T)),
@@ -182,7 +184,8 @@ export function totals(list) {
   const total = {area: sum(steps, s => s.area), tons: sum(steps, s => s.tons)}, inTarget = [...apt, ...split];
   return {steps, plan: {lots: plan.length, area: steps[0].area, tons: steps[0].tons}, target: {lots: inTarget.length, ...total, withDecember: inTarget.filter(l => usable(l.dicState)).length},
     pending: {lots: pend.length, area: sum(pend, A), tons: sum(pend, T), ids: pend.map(l => l.id)}, montelimar: (m => ({lots: m.length, area: sum(m, l => l.montelimar.area), tons: sum(m, l => l.montelimar.tons)}))(list.filter(l => l.montelimar)),
-    unscheduled: list.filter(l => !l.plan && !l.montelimar && !l.splitFrom && l.inDecember && l.dicState === 'valido').map(l => l.id)};
+    splitPending: fresh.filter(l => !usable(l.dicState)).map(l => l.id),
+    unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido').map(l => l.id)};
 }
 /** Suma de estimaciones vigentes; TCH ponderado por área y cobertura por mes. */
 export function sumCurrent(list) {

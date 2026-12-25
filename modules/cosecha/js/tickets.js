@@ -24,7 +24,7 @@ export function foldTickets(loads, map, zafra) {
   const out = new Map(), active = activeLoads(loads, map, zafra), live = new Set(active.map(l => l.id)), all = new Map(loads.map(l => [l.id, l])), versions = new Map(), needed = new Map();
   for (const l of loads) if (!zafra || l.zafra === zafra) for (const t of l.tickets) versions.set(t.guide, (versions.get(t.guide) || 0) + 1);
   // Lo repetido solo cambia el resultado si su carga de origen se deshizo o si el boleto tiene más de una versión.
-  const source = id => { if (!needed.has(id)) { const l = all.get(id); needed.set(id, l && (!live.has(id) || l.tickets.some(t => versions.get(t.guide) > 1)) ? new Map(l.tickets.map(t => [t.guide, t])) : null); } return needed.get(id); };
+  const source = id => { if (!needed.has(id)) { const l = all.get(id); needed.set(id, l && (!live.has(id) || l.tickets.some(t => versions.get(t.guide) > 1)) ? new Map(l.tickets.filter(t => !live.has(id) || versions.get(t.guide) > 1).map(t => [t.guide, t])) : null); } return needed.get(id); };
   const put = (t, load) => {
     const old = out.get(t.guide), entry = {...t, load};
     if (!old) out.set(t.guide, {...entry, history: []});

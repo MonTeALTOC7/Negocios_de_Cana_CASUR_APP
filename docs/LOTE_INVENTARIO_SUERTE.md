@@ -10,7 +10,7 @@ no se cargan. Cada PR hará su revisión exacta.
 | Módulo | Textos visibles (aprox.) | Riesgo | Por qué |
 |---|---|---|---|
 | Inicio y núcleo (`app.js`, `core/`, `shared/`) | 35 | Bajo | 30 textos más son del historial de versiones: no se reescriben |
-| Visitas | 430 | Medio | Informes, Excel y textos que ya salieron en documentos |
+| Visitas | 250 | Medio | Informes, Excel y textos que ya salieron en documentos |
 | Estimador TCH | 125 | Medio | Lee y escribe Excel con encabezados «Suerte» |
 | Maestro | 380 | Alto | La mitad está en el documento original, protegido byte a byte; los informes leen valores por su etiqueta |
 | Insumos | 35 | Medio | El Excel exportado usa la columna «Suerte» |

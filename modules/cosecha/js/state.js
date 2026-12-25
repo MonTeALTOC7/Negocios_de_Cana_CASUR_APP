@@ -21,10 +21,11 @@ export function recompute() { S.calc = calculate(S.data); }
 export const stamp = () => new Date(Math.max(Date.now(), ...[...S.data.sources, ...S.data.loads].map(r => (Date.parse(r.loadedAt) || 0) + 1))).toISOString();
 export const seasons = () => [...new Set([S.zafra, ...S.data.sources.map(s => s.zafra), ...S.data.loads.map(l => l.zafra)])].sort();
 /** Una decisión se agrega; nunca reemplaza a la anterior. */
-export async function decide(type, target, value, data = null) {
+export const decide = async (type, target, value, data = null) => save({decisions: [decision(type, target, value, data)]});
+export function decision(type, target, value, data = null) {
   // Si el reloj de un equipo está atrasado, la decisión nueva igual queda después de la que el usuario tenía a la vista.
   const same = S.calc.program.canon, last = S.data.decisions.reduce((n, d) => d.type === type && same(d.target) === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
-  await save({decisions: [{id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device}]});
+  return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device};
 }
 export async function save(records) { const added = await db.add(records); await reload(); navigator.storage?.persist?.().catch(() => {}); return added; }
 export const count = () => S.data.sources.length + S.data.loads.length + S.data.decisions.length;

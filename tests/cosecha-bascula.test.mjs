@@ -165,3 +165,35 @@ test('paquete: un registro con otra forma se rechaza entero, también si trae c�
   for (const l of [{...L, cut: {date: evil}}, {...L, scope: 1}, {...L, counts: {nuevos: evil}}, {...L, tickets: [{...L.tickets[0], tons: '5'}]}, {...L, seen: {a: '1+99999999'}}, {...L, zafra: evil}]) await assert.rejects(send({...good, loads: [l]}), /no se reconocen/);
   await assert.rejects(send({...good, sources: [{...sources[1], parts: {plan: [{code: 1}]}}]}), /no se reconocen/); await assert.rejects(send({...good, sources: [{...sources[1], parts: {raro: []}}]}), /no se reconocen/);
 });
+const T9 = [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 400]];
+test('división pendiente de conciliar: ni avance ni diferencia para un solo lote', () => {
+  const s = state([load('a', T9, '2026-12-24')]), a = s.rows.get('801|09'), b = s.rows.get('801|09A'); assert.deepEqual([a.share, a.diff, a.planShare, b.share], [null, null, null, null]);
+  assert.match(b.suggestion.reason, /solo registra el lote 09/); const one = blockStatus([a]); assert.deepEqual([one.share, one.diff], [null, null]); assert.match(one.partial, /división/); const both = blockStatus([a, b]); assert.equal(both.partial, ''); assert.ok(Math.abs(both.share - 400 / 450) < 1e-9);
+});
+test('bloque con cargas mezcladas: un solo corte, un solo último ingreso y un solo estado', () => {
+  const full = load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 60], [2, '2026-12-24', '08:00', '802', '01', 'JC2', 9]], '2026-12-24'), part = load('bb', [[3, '2026-12-26', '09:00', '801', '01', 'JC1', 30]], '2026-12-30', {st: state([full]), scope: 'parcial'});
+  const s = state([full, part], [dec('bloque', 'b', {name: 'Mez', lots: ['801|01', '802|01', '802|04'], mixed: true})]), rows = ['801|01', '802|01', '802|04'].map(i => s.rows.get(i));
+  assert.deepEqual(rows.map(r => r.suggestion.state), ['probable', 'probable', 'probable']); assert.deepEqual(rows.map(r => r.lastSeen), Array(3).fill('2026-12-26T09:00')); assert.match(rows[2].tchWhy, /se calcula en el bloque «Mez»/);
+});
+test('toneladas por carga del bloque: no se calculan si a una carga le falta la caña de un lote de afuera', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 20], [2, '2026-12-23', '08:00', '801', '02', 'JC1', 10]], '2026-12-24')]), [a, b] = ['801|01', '801|02'].map(i => s.rows.get(i)); assert.equal(blockStatus([a]).trips.perLoad, null); assert.equal(blockStatus([a, b]).trips.perLoad, 30);
+});
+test('todo lo que se puede guardar se puede volver a leer: textos largos y nombres vacíos', async () => {
+  const sheets = F.bascula(), row = sheets.at(-1).rows[1], i = sheets.at(-1).rows[0].indexOf('Nombre Contratista'); row[i] = 'x'.repeat(900); const r = reviewFile(recognize(sheets).tickets, {current: new Map(), zafra: Z, resolve: (f, l) => resolveLot(state().program, f, l)});
+  const l = makeLoad({id: 'a', review: r, zafra: Z, fileName: 'a', sha256: 'a', loadedAt: '2026-12-25T01:00:00Z', device: 'P', cut: {date: '2026-12-24'}, scope: 'completo'}), back = await unpack(await pack({sources, loads: [l], decisions: [dec('bloque', 'b', {name: '', lots: ['801|01'], mixed: false})]}, {createdAt: 'x', device: 'P'})); assert.equal(back.data.loads[0].tickets.length, 7);
+});
+test('una carga deshecha se puede volver a usar', () => {
+  const a = first(), again = {...dec('deshacer', 'a', null, {at: '2026-12-26T13:00:00Z'})}; assert.equal(state([a], [undo('a')]).tickets.size, 0); assert.equal(state([a], [undo('a'), again]).tickets.size, 7);
+});
+test('al azar: el boleto vigente es el del corte activo más reciente que lo trae', () => {
+  let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 150; k++) {
+    const loads = [], seenIn = [], off = [];
+    for (let i = 0; i < 2 + rnd(6); i++) {
+      const date = `2026-12-${20 + rnd(6)}`, rows = Array.from({length: 6}, (_, g) => g).filter(() => rnd(4)).map(g => [100 + g, '2026-12-20', '08:00', '801', '01', 'JC1', 10 + rnd(3)]); if (!rows.length) continue;
+      const id = 'L' + i, st = state(loads, off), l = load(id, rows, date, {st, at: `2026-12-27T0${i}:00:00Z`}); loads.push(l); seenIn.push({id, date, i, rows}); if (rnd(3) === 0) off.push(undo(loads[rnd(loads.length)].id));
+    }
+    const dead = new Set(off.map(d => d.target)), want = {}; for (const s of seenIn.filter(s => !dead.has(s.id)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i)) for (const r of s.rows) want[r[0]] = r[6];
+    assert.deepEqual(Object.fromEntries([...state(loads, off).tickets.values()].map(t => [t.guide, t.tons])), want, `caso ${k}`);
+  }
+});

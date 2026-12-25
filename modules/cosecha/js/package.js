@@ -19,7 +19,7 @@ const numbers = Object.fromEntries(['area', 'tch', 'tons', 'week', 'age'].map(k 
 const row = {code: text, day: opt(day), ...numbers, ...words}, estimate = opt(is({area: opt(nn), tch: opt(nn), tons: opt(nn)}));
 const PARTS = {maestro: is({...row, farm: text, lot: text, estimates: opt(dict(estimate))}), logistica: is(row), plan: is(row), montelimar: is(row)};
 const ticket = is({guide: text, ts: re(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/), farm: text, lot: text, tons: nn, area: opt(nn), cut: opt(day), ...Object.fromEntries(['name', 'cage', 'truck', 'cutType', 'contractor'].map(k => [k, opt(str)]))});
-const VALUE = {estado: v => ['final', 'cosecha'].includes(v), area: v => nn(v) && v > 0 && v <= 1e5, aptitud: v => ['incluir', 'excluir'].includes(v), division: v => v === 'separados', alias: text, bloque: is({name: text, lots: list(text), mixed: opt(v => typeof v === 'boolean')}), deshacer: v => typeof v === 'boolean', boleto: v => v === 'excluir'};
+const VALUE = {estado: v => ['final', 'cosecha'].includes(v), area: v => nn(v) && v > 0 && v <= 1e5, aptitud: v => ['incluir', 'excluir'].includes(v), division: v => v === 'separados', alias: text, bloque: is({name: str, lots: list(text), mixed: opt(v => typeof v === 'boolean')}), deshacer: v => typeof v === 'boolean', boleto: v => v === 'excluir'};
 const file = {id: text, fileName: str, sha256: opt(str), loadedAt: iso, device: opt(str), zafra: season};
 const shape = {
   sources: is({...file, start: opt(day), parts: v => obj(v) && Object.entries(v).every(([k, rows]) => Object.hasOwn(PARTS, k) && list(PARTS[k])(rows))}),

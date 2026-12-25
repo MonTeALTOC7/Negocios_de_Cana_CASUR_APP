@@ -7,7 +7,7 @@ toneladas inventadas.
 ## 1. Qué agrega
 
 **Maestro de Suertes (fase 1).** Si el equipo tiene cargada la estimación de diciembre, la ficha muestra primero área, TCH, toneladas y
-semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma sus lotes con TCH ponderado.
+semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma todos sus lotes con estimación, estén o no en los archivos, con TCH ponderado.
 Los estimados publicados que siguen a la vista se rotulan con la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
 Sin archivos cargados, la ficha es idéntica a la publicada.
 
@@ -27,7 +27,7 @@ Capturas: `docs/evidencias-cosecha/`.
 ## 2. Reglas
 
 **Estimación vigente.** Diciembre, si es válido. Si no, el último dato disponible con su mes y su fuente. Cero, guion y vacío se distinguen:
-un cero solo vale como dato si el lote está clasificado como molienda.
+un cero solo vale como dato si el lote está clasificado como molienda. El aforo publicado de otra zafra no se usa.
 
 **Semana programada.** Si la fecha del plan cae en el punto medio de la semana, se muestra la semana y su período. Otra fecha se muestra como fecha.
 
@@ -42,12 +42,14 @@ No se corrige el archivo ni el dato oficial. Las sumas usan los valores completo
 
 **División de un lote.** Se reconoce solo si el lote nuevo no está en el Maestro y las dos áreas de diciembre suman la original (±0.05 ha).
 Si el lote original no tiene diciembre válido, la meta conserva las toneladas del plan y no suma el lote nuevo: el terreno no se cuenta dos veces.
+Si el original no es apto, el lote nuevo sí suma con su diciembre. Si el nuevo todavía no tiene TCH, Programa lo lista aparte con su área.
 El historial queda en el lote original, el mapa avisa que muestra el límite anterior y no se inventa geometría. Si báscula trae solo el código
-original, el resultado es **conjunto y pendiente de conciliar**: no se reparten toneladas.
+original, el resultado es **conjunto y pendiente de conciliar**: no se reparten toneladas ni se muestra avance de un solo lote. Indicar que báscula los distingue se puede
+deshacer.
 
 **Boleto, carga y jaula.** Boleto es un número de guía. Carga es la misma jaula con la misma hora de entrada, aunque tenga dos boletos. Jaula es un
 código JC distinto; los demás equipos se cuentan aparte. Las toneladas por boleto se muestran siempre. Las toneladas por carga, solo si todos los
-boletos tienen jaula y hora y ninguna carga se comparte con otro lote.
+boletos tienen jaula y hora y ninguna carga se comparte con un lote de fuera de la vista (lote o bloque).
 
 **Estado.** Lo cuenta desde la **fecha de corte confirmada** del reporte, no desde hoy:
 
@@ -71,7 +73,9 @@ Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloq
 
 **Importar báscula.** Identidad: zafra y número de guía. Repetir un archivo no duplica. Un boleto modificado muestra cada diferencia y conserva la
 versión anterior. Manda el corte más reciente, aunque se cargue antes. Un boleto ausente no se anula. Una guía repetida con otra jaula **y** otra
-fecha no reemplaza a la cargada sin confirmarlo. Cada reporte recuerda también los boletos que vio repetidos: deshacer otra carga no se los quita. La tabla dinámica se contrasta con sus valores; no se ejecutan fórmulas. El nombre del operador no se guarda.
+fecha no reemplaza a la cargada sin confirmarlo. Cada reporte recuerda también los boletos que vio repetidos: deshacer otra carga no se los quita.
+Para corregir una fecha de corte se elige de nuevo el mismo archivo y se cambia la fecha: la carga nueva ocupa el lugar de la anterior. Una carga
+deshecha se puede volver a usar. La tabla dinámica se contrasta con sus valores; no se ejecutan fórmulas. El nombre del operador no se guarda.
 
 ## 3. Dónde quedan los datos
 
@@ -79,7 +83,7 @@ fecha no reemplaza a la cargada sin confirmarlo. Cada reporte recuerda también 
 - Solo se agregan registros: archivos, cargas y decisiones. Deshacer también es un registro.
 - **Entre equipos:** «Enviar al otro equipo» genera un archivo `.txt` con todo. En el otro equipo se elige, se revisa y se une. Unir nunca borra ni
   duplica, y da lo mismo en qué orden se haga. Si los dos equipos decidieron distinto, vale la decisión más reciente y se avisa.
-- El paquete verifica su integridad y la forma de cada registro; si algo no calza, se rechaza entero. **No va cifrado**.
+- El paquete verifica su integridad y la forma de cada registro; si algo no calza, se rechaza entero. Antes de entregarlo, la app comprueba que lo puede volver a leer. **No va cifrado**.
 - El navegador puede borrar datos si al equipo le falta espacio o si se limpian los datos del sitio. Por eso la app avisa cuántos cambios faltan
   respaldar.
 
@@ -89,9 +93,9 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 51 |
-| `tools/qa-cosecha.cjs`: dos equipos simulados, carga, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 35 |
-| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 12 + 12 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 60 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 45 |
+| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 13 + 13 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
 Los totales de la batería completa están en la PR.

@@ -11,7 +11,7 @@ export function number(v) {
   if (isNum(v)) return v; const t = String(v ?? '').trim(); if (!t || t === '-') return null;
   const n = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.')); return Number.isFinite(n) ? n : null;
 }
-const text = v => { const t = String(v ?? '').trim(); return t && t !== '-' ? t.replace(/\s+/g, ' ') : null; };
+const text = v => { const t = String(v ?? '').trim(); return t && t !== '-' ? t.replace(/\s+/g, ' ').slice(0, 400) : null; };   // mismo límite que acepta el paquete
 /** Fecha de Excel (número de serie), Date o texto → «AAAA-MM-DD» o «AAAA-MM-DDTHH:mm». Sin zona horaria. */
 export function excelDate(v, withTime = false) {
   if (v instanceof Date) v = (v.getTime() - v.getTimezoneOffset() * 60000) / 864e5 + 25569;

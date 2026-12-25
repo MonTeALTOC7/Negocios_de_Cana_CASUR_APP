@@ -4,71 +4,41 @@ Punto de entrada para cualquier persona o agente que retome el módulo Visitas. 
 las claves viven solo en los paneles de Supabase y Cloudflare y en variables de entorno locales; nunca en el
 repositorio.
 
-> **Candidata en revisión (22-Dic-2026):** App Maestra 1.7.5 · Visitas **1.11.0** (UX05 F0–F1, base segura y campo
-> confiable). Sin publicar ni merge; producción sigue en 1.7.4 · 1.10.0. Ver `docs/VISITAS_UX05_F0_F1.md` (incluye
-> cómo revertir y cómo controlar equipos antiguos antes de escribir formatos nuevos) y la auditoría
-> `docs/VISITAS_UX05_AUDITORIA.md`. Dictamen: `docs/VISITAS_UX05_DICTAMEN.md`. Prueba en Android:
-> `docs/VISITAS_UX05_VALIDACION_ANDROID.md`. Siguiente etapa: `docs/VISITAS_UX05_F2_PLAN.md`.
->
-> **Sobre ella (22-Dic-2026):** App 1.7.6 · Visitas **1.12.0** (UX05 F2.1, corregir registros existentes), en una rama
-> independiente basada en `aff6254`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_1.md`.
->
-> **Sobre F2.1:** App 1.7.7 · Visitas **1.13.0** (UX05 F2.3, eliminar y recuperar, fotos incluidas), rama
-> `claude/visitas-ux05-f2-3-eliminar`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_3.md`.
->
-> **Sobre F2.3:** App 1.7.8 · Visitas **1.14.0** (UX05 F2.2, vincular desde los dos extremos), rama
-> `claude/visitas-ux05-f2-2-vincular`. Sin publicar ni merge. Ver `docs/VISITAS_UX05_F2_2.md`.
->
-> **Publicación autorizada (22-Dic-2026):** App 1.7.9 · Visitas **1.14.1**, que reúne las cuatro entregas anteriores y la
-> corrección de los conflictos con registros eliminados. Condiciones, pruebas, riesgos y reversión:
-> `docs/VISITAS_UX05_PUBLICACION.md`.
->
-> **Siguiente entrega (23-Dic-2026):** App 1.8.0 · Visitas **1.15.0**, acciones donde aparece cada registro y visitas sin
-> hallazgos: `docs/VISITAS_UX05_1_15.md`.
->
-> **F3.1 (23-Dic-2026):** App 1.9.0 · Visitas **1.16.0**, dibujos y etiqueta por datos, bajo las diez condiciones de
-> publicación: `docs/VISITAS_UX05_1_16.md`.
->
-> **F3.3 (23-Dic-2026):** App 1.11.0 · Visitas **1.18.0**, comunicar al productor: `docs/VISITAS_UX05_1_18.md`. F3 completa.
-> **F4.1 y F4.2 (23-Dic-2026):** App 1.12.0 · Visitas **1.19.0**, subida selectiva de fotos. **Publicada apagada** (PR #94,
-> `main` `62b142c`): `docs/VISITAS_UX05_1_19.md`. F4.3 no está autorizada.
-> **F5 (23-Dic-2026):** App 1.13.0 · Visitas **1.20.0**, informes en PDF y Excel. Publicada (PR #95,
-> `main` `562e56c`): `docs/VISITAS_UX05_1_20.md`.
-> **F7 (24-Dic-2026):** App 1.14.0 · Visitas **1.21.0**, panel de almacenamiento, solo consulta. En PR, sin publicar:
-> `docs/VISITAS_UX05_1_21.md`.
->
-> **F3.2 (23-Dic-2026):** App 1.10.0 · Visitas **1.17.0**, evidencia rápida y «Por ordenar»: `docs/VISITAS_UX05_1_17.md`.
->
-> **Aceptación e integración (22-Dic-2026), solo documentos y pruebas:** guía única de Android
-> `docs/VISITAS_UX05_ACEPTACION_ANDROID.md`; cómo integrar las cuatro PR `docs/VISITAS_UX05_INTEGRACION.md`; permisos para
-> eliminar y equipos antiguos `docs/VISITAS_UX05_PERMISOS_Y_EQUIPOS.md`; diseño de F3 `docs/VISITAS_UX05_F3_DISENO.md`.
+Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 19-Dic-2026 · **Visitas en PRODUCCIÓN** (Zafra 2026/2027) · App Maestra **1.7.4** · Visitas **1.10.0** publicadas (UX04, PR #83, `main` `92211c8`). La transición a producción fue una operación de datos e infraestructura, sin cambio de código ni de versión: PR #84, revisión 3.1, commit `8a00471`; ver `docs/VISITAS_PUESTA_OPERACION_ZAFRA_2627.md`.
-
-<details><summary>Historial de este encabezado</summary>
-
-Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técnico e informes gerenciales, lectura e informes sin cambio de modelo; rama `claude/visitas-ux04-expediente-informes`, ver `docs/VISITAS_UX04_EXPEDIENTE_INFORMES.md`) · App Maestra 1.7.4 (candidata, sin publicar) · Visitas 1.9.0 publicada (UX03, PR #82, `main` `0370956f47d2f9610e1d671f226ccf81872764a5`, Pages 49441245134, App Maestra 1.7.3) · Anterior: 15-Dic-2026 · Visitas **1.9.0** candidata (UX03: iconografía agronómica, mapas y evidencias, solo presentación; rama `claude/visitas-ux03-iconografia-gis`, ver `docs/VISITAS_UX03_ICONOGRAFIA_GIS.md`) · App Maestra 1.7.3 (candidata, sin publicar) · Visitas 1.8.0 publicada (UX02, PR #81, `main` `8f2b7a1`, App Maestra 1.7.2) · Anterior: 14-Dic-2026 · Visitas **1.8.0** candidata (UX02: formularios y operaciones de campo, solo presentación y organización; rama `claude/visitas-ux02-operaciones`, ver `docs/VISITAS_UX02_OPERACIONES.md`) · Visitas 1.7.0 publicada (UX01, `main` `8f8e856`, PR #80, App Maestra 1.7.1) · App Maestra 1.7.2 (candidata, sin publicar) · Anterior: Visitas **1.7.0** candidata (UX01: rediseño visual empresarial de Inicio, Gestión y navegación, solo presentación; rama `claude/visitas-ux01-dashboard`, ver `docs/VISITAS_UX01_REDISENO.md`; en `main`: 1.6.6) · Visitas 1.6.6 (integrada en `main` `cfe8f4e`; 1.6.6: borrador protegido del formulario Configuración de Datos y sesión mostrada registrada en cada pintado; 1.6.5 rechazada por Work (pérdida intermitente); 1.6.4: migración SQL `20261215000100` aplicada por Work en QA, P1 cerrado; 1.6.3: correcciones operativas sobre 1.6.2 `df8f4ac`; incluye 1.6.1 F0-R1 `16241bf`: cierre de protección documental tras la validación de Codex que rechazó 1.6.0; IndexedDB v5) + backend 1.5.6 (Worker candidato: diagnóstico del primer PDF y arnés QA aparte para C12; sin SQL nueva; incluye 1.5.2–1.5.5) · App Maestra 1.7.0 (candidata, sin publicar).
-
-</details>
+Actualizado: 24-Dic-2026.
 
 ## 1. Estado actual
 
-> **Estado operativo vigente (19-Dic-2026):** Visitas opera en **producción** para la Zafra 2026/2027, con un único
-> usuario operativo, la cuenta personal del propietario. Lo que queda fuera de alcance figura en
-> `docs/VISITAS_RUTA_USO_PERSONAL.md`.
->
-> **Único pendiente:** la aceptación funcional del **primer registro real** y su sincronización (§6).
+**Publicado: App Maestra 1.14.0 · Visitas 1.21.0** (PR #96, `main` `422b000`, 24-Dic-2026). No hay candidatas en espera.
+
+Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
+queda fuera de alcance figura en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
+
+La etapa UX05 está publicada, salvo lo que se indica:
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| F0 a F3 | Base segura, campo confiable, corregir y recuperar, dibujos, etiquetas, evidencia rápida, ficha de atención | Publicadas |
+| F4.1 y F4.2 | Subida selectiva de fotografías | Publicadas y **apagadas** |
+| F4.3 | Foto sin ningún archivo en la nube | No autorizada; requiere la migración M1 |
+| F5 | Informes en PDF y Excel | Publicada |
+| F6 | Del plan original: sus informes salieron en F5 y el almacenamiento en F7. Queda el pulido visual | No autorizado |
+| F7 | Panel de almacenamiento, solo consulta | Publicada |
+| F7, liberar espacio | Quitar archivos del teléfono o de la nube | No desarrollado ni autorizado |
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `92211c8`: App Maestra 1.7.4 · Visitas 1.10.0, publicada el 16-Dic-2026 |
+| Producción (PWA) | `main` `422b000`: App Maestra 1.14.0 · Visitas 1.21.0, publicada el 24-Dic-2026 |
+| Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
+| Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
 | Supabase | Proyecto compartido `fbatjsbdybliradxjhdm`, esquemas `visitas` y `visitas_api`. Verificación de puesta en producción: 15/15. Lo comparten Riego e Inventario. Proyecto prohibido: `control-tarjetas-demo` |
 | Worker | **`casur-visitas-14-qa`**: el nombre es histórico, pero **opera en producción** (`ENVIRONMENT=produccion`, `ACCEPT_DOCUMENTS=0`). No se renombra, porque cambiaría la URL configurada en los equipos. |
 | R2 | Bucket **`casur-visitas-originales-desarrollo`**: el nombre es histórico, pero es el **bucket de producción**. Los 176 originales de prueba se eliminaron. Se conservan 3 objetos ajenos a Visitas. Base de almacenamiento: 94.297 bytes. |
-| Datos | Puesta en cero el 19-Dic-2026: se retiraron 70 registros de prueba. Los 8 perfiles sintéticos quedaron desactivados (no borrados). Único administrador activo: la cuenta personal del propietario. La PC y el teléfono fueron retirados y no hay registros ficticios posteriores. Se conservaron la auditoría, los contadores mensuales y la secuencia de cambios. |
+| Puesta en cero | Hecha el 19-Dic-2026: se retiraron 70 registros de prueba. Los 8 perfiles sintéticos quedaron desactivados (no borrados). Único administrador activo: la cuenta personal del propietario. La PC y el teléfono fueron retirados y no hay registros ficticios posteriores. Se conservaron la auditoría, los contadores mensuales y la secuencia de cambios. |
 | Respaldo de la etapa de pruebas | Externo y cifrado; lo conserva el propietario hasta la aceptación definitiva. Las credenciales temporales (token de R2) están revocadas. |
-| Preview (solo para revisar candidatas; producción se publica en GitHub Pages desde `main`) | `pr-79.casur-maestro-ux-review.pages.dev`. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
+| Preview (solo para revisar candidatas; producción se publica en GitHub Pages desde `main`) | `pr-79.casur-maestro-ux-review.pages.dev`. No se piden previews al propietario. Se publica solo con autorización, desde la rama `preview-deploy/pr-73`: edita `.github/preview-request.json` con `{"sha", "pr": 79}`. Verificación en `__preview.json` |
 | Presupuesto | US$0 mensuales. No contratar planes de pago |
 | Backend aplicado (verificado por Work antes de la puesta en producción) | Respaldo real y restauración aislada hechos; **r3 aplicada** (no se modifica retroactivamente); propuesta **20261211000100 aplicada** (`record_has_file` verificada); Worker **1.5.5** desplegado (`casur-visitas-14-qa`) y aprobado salvo C12 y la parte de F13 que depende de ella (antes: 1.5.4, versión `c16ab826-df5a-42f8-bb13-190b086f189e`). Huella de respaldo y restauración 31/31. `RECONCILE_DEFAULT_LIMIT=5`. |
 | Protección documental (F0-R1, 1.6.1) | **Publicada**: incluida en `main` desde 1.6.6. Cubre evidencia íntegra por instantánea ZIP, retirada con reautenticación y autorización de 5 minutos, época de sesión y cuarentena. Ver `docs/VISITAS_V161_F0R1.md` |
@@ -78,7 +48,7 @@ Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técn
 
 ## 2. Roles
 
-- **Claude:** desarrollador exclusivo.
+- **Claude Code y Codex:** desarrollo. Cualquiera puede retomar desde `main`, cada uno en su rama y su PR.
 - **ChatGPT:** asesoría y auditoría.
 - **ChatGPT Work:** infraestructura y pruebas reales (Supabase, Cloudflare, dispositivos).
 - **El responsable del proyecto** autoriza el merge, la publicación y los cambios de infraestructura.
@@ -98,7 +68,7 @@ Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técn
 ## 4. Mapa del código
 
 - **Cliente: `modules/visitas/`** (PWA en módulos ES, sin dependencias externas)
-  - `js/store.js`: IndexedDB `casur-visitas` v4.
+  - `js/store.js`: IndexedDB `casur-visitas` v5.
     - Almacenes sincronizados: visits, findings, followups y photos.
     - Almacén local: documents.
   - `js/model.js`: creación y revisión con historial; reservas y entregas.
@@ -116,6 +86,13 @@ Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técn
   - `js/backup.js`: respaldo ZIP por partes con SHA-256.
   - `js/sync.js`: sincronización.
   - `js/catalog-siagri.js`: generado; no editar a mano.
+  - `js/trash.js` y `js/views-trash.js`: papelera. Eliminar oculta; no borra archivos.
+  - `js/photo-file.js`: qué archivo de cada foto está en el teléfono y cuál en la nube. **Leerlo antes de tocar fotos.**
+  - `js/cloud.js`, `js/views-cloud.js`, `js/formats.js` y `js/f4-activation.js`: subida selectiva (F4) y su control de activación.
+  - `js/annotations.js` y `js/views-draw.js`: dibujos, guardados como datos aparte del original.
+  - `js/ficha.js`, `js/ficha-data.js` y `js/views-share.js`: ficha de atención y constancia de lo comunicado.
+  - `js/report-data.js`: selección única de los informes. Pantalla, PDF (`pdf-report.js`) y Excel (`xlsx.js`) salen de ella.
+  - `js/storage-data.js` y `js/views-storage.js`: panel de almacenamiento. Solo lectura; una prueba lo exige.
 - **Backend: `infra/visitas/`**
   - `supabase/migrations/`: lo aplicado en QA. Las pruebas lo aplican automáticamente.
   - `supabase/propuestas/`: migraciones propuestas con su reversión. **No se aplican automáticamente.**
@@ -125,37 +102,45 @@ Actualizado: 15-Dic-2026 · Visitas **1.10.0** candidata (UX04: expediente técn
   - `tests/`: PostgreSQL 16 real (`dev/pg.mjs`) y el Worker en Node.
   - Guías: `ENTREGA_DESPLIEGUE.md`, `DOCUMENTOS_WORK.md` y `CPU_WORKER_WORK.md`.
 - **QA: `tools/qa-visitas*.cjs`** (Playwright con datos sintéticos).
+  - `tools/bateria-visitas.py`: las corre todas, con la compatibilidad entre versiones, las unitarias y el backend.
+  - `tools/qa-modulos-actualizacion.cjs`: actualización real con los nueve módulos, en local o sobre el sitio publicado.
+  - `tools/verificar-publicacion.py`: archivos publicados frente a `main`.
+  - `tools/activar-f4.mjs` y `tools/f4-inventario.sql`: inventario y activación de F4.
 
 ## 5. Cómo verificar
 
-Desde la raíz del repositorio:
+Una sola vez, en un clon nuevo (hacen falta PostgreSQL 16, Playwright con Chromium, poppler, LibreOffice y `openpyxl` para Python):
 
 ```bash
-node --test tests/*.test.mjs
+npm ci --prefix infra/visitas
 ```
+
+La batería completa, 8 a 10 minutos. Deja un registro por suite y termina con «TODO BIEN» o la lista de fallos:
 
 ```bash
-(cd infra/visitas && npm test)
+python3 tools/bateria-visitas.py /tmp/qa
 ```
+
+Solo una parte, mientras se desarrolla:
 
 ```bash
-(cd infra/visitas && PG_VERSION=17 npm test)
+python3 tools/bateria-visitas.py /tmp/qa unit 'qa-visitas-f5*'
 ```
 
-El backend debe pasar en PostgreSQL 16 y 17 (Supabase QA usa 17.11).
+El backend, también en PostgreSQL 17 si se cambia algo de `infra/` (Supabase QA usa 17.11):
 
 ```bash
-python3 -m http.server 4590 --bind 127.0.0.1
+PG_VERSION=17 npm test --prefix infra/visitas
 ```
 
-Con el servidor en marcha, en otra terminal:
+Actualización desde la versión publicada, con los nueve módulos. Cada carpeta es una copia extraída con `git archive`:
 
 ```bash
-NODE_PATH=$(npm root -g) node tools/qa-visitas.cjs http://127.0.0.1:4590/ /tmp/qa
+node tools/qa-modulos-actualizacion.cjs /tmp/qa/modulos CARPETA_ANTERIOR CARPETA_NUEVA
 ```
 
-Las demás suites se ejecutan igual: `qa-visitas-evidencias`, `-solicitudes`, `-etiquetas`, `-informes`, `-documentos`,
-`-migracion`, `-remoto`, `-sync` y `-consolidacion`. La excepción es `qa-visitas-update.cjs`, que recibe solo el directorio de salida.
+Las suites antiguas `qa-pwa-updates`, `qa-pwa-notifications`, `qa-pwa-recovery` y `qa-bundle-update` fallan igual desde 1.18.0 o antes:
+quedaron obsoletas y no forman parte de la batería.
 
 ```bash
 node tools/runtime-assets.mjs --write
@@ -169,24 +154,35 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**Único pendiente vigente:** la aceptación funcional del primer registro real y su sincronización.
+| Pendiente | Qué falta | Autorización |
+|---|---|---|
+| **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6 | Sí, para el inventario y para activar |
+| Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
+| Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
+| Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
 
-| Pendiente | Responsable | Criterio de aceptación |
-|-----------|-------------|------------------------|
-| **Primer registro operativo real**: un hallazgo con foto, capturado sin conexión y sincronizado al recuperarla | Propietario | El registro aparece en la PC y el teléfono con su foto. En Supabase queda con `environment = produccion`. No hay franja de desarrollo. |
-| Aceptación definitiva | Propietario | Tras la aceptación, y con autorización, se elimina el respaldo temporal de la etapa de pruebas (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) |
+**Sin verificar automáticamente:** teléfonos Android reales, aplicaciones de mensajería, memoria con cientos de fotos y Microsoft Excel.
 
-**Fuera del alcance vigente.** No son pendientes; se retoman solo con una nueva autorización:
+**Fuera del alcance vigente.** Se retoma solo con una nueva autorización:
 
+- F4.3 y sus migraciones; pulido visual de F6;
 - sincronización documental (`ACCEPT_DOCUMENTS`, D1–D13);
 - mediciones del Worker 1.5.6 (primer PDF, C12, deduplicación ≥ 3 MB);
-- revisión de asociaciones históricas (sin objeto tras la puesta en cero);
-- UX05.
+- revisión de asociaciones históricas (sin objeto tras la puesta en cero).
 
 ## 7. Historial de versiones de Visitas
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
+| 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
+| 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |
+| 1.19.0 · F4.1 y F4.2 | Subida selectiva, apagada; arranque colgado corregido. App 1.12.0, PR #94, `main` `62b142c` | `docs/VISITAS_UX05_1_19.md` |
+| 1.18.0 · F3.3 | Comunicar al productor. App 1.11.0, PR #93, `main` `df984d9` | `docs/VISITAS_UX05_1_18.md` |
+| 1.17.0 · F3.2 | Evidencia rápida y «Por ordenar». App 1.10.0, PR #92, `main` `b73b36d` | `docs/VISITAS_UX05_1_17.md` |
+| 1.16.0 · F3.1 | Dibujos y etiqueta por datos. App 1.9.0, PR #91, `main` `9590de9` | `docs/VISITAS_UX05_1_16.md` |
+| 1.15.0 | Acciones donde aparece cada registro. App 1.8.0, `main` `3e4e0f0` | `docs/VISITAS_UX05_1_15.md` |
+| 1.14.1 | Publicó juntas 1.11.0 (F0 y F1), 1.12.0 (F2.1), 1.13.0 (F2.3) y 1.14.0 (F2.2), más los conflictos con eliminados. App 1.7.9, `main` `a1e89c8` | `docs/VISITAS_UX05_PUBLICACION.md` |
+| UX05, diseño | Auditoría y decisiones D1 a D9 | `docs/VISITAS_UX05_AUDITORIA.md` |
 | 1.1 | Rediseño | `docs/VISITAS_V11_REDISENO.md` |
 | 1.2 | Identidad centrada en el productor | `docs/VISITAS_V12_IDENTIDAD.md` |
 | 1.3 | Recuperación y modelo v3 | `docs/VISITAS_V13_RECUPERACION.md`, `docs/VISITAS_SINCRONIZACION.md` |
@@ -212,7 +208,7 @@ bash tools/release-gate-local.sh origin/main
 
 ## 8. Reglas de Git
 
-- Trabajar solo en la rama de trabajo, con commits por etapa.
-- Sin push a `main`, sin force push y sin merge sin autorización.
+- Una rama por entrega, nacida de `main`, con commits por etapa.
+- Sin push a `main`, sin reescribir ramas de otros y sin merge sin autorización.
 - No incluir archivos de QA generados (ZIP, PDF de prueba) fuera de `docs/evidencias-*`.
 - El control de artefactos del Release Gate rechaza archivos `.xlsx` en `docs/`.

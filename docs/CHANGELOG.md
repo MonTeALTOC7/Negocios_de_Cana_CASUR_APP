@@ -2,6 +2,26 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.14.0 · Visitas de Campo 1.21.0
+
+- **Visitas 1.21.0 (MINOR): panel de almacenamiento (UX05 F7).** Ver `docs/VISITAS_UX05_1_21.md`.
+  - Consumo real en la nube y en el teléfono, archivos más pesados, originales respaldados, papelera y alertas.
+  - Solo consulta: no borra ni modifica nada.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
+## App Maestra 1.13.0 · Visitas de Campo 1.20.0
+
+- **Visitas 1.20.0 (MINOR): informes en PDF y Excel (UX05 F5).** Ver `docs/VISITAS_UX05_1_20.md`.
+  - PDF generado en el teléfono y Excel de doce hojas, con los mismos totales que la pantalla y también sin conexión.
+  - Seis períodos, filtro por responsable, versión consolidada y versión para compartir.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
+## App Maestra 1.12.0 · Visitas de Campo 1.19.0
+
+- **Visitas 1.19.0 (MINOR): subida selectiva de fotografías (UX05 F4.1 y F4.2), apagada.** Ver `docs/VISITAS_UX05_1_19.md`.
+- **App Maestra:** corregido el arranque que podía quedar colgado al instalar Visitas.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.11.0 · Visitas de Campo 1.18.0
 
 - **Visitas 1.18.0 (MINOR): comunicar al productor (UX05 F3.3).** Ver `docs/VISITAS_UX05_1_18.md`.

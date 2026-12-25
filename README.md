@@ -8,10 +8,12 @@ Se publica en **GitHub Pages** (sin servidor Node) con `index.html` en la raíz,
 **instalable** en Android, Windows y navegadores compatibles, y funciona **offline** en la
 medida en que cada módulo lo soporte.
 
-> Versión publicada: **App Maestra 1.6.2 · Producción (Maestro de Suertes) V1.8.3 · datos
-> `2026.11.22-aforo.1102`** (aforo oficial 12-Oct-2026, consolidado 22-Nov-2026), publicada el 28-Nov-2026 en
-> https://montealtoc7.github.io/Negocios_de_Cana_CASUR_APP/ desde `main` `fbdb2b7`. Cambios: `docs/CHANGELOG.md`;
-> cierre de la fase: `docs/CIERRE_MAESTRO_SUERTES.md`. Arquitectura: `docs/ARCHITECTURE.md`.
+> Versión publicada: **App Maestra 1.14.0 · Visitas 1.21.0 · Producción (Maestro de Suertes) V1.8.3 · datos
+> `2026.11.22-aforo.1102`** (aforo oficial 12-Oct-2026, consolidado 22-Nov-2026), del 24-Dic-2026, en
+> https://montealtoc7.github.io/Negocios_de_Cana_CASUR_APP/ desde `main` `422b000`. Cambios: `docs/CHANGELOG.md`.
+> Arquitectura: `docs/ARCHITECTURE.md`.
+>
+> **Para retomar el desarrollo** (Claude Code, Codex o una persona): `AGENTS.md` y `docs/VISITAS_CONTINUIDAD.md`.
 
 ---
 

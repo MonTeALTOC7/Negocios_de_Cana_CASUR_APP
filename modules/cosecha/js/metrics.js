@@ -148,7 +148,7 @@ export function groupRows(rows, by) {
 }
 /** Área cosechada registrada contra el área oficial. Es un avance distinto del de toneladas y solo cuenta áreas medidas o indicadas. */
 export function areaProgress(rows) {
-  const done = rows.filter(r => r.harvested), area = sum(rows, r => reference.oficial(r.lot)?.area), harvested = sum(done, r => r.harvested), inPlan = sum(done.filter(r => r.lot.plan || r.united.length), r => r.harvested);   // el porcentaje solo cuenta tierra del plan oficial
+  const done = rows.filter(r => r.harvested), area = sum(rows, r => reference.oficial(r.lot)?.area), harvested = sum(done, r => r.harvested), inPlan = sum(done.filter(r => r.lot.plan || r.united.some(id => rows.some(x => x.id === id && x.lot.plan))), r => r.harvested);   // el porcentaje solo cuenta tierra del plan oficial
   return {harvested: done.length ? harvested : null, lots: done.length, missing: rows.filter(r => r.tons !== null && !r.harvested).length, official: area || null, share: done.length && area > 0 ? inPlan / area : null};
 }
 /** Ingresos por día. */
@@ -159,7 +159,7 @@ export function byDay(tickets) {
 export {currentDecisions};
 /** TCH de los lotes con área cosechada y caña propia: toneladas entre hectáreas de esos mismos lotes. */
 export function measured(rows) {
-  const set = rows.filter(r => r.harvested && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
+  const set = rows.filter(r => r.harvested && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) && rows.some(x => x.mixed?.id === r.mixed.id && x.tons !== null) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
   // Es final solo si no queda ningún otro lote por cosechar, medir o cerrar en lo que se está viendo.
   if (b.tch?.confirmed && rows.some(r => !inside.has(r) && (r.lot.plan || r.tons !== null))) return {...b, tch: {...b.tch, confirmed: false}, tchWhy: 'Provisional'}; return b;
 }

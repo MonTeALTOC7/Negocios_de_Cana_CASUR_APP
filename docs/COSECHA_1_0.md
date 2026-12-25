@@ -129,8 +129,8 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 80 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel, reportes parciales, doble envío y volver | 58 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 81 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel, reportes parciales, doble envío y volver | 59 |
 | `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF | 16 + 16 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 

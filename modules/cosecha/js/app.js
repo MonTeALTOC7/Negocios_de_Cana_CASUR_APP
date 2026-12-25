@@ -31,7 +31,7 @@ async function paint(keep = false, top = 0) {
   // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
   const typed = keep ? $$('form[data-form=area],form[data-form=bloque],form[data-form=tramo]').filter(f => `${f.dataset.form}|${f.dataset.id}` !== savedForm).map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name && (n.type === 'checkbox' ? n.checked !== n.defaultChecked : n.value !== n.defaultValue)).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value])]).filter(x => x[2].length) : []; savedForm = '';
   // Cada detalle queda como la persona lo dejó: abierto o cerrado.
-  const label = n => n.firstElementChild.textContent.replace(/[\d()]+/g, '') + '|' + (n.querySelector('form')?.dataset.id || n.closest('.co-item')?.querySelector('a')?.hash || ''), open = new Map(keep ? $$('details', view).map(n => [label(n), n.open]) : []);
+  const label = n => n.firstElementChild.textContent.replace(/[\d()]+/g, '') + '|' + (n.querySelector('form')?.dataset.id || n.closest('.co-item')?.querySelector('a')?.hash || n.closest('tr')?.cells[0].textContent || ''), open = new Map(keep ? $$('details', view).map(n => [label(n), n.open]) : []);
   view.innerHTML = html; dirty = false; for (const n of $$('details', view)) if (open.has(label(n))) n.open = open.get(label(n));
   for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v] of values) if (typeof v === 'boolean') f.elements[n].checked = v; else f.elements[n].value = v; } }
   $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
@@ -40,7 +40,7 @@ async function paint(keep = false, top = 0) {
 }
 $('#nav').innerHTML = NAV.map(([id, label]) => `<a href="#/${id}" data-r="${id}">${ICON[id]}${label}</a>`).join('');
 $('#back').addEventListener('click', () => { const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; if (depth > 0) history.back(); else location.hash = '#/' + (PARENT[r] || 'hoy'); });
-view.addEventListener('click', e => { if (e.target.closest('#results a')) listY = window.scrollY; });
+document.addEventListener('click', e => { if (/^#\/lotes/.test(location.hash) && e.target.closest('a')) listY = window.scrollY; });
 window.addEventListener('hashchange', () => {
   // Cada entrada del historial recuerda su profundidad: así se distingue volver de avanzar.
   clearTimeout(wait); const n = history.state?.n, back = Number.isInteger(n) && n < depth, top = back && location.hash === '#/lotes' ? listY : 0; if (Number.isInteger(n)) depth = n; else history.replaceState({n: ++depth}, ''); if (!back && /^#\/lotes/.test(location.hash)) S.limit = 60;
@@ -57,8 +57,8 @@ function report(ctx) {
   // Un lote cuya caña no se puede separar se informa como en la pantalla: con su bloque o con el lote del que se dividió.
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, rows = mixed ? all(mixed.lots) : joint ? all([one.id, one.joint.with]) : one ? [one] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active), names = [...new Set(rows.map(r => plainName(r.lot)))].join(', '), lots = rows.map(r => plainLot(r.lot)).sort();
   const title = mixed ? `Bloque ${mixed.name}` : joint ? `${names} · Lotes ${lots.join(' y ')}` : one ? `${names} · Lote ${lots[0]}` : b ? b.saved?.name || `${names} · Lotes ${lots.join(', ')}` : V.scopeTitle();
-  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), picked = kind === 'filtro' ? V.filterText() : '', note = mixed ? `Cargas mezcladas: lotes ${lots.join(', ')}` : joint ? 'Resultado conjunto: báscula no distingue los dos lotes' : picked ? `Selección de ${rows.length} ${rows.length === 1 ? 'lote' : 'lotes'}: ${picked}` : '';
-  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, note, ranged, partial: !!picked, cut: c.cut, zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]});
+  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), picked = kind === 'filtro' ? V.filterText() : '', note = mixed ? `Cargas mezcladas: lotes ${lots.join(', ')}` : joint ? `Resultado conjunto de ${lots.join(' y ')}: báscula no los distingue` : picked ? `Selección de ${rows.length} ${rows.length === 1 ? 'lote' : 'lotes'}: ${picked}` : '';
+  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, note, ranged, partial: !!picked, idle: i => !!c.rows.get(i) && !V.active(c.rows.get(i)), cut: c.cut, zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]});
 }
 async function imagen(b) {
   const m = report(b.dataset.ctx), cv = await R.advanceImage(m), blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), name = R.fileName(m, 'Avance') + '.png', file = stampFile(blob, name, 'image/png');

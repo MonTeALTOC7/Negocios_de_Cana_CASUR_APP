@@ -94,9 +94,13 @@ Las decisiones sobre un lote valen para su zafra. Si un lote conocido solo por s
 confirmada. En un bloque: toneladas totales entre hectáreas totales. Si falta el área de un lote cuya caña está en esas toneladas, no se calcula.
 Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloque completo, no de cada lote.
 
-**Avance.** Compara conjuntos iguales. Se informan aparte y no entran en el porcentaje: la caña de lotes sin estimación, la de un grupo inseparable
-(cargas mezcladas o división sin distinguir) al que le falta la estimación de un lote, y lo estimado en lotes de Montelimar, no aptos (con o sin plan) o con aptitud
-pendiente que no trajeron caña.
+**Avance.** Compara conjuntos iguales. La caña de lotes sin esa referencia, o de un grupo inseparable (cargas mezcladas o división sin distinguir) al que
+le falta un lote, se informa aparte y no entra en el porcentaje. Los lotes no aptos o con aptitud pendiente que están en el plan sí cuentan en el oficial.
+El avance en hectáreas es otro dato: área cosechada registrada entre el área oficial. En una vista con lotes sin medir o sin cerrar, el TCH real es
+provisional y dice de cuántos lotes sale.
+
+**Reportes parciales.** Un reporte de una selección filtrada lo dice en la imagen y en el Excel. Con filtro de fechas, las toneladas y boletos son de esas fechas;
+cumplimiento y pendiente son de toda la zafra y se rotulan así. Los lotes que báscula no distingue van juntos, en un renglón.
 
 **Comparación con el plan.** Usa las toneladas oficiales del archivo. Un lote que se dividió no se compara solo: el plan cubre los dos.
 
@@ -125,8 +129,8 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 75 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel | 55 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 80 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel, reportes parciales, doble envío y volver | 58 |
 | `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF | 16 + 16 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 

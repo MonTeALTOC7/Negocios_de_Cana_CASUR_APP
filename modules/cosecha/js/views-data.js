@@ -132,7 +132,7 @@ export async function commit(form) {
     await save(recordsOf(x, load)); message = fixed ? `Corte corregido: ${cutLabel(load.cut)}.${sameCut(S.calc.cut, load.cut) ? '' : ` Sigue mandando otro reporte, al ${cutLabel(S.calc.cut)}.`}` : `Reporte guardado: ${plural(load.counts.nuevos, 'boleto nuevo', 'boletos nuevos')}.`;
   } else if (x.kind === 'programa') { await save({sources: [toSource(x)]}); if (x.zafra !== S.zafra && !S.data.loads.length && S.data.sources.length === 1) { S.zafra = x.zafra; await db.setMeta('zafra', x.zafra); recompute(); } message = 'Archivo guardado.'; }
   else { prepareMerge(x); await save(x.merge.missing); await markShared(x.pack.data); message = `Datos unidos: ${plural(x.merge.total, 'registro agregado', 'registros agregados')}.`; }
-  next(); toast(message); return true;
+  if (pending?.list[0] === x) next(); toast(message); return true;
 }
 
 /* ---------- Conciliar ---------- */

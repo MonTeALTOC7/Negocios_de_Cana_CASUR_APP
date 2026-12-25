@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides, holds} from '../modules/cosecha/js/tickets.js';
-import {compute, suggest, blockStatus, byDay, versus, groupRows, areaProgress} from '../modules/cosecha/js/metrics.js';
+import {compute, suggest, blockStatus, byDay, versus, groupRows, areaProgress, measured, landArea} from '../modules/cosecha/js/metrics.js';
 import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
-import {currentDecisions, resolveLot} from '../core/harvest/program.js';
+import {model} from '../modules/cosecha/js/reports.js';
+import {currentDecisions, resolveLot, sumReference} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import * as F from './cosecha-sinteticos.mjs';
 
@@ -243,4 +244,25 @@ test('paquete: la revisión de un tramo viaja, avisa si los equipos decidieron d
   const back = await unpack(await pack({sources, loads: [], decisions: [d]}, {createdAt: 'x', device: 'P'})); assert.deepEqual(back.data.decisions, JSON.parse(JSON.stringify([d])));
   const m = planMerge({sources: [], loads: [], decisions: [d]}, {sources: [], loads: [], decisions: [other]}, state([]).program.canon); assert.equal(m.conflicts.length, 1); assert.equal(m.conflicts[0].wins, 'theirs');
   for (const value of [0, -1, 'x', 1e9]) await assert.rejects(unpack(await pack({sources, loads: [], decisions: [{...d, value}]}, {createdAt: 'x', device: 'P'})), /no se reconocen/);
+});
+
+const closed = (id, ha) => [dec('estado', id, 'final'), dec('area', id, ha, {data: {final: true}})];
+test('TCH del bloque: divide solo entre las hectáreas de los lotes que trajeron esa caña', () => {
+  const s = state([first()], [...closed('801|01', 2), dec('area', '801|09', 8)]), b = blockStatus(['801|01', '801|09'].map(i => s.rows.get(i))); assert.equal(b.tch.value, 63.5 / 2); assert.equal(b.harvested, 2);
+});
+test('TCH de una vista: no es final mientras quede algún lote por medir o cerrar; el bloque mezclado completo sí cuenta', () => {
+  const s = state([first()], closed('801|01', 2)), one = [s.rows.get('801|01')]; assert.equal(measured(one).tch.confirmed, true); assert.deepEqual(measured([...s.rows.values()]).tch, {value: 31.75, confirmed: false});
+  const m = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true}), ...closed('801|01', 10), ...closed('801|02', 20)]), pair = ['801|01', '801|02'].map(i => m.rows.get(i)); assert.ok(Math.abs(measured(pair).tch.value - 97.15 / 30) < 1e-9); assert.equal(measured(pair).tch.confirmed, true); assert.equal(measured([pair[0]]).tch, null);
+});
+test('hectáreas: lo cosechado fuera del plan no infla el avance y la tierra dividida se cuenta una vez', () => {
+  const s = state([first()], [dec('area', '802|04', 5)]), a = areaProgress(['802|01', '802|04'].map(i => s.rows.get(i))); assert.equal(a.harvested, 5); assert.equal(a.share, 0); assert.equal(landArea(['801|09', '801|09A'].map(i => s.rows.get(i))), 9); assert.equal(landArea([s.rows.get('801|09A')]), 3);
+});
+test('plan: dos renglones del mismo lote dan el TCH ponderado; un lote sin finca conocida se agrupa por nombre y código', () => {
+  const plan = F.plan(), base = plan[0].rows[4], extra = (code, name, ha, tch, tons) => { const r = base.slice(); Object.assign(r, {4: String(code), 5: name, 9: ha, 10: tch, 11: tons}); return r; }; plan[0].rows.push(extra(80101, base[5], 30, 20, 600), extra(80399, F.FARMS[803], 10, 50, 500));
+  const s = compute({sources: [src('op', F.operativo()), src('p2', plan)], loads: [], decisions: [], maestro, zafra: Z}), l = s.program.lots.get('801|01'); assert.deepEqual([l.plan.area, l.plan.tons, l.plan.tch], [40, 1250, 31.25]);
+  const farm = groupRows([...s.rows.values()], 'finca').get('803'); assert.ok(farm.some(r => r.lot.code === '80399')); assert.equal(sumReference(farm.map(r => r.lot), 'oficial').tons, 1494 + 500);
+});
+test('reporte: los lotes que báscula no distingue van en un solo renglón y el detalle suma lo mismo que el total', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 30], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 20], [3, '2026-12-23', '10:00', '801', '02', 'JC3', 10]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), rows = ['801|01', '801|02', '801|09', '801|09A'].map(i => s.rows.get(i));
+  const m = model(rows, {title: 'x', cut: s.cut, zafra: Z, at: '2026-12-26T01:00:00Z'}); assert.deepEqual(m.detail.map(d => [d.name, d.tons]), [['Bloque M', 30], ['Lotes 09 y 09A', 30]]); assert.equal(m.tons, 60); assert.ok(Math.abs(m.detail[1].share - 30 / 558) < 1e-9);
 });

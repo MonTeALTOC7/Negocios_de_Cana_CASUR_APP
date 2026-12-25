@@ -4,7 +4,7 @@ import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {zafraOf, civil} from '../../../core/harvest/format.js';
 import {SEASONAL} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', week: null, showFilters: false, allGroups: false};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', week: null, showFilters: false, allGroups: false, limit: 60};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 export async function start() {
   S.device = await db.getMeta('device');

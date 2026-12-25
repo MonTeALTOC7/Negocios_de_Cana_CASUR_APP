@@ -105,7 +105,7 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
   const start = parts.logistica?.source.start || deduceStart(parts.plan?.rows) || null;
   for (const r of parts.plan?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
-    if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; continue; }
+    if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; if (l.plan.area > 0) l.plan.tch = l.plan.tons / l.plan.area; continue; }
     l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekInfo(r.week, r.day, start), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age};
     l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition;
   }
@@ -133,6 +133,9 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
   }
   const canon = id => { if (lots.has(id)) return id; if (String(id).includes('#')) { const [lot, ...key] = String(id).split('#'); return [canon(lot), ...key].join('#'); } const [f, s = ''] = String(id).split('|'), known = f === '?' ? byCode.get(s) : '?|' + f + s; return known && lots.has(known) ? known : id; };
   const map = currentDecisions(decisions.map(d => renamed(d, canon)), zafra);
+  // Un lote que solo está en el plan no trae código de finca. Si su nombre y su código corresponden a una única finca conocida, se agrupa con ella.
+  const farms = new Map(); for (const l of lots.values()) if (l.farm && l.name) { const k = norm(l.name); if (!farms.has(k)) farms.set(k, new Set()); farms.get(k).add(l.farm); }
+  for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo);
   return {zafra, lots, byCode, parts, start, decisions: map, totals: totals([...lots.values()]), idOf, canon};

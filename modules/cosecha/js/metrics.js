@@ -95,7 +95,7 @@ export function blockStatus(rows) {
   if (rows.some(r => [...r.sharedWith].some(id => !ids.has(id)))) { t.reliable = false; t.perLoad = null; }   // a esa carga le falta la caña de un lote de afuera
   const withTons = rows.filter(r => r.tons !== null);
   // Lotes que tienen caña en estas toneladas, aunque la báscula las registre bajo otro lote del bloque mezclado o de la división.
-  const need = rows.filter(r => r.tons !== null || (r.mixed && withTons.some(x => x.mixed?.id === r.mixed.id)) || (r.joint?.pending && withTons.some(x => x.id === r.joint.with))), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = need.filter(r => !r.harvested), area = sum(rows, r => r.harvested);
+  const need = rows.filter(r => r.tons !== null || (r.mixed && withTons.some(x => x.mixed?.id === r.mixed.id)) || (r.joint?.pending && withTons.some(x => x.id === r.joint.with))), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = need.filter(r => !r.harvested), area = sum(need.length ? need : rows, r => r.harvested);   // el TCH divide entre los lotes que trajeron esa caña
   const tons = withTons.length ? sum(withTons, r => r.tons) : null, current = sumCurrent(rows.map(r => r.lot)), planned = rows.filter(r => r.lot.plan), planTons = planned.length ? sum(planned, r => r.lot.plan.tons) : null;
   const confirmed = !noArea.length && need.length > 0 && need.every(r => r.manual?.value === 'final' && r.area?.data?.final);
   const tch = tons === null || noArea.length || !(area > 0) || pendingJoint.length ? null : {value: tons / area, confirmed};
@@ -137,16 +137,19 @@ export function versus(rows, key) {
   const ok = out.compared > 0 && total.tons !== null;
   return {...total, real: out.real, base: out.base, share: ok && out.base > 0 ? out.real / out.base : null, diff: ok && any ? out.real - out.base : null, pending: ok ? out.pending : null, outside, apart};
 }
+export const farmOf = l => l.farm || l.farmKey || l.name || '';
+/** Hectáreas de una lista sin contar dos veces la tierra: el renglón oficial del lote dividido ya cubre al lote nuevo. */
+export const landArea = rows => { const ids = new Map(rows.map(r => [r.id, r])); return sum(rows.filter(r => r.lot.plan || !r.united.some(id => ids.get(id)?.lot.plan)), r => r.lot.plan?.area ?? r.lot.dic?.area ?? r.lot.current?.area); };
 /** Agrupa filas para el desglose. Un lote nuevo por división sin programa propio acompaña al lote del que salió. */
 export function groupRows(rows, by) {
-  const all = new Map(rows.map(r => [r.id, r.lot])), of = {zona: l => scopeOf(l), finca: l => l.farm || l.name || null, frente: l => l.front || null, semana: l => l.week?.week ?? null, corte: l => l.cutType || null, condicion: l => l.condition || null}[by], out = new Map();
+  const all = new Map(rows.map(r => [r.id, r.lot])), of = {zona: l => scopeOf(l), finca: l => farmOf(l) || null, frente: l => l.front || null, semana: l => l.week?.week ?? null, corte: l => l.cutType || null, condicion: l => l.condition || null}[by], out = new Map();
   for (const r of rows) { const home = r.lot.splitFrom && !r.lot.plan && all.get(r.lot.splitFrom) || r.lot, k = of(home) ?? ''; if (!out.has(k)) out.set(k, []); out.get(k).push(r); }
   return out;
 }
 /** Área cosechada registrada contra el área oficial. Es un avance distinto del de toneladas y solo cuenta áreas medidas o indicadas. */
 export function areaProgress(rows) {
-  const done = rows.filter(r => r.harvested), area = sum(rows, r => reference.oficial(r.lot)?.area), harvested = sum(done, r => r.harvested);
-  return {harvested: done.length ? harvested : null, lots: done.length, missing: rows.filter(r => r.tons !== null && !r.harvested).length, official: area || null, share: done.length && area > 0 ? harvested / area : null};
+  const done = rows.filter(r => r.harvested), area = sum(rows, r => reference.oficial(r.lot)?.area), harvested = sum(done, r => r.harvested), inPlan = sum(done.filter(r => r.lot.plan || r.united.length), r => r.harvested);   // el porcentaje solo cuenta tierra del plan oficial
+  return {harvested: done.length ? harvested : null, lots: done.length, missing: rows.filter(r => r.tons !== null && !r.harvested).length, official: area || null, share: done.length && area > 0 ? inPlan / area : null};
 }
 /** Ingresos por día. */
 export function byDay(tickets) {
@@ -155,4 +158,8 @@ export function byDay(tickets) {
 }
 export {currentDecisions};
 /** TCH de los lotes con área cosechada y caña propia: toneladas entre hectáreas de esos mismos lotes. */
-export const measured = rows => blockStatus(rows.filter(r => r.harvested && r.tons !== null && !r.mixed && !r.joint?.pending));
+export function measured(rows) {
+  const set = rows.filter(r => r.harvested && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
+  // Es final solo si no queda ningún otro lote por cosechar, medir o cerrar en lo que se está viendo.
+  if (b.tch?.confirmed && rows.some(r => !inside.has(r) && (r.lot.plan || r.tons !== null))) return {...b, tch: {...b.tch, confirmed: false}, tchWhy: 'Provisional'}; return b;
+}

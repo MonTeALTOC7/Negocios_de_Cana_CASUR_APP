@@ -1,6 +1,6 @@
 # Visitas 1.22.0 · App Maestra 1.15.0 (UX06): el productor al frente y evidencias claras
 
-**Estado: candidata, sin publicar.** No cambia IndexedDB (sigue en v5), Supabase, Worker, R2 ni la dirección de la aplicación.
+**Estado: publicada el 25-Dic-2026 (PR #100).** No cambia IndexedDB (sigue en v5), Supabase, Worker, R2 ni la dirección de la aplicación.
 F4 sigue **apagada**: hasta activarla, los originales se siguen subiendo solos, como hoy (§ 6).
 
 Capturas con datos ficticios en `docs/evidencias-visitas-ux06/`: antes y después, tema claro y oscuro. Son de un navegador emulado.

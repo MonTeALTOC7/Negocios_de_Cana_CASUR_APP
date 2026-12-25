@@ -1,0 +1,133 @@
+/* Cargar archivos (con revisión previa), conciliar códigos, respaldo y transferencia entre equipos. */
+import {esc, num, signed, date, dateTime, moment, plural, civil} from '../../../core/harvest/format.js';
+import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm} from '../../../core/harvest/program.js';
+import {workbookSheets} from '../../../core/imports/workbook-reader.js';
+import {recognize} from './excel.js';
+import {reviewFile, contrastPivot, makeLoad, FIELDS} from './tickets.js';
+import {pack, unpack, planMerge, sha256} from './package.js';
+import {S, uid, save, markShared, sharing, db} from './state.js';
+import {$, grid, facts, toast, busy, download} from './ui.js';
+import {code, lotName, decisionText, seasonPicker} from './views.js';
+
+const PART = {maestro: 'Estimación de diciembre y octubre', logistica: 'Programación logística', plan: 'Plan de cosecha', montelimar: 'Programa de Montelimar'};
+const t = v => num(v);
+let pending = null;      // lo revisado y todavía sin guardar
+export const hasPending = () => !!pending;
+export const dropPending = () => { pending = null; };
+
+let xlsx = null;
+const loadXlsx = () => xlsx ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/xlsx.bundle.js', import.meta.url).href; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsx = null; no(Error('No se pudo abrir el lector de Excel.')); }; document.head.append(s); });
+
+export async function readFile(file) {
+  const bytes = await file.arrayBuffer(), head = new Uint8Array(bytes.slice(0, 1))[0];
+  if (head === 0x7B) return {kind: 'paquete', file: file.name, pack: await unpack(new TextDecoder().decode(bytes))};
+  let sheets; try { const X = await loadXlsx(); sheets = workbookSheets(X.read(bytes), X); } catch (e) { throw Error(`«${file.name}» no se pudo leer como Excel. ${e.message || ''}`); }
+  const got = recognize(sheets); if (!got.kind) throw Error(`«${file.name}» no tiene una hoja que la app reconozca (REPORTE, Cronologico, Logistica o Plan de cosecha).`);
+  return {...got, file: file.name, sha256: await sha256(bytes)};
+}
+export async function openFiles(files) {
+  busy(true);
+  try { const list = []; for (const f of files) list.push(await readFile(f)); pending = {list, cut: null}; for (const x of list) if (x.kind === 'bascula') prepareReport(x); else if (x.kind === 'paquete') x.merge = planMerge(S.data, x.pack.data); }
+  catch (e) { pending = null; toast(e.message, 9000); } finally { busy(false); }
+}
+function prepareReport(x) {
+  const program = S.calc.program; x.zafra = S.zafra; x.review = reviewFile(x.tickets, {current: S.calc.tickets, zafra: x.zafra, resolve: (f, l) => resolveLot(program, f, l)});
+  x.contrast = contrastPivot(x.tickets, x.pivot); x.form ??= {date: x.review.lastDay, incomplete: false, scope: x.review.suggestedScope, doubtful: false, confirmed: false};
+  x.same = S.calc.active.find(l => l.sha256 === x.sha256) || null;
+}
+
+/* ---------- Cargar ---------- */
+const picker = (label = 'Elegir archivos', note = 'Excel del plan, de diciembre o de báscula, o un paquete del otro equipo. La app reconoce cada archivo.') => `<div class="co-drop" data-drop><label><input type="file" multiple accept=".xlsx,.xls,.xlsm,.txt,.json" data-files data-casur-query><span class="co-btn co-btn--main">${label}</span></label><p class="co-small co-muted">${note}</p></div>`;
+export function cargar() {
+  if (pending) return review();
+  const map = S.calc.program.decisions, parts = activeParts(S.data.sources, map, S.zafra), used = new Set(Object.values(parts).map(p => p.source.id)), hist = [...S.data.sources.map(s => ({...s, k: 's'})), ...S.data.loads.map(l => ({...l, k: 'l'}))].sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1), lastLoad = S.data.loads.filter(l => !isUndone(map, l.id)).sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1)[0];
+  return `<section class="co-card"><h1>Cargar archivos</h1>${picker()}<p class="co-small co-muted">Antes de guardar vas a ver qué cambia. Nada sale de este equipo.</p></section>
+  <section class="co-card"><h2>Archivos en uso</h2>${facts([...Object.entries(PART).map(([k, label]) => [label, parts[k] ? `${esc(parts[k].source.fileName)}<br><span class="co-small co-muted">${plural(parts[k].rows.length, 'fila')} · cargado el ${moment(parts[k].source.loadedAt)}</span>` : '<span class="co-muted">Sin cargar</span>']), ['Báscula', S.calc.cut ? `Al ${date(S.calc.cut.date)}<br><span class="co-small co-muted">${plural(S.calc.tickets.size, 'boleto')}</span>` : '<span class="co-muted">Sin cargar</span>']])}</section>
+  <section class="co-card"><h2>Historial de cargas</h2>${hist.length ? `<div class="co-list">${hist.map(h => { const undone = isUndone(map, h.id), can = !undone && (h.k === 's' ? used.has(h.id) : h.id === lastLoad?.id); return `<article class="co-item"><div class="co-item__top"><b>${esc(h.fileName)}</b>${undone ? '<span class="co-tag">Deshecha</span>' : ''}</div><p class="co-small co-muted">${moment(h.loadedAt)} · ${esc(h.device)} · zafra ${esc(h.zafra)}</p><p class="co-small">${h.k === 's' ? Object.entries(h.parts).map(([k, r]) => `${PART[k]}: ${num(r.length, 0)}`).join(' · ') : `Corte ${date(h.cut.date)}${h.cut.incomplete ? ' (día incompleto)' : ''} · ${h.scope === 'parcial' ? 'parcial' : 'completo'} · ${num(h.counts.nuevos, 0)} nuevos, ${num(h.counts.repetidos, 0)} repetidos, ${num(h.counts.modificados, 0)} modificados, ${num(h.counts.invalidos, 0)} inválidos, ${num(h.counts.ausentes, 0)} ausentes`}</p>${can ? `<div><button class="co-btn" data-act="deshacer" data-id="${esc(h.id)}">Deshacer esta carga</button></div>` : ''}</article>`; }).join('')}</div>` : '<p class="co-muted">Todavía no hay cargas.</p>'}</section>`;
+}
+const ticketRow = q => [esc(q.guide || '—'), dateTime(q.ts), `${esc(q.name || '')} · ${esc(q.farm || '—')}-${esc(q.lot || '—')}`, esc(q.cage || '—'), t(q.tons)], TH = ['Guía', 'Entrada', 'Hacienda y lote', 'Jaula', '#Toneladas'];
+const detail = (title, n, html, open = false) => n ? `<details class="co-det"${open ? ' open' : ''}><summary>${title} (${num(n, 0)})</summary>${html}</details>` : '';
+const few = (list, map) => list.slice(0, 100).map(map), more = list => list.length > 100 ? `<p class="co-small co-muted">Se muestran 100 de ${num(list.length, 0)}.</p>` : '', show = v => v === null || v === undefined ? '—' : typeof v === 'number' ? t(v) : /^\d{4}-/.test(v) ? dateTime(v) : esc(v);
+const diffRows = list => grid([...TH.slice(0, 3), 'Cambio'], few(list, m => [...ticketRow(m.ticket).slice(0, 3), m.diff.map(d => `${d.label}: ${show(d.from)} → <b>${show(d.to)}</b>`).join('<br>')]), {caption: 'Boletos modificados'}) + more(list);
+function reviewReport(x, i) {
+  const r = x.review, f = x.form;
+  const limit = x.same ? `<section class="co-card co-card--warn"><p>Este mismo archivo ya se cargó el ${moment(x.same.loadedAt)}. No agregaría nada.</p></section>` : '', older = S.calc.cut && f.date < S.calc.cut.date;
+  return `<section class="co-card"><h1>Revisá antes de guardar</h1><p class="co-muted">${esc(x.file)} · hoja ${esc(x.sheet)} · zafra ${esc(x.zafra)}</p>
+  <div class="co-kpis"><div class="co-kpi co-kpi--main"><span>Nuevos</span><strong>${num(r.nuevos.length, 0)}</strong><small>${t(r.nuevos.reduce((n, q) => n + q.tons, 0))} t</small></div><div class="co-kpi"><span>Repetidos</span><strong>${num(r.repetidos.length + r.repetidosEnArchivo, 0)}</strong><small>No se duplican</small></div><div class="co-kpi"><span>Modificados</span><strong>${num(r.modificados.length + r.dudosos.length, 0)}</strong><small>${r.dudosos.length ? `${r.dudosos.length} por revisar` : 'Se guarda la versión anterior'}</small></div><div class="co-kpi"><span>Inválidos</span><strong>${num(r.invalidos.length, 0)}</strong><small>No se guardan</small></div></div>
+  ${facts([['Boletos válidos en el archivo', `${num(r.valid, 0)} · ${t(r.tons)} t`], ['Período', r.first ? `${dateTime(r.first)} a ${dateTime(r.last)}` : '—'], ['Sin conciliar', `${num(r.sinConciliar.length, 0)}${r.sinConciliar.length ? ' · se guardan y se revisan después' : ''}`], r.externos.length ? ['Lotes externos', num(r.externos.length, 0)] : null, ['Ausentes', `${num(r.ausentes.length, 0)}${r.ausentes.length ? ' · se conservan, no se anulan' : ''}`],
+    ['Contraste con la tabla dinámica', !x.contrast ? 'El archivo no trae una comparable' : x.contrast.ok ? `Coincide: ${num(x.contrast.tickets, 0)} boletos, ${t(x.contrast.tons)} t` : `No coincide: ${t(x.contrast.tons)} t contra ${t(x.contrast.reportTons)} t del REPORTE. Se usa el REPORTE.`]])}
+  ${detail('Inválidos', r.invalidos.length, grid(['Fila', ...TH, 'Motivo'], few(r.invalidos, m => [String(m.ticket.line), ...ticketRow(m.ticket), esc(m.why)]), {caption: 'Inválidos'}) + more(r.invalidos), true)}${detail('Modificados', r.modificados.length, diffRows(r.modificados), true)}
+  ${detail('Guías repetidas con otra jaula y otra fecha', r.dudosos.length, `<p class="co-small">Puede ser un número de guía reutilizado. No se guardan salvo que lo indiqués.</p>${diffRows(r.dudosos)}`, true)}${detail('Sin conciliar', r.sinConciliar.length, grid(TH, few(r.sinConciliar, ticketRow), {caption: 'Sin conciliar'}) + more(r.sinConciliar))}
+  ${detail('Ausentes en este archivo', r.ausentes.length, `<p class="co-small">Ya estaban cargados y no vienen en este reporte. Puede ser un archivo parcial; ausencia no significa anulación.</p>${grid(TH, few(r.ausentes, ticketRow), {caption: 'Ausentes'})}${more(r.ausentes)}`)}${detail('Nuevos', r.nuevos.length, grid(TH, few(r.nuevos, ticketRow), {caption: 'Nuevos'}) + more(r.nuevos))}</section>${limit}
+  <section class="co-card"><h2>Confirmá la fecha de corte</h2><p class="co-small co-muted">Sugerida por el último ingreso (${dateTime(r.last)}). La regla de más de dos días sin ingresos usa esta fecha, no la de hoy.</p>
+  <form data-form="bascula" data-i="${i}" class="co-list"><label class="co-field">Fecha de corte<input type="date" name="date" required min="${r.lastDay || ''}" data-casur-query value="${esc(f.date || '')}"></label>
+  <label class="co-check"><input type="checkbox" name="incomplete" data-casur-query${f.incomplete ? ' checked' : ''}><span>Ese día está incompleto: el reporte se sacó antes de terminar la jornada</span></label>
+  <label class="co-field">Qué trae el reporte<select name="scope" data-casur-query><option value="completo"${f.scope === 'completo' ? ' selected' : ''}>Todos los lotes hasta la fecha de corte</option><option value="parcial"${f.scope === 'parcial' ? ' selected' : ''}>Solo algunas fincas, fechas o frentes</option></select></label>
+  ${older ? `<p class="co-small">Este corte es anterior al que ya tenés (${date(S.calc.cut.date)}). Se agregan los boletos que falten; ninguno más reciente se reemplaza.</p>` : ''}${r.dudosos.length ? `<label class="co-check"><input type="checkbox" name="doubtful" data-casur-query><span>Guardar también las ${num(r.dudosos.length, 0)} guías con otra jaula y otra fecha</span></label>` : ''}
+  <label class="co-check"><input type="checkbox" name="confirmed" required data-casur-query><span>Confirmo la fecha de corte</span></label>
+  <div class="co-row"><button class="co-btn co-btn--main"${!r.valid || x.same ? ' disabled' : ''}>Guardar reporte</button><button type="button" class="co-btn" data-act="cancelar">Cancelar</button></div></form></section>`;
+}
+function reviewProgram(x, i) {
+  const src = toSource(x, 'nuevo'), next = buildProgram({sources: [...S.data.sources, src], decisions: S.data.decisions, maestro: S.maestro, aforo: S.aforo, zafra: x.zafra}), now = S.calc.program, before = now.totals, after = next.totals, changed = [];
+  for (const [id, l] of next.lots) { const o = now.lots.get(id); if (o?.current?.isDecember && l.current?.tons !== o.current.tons) changed.push([lotName(l), t(o.current.tons), t(l.current?.tons)]); }
+  const L = [...next.lots.values()], dec = L.filter(l => l.inDecember), split = L.filter(l => l.splitFrom), tr = L.filter(l => l.tramos.length), out = L.filter(l => !l.inMaestro && (l.plan || l.inDecember)), same = S.data.sources.find(s => s.sha256 === x.sha256 && !isUndone(now.decisions, s.id));
+  return `<section class="co-card"><h1>Revisá antes de guardar</h1><p class="co-muted">${esc(x.file)} · zafra ${esc(x.zafra || 'sin identificar')}</p>${same ? `<p class="co-small"><b>Este mismo archivo ya se cargó el ${moment(same.loadedAt)}.</b></p>` : ''}
+  ${facts([...Object.entries(x.parts).map(([k, r]) => [PART[k], plural(r.length, 'fila')]), x.parts.maestro ? ['Lotes con diciembre válido', `${num(dec.filter(l => l.dicState === 'valido').length, 0)} de ${num(dec.length, 0)}`] : null, x.parts.maestro ? ['Con cero o sin dato de diciembre', `${num(dec.filter(l => l.dicState !== 'valido').length, 0)} · conservan su último dato con su mes`] : null,
+    ['Plan original', after.plan.lots ? `${num(after.plan.lots, 0)} lotes · ${t(after.plan.tons)} t` : 'Sin cargar'], ['Meta revisada', after.plan.lots ? `${t(after.target.tons)} t${before.plan.lots ? ` (${signed(after.target.tons - before.target.tons)} t)` : ''}` : '—'], ['Aptitud pendiente de confirmar', `${num(after.pending.lots, 0)} lotes · ${t(after.pending.tons)} t`],
+    split.length ? ['Lotes divididos', split.map(l => `${esc(code(l))} (${t(l.dic.area)} ha)`).join(', ')] : null, tr.length ? ['Lotes con dos tramos', tr.map(l => esc(code(l))).join(', ')] : null, ['Fuera del Maestro publicado', num(out.length, 0)]])}
+  ${changed.length ? detail('Estimaciones que cambian', changed.length, grid(['Lote', '#Antes t', '#Ahora t'], changed, {caption: 'Estimaciones que cambian'}), true) : ''}${detail('Avisos del archivo', x.issues.length, `<ul>${x.issues.slice(0, 100).map(q => `<li class="co-small">${esc(q.sheet)}, fila ${q.line}: ${esc(q.text)}</li>`).join('')}</ul>`, true)}
+  <p class="co-small co-muted">El Maestro publicado y sus reportes no se modifican. Los datos de este archivo quedan solo en este equipo.</p>
+  <form data-form="programa" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${same || !x.zafra ? ' disabled' : ''}>Guardar</button><button type="button" class="co-btn" data-act="cancelar">Cancelar</button></form></section>`;
+}
+function reviewPack(x, i) {
+  const m = x.merge, name = id => { const l = S.calc.program.lots.get(id); return l ? lotName(l) : esc(id); };
+  return `<section class="co-card"><h1>Datos del otro equipo</h1><p class="co-muted">${esc(x.pack.device)} · preparado el ${moment(x.pack.createdAt)}</p>${facts([['Archivos nuevos', num(m.missing.sources.length, 0)], ['Cargas de báscula nuevas', num(m.missing.loads.length, 0)], ['Decisiones nuevas', num(m.missing.decisions.length, 0)], ['Datos que solo tiene este equipo', `${num(m.onlyHere, 0)}${m.onlyHere ? ' · se conservan' : ''}`]])}
+  ${m.conflicts.length ? `<h2>Decisiones distintas en los dos equipos</h2><p class="co-small">Queda la más reciente. La otra se conserva en el historial.</p>${grid(['Lote', 'Este equipo', 'Otro equipo', 'Queda'], m.conflicts.map(c => [name(c.target), `${esc(decisionText(c.mine))}<br><span class="co-small co-muted">${moment(c.mine.at)}</span>`, `${esc(decisionText(c.theirs))}<br><span class="co-small co-muted">${moment(c.theirs.at)}</span>`, c.wins === 'mine' ? 'Este equipo' : 'Otro equipo']), {caption: 'Decisiones distintas'})}` : ''}${m.warnings.map(w => `<p class="co-small">${esc(w)}</p>`).join('')}
+  ${m.total ? '' : '<p><b>Este equipo ya tiene todo lo que trae el paquete.</b></p>'}<form data-form="paquete" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${m.total ? '' : ' disabled'}>Unir los datos</button><button type="button" class="co-btn" data-act="cancelar">${m.total ? 'Cancelar' : 'Cerrar'}</button></form>${m.total && m.onlyHere ? '<p class="co-small co-muted">Después de unir, enviá el paquete de vuelta para que el otro equipo quede igual.</p>' : ''}</section>`;
+}
+const review = () => { const x = pending.list[0], rest = pending.list.length - 1; return (x.kind === 'bascula' ? reviewReport(x, 0) : x.kind === 'programa' ? reviewProgram(x, 0) : reviewPack(x, 0)) + (rest ? `<p class="co-muted co-small">${rest === 1 ? 'Queda 1 archivo' : `Quedan ${rest} archivos`} por revisar.</p>` : ''); };
+const toSource = (x, id = uid()) => ({id, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: new Date().toISOString(), device: S.device, start: x.start || null, parts: x.parts});
+
+/** Guarda lo revisado. Una sola transacción por archivo. */
+export async function commit(form) {
+  const x = pending.list[0]; let message;
+  if (x.kind === 'bascula') {
+    const f = Object.fromEntries(new FormData(form)); if (!f.date || !f.confirmed) { toast('Confirmá la fecha de corte.'); return false; }
+    if (f.date < x.review.lastDay) { toast(`El reporte trae ingresos hasta el ${date(x.review.lastDay)}: el corte no puede ser anterior.`, 7000); return false; }
+    if (f.date > civil() && !confirm(`La fecha de corte (${date(f.date)}) es posterior a hoy. ¿Está bien?`)) return false;
+    prepareReport(x); const load = makeLoad({id: uid(), review: x.review, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: new Date().toISOString(), device: S.device, cut: {date: f.date, incomplete: !!f.incomplete, confirmedAt: new Date().toISOString()}, scope: f.scope, includeDoubtful: !!f.doubtful});
+    await save({loads: [load]}); message = `Reporte guardado: ${plural(load.counts.nuevos, 'boleto nuevo', 'boletos nuevos')}.`;
+  } else if (x.kind === 'programa') { await save({sources: [toSource(x)]}); if (x.zafra !== S.zafra && !S.data.loads.length && S.data.sources.length === 1) { S.zafra = x.zafra; await db.setMeta('zafra', x.zafra); } message = 'Archivo guardado.'; }
+  else { x.merge = planMerge(S.data, x.pack.data); await save(x.merge.missing); await markShared(x.pack.data); message = `Datos unidos: ${plural(x.merge.total, 'registro agregado', 'registros agregados')}.`; }
+  pending.list.shift(); if (!pending.list.length) pending = null; else for (const y of pending.list) if (y.kind === 'bascula') prepareReport(y); else if (y.kind === 'paquete') y.merge = planMerge(S.data, y.pack.data);
+  toast(message); return true;
+}
+
+/* ---------- Conciliar ---------- */
+export function conciliar() {
+  const un = [...S.calc.unmatched], known = [...currentDecisions(S.data.decisions).values()].filter(d => d.type === 'alias' && d.value), P = S.calc.program;
+  return `<section class="co-card"><h1>Boletos sin conciliar</h1>${un.length ? '<p class="co-muted">Báscula los identifica con un código que no está en el Maestro ni en el plan. Indicá a qué lote corresponden; el código original se conserva.</p>' : '<p>No hay boletos sin conciliar.</p>'}</section>
+  ${un.map(([raw, list]) => { const [farm, lot] = raw.split('|'), name = list[0].name, same = [...P.lots.values()].filter(l => l.farm === farm || (name && norm(l.name) === norm(name))).sort((a, b) => String(a.lot).localeCompare(String(b.lot), 'es', {numeric: true})); return `<section class="co-card"><h2>${esc(name || 'Sin nombre')} · hacienda ${esc(farm)}, lote ${esc(lot)}</h2><p>${plural(list.length, 'boleto')} · ${t(list.reduce((n, q) => n + q.tons, 0))} t · del ${date(list[0].ts)} al ${date(list.at(-1).ts)}</p><form data-form="alias" data-id="${esc(raw)}" class="co-list"><label class="co-field">Corresponde a<select name="to" data-casur-query required><option value="">Elegí un lote…</option>${same.map(l => `<option value="${esc(l.id)}">${lotName(l)}</option>`).join('')}</select></label>${same.length ? '' : '<p class="co-small co-muted">Esa hacienda no existe en los datos cargados. Si es de otro ingenio o de intercambio, marcala como externa.</p>'}<div class="co-row"><button class="co-btn co-btn--main"${same.length ? '' : ' disabled'}>Conciliar</button><button type="button" class="co-btn" data-act="externo" data-id="${esc(raw)}">Es un lote externo</button></div></form></section>`; }).join('')}
+  ${known.length ? `<section class="co-card"><h2>Ya conciliados</h2>${grid(['Código de báscula', 'Corresponde a', ''], known.map(d => [esc(d.target.replace('|', '-')), d.value === '@externo' ? 'Lote externo' : lotName(P.lots.get(d.value) || {lot: d.value}), `<button class="co-link" data-act="quitar-alias" data-id="${esc(d.target)}">Deshacer</button>`]), {caption: 'Códigos conciliados'})}</section>` : ''}`;
+}
+
+/* ---------- Datos: respaldo y paso entre equipos ---------- */
+export async function datos() {
+  if (pending) return review();
+  const backup = await sharing(), est = await navigator.storage?.estimate?.().catch(() => null), persisted = await navigator.storage?.persisted?.().catch(() => false), share = !!navigator.canShare?.({files: [new File(['x'], 'x.txt', {type: 'text/plain'})]});
+  return `<section class="co-card"><h1>Pasar datos al otro equipo</h1><ol style="margin:0;padding-left:20px" class="co-list"><li>${share ? 'Tocá «Enviar al otro equipo» y mandate el archivo por WhatsApp, correo o Drive.' : 'Guardá el archivo y mandátelo por WhatsApp, correo o Drive.'}</li><li>En el otro equipo abrí Cosecha, entrá a «Equipos» y elegí el archivo.</li><li>Revisá qué se agrega y tocá «Unir los datos».</li></ol>
+  <div class="co-row">${share ? '<button class="co-btn co-btn--main" data-act="enviar">Enviar al otro equipo</button>' : ''}<button class="co-btn${share ? '' : ' co-btn--main'}" data-act="respaldar">Guardar respaldo en este equipo</button></div>
+  <p class="co-small co-muted">Unir solo agrega: nunca borra ni duplica, aunque repitás el archivo. Trae datos de producción y no va cifrado: compartilo solo con vos.</p></section>
+  <section class="co-card"><h2>Recibir del otro equipo o recuperar un respaldo</h2>${picker('Elegir el paquete', 'El archivo termina en .txt')}</section>
+  <section class="co-card"><h2>Este equipo</h2>${facts([['Nombre', esc(S.device)], ['Último respaldo o envío', backup.at ? moment(backup.at) : 'Nunca'], ['Cambios sin respaldo ni enviar', num(backup.pending, 0)], ['Archivos, cargas y decisiones', `${S.data.sources.length}, ${S.data.loads.length} y ${S.data.decisions.length}`], ['Espacio de la app', est?.usage ? `${num(est.usage / 1048576, 0)} MB` : '—'], ['Protección del navegador', persisted ? 'Activa' : 'El navegador podría borrar datos si falta espacio: guardá respaldos']])}${seasonPicker()}</section>`;
+}
+export async function makePackage() {
+  const at = new Date().toISOString(), text = await pack(S.data, {createdAt: at, device: S.device}), hm = moment(at).slice(-5).replace(':', '');
+  return {name: `Cosecha_${S.zafra.replace('/', '-')}_${date(civil(at))}_${hm}.txt`, text, at, data: S.data};
+}
+export async function deliver(p, how) {
+  if (how === 'enviar') { try { await navigator.share({files: [new File([p.text], p.name, {type: 'text/plain'})], title: p.name}); } catch (e) { if (e.name === 'AbortError') return false; download(p.name, p.text); toast('No se pudo compartir; el archivo quedó en Descargas.', 7000); } }
+  else { download(p.name, p.text); toast(`Respaldo guardado: ${p.name}`, 6000); }
+  await markShared(p.data, p.at); return true;
+}
+export {FIELDS};

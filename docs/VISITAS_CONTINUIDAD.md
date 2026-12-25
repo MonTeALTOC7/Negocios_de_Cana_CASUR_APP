@@ -10,10 +10,10 @@ Actualizado: 25-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.14.0 · Visitas 1.21.0** (PR #96, `main` `422b000`, 24-Dic-2026).
-**Candidata: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)**, sin publicar: `docs/VISITAS_UX06_1_22.md`. Requiere autorización.
+**Publicado: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)** (PR #100, `main` `d170e2d`, 25-Dic-2026): `docs/VISITAS_UX06_1_22.md`.
+**En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0**, sin publicar: `docs/COSECHA_1_0.md`. Visitas no cambia. Requiere autorización.
 
-Los cambios posteriores de `main` son solo de documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
+Entre 1.14.0 y 1.15.0, `main` recibió solo documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
 (`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
 
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
@@ -32,11 +32,11 @@ La etapa UX05 está publicada, salvo lo que se indica:
 | F6 | Del plan original: sus informes salieron en F5 y el almacenamiento en F7. El pulido visual pasó a UX06 | Ver UX06 |
 | F7 | Panel de almacenamiento, solo consulta | Publicada |
 | F7, liberar espacio | Quitar archivos del teléfono o de la nube | No desarrollado ni autorizado |
-| UX06 | Visor, etiquetas y mapa; expediente del productor; asunto por foto; copia de 500 KB; tema oscuro | Candidata |
+| UX06 | Visor, etiquetas y mapa; expediente del productor; asunto por foto; copia de 500 KB; tema oscuro | Publicada |
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `422b000`: App Maestra 1.14.0 · Visitas 1.21.0, publicada el 24-Dic-2026 |
+| Producción (PWA) | `main` `d170e2d`: App Maestra 1.15.0 · Visitas 1.22.0, publicada el 25-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -114,7 +114,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
   - `tools/bateria-visitas.py`: las corre todas, con la compatibilidad entre versiones, las unitarias y el backend. El catálogo
     `tools/bateria-visitas.json` dice cuántas comprobaciones tiene que ejecutar cada una.
   - `tools/visitas-demo.cjs`: datos ficticios para pruebas y capturas; oculta los nombres del Maestro. `tools/capturas-visitas.cjs`: capturas.
-  - `tools/qa-modulos-actualizacion.cjs`: actualización real con los nueve módulos, en local o sobre el sitio publicado.
+  - `tools/qa-modulos-actualizacion.cjs`: actualización real con todos los módulos, en local o sobre el sitio publicado.
   - `tools/verificar-publicacion.py`: archivos publicados frente a `main`.
   - `tools/activar-f4.mjs` y `tools/f4-inventario.sql`: inventario y activación de F4.
 
@@ -189,7 +189,7 @@ El backend, también en PostgreSQL 17 si se cambia algo de `infra/` (Supabase QA
 PG_VERSION=17 npm test --prefix infra/visitas
 ```
 
-Actualización desde la versión publicada, con los nueve módulos. Cada carpeta es una copia extraída con `git archive`:
+Actualización desde la versión publicada, con todos los módulos. Cada carpeta es una copia extraída con `git archive`:
 
 ```bash
 node tools/qa-modulos-actualizacion.cjs /tmp/qa/modulos CARPETA_ANTERIOR CARPETA_NUEVA
@@ -212,7 +212,10 @@ bash tools/release-gate-local.sh origin/main
 
 | Pendiente | Qué falta | Autorización |
 |---|---|---|
-| **Publicar 1.22.0 (UX06)** | Autorización de la PR y su commit | Sí |
+| **Publicar 1.16.0 (Cosecha)** | Autorización de la PR y su commit | Sí |
+| Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`; falta medir el espacio libre del proyecto | Sí, en cada paso |
+| Informes de cosecha (fase 3) | No desarrollados. Los informes del Maestro siguen con el dato publicado de octubre | Sí |
+| De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |
 | Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
@@ -246,7 +249,7 @@ sistema vacío no está automatizada. Las pruebas no salen a internet: no compru
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
-| 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0. **Candidata** | `docs/VISITAS_UX06_1_22.md` |
+| 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0, PR #100, `main` `d170e2d` | `docs/VISITAS_UX06_1_22.md` |
 | 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
 | 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |
 | 1.19.0 · F4.1 y F4.2 | Subida selectiva, apagada; arranque colgado corregido. App 1.12.0, PR #94, `main` `62b142c` | `docs/VISITAS_UX05_1_19.md` |

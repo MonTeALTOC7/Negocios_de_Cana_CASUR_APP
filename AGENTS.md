@@ -1,6 +1,6 @@
 # Instrucciones para agentes (Claude Code, Codex)
 
-App Maestra CASUR: PWA en JavaScript sin compilación, con nueve módulos. **GitHub Pages publica `main`: fusionar es publicar.**
+App Maestra CASUR: PWA en JavaScript sin compilación, con diez módulos. **GitHub Pages publica `main`: fusionar es publicar.**
 La usan personas con datos reales en sus teléfonos.
 
 **Antes de tocar nada, leé `docs/VISITAS_CONTINUIDAD.md`**: § 1 dice qué está publicado y § 6 qué falta y qué necesita autorización.
@@ -54,7 +54,7 @@ resultados se informan separados: aprobadas, fallidas, no ejecutadas y no aplica
 2. Dejar esperando la prueba sobre el sitio real: `node tools/qa-modulos-actualizacion.cjs SALIDA --sitio URL SENAL`.
 3. Fusionar (squash) indicando el `sha` autorizado. Esperar a que termine el despliegue de Pages.
 4. `python3 tools/verificar-publicacion.py`: todos los archivos idénticos a `main`.
-5. Crear el archivo SENAL: la prueba acepta la actualización y revisa los nueve módulos, con y sin conexión.
+5. Crear el archivo SENAL: la prueba acepta la actualización y revisa todos los módulos, con y sin conexión.
 6. Si está autorizada la lectura, comparar la huella de los registros del servidor de antes y después.
 7. Actualizar la continuidad e informar versión, commits, pruebas e integridad. Ese cambio va en otra PR, con su propia autorización.
 

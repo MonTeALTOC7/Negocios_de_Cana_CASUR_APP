@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {recognize, excelDate, number} from '../modules/cosecha/js/excel.js';
+import {buildProgram, resolveLot, weekText, estimateState} from '../core/harvest/program.js';
+import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
+import {num, date, zafraOf, daysBetween} from '../core/harvest/format.js';
+import * as F from './cosecha-sinteticos.mjs';
+
+const maestro = maestroReader(buildMaestroView(F.cronologico())).list(), aforo = {date: '2026-10-25'};
+const src = (id, sheets, loadedAt = '2026-12-25T10:00:00Z') => { const g = recognize(sheets); return {id, zafra: g.zafra, fileName: id + '.xlsx', loadedAt, start: g.start, parts: g.parts}; };
+const both = () => [src('op', F.operativo()), src('plan', F.plan())];
+const build = (decisions = [], sources = both()) => buildProgram({sources, decisions, maestro, aforo, zafra: '26/27'});
+const dec = (type, target, value, at = '2026-12-25T12:00:00Z', data = null) => ({id: at + type + target, type, target, value, data, at, device: 'Prueba'});
+const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ''} ${a} ≠ ${b}`);
+
+test('los archivos se reconocen por su contenido, con zafra e inicio de zafra', () => {
+  const op = recognize(F.operativo()), pl = recognize(F.plan());
+  assert.deepEqual([op.kind, op.zafra, op.start, op.parts.maestro.length, op.parts.logistica.length], ['programa', '26/27', '2026-12-21', 10, 10]);
+  assert.deepEqual([pl.kind, pl.zafra, Object.keys(pl.parts).join()], ['programa', '26/27', 'plan,montelimar']);
+  assert.equal(recognize([{name: 'Otra', rows: [['a', 'b']]}]).kind, null);
+});
+test('cero, faltante y guion no son lo mismo', () => {
+  assert.equal(number(0), 0); assert.equal(number('-'), null); assert.equal(number(''), null); assert.equal(number('1,234.5'), 1234.5); assert.equal(num(null), '—'); assert.equal(num(0), '0.00');
+  assert.equal(estimateState({tch: 0}, 'Molienda'), 'cero'); assert.equal(estimateState({tch: 0}, 'Sin Caña'), 'sin-estimacion'); assert.equal(estimateState({tch: null}, 'Molienda'), 'falta'); assert.equal(estimateState(null), 'falta');
+  const p = build(), z = p.lots.get('803|01'); assert.equal(z.current.tch, 0); assert.equal(z.current.zero, true); assert.equal(z.current.isDecember, true);
+});
+test('diciembre es la estimación vigente y octubre y el plan se conservan', () => {
+  const l = build().lots.get('801|01');
+  assert.deepEqual([l.current.month, l.current.tch, l.current.tons], ['dic', 50, 500]); assert.equal(l.oct.tch, 60); assert.equal(l.plan.tch, 65); assert.equal(l.plan.tons, 650);
+});
+test('sin diciembre se muestra el último dato con su mes y su fuente, nunca como diciembre', () => {
+  const p = build(), o = p.lots.get('802|04'), a = p.lots.get('803|05');
+  assert.deepEqual([o.current.monthLabel, o.current.isDecember, o.current.tch, o.classification], ['octubre', false, 40, 'Sin Caña']);
+  assert.deepEqual([a.current.month, a.current.isDecember, a.current.tch, a.current.source], ['aforo', false, 70, 'Maestro publicado']); assert.match(a.current.monthLabel, /25-Oct-2026/);
+});
+test('09 y 09A son lotes distintos aunque la columna Ste diga 09; la división se deduce solo si las áreas cierran', () => {
+  const p = build(), a = p.lots.get('801|09'), b = p.lots.get('801|09A');
+  assert.equal(a.current.area, 6); assert.equal(b.current.area, 3); assert.equal(b.splitFrom, '801|09'); assert.deepEqual(a.splitTo, ['801|09A']); assert.equal(b.splitArea, 9); assert.equal(b.plan, null); assert.equal(a.plan.area, 9);
+  const other = F.LOTS.map(r => r[2] === '80109A' ? [...r.slice(0, 5), 3.5, ...r.slice(6)] : r); assert.equal(build([], [src('op', F.operativo(other)), src('plan', F.plan())]).lots.get('801|09A').splitFrom, null);
+});
+test('la semana es el dato principal cuando la fecha es el punto medio', () => {
+  const p = build(), l = p.lots.get('801|01'); assert.equal(l.week.midpoint, true); assert.deepEqual([l.week.from, l.week.to], ['2026-12-21', '2026-12-27']); assert.equal(weekText(l.week), 'Semana 1');
+  assert.equal(weekText(p.lots.get('803|10').week), '19-Ene-2027'); assert.equal(weekText(null), 'Sin semana programada');
+  assert.equal(build([], [src('plan', F.plan())]).start, '2026-12-21', 'sin la logística, el inicio se deduce del plan');
+});
+test('los dos tramos se conservan y el área repetida se corrige sin tocar el dato oficial', () => {
+  const l = build().lots.get('802|01'); assert.equal(l.tramos.length, 2); assert.deepEqual(l.tramos.map(t => t.inPlan), [true, false]);
+  near(l.tramos.reduce((n, t) => n + t.area, 0), 12.37, 'suma exacta, sin redondear cada tramo'); assert.equal(l.tramos[1].areaDerived, true); near(l.tramos[1].areaInFile, 9.91499999998); assert.equal(l.plan.area, 9.91); assert.equal(l.current.tons, 618.5);
+});
+test('los no aptos quedan pendientes, fuera de la meta y dentro del plan original', () => {
+  const p = build(), T = p.totals; assert.deepEqual(T.pending.ids.sort(), ['802|02', '802|03']); assert.equal(T.pending.tons, 440); assert.equal(T.pending.area, 10); assert.equal(T.plan.lots, 10); near(T.plan.tons, 6226.9);
+  assert.equal(p.lots.get('802|02').target, null);
+});
+test('cada diferencia entre plan y meta está explicada y la suma cierra', () => {
+  const p = build(), T = p.totals, direct = [...p.lots.values()].reduce((n, l) => n + (l.target?.tons || 0), 0) + p.lots.get('801|09A').dic.tons; near(T.target.tons, direct); near(T.steps.reduce((n, s) => n + s.tons, 0), T.target.tons);
+  const s = Object.fromEntries(T.steps.map(x => [x.key, x.tons])); near(s.tramos, 147.3); near(s.division, 120); near(s.pendiente, -440); assert.equal(T.montelimar.tons, 400);
+  assert.equal(p.lots.get('803|05').target.basis, 'plan'); assert.equal(p.lots.get('803|05').target.tons, 720);
+});
+test('la aptitud se confirma lote por lote y se puede volver a pendiente', () => {
+  const a = build([dec('aptitud', '802|02', 'incluir')]); assert.equal(a.lots.get('802|02').aptitude, 'incluida'); assert.equal(a.lots.get('802|02').target.tons, 252); assert.equal(a.totals.pending.lots, 1);
+  const b = build([dec('aptitud', '802|02', 'incluir'), dec('aptitud', '802|02', 'excluir', '2026-12-25T13:00:00Z')]); assert.equal(b.lots.get('802|02').aptitude, 'excluida'); assert.equal(b.totals.steps.find(s => s.key === 'excluida').tons, -252); near(b.totals.plan.tons, 6226.9);
+  assert.equal(build([dec('aptitud', '802|02', 'incluir'), dec('aptitud', '802|02', null, '2026-12-25T13:00:00Z')]).lots.get('802|02').aptitude, 'pendiente');
+});
+test('el archivo más nuevo manda por parte y deshacer devuelve el anterior', () => {
+  const later = src('op2', F.operativo(F.LOTS.map(r => r[2] === 80101 ? [...r.slice(0, 6), 55, ...r.slice(7)] : r)), '2026-12-26T10:00:00Z'), list = [...both(), later];
+  assert.equal(build([], list).lots.get('801|01').current.tch, 55); assert.equal(build([], list).lots.get('801|01').plan.tch, 65);
+  assert.equal(build([dec('deshacer', 'op2', true)], list).lots.get('801|01').current.tch, 50); assert.equal(build([], [...list].reverse()).lots.get('801|01').current.tch, 55);
+});
+test('los lotes de báscula se resuelven por hacienda y lote; un código desconocido no se adivina', () => {
+  const p = build(); assert.equal(resolveLot(p, '0801', '1').id, '801|01'); assert.equal(resolveLot(p, '801', '09A').id, '801|09A'); assert.deepEqual([resolveLot(p, '880', '01').id, resolveLot(p, '880', '01').known], ['?|88001', true]);
+  assert.equal(resolveLot(p, '999', '07').known, false); assert.equal(resolveLot(build([dec('alias', '999|07', '801|02')]), '999', '07').id, '801|02'); assert.equal(resolveLot(build([dec('alias', '999|07', '@externo')]), '999', '07').external, true);
+});
+test('sin archivos privados el programa queda vacío y el Maestro intacto', () => {
+  const p = buildProgram({maestro, aforo}); assert.equal(p.totals.plan.lots, 0); assert.equal(p.lots.size, maestro.length); assert.ok([...p.lots.values()].every(l => !l.current || !l.current.isDecember));
+});
+test('fechas civiles, sin zona horaria', () => {
+  assert.equal(excelDate(46380.8521, true), '2026-12-24T20:27'); assert.equal(excelDate('24/12/2026 6:05', true), '2026-12-24T06:05'); assert.equal(excelDate('2026-12-24'), '2026-12-24'); assert.equal(excelDate(0), null); assert.equal(excelDate('31/31/2026'), null);
+  assert.equal(date('2026-12-24'), '24-Dic-2026'); assert.equal(zafraOf('2026-12-19'), '26/27'); assert.equal(zafraOf('2027-05-01'), '26/27'); assert.equal(zafraOf('2027-11-02'), '27/28'); assert.equal(daysBetween('2026-12-30', '2027-01-02'), 3);
+});

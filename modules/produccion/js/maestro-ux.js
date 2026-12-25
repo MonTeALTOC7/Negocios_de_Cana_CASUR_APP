@@ -1280,7 +1280,7 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   function strip(at, side) {
     if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
     if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    const t = text() + (pending() ? '. Las cifras publicadas y los informes todavía no incluyen tu diciembre de Cosecha.' : ''); if (n.textContent !== t) n.textContent = t; n.toggleAttribute('data-pending', pending());
+    const t = text(); if (n.textContent !== t) n.textContent = t; n.toggleAttribute('data-pending', pending());
   }
   const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend'); };
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));

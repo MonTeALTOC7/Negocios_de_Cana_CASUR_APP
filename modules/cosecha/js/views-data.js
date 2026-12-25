@@ -1,22 +1,22 @@
 /* Cargar archivos (con revisión previa), conciliar códigos, respaldo y transferencia entre equipos. */
 import {esc, num, signed, date, dateTime, moment, plural, civil} from '../../../core/harvest/format.js';
-import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm} from '../../../core/harvest/program.js';
+import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm, sumReference} from '../../../core/harvest/program.js';
 import {workbookSheets} from '../../../core/imports/workbook-reader.js';
 import {recognize} from './excel.js';
 import {reviewFile, contrastPivot, makeLoad, foldTickets, changes, holds, FIELDS} from './tickets.js';
 import {pack, unpack, planMerge, joined, sha256} from './package.js';
 import {S, uid, save, decision, markShared, sharing, recompute, calculate, stamp, db} from './state.js';
-import {$, grid, facts, toast, busy, download} from './ui.js';
+import {$, grid, facts, toast, busy, download, seg, THEMES, theme, ICON} from './ui.js';
 import {code, lotName, decisionText, seasonPicker} from './views.js';
 
-const PART = {maestro: 'Estimación de diciembre y octubre', logistica: 'Programación logística', plan: 'Plan de cosecha', montelimar: 'Programa de Montelimar'};
+const PART = {maestro: 'Estimación de diciembre y octubre', logistica: 'Programación logística', plan: 'Plan oficial', montelimar: 'Programa de Montelimar'};
 const t = v => num(v);
 let pending = null;      // lo revisado y todavía sin guardar
 export const hasPending = () => !!pending;
 export const dropPending = () => { pending = null; };
 
 let xlsx = null;
-const loadXlsx = () => xlsx ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/xlsx.bundle.js', import.meta.url).href; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsx = null; no(Error('No se pudo abrir el lector de Excel.')); }; document.head.append(s); });
+export const loadXlsx = () => xlsx ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('../vendor/xlsx.bundle.js', import.meta.url).href; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsx = null; no(Error('No se pudo abrir el lector de Excel.')); }; document.head.append(s); });
 
 export async function readFile(file) {
   const bytes = await file.arrayBuffer(), head = new Uint8Array(bytes.slice(0, 1))[0];
@@ -74,7 +74,7 @@ const picker = (label = 'Elegir archivos', note = 'Excel del plan, de diciembre 
 export function cargar() {
   if (pending) return review();
   const map = S.calc.program.decisions, parts = activeParts(S.data.sources, map, S.zafra), used = new Set(Object.values(parts).map(p => p.source.id)), hist = [...S.data.sources.map(s => ({...s, k: 's'})), ...S.data.loads.map(l => ({...l, k: 'l'}))].sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1), lastLoad = S.data.loads.filter(l => !isUndone(map, l.id)).sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1)[0];
-  return `<section class="co-card"><h1>Cargar archivos</h1>${picker()}<p class="co-small co-muted">Antes de guardar vas a ver qué cambia. Nada sale de este equipo.</p></section>
+  return `<section class="co-card"><h1>Cargar archivos</h1>${picker()}<p class="co-small co-muted">Vas a ver qué cambia antes de guardar.</p></section>
   <section class="co-card"><h2>Archivos en uso</h2>${facts([...Object.entries(PART).map(([k, label]) => [label, parts[k] ? `${esc(parts[k].source.fileName)}<br><span class="co-small co-muted">${plural(parts[k].rows.length, 'fila')} · cargado el ${moment(parts[k].source.loadedAt)}</span>` : '<span class="co-muted">Sin cargar</span>']), ['Báscula', S.calc.cut ? `Al ${date(S.calc.cut.date)}<br><span class="co-small co-muted">${plural(S.calc.tickets.size, 'boleto')}</span>` : '<span class="co-muted">Sin cargar</span>']])}</section>
   <section class="co-card"><h2>Historial de cargas</h2>${hist.length ? `<div class="co-list">${hist.map(h => { const undone = isUndone(map, h.id), again = undone && h.zafra === S.zafra && !replaced(h), can = !undone && (h.k === 's' ? used.has(h.id) : h.id === lastLoad?.id); return `<article class="co-item"><div class="co-item__top"><b>${esc(h.fileName)}</b>${undone ? '<span class="co-tag">Deshecha</span>' : ''}</div><p class="co-small co-muted">${moment(h.loadedAt)} · ${esc(h.device)} · zafra ${esc(h.zafra)}</p><p class="co-small">${h.k === 's' ? Object.entries(h.parts).map(([k, r]) => `${PART[k]}: ${num(r.length, 0)}`).join(' · ') : `Corte ${date(h.cut.date)}${h.cut.incomplete ? ' (día incompleto)' : ''} · ${h.scope === 'parcial' ? 'parcial' : 'completo'} · ${num(h.counts.nuevos, 0)} nuevos, ${num(h.counts.repetidos, 0)} repetidos, ${num(h.counts.modificados, 0)} modificados, ${num(h.counts.invalidos, 0)} inválidos, ${num(h.counts.ausentes, 0)} ausentes`}</p>${can ? `<div><button class="co-btn" data-act="deshacer" data-id="${esc(h.id)}">Deshacer esta carga</button></div>` : again ? `<div><button class="co-btn" data-act="reusar" data-id="${esc(h.id)}">Volver a usar esta carga</button></div>` : ''}</article>`; }).join('')}</div>` : '<p class="co-muted">Todavía no hay cargas.</p>'}</section>`;
 }
@@ -106,10 +106,9 @@ function reviewProgram(x, i) {
   const L = [...next.lots.values()], dec = L.filter(l => l.inDecember), split = L.filter(l => l.splitFrom), tr = L.filter(l => l.tramos.length), out = L.filter(l => !l.inMaestro && (l.plan || l.inDecember)), same = S.data.sources.find(s => s.sha256 === x.sha256 && !isUndone(now.decisions, s.id)), used = activeParts(S.data.sources, now.decisions, x.zafra), inUse = !!same && Object.keys(x.parts).every(k => used[k]?.source.sha256 === x.sha256);
   return `<section class="co-card"><h1>Revisá antes de guardar</h1><p class="co-muted">${esc(x.file)} · zafra ${esc(x.zafra || 'sin identificar')}</p>${same ? `<p class="co-small"><b>Este mismo archivo ya se cargó el ${moment(same.loadedAt)}${inUse ? ' y está en uso: no agregaría nada.' : ', pero hoy manda otro más nuevo. Si lo guardás, vuelve a usarse este.'}</b></p>` : ''}
   ${facts([...Object.entries(x.parts).map(([k, r]) => [PART[k], plural(r.length, 'fila')]), x.parts.maestro ? ['Lotes con diciembre válido', `${num(dec.filter(l => l.dicState === 'valido').length, 0)} de ${num(dec.length, 0)}`] : null, x.parts.maestro ? ['Con cero o sin dato de diciembre', `${num(dec.filter(l => l.dicState !== 'valido').length, 0)} · conservan su último dato con su mes`] : null,
-    ['Plan original', after.plan.lots ? `${num(after.plan.lots, 0)} lotes · ${t(after.plan.tons)} t` : 'Sin cargar'], ['Meta revisada', after.plan.lots ? `${t(after.target.tons)} t${before.plan.lots ? ` (${signed(after.target.tons - before.target.tons)} t)` : ''}` : '—'], ['Aptitud pendiente de confirmar', `${num(after.pending.lots, 0)} lotes · ${t(after.pending.tons)} t`],
+    ['Plan oficial', after.plan.lots ? `${num(after.plan.lots, 0)} lotes · ${t(after.plan.tons)} t` : 'Sin cargar'], ['Diciembre', x.parts.maestro || used.maestro ? `${t(sumReference([...next.lots.values()], 'dic').tons)} t` : 'Sin cargar'], ['Aptitud pendiente de confirmar', `${num(after.pending.lots, 0)} lotes · ${t(after.pending.tons)} t`],
     split.length ? ['Lotes divididos', split.map(l => `${esc(code(l))} (${t(l.dic.area)} ha)`).join(', ')] : null, tr.length ? ['Lotes con dos tramos', tr.map(l => esc(code(l))).join(', ')] : null, ['Fuera del Maestro publicado', num(out.length, 0)]])}
   ${changed.length ? detail('Estimaciones que cambian', changed.length, grid(['Lote', '#Antes t', '#Ahora t'], changed, {caption: 'Estimaciones que cambian'}), true) : ''}${detail('Avisos del archivo', x.issues.length, `<ul>${x.issues.slice(0, 100).map(q => `<li class="co-small">${esc(q.sheet)}, fila ${q.line}: ${esc(q.text)}</li>`).join('')}</ul>`, true)}
-  <p class="co-small co-muted">El Maestro publicado y sus reportes no se modifican. Los datos de este archivo quedan solo en este equipo.</p>
   <form data-form="programa" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${inUse || !x.zafra ? ' disabled' : ''}>Guardar</button>${cancelar()}</form></section>`;
 }
 const m0 = x => new Set([...x.merge.missing.loads, ...x.merge.missing.sources].map(r => r.id));
@@ -148,9 +147,11 @@ export function conciliar() {
 export async function datos() {
   if (pending) return review();
   const backup = await sharing(), est = await navigator.storage?.estimate?.().catch(() => null), persisted = await navigator.storage?.persisted?.().catch(() => false), share = !!navigator.canShare?.({files: [new File(['x'], 'x.txt', {type: 'text/plain'})]});
-  return `<section class="co-card"><h1>Pasar datos al otro equipo</h1><ol style="margin:0;padding-left:20px" class="co-list"><li>${share ? 'Tocá «Enviar al otro equipo» y mandate el archivo por WhatsApp, correo o Drive.' : 'Guardá el archivo y mandátelo por WhatsApp, correo o Drive.'}</li><li>En el otro equipo abrí Cosecha, entrá a «Equipos» y elegí el archivo.</li><li>Revisá qué se agrega y tocá «Unir los datos».</li></ol>
+  return `<section class="co-card"><nav class="co-todo" aria-label="Datos"><a href="#/fuentes"><span>Conciliación de fuentes</span>${ICON.ir}</a><a href="#/conciliar"><span>Códigos de báscula</span>${ICON.ir}</a><a href="#/cargar"><span>Archivos e historial de cargas</span>${ICON.ir}</a></nav></section>
+  <section class="co-card"><h2>Pantalla</h2>${seg('tema', THEMES, theme(), 'Tema de la pantalla')}</section>
+  <section class="co-card"><h1>Pasar datos al otro equipo</h1><ol style="margin:0;padding-left:20px" class="co-list"><li>${share ? 'Tocá «Enviar al otro equipo» y mandate el archivo por WhatsApp, correo o Drive.' : 'Guardá el archivo y mandátelo por WhatsApp, correo o Drive.'}</li><li>En el otro equipo abrí Cosecha, entrá a «Datos» y elegí el archivo.</li><li>Revisá qué se agrega y tocá «Unir los datos».</li></ol>
   <div class="co-row">${share ? '<button class="co-btn co-btn--main" data-act="enviar">Enviar al otro equipo</button>' : ''}<button class="co-btn${share ? '' : ' co-btn--main'}" data-act="respaldar">Guardar respaldo en este equipo</button></div>
-  <p class="co-small co-muted">Unir solo agrega: nunca borra ni duplica, aunque repitás el archivo. Trae datos de producción y no va cifrado: compartilo solo con vos.</p></section>
+  <p class="co-small co-muted">Unir nunca borra ni duplica. El archivo no va cifrado: mandátelo solo a vos.</p></section>
   <section class="co-card"><h2>Recibir del otro equipo o recuperar un respaldo</h2>${picker('Elegir el paquete', 'El archivo termina en .txt')}</section>
   <section class="co-card"><h2>Este equipo</h2>${facts([['Nombre', esc(S.device)], ['Último respaldo o envío', backup.at ? moment(backup.at) : 'Nunca'], ['Cambios sin respaldo ni enviar', num(backup.pending, 0)], ['Archivos, cargas y decisiones', `${S.data.sources.length}, ${S.data.loads.length} y ${S.data.decisions.length}`], ['Espacio de la app', est?.usage ? `${num(est.usage / 1048576, 0)} MB` : '—'], ['Protección del navegador', persisted ? 'Activa' : 'El navegador podría borrar datos si falta espacio: guardá respaldos']])}${seasonPicker()}</section>`;
 }

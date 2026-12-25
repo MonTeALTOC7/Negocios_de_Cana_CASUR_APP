@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides, holds} from '../modules/cosecha/js/tickets.js';
-import {compute, suggest, blockStatus, byDay} from '../modules/cosecha/js/metrics.js';
+import {compute, suggest, blockStatus, byDay, versus, groupRows, areaProgress} from '../modules/cosecha/js/metrics.js';
 import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
 import {currentDecisions, resolveLot} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
@@ -145,7 +145,7 @@ test('TCH del bloque: exige el área de todo lote cuya caña está en esas tonel
 });
 test('con cargas mezcladas no hay avance, diferencia ni cierre por lote', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 60], [2, '2026-12-20', '08:00', '801', '02', 'JC1', 9]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02', '801|09'], mixed: true})]);
-  for (const id of ['801|01', '801|02', '801|09']) { const r = s.rows.get(id); assert.deepEqual([r.share, r.diff, r.planShare, r.state], [null, null, null, 'cosecha'], id); assert.match(r.suggestion.reason, /bloque «M»/); }
+  for (const id of ['801|01', '801|02', '801|09']) { const r = s.rows.get(id); assert.deepEqual([r.share, r.diff, versus([r], 'oficial').share, versus([r], 'dic').share, r.state], [null, null, null, null, 'cosecha'], id); assert.match(r.suggestion.reason, /bloque «M»/); }
   const b = blockStatus(['801|01', '801|02', '801|09'].map(i => s.rows.get(i))); assert.equal(b.tons, 69); assert.ok(b.share > 0); assert.equal(blockStatus([s.rows.get('801|01')]).share, null, 'falta parte del bloque');
 });
 test('la caña de lotes sin estimación no infla el avance', () => {
@@ -167,7 +167,7 @@ test('paquete: un registro con otra forma se rechaza entero, también si trae c�
 });
 const T9 = [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 400]];
 test('división pendiente de conciliar: ni avance ni diferencia para un solo lote', () => {
-  const s = state([load('a', T9, '2026-12-24')]), a = s.rows.get('801|09'), b = s.rows.get('801|09A'); assert.deepEqual([a.share, a.diff, a.planShare, b.share], [null, null, null, null]);
+  const s = state([load('a', T9, '2026-12-24')]), a = s.rows.get('801|09'), b = s.rows.get('801|09A'); assert.deepEqual([a.share, a.diff, versus([a], 'oficial').share, versus([a], 'dic').share, b.share, versus([b], 'dic').share], [null, null, null, null, null, null]);
   assert.match(b.suggestion.reason, /solo registra el lote 09/); const one = blockStatus([a]); assert.deepEqual([one.share, one.diff], [null, null]); assert.match(one.partial, /división/); const both = blockStatus([a, b]); assert.equal(both.partial, ''); assert.ok(Math.abs(both.share - 400 / 450) < 1e-9);
 });
 test('bloque con cargas mezcladas: un solo corte, un solo último ingreso y un solo estado', () => {
@@ -213,9 +213,29 @@ test('avance: Montelimar, no aptos y aptitud pendiente sin ingresos no cuentan c
   const entered = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120]], '2026-12-24')]); assert.equal(blockStatus([entered.rows.get('802|02')]).share, .5, 'si trajo caña, cuenta');
   const dry = blockStatus(['803|02A', '802|04'].map(i => s.rows.get(i))); assert.deepEqual([dry.share, dry.diff, dry.away], [1, 0, {lots: 1, tons: 200}], '«Sin Caña» fuera del plan tampoco es un faltante');
 });
-test('comparación con el plan: todos los tramos, y nunca contra uno solo de dos lotes divididos', () => {
-  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09');
-  assert.ok(Math.abs(t.planned - 742.2) < 1e-6); assert.ok(Math.abs(t.planShare - 618.5 / 742.2) < 1e-9); assert.deepEqual([d.share, d.planShare, d.divided], [1, null, true]);
+test('cumplimiento oficial: contra las toneladas del plan tal como vinieron, y nunca contra uno solo de dos lotes divididos', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09'), e = s.rows.get('801|09A');
+  const o = versus([t], 'oficial'); assert.equal(o.tons, 594.9, 'el tramo que falta en el plan no cambia el dato oficial'); assert.ok(Math.abs(o.share - 618.5 / 594.9) < 1e-9); assert.equal(o.tch, 60); assert.equal(versus([t], 'dic').tons, 618.5);
+  assert.deepEqual([d.share, versus([d], 'oficial').share, versus([d], 'oficial').tons], [1, null, 558]); assert.equal(versus([e], 'oficial').tons, null);
+  const both = versus([d, e], 'oficial'); assert.equal(both.tons, 558); assert.ok(Math.abs(both.share - 342 / 558) < 1e-9, 'los dos juntos sí se comparan con su renglón'); assert.ok(Math.abs(versus([d, e], 'dic').share - 342 / 450) < 1e-9);
+});
+test('plan oficial y diciembre conviven: cada total sale de su archivo y ningún lote planificado se quita del oficial', () => {
+  const s = state([first()]), all = [...s.rows.values()], o = versus(all, 'oficial'), d = versus(all, 'dic'); assert.equal(o.lots, 10); assert.ok(Math.abs(o.tons - 6226.9) < 1e-9); assert.ok(Math.abs(o.tch - o.tons / o.area) < 1e-9);
+  assert.ok(versus(['802|02', '802|03'].map(i => s.rows.get(i)), 'oficial').tons === 440, 'los no aptos siguen en el oficial'); assert.equal(versus(['802|02', '802|03'].map(i => s.rows.get(i)), 'dic').tons, null);
+  assert.equal(d.tons, 500 + 1170 + 330 + 120 + 618.5 + 0 + 720); assert.equal(o.real, d.real, 'una sola báscula'); assert.ok(Math.abs(o.real - [...s.tickets.values()].reduce((n, t) => n + t.tons, 0)) < 1e-9); assert.ok(o.share !== d.share);
+});
+test('la caña de lotes sin referencia se informa aparte y no infla el cumplimiento', () => {
+  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '802', '04', 'JC1', 900]], '2026-12-24')]), rows = ['801|01', '802|04'].map(i => s.rows.get(i)), o = versus(rows, 'oficial'); assert.equal(o.share, 63.5 / 650); assert.equal(o.diff, 63.5 - 650); assert.deepEqual(o.outside, {lots: 1, tons: 900});
+});
+test('pendiente: un lote finalizado ya no espera caña, uno abierto sí', () => {
+  const rows = s => ['801|01', '801|02'].map(i => s.rows.get(i)); assert.ok(Math.abs(versus(rows(state([first()])), 'oficial').pending - (650 - 63.5 + 1500 - 33.65)) < 1e-9); const f = versus(rows(state([first()], [dec('estado', '801|01', 'final')])), 'oficial'); assert.ok(Math.abs(f.pending - (1500 - 33.65)) < 1e-9); assert.ok(Math.abs(f.diff - (97.15 - 2150)) < 1e-9, 'la diferencia no cambia');
+});
+test('desglose: zonas, semanas y frentes suman lo mismo que el total, sin repetir lotes', () => {
+  const s = state([first()]), rows = [...s.rows.values()], T = versus(rows, 'oficial'); for (const by of ['zona', 'finca', 'frente', 'semana', 'corte', 'condicion']) { const g = [...groupRows(rows, by).values()]; assert.equal(g.reduce((n, l) => n + l.length, 0), rows.length, by); assert.ok(Math.abs(g.reduce((n, l) => n + (versus(l, 'oficial').tons || 0), 0) - T.tons) < 1e-6, by); assert.ok(Math.abs(g.reduce((n, l) => n + l.reduce((m, r) => m + (r.tons || 0), 0), 0) - T.real) < 1e-6, by); }
+  assert.ok(groupRows(rows, 'zona').get('intercambio').every(r => r.id === '?|88001')); assert.ok(groupRows(rows, 'semana').get(7).some(r => r.id === '801|09A'), 'el lote nuevo acompaña al que tiene semana');
+});
+test('avance en hectáreas: solo áreas registradas, distinto del avance en toneladas', () => {
+  const s = state([first()], [dec('area', '801|01', 2)]), rows = ['801|01', '801|02'].map(i => s.rows.get(i)), a = areaProgress(rows); assert.deepEqual([a.harvested, a.lots, a.missing, a.official], [2, 1, 1, 30]); assert.ok(Math.abs(a.share - 2 / 30) < 1e-9); assert.equal(areaProgress([rows[1]]).share, null);
 });
 
 test('paquete: la revisión de un tramo viaja, avisa si los equipos decidieron distinto y rechaza un área imposible', async () => {

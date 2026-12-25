@@ -2,13 +2,14 @@
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
 import {S, start, reload, decide, uid, db} from './state.js';
-import {$, $$, ICON, toast, busy} from './ui.js';
+import {$, $$, ICON, toast, busy, save, setTheme} from './ui.js';
+import * as R from './reports.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 
 export const COSECHA_VERSION = '1.0.0';
 protectModuleActivity(window);
-const NAV = [['hoy', 'Hoy'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['cargar', 'Cargar'], ['datos', 'Equipos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'hoy'};
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['cargar', 'Cargar'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', fuentes: 'datos'};
 let visits = 0, paintedPackage = null, dirty = false;
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
 window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosecha', getActiveContext: () => ({route: location.hash}),
@@ -17,17 +18,18 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: () => V.home(), lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos()};
+const ROUTES = {hoy: () => V.home(), lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos()};
 let turn = 0;
 async function paint(keep = false) {
   const mine = ++turn, [path, q = ''] = (location.hash.replace(/^#\/?/, '') || 'hoy').split('?'), [name, id] = path.split('/'), route = ROUTES[name] ? name : 'hoy', y = window.scrollY; let html;
   try { html = await ROUTES[route](id ? decodeURIComponent(id) : null, new URLSearchParams(q)); }
-  catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Hoy</a></div></section>`; }
+  catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Avance</a></div></section>`; }
   if (mine !== turn) return;
-  if (route === 'lotes' && q) history.replaceState(null, '', '#/lotes');   // el filtro de «Hoy» se aplica una vez; después mandan los que elija la persona
+  if (route === 'lotes' && q) history.replaceState(null, '', '#/lotes');   // el filtro de «Avance» se aplica una vez; después mandan los que elija la persona
   // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
   const typed = keep && formOpen() ? $$('form[data-form=area],form[data-form=bloque],form[data-form=tramo]').map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value])]) : [];
-  view.innerHTML = html; dirty = false;
+  const label = n => n.firstElementChild.textContent.replace(/[\d()]+/g, ''), open = keep ? $$('details[open]', view).map(label) : [];   // lo que estaba desplegado sigue desplegado
+  view.innerHTML = html; dirty = false; for (const n of $$('details', view)) if (open.includes(label(n))) n.open = true;
   for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v] of values) if (typeof v === 'boolean') f.elements[n].checked = v; else f.elements[n].value = v; } }
   $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
   for (const a of $$('#nav a')) if (a.dataset.r === (PARENT[route] || route)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -40,6 +42,23 @@ window.addEventListener('hashchange', () => { visits++; if (!/^#\/(cargar|datos)
 /** Área de un tramo: la decisión guarda también lo que decía el archivo y lo que se infirió, para poder rastrearla. */
 const tramo = (id, value, how, why = '') => { const q = S.calc.program.lots.get(id.split('#')[0])?.tramos.find(x => x.id === id); return decide('tramo', id, value, value === null || !q ? null : {how, file: q.areaInFile ?? null, inferred: q.areaInferred, tch: q.tch, tons: q.tons, why: why || null}); };
 const results = limit => { $('#results').innerHTML = V.results(limit); };
+/* Reportes: lo que se está viendo, con las mismas cuentas. */
+const stampFile = (blob, name, type) => new File([blob], name, {type});
+function report(ctx) {
+  const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, general = kind === 'ambito' && V.scope() === 'casur', b = kind === 'bloque' ? V.blockRows(id) : null, rows = kind === 'lote' ? [c.rows.get(id)] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows();
+  const title = kind === 'lote' ? `${rows[0].lot.name} · Lote ${rows[0].lot.lot}` : b ? b.saved?.name || `${[...new Set(rows.map(r => r.lot.name))].join(', ')} · Lotes ${rows.map(r => r.lot.lot).join(', ')}` : V.scopeTitle();
+  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, cut: c.cut, zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => r.tickets), ...loose]});
+}
+async function imagen(b) {
+  const m = report(b.dataset.ctx), cv = await R.advanceImage(m), blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), name = R.fileName(m, 'Avance') + '.png', file = stampFile(blob, name, 'image/png');
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files: [file]})) try { await navigator.share({files: [file], title: name}); return false; } catch (e) { if (e.name === 'AbortError') return false; }
+  save(name, blob); toast('Imagen guardada.'); return false;
+}
+async function excel(b) {
+  busy(true); try { const m = report(b.dataset.ctx), X = await D.loadXlsx(), P = S.calc.program.parts, names = {plan: 'Plan oficial', maestro: 'Estimación de diciembre', logistica: 'Programación logística'}, src = Object.fromEntries(Object.entries(names).filter(([k]) => P[k]).map(([k, n]) => [n, P[k].source])); for (const l of S.calc.active) src[`Báscula al ${l.cut.date}`] = l;
+    save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.workbook(m, X, {sources: src, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
+}
+const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; await db.setMeta('ambito', v); };
 const ACTIONS = {
   async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null; await decide('estado', b.dataset.id, v, v ? {last: r?.lastSeen || null, cut: r?.cut?.date || null} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
   async aptitud(b) { await decide('aptitud', b.dataset.id, b.dataset.value || null); toast('Decisión guardada.'); },
@@ -53,6 +72,10 @@ const ACTIONS = {
   async 'quitar-alias'(b) { await decide('alias', b.dataset.id, null); toast('Conciliación deshecha.'); },
   async 'borrar-bloque'(b) { if (!confirm('¿Quitar este bloque? Los lotes y sus boletos no cambian.')) return false; await decide('bloque', b.dataset.id, null); location.hash = '#/bloque'; },
   async cancelar() { D.dropPending(); }, async limpiar() { S.filters = {}; history.replaceState(null, '', '#/lotes'); },
+  async ambito(b) { await setScope(b.dataset.value); }, async grupo(b) { S.group = b.dataset.value; S.allGroups = false; }, async grupos() { S.allGroups = true; }, async grafico(b) { S.chart = b.dataset.value; }, async programa(b) { S.program = b.dataset.value; },
+  async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
+  filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
+  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, imagen, excel,
   mas(b) { results(Number(b.dataset.limit)); return false; },
   soltar() { S.selected.clear(); $$('[data-select]').forEach(c => { c.checked = false; }); $('[data-selbar]').innerHTML = ''; return false; },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
@@ -64,7 +87,7 @@ const prime = () => { if (/^#\/datos/.test(location.hash)) void ready().catch(()
 window.addEventListener('hashchange', prime);
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault();
-  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act)); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
+  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act) && !(b.dataset.act === 'ambito' && b.classList.contains('co-link'))); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
 });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
@@ -84,8 +107,12 @@ document.addEventListener('change', async e => {
   if (n.matches('[data-files]') && n.files.length) { await D.openFiles([...n.files]); await paint(); }
   else if (n.closest('form[data-form=bascula]') && n.name !== 'confirmed') D.updateReview(n.form);
   else if (n.matches('[data-select]')) { S.selected[n.checked ? 'add' : 'delete'](n.dataset.select); $$(`[data-select="${CSS.escape(n.dataset.select)}"]`).forEach(c => { c.checked = n.checked; }); $('[data-selbar]').innerHTML = V.selbar(); }
+  else if (n.matches('[data-act-change=ambito]')) { await setScope(n.value); await paint(); }
   else if (n.matches('[data-act-change=zafra]')) { S.zafra = n.value; await db.setMeta('zafra', n.value); await reload(); await paint(); }
 });
+// Lectura del gráfico: la barra señalada dice sus cifras arriba, sin tapar las demás.
+const read = e => { const b = e.target.closest?.('[data-tip]'); if (!b) return; const box = b.closest('.co-chart'); for (const x of $$('[data-on]', box)) x.removeAttribute('data-on'); b.setAttribute('data-on', ''); $('output', box).innerHTML = b.dataset.tip; };
+for (const type of ['pointerover', 'focusin', 'click']) document.addEventListener(type, read);
 for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(type, async e => { const d = e.target.closest?.('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.toggle('is-over', type === 'dragover'); if (type === 'drop' && e.dataTransfer.files.length) { await D.openFiles([...e.dataTransfer.files]); await paint(); } });
 try { new BroadcastChannel(CHANNEL).onmessage = async ({data}) => { if (data === WINDOW) return; await reload(); if (!D.hasPending() && !formOpen()) await paint(true); }; } catch { /* navegador sin aviso entre ventanas */ }
 

@@ -215,7 +215,8 @@ bash tools/release-gate-local.sh origin/main
 |---|---|---|
 | **Publicar 1.16.0 (Cosecha)** | Autorización de la PR y su commit | Sí |
 | Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB. Falta autorizar la migración | Sí, en cada paso |
-| Informes de cosecha (fase 3) | No desarrollados. Los informes siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
+| **Plan de cosecha para productores** (siguiente entrega) | PNG y PDF de una página con mapa de lotes por semana, y PDF del avance. Usa el modelo de `modules/cosecha/js/reports.js`; ya existen la imagen del avance y el Excel | Sí |
+| Diciembre en los informes del Maestro | No desarrollado. Siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
 | De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |

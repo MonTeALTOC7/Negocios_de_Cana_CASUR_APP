@@ -1,4 +1,5 @@
-/* Programa de cosecha por lote: estimación vigente (diciembre), antecedente (octubre), plan original y meta revisada.
+/* Programa de cosecha por lote. Cada fuente se conserva aparte: plan oficial de CASUR (TCH y toneladas oficiales), estimación técnica
+   de diciembre (productores), antecedentes y proyección técnica. La proyección nunca reemplaza al plan oficial.
    Motor puro, sin pantalla ni almacenamiento: lo comparten el Maestro y el módulo Cosecha.
    Ninguna fuente se sobrescribe: los archivos se guardan tal como llegaron y las decisiones van aparte. */
 import {canonicalFarm, canonicalLot, identityKey} from '../shared-data/maestro-central.js';
@@ -171,7 +172,7 @@ function finishLot(l, map, parts, aforo) {
   l.aptitudeReason = doubt ? l.classification : null; l.aptitudeDecision = d;
   l.target = target(l);
 }
-/** Meta revisada del lote: diciembre si es válido; si no, conserva las toneladas del plan. Null si no participa o está pendiente. */
+/** Proyección técnica del lote (no es la meta oficial): diciembre si es válido; si no, conserva las toneladas del plan. Null si no participa o está pendiente. */
 function target(l) {
   if (!l.plan || l.aptitude === 'pendiente' || l.aptitude === 'excluida') return null;
   if (usable(l.dicState)) { const e = withTons(l.dic); return {area: e.area ?? l.plan.area, tch: e.tch, tons: e.tons, basis: 'dic'}; }
@@ -179,7 +180,7 @@ function target(l) {
   return {area, tch: l.extra && area > 0 ? tons / area : l.plan.tch, tons, basis: 'plan'};
 }
 
-/** Diferencia entre plan original y meta revisada, paso a paso: cada renglón es verificable y la suma cierra.
+/** Diferencia entre plan oficial y proyección técnica, paso a paso: cada renglón es verificable y la suma cierra.
     «lots» son los lotes que toca el renglón; «dLots» y «dTramos», cuántos lotes y tramos suma o resta. Un tramo más no es un lote más. */
 export function totals(list) {
   const plan = list.filter(l => l.plan), group = (key, label, items, area, tons, dLots = 0, dTramos = 0) => ({key, label, lots: items.length, dLots, dTramos, area, tons, ids: items.map(l => l.id)});
@@ -189,7 +190,7 @@ export function totals(list) {
   const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState));
   const xc = l => l.extra?.conflict || 0, xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
-    group('plan', 'Plan original', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
+    group('plan', 'Plan oficial', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
     group('pendiente', 'Planificados, aptitud pendiente de confirmar', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
     group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
     group('tramos', 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
@@ -206,6 +207,22 @@ export function totals(list) {
     pending: {lots: pend.length, area: sum(pend, A), tons: sum(pend, T), ids: pend.map(l => l.id)}, montelimar: (m => ({lots: m.length, area: sum(m, l => l.montelimar.area), tons: sum(m, l => l.montelimar.tons)}))(list.filter(l => l.montelimar)),
     splitPending: fresh.filter(l => !usable(l.dicState)).map(l => l.id),
     unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido').map(l => l.id)};
+}
+/** Referencias con las que se compara la báscula. La oficial es el plan tal como vino; diciembre, solo donde trae un TCH válido. */
+export const reference = {
+  oficial: l => l.plan ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
+  dic: l => usable(l.dicState) ? withTons(l.dic) : null,
+};
+/** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */
+export function scopeOf(l) {
+  if (l.plan && /intercambio/.test(norm(l.plan.category))) return 'intercambio';
+  if (!l.plan && l.montelimar) return 'montelimar';
+  const z = norm(l.zone).replace(/^\d+\s*-\s*/, ''); return z || 'otros';
+}
+/** Totales de una referencia sobre una lista de lotes: el TCH es toneladas entre área, nunca un promedio de TCH. */
+export function sumReference(list, key) {
+  const ok = list.map(l => [l, reference[key](l)]).filter(x => x[1]), area = sum(ok, x => x[1].area), tons = sum(ok, x => x[1].tons);
+  return {lots: ok.length, area, tons: ok.length ? tons : null, tch: ok.length === 1 ? ok[0][1].tch : area > 0 ? tons / area : null, conflict: key === 'oficial' ? ok.filter(x => x[0].plan.conflict).length : 0};
 }
 /** Suma de estimaciones vigentes; TCH ponderado por área y cobertura por mes. */
 export function sumCurrent(list) {

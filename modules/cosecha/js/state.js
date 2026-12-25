@@ -4,7 +4,7 @@ import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {zafraOf, civil} from '../../../core/harvest/format.js';
 import {SEASONAL} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', week: null, showFilters: false, allGroups: false};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 export async function start() {
   S.device = await db.getMeta('device');
@@ -12,6 +12,7 @@ export async function start() {
   try { const m = await loadMaestroCentral({withGis: false}); S.maestro = m.reader.list(); S.aforo = {date: m.reader.view.aforoDate, season: m.reader.view.estimateSeason}; }
   catch { S.maestroError = 'No se pudo leer el Maestro en este equipo. Abrí la app una vez con conexión para tenerlo disponible.'; }
   S.zafra = await db.getMeta('zafra') || S.aforo.season || zafraOf(civil());
+  S.scope = await db.getMeta('ambito') || S.scope;
   await reload();
 }
 export async function reload() { S.data = await db.read(); recompute(); }

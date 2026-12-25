@@ -1,4 +1,4 @@
-# Cosecha 1.0.0 · Maestro V1.9.0 · App Maestra 1.16.0: estimación vigente y seguimiento de la zafra
+# Cosecha 1.0.0 · Maestro V1.9.0 · App Maestra 1.16.0: plan oficial, diciembre y seguimiento de la zafra
 
 **Estado: PR en borrador, sin publicar.** No cambia Supabase, Worker, R2, F4, fotografías ni la dirección de la aplicación.
 Los datos de cosecha **no están en este repositorio**: cada archivo se carga en el equipo. Las capturas y pruebas usan fincas, guías y
@@ -6,53 +6,73 @@ toneladas inventadas.
 
 ## 1. Qué agrega
 
-**Maestro de Suertes (fase 1).** Si el equipo tiene cargada la estimación de diciembre, la ficha muestra primero área, TCH, toneladas y
-semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma todos sus lotes con estimación, estén o no en los archivos, con TCH ponderado.
-Los estimados publicados que siguen a la vista se rotulan con la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
+**Fuentes, siempre separadas:**
+
+| Fuente | Qué manda | Nunca se usa para |
+|---|---|---|
+| **Plan oficial CASUR** (Excel del plan de cosecha) | TCH y toneladas oficiales, cumplimiento institucional, semana, frente y corte | — |
+| **Estimación de diciembre** (Excel operativo, hoja Cronologico) | TCH técnico de los productores | Reemplazar al oficial |
+| **Báscula** (SIAGRI, hoja REPORTE) | Toneladas reales. Una sola, con cualquier referencia | — |
+| Octubre y aforo publicado | Antecedente | Medir cumplimiento |
+
+**Maestro de Suertes.** Conserva su diseño. Si el equipo tiene los archivos cargados, la ficha del lote y la de la finca muestran Área, TCH
+diciembre, TCH oficial y Cosecha prevista. Octubre, frente, tramos y archivos quedan en «Detalle». Un lote sin diciembre dice de qué mes es su TCH.
+Los estimados publicados que siguen a la vista llevan la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
 Sin archivos cargados, la ficha es la publicada. La capa no viaja en informes ni en el HTML que exporta el Módulo técnico.
 
-**Módulo Cosecha (fase 2).**
+**Módulo Cosecha.** Avance, Lotes y Programa comparten el ámbito elegido: productores (inicial), CASUR general, una zona o una finca.
 
 | Pantalla | Para qué |
 |---|---|
-| Hoy | Recibido, meta revisada, avance, estados, y lo que falta decidir |
-| Lotes | Buscar y filtrar. Elegir varios para verlos como bloque |
-| Lote | Vigente, octubre, plan y báscula; ingresos; estado; área cosechada y TCH real |
-| Programa | Del plan original a la meta revisada, renglón por renglón; aptitud lote por lote; semanas |
+| Avance | Recibido, cumplimiento oficial y de diciembre, estados, gráfico por día o semana, desglose por finca, zona, frente, semana, corte o condición |
+| Lotes | Buscar, filtrar, confirmar cierres y elegir varios para verlos como bloque |
+| Lote y bloque | Oficial, diciembre y real en renglones aparte; ingresos; estado; área cosechada y TCH real |
+| Programa | Una semana, por frente y en su orden; o toda la zafra |
 | Cargar | Un solo botón para plan, diciembre y báscula. Siempre se revisa antes de guardar |
-| Equipos | Respaldo y paso de datos entre computadora y teléfono |
+| Datos | Conciliación de fuentes, códigos de báscula, tema claro u oscuro, respaldo y paso entre equipos |
+
+**Reportes.** «Compartir» genera una imagen del avance y «Excel» un libro con Resumen, Lotes, Boletos y Origen, con números y fechas reales y
+filtros. Salen del ámbito, filtro, lote o bloque a la vista, con las mismas cuentas de la pantalla (`modules/cosecha/js/reports.js`).
+**No desarrollado:** el PDF del avance y el plan de cosecha para productores con mapa por semana. Es la siguiente entrega.
 
 Capturas: `docs/evidencias-cosecha/`.
 
 ## 2. Reglas
 
-**Estimación vigente.** Diciembre, si es válido. Si no, el último dato disponible con su mes y su fuente. Cero, guion y vacío se distinguen:
-un cero solo vale como dato si el lote está clasificado como molienda. El aforo publicado de otra zafra no se usa.
+**Cumplimiento.** Oficial = recibido ÷ toneladas oficiales. Diciembre = recibido de los lotes con diciembre ÷ sus toneladas de diciembre. En vistas con
+otras zonas, el renglón dice «Diciembre, productores». El plan oficial se conserva tal como está en su archivo, incluidos los lotes no aptos y el lote cuyas
+toneladas no concuerdan con su área. El TCH de un conjunto es toneladas entre área; el de un lote es el del archivo.
+**Pendiente** se cuenta lote por lote: no incluye finalizados ni descuenta lo que otro lote entregó de más. Puede no ser igual a la diferencia.
+
+**Diciembre.** Cero, guion y vacío se distinguen: un cero solo vale como dato si el lote está clasificado como molienda. El aforo publicado de otra
+zafra no se usa.
+
+**CASUR general** incluye la caña de intercambio, a la vista como zona. Montelimar va aparte y no suma.
 
 **Semana programada.** Si la fecha del plan cae en el punto medio de la semana, se muestra la semana y su período. Otra fecha se muestra como fecha.
 
-**Meta revisada.** Parte del plan original, que nunca cambia, y explica cada diferencia: aptitud pendiente, no aptos confirmados, tramos que el
+**Proyección técnica.** Solo está en Datos → Conciliación de fuentes. No es una meta oficial ni mide cumplimiento. Parte del plan oficial, que nunca cambia, y explica cada diferencia: aptitud pendiente, no aptos confirmados, tramos que el
 plan no incluye, ajuste por diciembre y lotes nuevos por división. Los lotes con diciembre usan esas toneladas; los demás, las del plan.
 
-**Aptitud.** «No apta para cosecha» con plan queda como «Planificado, aptitud pendiente de confirmar»: fuera de la meta, dentro del plan y con su
+**Aptitud.** «No apta para cosecha» con plan queda como «Planificado, aptitud pendiente de confirmar»: fuera de la proyección, dentro del plan oficial y con su
 área y toneladas aparte. Cada lote se confirma por separado y se puede volver atrás.
 
 **Tramos.** Se conservan todos. Un lote con dos tramos es un solo lote. El área se infiere con toneladas ÷ TCH en dos casos: la hoja repite la misma área en
 dos tramos, o el área del plan contradice a sus propias toneladas y TCH. Se marca «* Inferida», el lote queda «Área por revisar» y no es un dato oficial.
-Entra en la meta solo si el lote no tiene diciembre, y Programa dice cuántas hectáreas de la meta son inferidas. Las toneladas nunca cambian.
+Entra en la proyección solo si el lote no tiene diciembre, y Conciliación dice cuántas hectáreas son inferidas. Las toneladas nunca cambian.
 La persona confirma, corrige con un motivo o vuelve a dejarla por revisar: es una decisión aparte, con historial y equipo, que viaja en el paquete. El
 archivo no se toca. Si un archivo nuevo trae otras toneladas para ese tramo, la revisión anterior no se arrastra y se pide de nuevo. Las sumas usan los valores completos: redondear cada tramo antes de sumar puede dar 0.01 ha de más.
 
 **División de un lote.** Se reconoce solo si el lote nuevo no está en el Maestro y las dos áreas de diciembre suman la original (±0.05 ha).
-Si el lote original no tiene diciembre válido, la meta conserva las toneladas del plan y no suma el lote nuevo: el terreno no se cuenta dos veces.
-Si el original no es apto, el lote nuevo sí suma con su diciembre. Si el nuevo todavía no tiene TCH, Programa lo lista aparte con su área.
+Si el lote original no tiene diciembre válido, la proyección conserva las toneladas del plan y no suma el lote nuevo: el terreno no se cuenta dos veces.
+Si el original no es apto, el lote nuevo sí suma con su diciembre. Si el nuevo todavía no tiene TCH, Conciliación lo lista aparte con su área.
 El historial queda en el lote original, el mapa avisa que muestra el límite anterior y no se inventa geometría. Si báscula trae solo el código
 original, el resultado es **conjunto y pendiente de conciliar**: no se reparten toneladas ni se muestra avance de un solo lote. Indicar que báscula los distingue se puede
 deshacer.
 
 **Boleto, carga y jaula.** Boleto es un número de guía. Carga es la misma jaula con la misma hora de entrada, aunque tenga dos boletos. Jaula es un
 código JC distinto; los demás equipos se cuentan aparte. Las toneladas por boleto se muestran siempre. **Agrupar por jaula y hora es una inferencia, no un viaje confirmado**: el
-reporte no trae número de viaje. Por eso se rotulan «Cargas estimadas» y «Toneladas por carga (estimado)». Boletos y toneladas salen del reporte y se
+reporte no trae número de viaje. Por eso se rotulan «Cargas est.» y «Promedio por carga estimado». Boletos y toneladas salen del reporte y se
 pueden verificar guía por guía. Las toneladas por carga, solo si todos los
 boletos tienen jaula y hora y ninguna carga se comparte con un lote de fuera de la vista (lote o bloque).
 
@@ -60,10 +80,10 @@ boletos tienen jaula y hora y ninguna carga se comparte con un lote de fuera de 
 
 | Situación | Estado |
 |---|---|
-| Sin boletos | Sin ingresos registrados |
+| Sin boletos | Pendiente |
 | Hasta 2 días calendario desde el último ingreso | En cosecha |
-| Más de 2 días | Probablemente finalizado |
-| Códigos sin conciliar de esa hacienda, lote dividido sin distinguir o lote que no está en el Maestro ni en el plan | No sugiere cierre; explica por qué |
+| Más de 2 días | Cierre sugerido |
+| Códigos sin conciliar de esa hacienda, lote dividido sin distinguir o lote que no está en el Maestro ni en el plan | Por revisar; explica por qué |
 
 Si el día de corte está incompleto, ese día no se cuenta. Un reporte parcial solo mueve la fecha de corte de los lotes que trae.
 
@@ -78,7 +98,7 @@ Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloq
 (cargas mezcladas o división sin distinguir) al que le falta la estimación de un lote, y lo estimado en lotes de Montelimar, no aptos (con o sin plan) o con aptitud
 pendiente que no trajeron caña.
 
-**Comparación con el plan.** Usa todos los tramos programados. Un lote que se dividió no se compara solo: el plan cubre los dos.
+**Comparación con el plan.** Usa las toneladas oficiales del archivo. Un lote que se dividió no se compara solo: el plan cubre los dos.
 
 **Importar báscula.** Identidad: zafra y número de guía. Repetir un archivo no duplica. Un boleto modificado muestra cada diferencia y conserva la
 versión anterior. Manda el corte más reciente, aunque se cargue antes. Un boleto ausente no se anula. Una guía repetida con otra jaula **y** otra
@@ -105,8 +125,8 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 70 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría | 51 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 75 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel | 55 |
 | `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF | 16 + 16 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
@@ -128,21 +148,21 @@ Chromium emulado.
 
 | Dónde | Qué estimación usa | Cómo lo indica |
 |---|---|---|
-| Ficha del lote y de la finca en el Maestro; todo Cosecha | Diciembre si el equipo lo tiene; si no, la última con su mes | Rótulo de mes en cada dato |
+| Ficha del lote y de la finca en el Maestro; todo Cosecha | Oficial y diciembre, por separado; sin diciembre, la última con su mes | «TCH oficial», «TCH diciembre» o el mes |
 | Maestro: Resumen, Cronológico general, sus tablas y ranking, Zonas, Selección múltiple | Octubre | Franja «Estimación Z26/27: octubre · 12-Oct-2026» |
 | PDF y PNG: Cronológico de finca, de suerte y múltiple; Zona cronológico | Octubre | La misma línea en el encabezado de **cada página** |
 | Informes y ficha de Visitas | Octubre | Fecha junto al TCH estimado |
 | Históricos | No usan estimados | No llevan la línea |
 
-El mes sale de la fecha de los datos cargados, no está escrito a mano. Si este equipo ya tiene diciembre en Cosecha, la franja avisa que esas cifras no lo
-incluyen, y la app lo pregunta antes de generar el informe. Cancelar no genera nada.
+El mes sale de la fecha de los datos cargados, no está escrito a mano. Si este equipo ya tiene diciembre en Cosecha, la app
+lo avisa y pregunta antes de generar el informe. Cancelar no genera nada.
 
-**Alcance para llevar diciembre a los informes (fase 3, sin autorizar):**
+**Alcance para llevar diciembre a los informes del Maestro (sin autorizar):**
 
 1. Una sola fuente para todos los informes: área, TCH y toneladas de diciembre del mismo registro, nunca el TCH de un mes con el área de otro.
 2. Columna de mes por lote y subtotales por mes, porque una finca puede mezclar diciembre y octubre.
 3. Resolver qué se hace con lo que hoy depende de octubre: ranking, plan mensual, zonas, escenario optimista y comparación con el histórico.
-4. Tramos, área inferida, aptitud pendiente y lotes divididos, con la misma regla que Programa.
+4. Tramos, área inferida, aptitud pendiente y lotes divididos, con la misma regla que Conciliación de fuentes.
 5. Decidir si el informe con datos privados puede salir de un equipo que no es el del propietario.
 6. Pruebas: cada total del informe igual al de Cosecha, y el informe de octubre sin cambios cuando no hay diciembre.
 

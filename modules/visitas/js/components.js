@@ -256,7 +256,7 @@ export function findingRow(f, {visit, photos = [], followups = null, gone = null
   return withMenu(`<a class="vc-finding" href="#/hallazgo/${esc(f.id)}" style="${famVars(f.category)}">
     <div class="vc-finding__top"><span class="vc-fam-ic">${icon(cat.icon)}</span>
       <span class="vc-item__body"><span class="vc-item__title">${esc(cat.label)}${sev ? ` <span class="vc-sevtag" data-v="${esc(sev)}">${esc(sev)}</span>` : ''}</span><span class="vc-item__sub">${esc([(f.producer || visit?.producer)?.name || 'Por identificar', lot, fdate(f.observedAt)].filter(Boolean).join(' · '))}</span>
-        <span class="vc-origin">${f.visitId && !gone?.has(f.visitId) ? 'Visita formal' : 'Hallazgo de campo'}</span></span>
+        <span class="vc-origin">${f.visitId && !gone?.has(f.visitId) ? 'Visita de campo' : 'Hallazgo de campo'}</span></span>
       <span class="vc-item__side">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
     ${f.observation ? `<p class="vc-finding__obs">${esc(f.observation)}</p>` : ''}
     ${thumbs.length ? `<span class="vc-thumbs">${thumbs.map(p => `<img alt="" data-src-photo="${esc(p.id)}">`).join('')}</span>` : ''}</a>`, 'findings', f.id, cat.label);
@@ -269,9 +269,9 @@ export function followupRow(f) {
     <span class="vc-item__side">${f.kind === 'atencion' ? '' : stateChip(f.kind, f.state, f)}${planTag(f) || (f.kind === 'compromiso' && f.dueDate ? fdate(f.dueDate) : requiredDateOf(f) ? '<span class="vc-muted vc-small">Requerida ' + fdate(requiredDateOf(f)) + '</span>' : '')}</span></a>`, 'followups', f.id, f.text || k.label);
 }
 export function visitRow(v, counts = {}) {
-  const lots = v.scope === 'finca' ? 'Finca completa' : (v.lotKeys || []).map(k => k.split('|')[1]).join(', ');
+  const lots = (v.lotKeys || []).map(k => k.split('|')[1]), scope = v.scope === 'finca' ? 'Finca completa' : lots.length ? (lots.length > 1 ? 'Suertes ' : 'Suerte ') + lots.join(', ') : '';   // `own`: ya se está en su expediente
   return withMenu(`<a class="vc-item" href="#/visita/${esc(v.id)}"><span class="vc-item__ic">${icon(v.status === 'abierta' ? 'clock' : 'check')}</span>
-    <span class="vc-item__body"><span class="vc-item__title">${esc(v.producer?.name || 'Visita')}</span><span class="vc-item__sub">${esc([lots ? 'Suertes ' + lots : '', counts.findings ? `${counts.findings} hallazgo${counts.findings > 1 ? 's' : ''}` : '', counts.photos ? `${counts.photos} foto${counts.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'Sin registros aún')}</span></span>
+    <span class="vc-item__body"><span class="vc-item__title">${esc(counts.own ? scope || 'Visita de campo' : v.producer?.name || 'Visita')}</span><span class="vc-item__sub">${esc([counts.own ? '' : scope, counts.findings ? `${counts.findings} hallazgo${counts.findings > 1 ? 's' : ''}` : '', counts.photos ? `${counts.photos} foto${counts.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'Sin registros aún')}</span></span>
     <span class="vc-item__side">${fdate(v.startedAt)}${v.status === 'abierta' ? '<span class="vc-chip vc-chip--warn">En curso</span>' : ''}</span></a>`, 'visits', v.id, v.producer?.name || 'Visita');
 }
 

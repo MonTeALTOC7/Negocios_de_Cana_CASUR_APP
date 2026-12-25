@@ -98,7 +98,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
   });
   await check('Indicadores: atenciones aparte de visitas; solicitudes recibidas; agenda solo con lo programado', async () => {
     await page.goto(V + '#/inicio'); await ready(page); await page.waitForSelector('[data-kpis] .vc-stat');
-    const k = await page.locator('[data-kpis]').innerText(); assert.match(k, /0\s*Visitas formales/); assert.match(k, /3\s*Atenciones al productor/); assert.match(k, /1\s*Solicitudes recibidas/);
+    const k = await page.locator('[data-kpis]').innerText(); assert.match(k, /0\s*Visitas de campo/); assert.match(k, /3\s*Atenciones al productor/); assert.match(k, /1\s*Solicitudes recibidas/);
     const K = await rules(page, async (s, R) => R.indicators({visits: await s.all('visits'), findings: await s.all('findings'), followups: await s.all('followups'), photos: await s.all('photos')}, {from: '2000-01-01'}));
     assert.equal(K.fieldVisits, 0); assert.equal(K.attentionsOther, 3); assert.equal(K.requestsReceived, 2); assert.equal(K.realPending, 1);
     await shot(page, 'b06-inicio-indicadores', false);

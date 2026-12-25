@@ -249,7 +249,7 @@ export async function followupSheet({finding, visit = null, record = null, photo
   // Bloques medidos (altura exacta antes de dibujar: nada se corta).
   const F = {title: font(800, 46), body: font(400, 30), meta: font(500, 25), small: font(500, 23), sec: font(800, 28), label: font(600, 22), val: font(700, 26)};
   const nameL = L(F.title, producer.name || ''), subL = L(F.meta, [producer.code ? `Hacienda ${producer.code}` : '', producer.zone, record ? `Suerte ${record.identity.lot} · código ${record.identity.lotCode}` : finding.lotKey ? `Suerte ${finding.lotKey.split('|')[1]}` : 'Finca completa',
-    finding.visitId ? 'Registrado en una visita formal' : 'Hallazgo de campo', author ? `Registró: ${author}` : ''].filter(Boolean).join(' · '));
+    finding.visitId ? 'Registrado en una visita de campo' : 'Hallazgo de campo', author ? `Registró: ${author}` : ''].filter(Boolean).join(' · '));
   const agro = card ? [card.variety ? `Variedad ${card.variety}` : '', card.age !== null ? `Edad ${ageLabel(card.age)}` : '', card.area ? `${card.area.toLocaleString('es-NI', {maximumFractionDigits: 2})} ha` : '', card.irrigation ? `Riego ${card.irrigation}` : '',
     stageName(finding, record, finding.observedAt)].filter(Boolean).join(' · ') : '';
   const agroL = agro ? L(F.meta, agro) : [], obsL = finding.observation ? L(F.body, finding.observation) : [], diagL = finding.diagnosis ? L(F.body, 'Diagnóstico o hipótesis: ' + finding.diagnosis) : [];

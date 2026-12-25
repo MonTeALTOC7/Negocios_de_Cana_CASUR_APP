@@ -40,7 +40,7 @@ async function seed() {
   const s = await imp('store.js'), M = await imp('model.js'), SY = await imp('sync.js'), MA = await imp('maestro.js'), S = await imp('snapshot.js');
   await s.setSetting('author', 'Carlos');
   await SY.login('https://visitas.test', 'carlos@qa', 'x');
-  // 1 · Visita formal Pansaco · Suerte 22 guardada por 1.6.2 (instantánea con las 49 suertes) y rechazada por tamaño.
+  // 1 · Visita de campo Pansaco · Suerte 22 guardada por 1.6.2 (instantánea con las 49 suertes) y rechazada por tamaño.
   const {reader} = await MA.maestro(), farm = reader.farm('993');
   const v1 = {takenAt: '2026-12-13T21:10:00Z', contractVersion: 1, dataVersion: reader.version().dataVersion, origin: 'official', aforoDate: reader.version().aforoDate, farm: {code: '993', name: farm.name, zone: farm.zone}, records: reader.lotsOf('993').map(S.snapshotRecord)};
   await s.put('visits', {id: 'visita-0d91e75a', schema: 2, status: 'abierta', rev: 1, createdAt: '2026-12-13T21:10:00Z', updatedAt: '2026-12-13T21:10:00Z', startedAt: '2026-12-13T21:10:00Z', author: {name: 'Carlos'},

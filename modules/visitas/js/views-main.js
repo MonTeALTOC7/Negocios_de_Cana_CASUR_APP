@@ -1,5 +1,5 @@
-/* Vistas principales: Inicio, Registrar (evidencia rápida, hallazgo de campo, visita formal, seguimiento), Hallazgo y
-   Evidencia. Un hallazgo o una foto NO requieren una visita formal: llevan su propio contexto (productor, suerte e
+/* Vistas principales: Inicio, Registrar (evidencia rápida, hallazgo de campo, visita de campo, seguimiento), Hallazgo y
+   Evidencia. Un hallazgo o una foto NO requieren una visita de campo: llevan su propio contexto (productor, suerte e
    instantánea agronómica) y se vinculan a una visita solo cuando el técnico registra dentro de ella. */
 import {icon} from './icons.js';
 import {agroIllustration} from './agro-icons.js';
@@ -209,7 +209,7 @@ export async function viewHome() {
     <section class="vc-quick4" aria-label="Registrar">
       ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia', true)}
       <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo"><span class="vc-quick__ill">${agroIllustration('hallazgo')}</span><span>Hallazgo de campo</span></a>
-      <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita formal</span></a>
+      <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita de campo</span></a>
       <a class="vc-quick__a vc-act--recomendacion" href="#/seguimiento/nuevo?tipo=recomendacion"><span class="vc-quick__ill">${agroIllustration('recomendacion')}</span><span>Recomendación</span></a>
       <a class="vc-quick__a vc-act--solicitud" href="#/solicitud/nueva"><span class="vc-quick__ill">${agroIllustration('solicitud')}</span><span>Solicitud</span></a>
       <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos"><span class="vc-quick__ill">${agroIllustration('seguimiento')}</span><span>Dar seguimiento</span></a></section>
@@ -218,7 +218,7 @@ export async function viewHome() {
     <section class="vc-card vc-kpis2" data-kpis aria-busy="true"><p class="vc-muted">Leyendo los registros de este teléfono…</p></section>
     <div data-pending></div>
     <div class="vc-stack" data-rest></div>
-    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas formales</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`, 'vc-main--home');
+    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas de campo</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`, 'vc-main--home');
   bindHere(el); bindEvidence(el);
   void renderHere($('[data-here]', el));
   view.cleanup.push(onGps(() => { const box = $('[data-here]', el); if (box && !$('.vc-sheet')) void renderHere(box); }));
@@ -238,7 +238,7 @@ export async function viewHome() {
     const box = $('[data-kpis]', el); box.removeAttribute('aria-busy');
     box.innerHTML = `<div class="vc-card__head"><h2>${icon('gestion')}Gestión</h2><div class="vc-seg vc-seg--sm" role="group" aria-label="Período">${Object.entries(PERIODS).map(([k, [l]]) => `<button type="button" data-period="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div></div>
       ${empty ? '<p class="vc-muted vc-small" style="margin-bottom:8px">Todavía no hay registros en este teléfono.</p>' : ''}
-      <div class="vc-stats">${stat(visits.length, 'Visitas formales', '#/visitas', '', 'calendar', 'visita')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos', '', 'malezas', 'hallazgo')}${stat(photos.length, 'Evidencias', '#/evidencias', '', 'camera', 'evidencia')}
+      <div class="vc-stats">${stat(visits.length, 'Visitas de campo', '#/visitas', '', 'calendar', 'visita')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos', '', 'malezas', 'hallazgo')}${stat(photos.length, 'Evidencias', '#/evidencias', '', 'camera', 'evidencia')}
         ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos', '', 'users', 'productor')}${stat(K.attentionsOther + K.attentionsField, 'Atenciones al productor', '#/gestion?k=atencion&f=todos', '', 'atencion', 'productor')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion', '', 'report', 'hallazgo')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud', '', 'clipboard', 'solicitud')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda', K.realPending ? 'is-pend' : '', 'seguimiento', 'seguimiento')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err', 'alert') : ''}</div>`;
   };
   render(period);
@@ -260,7 +260,7 @@ export async function viewHome() {
   const recentProducers = [...new Map(recent.map(([p, at]) => [p.code, {p, at}])).values()].slice(0, 4);
   $('[data-rest]', el).innerHTML = `
     ${agenda.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda: seguimientos y compromisos</h2><a href="#/gestion?k=todos&f=agenda">Ver todo</a></div><div class="vc-list">${agenda.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record) : visitRow(a.record)).join('')}</div></section>` : ''}
-    ${open.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales en curso</h2></div><div class="vc-list">${open.map(v => visitRow(v, {findings: data.findings.filter(f => f.visitId === v.id).length, photos: data.photos.filter(p => p.visitId === v.id).length})).join('')}</div></section>` : ''}
+    ${open.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas de campo en curso</h2></div><div class="vc-list">${open.map(v => visitRow(v, {findings: data.findings.filter(f => f.visitId === v.id).length, photos: data.photos.filter(p => p.visitId === v.id).length})).join('')}</div></section>` : ''}
     ${recentProducers.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('users')}Atendidos recientemente</h2><a href="#/productores">Catálogo</a></div><div class="vc-list">${recentProducers.map(({p, at}) => producerRow(p, {last: at, open: [...data.findings, ...data.followups].filter(f => (f.producer?.code || f.producerCode) === p.code && R.isRealPending(f)).length})).join('')}</div></section>` : ''}`;
 }
 
@@ -278,12 +278,12 @@ function renderDrafts(box) {
 /* Ilustración de cada operación (colección agronómica CASUR). */
 const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', solicitud: 'solicitud', atencion: 'atencion', recomendacion: 'recomendacion', compromiso: 'compromiso', seguimiento: 'seguimiento'};
 const OP_HREF = {hallazgo: '#/registrar?accion=hallazgo', visita: '#/nueva', solicitud: '#/solicitud/nueva', atencion: '#/atencion/nueva', recomendacion: '#/seguimiento/nuevo?tipo=recomendacion', compromiso: '#/seguimiento/nuevo?tipo=compromiso', seguimiento: '#/gestion?k=todos&f=agenda'};
-const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['recomendacion', 'recomendacion', 'Recomendación', 'Sin hallazgo ni visita previa'], ['compromiso', 'compromiso', 'Compromiso', 'Acuerdo con el productor'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
+const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita de campo', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['recomendacion', 'recomendacion', 'Recomendación', 'Sin hallazgo ni visita previa'], ['compromiso', 'compromiso', 'Compromiso', 'Acuerdo con el productor'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo'), context = contextOf(params);   // destino explícito de la pantalla de origen
   let finding = editing ? await M.getLive('findings', editing, 'El hallazgo no existe en este teléfono.') : null;
   let visit = finding?.visitId ? await store.get('visits', finding.visitId) : null;
-  const intoVisit = !finding && params.get('visita') ? await M.getLive('visits', params.get('visita'), 'La visita no existe en este teléfono.') : null;   // registrar dentro de una visita formal
+  const intoVisit = !finding && params.get('visita') ? await M.getLive('visits', params.get('visita'), 'La visita no existe en este teléfono.') : null;   // registrar dentro de una visita de campo
   const favs = await store.getSetting('favorites', DEFAULT_FAVORITES), recents = await store.getSetting('recentCats', []);
   const el = mount(`<section class="vc-ctx" data-target></section>
     <section class="vc-card" data-cats-card ${finding ? 'hidden' : ''}></section><section data-form></section>`);
@@ -295,12 +295,12 @@ export async function viewCapture(params) {
     if (finding) {
       const p = M.producerOf(finding);
       box.innerHTML = `<span class="vc-loc__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-loc__body"><strong>${p ? `${esc(p.name)} · ${finding.lotKey ? 'Suerte ' + esc(lotNum(finding.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</strong>
-        <span>${fdt(finding.observedAt)}${finding.gps?.source === 'device' ? ` · GPS ±${finding.gps.accuracy} m` : ''} · ${finding.visitId ? 'en una visita formal' : 'hallazgo de campo'}</span></div>
+        <span>${fdt(finding.observedAt)}${finding.gps?.source === 'device' ? ` · GPS ±${finding.gps.accuracy} m` : ''} · ${finding.visitId ? 'en una visita de campo' : 'hallazgo de campo'}</span></div>
         ${!finding.visitId ? `<button class="vc-btn vc-btn--sm ${p ? '' : 'vc-btn--primary'}" type="button" data-identify>${p ? 'Cambiar' : 'Identificar'}</button>` : ''}`;
       return;
     }
     if (intoVisit) {
-      box.innerHTML = `<span class="vc-loc__ic">${icon('calendar')}</span><div class="vc-loc__body"><strong>${esc(intoVisit.producer?.name || 'Visita sin productor')}</strong><span>Visita formal del ${fdt(intoVisit.startedAt)}${intoVisit.scope === 'finca' ? ' · Finca completa' : ' · Suertes ' + esc(intoVisit.lotKeys.map(lotNum).join(', '))}</span></div><a class="vc-btn vc-btn--sm" href="#/visita/${esc(intoVisit.id)}">Visita</a>`;
+      box.innerHTML = `<span class="vc-loc__ic">${icon('calendar')}</span><div class="vc-loc__body"><strong>${esc(intoVisit.producer?.name || 'Visita sin productor')}</strong><span>Visita de campo del ${fdt(intoVisit.startedAt)}${intoVisit.scope === 'finca' ? ' · Finca completa' : ' · Suertes ' + esc(intoVisit.lotKeys.map(lotNum).join(', '))}</span></div><a class="vc-btn vc-btn--sm" href="#/visita/${esc(intoVisit.id)}">Visita</a>`;
       return;
     }
     let cur; try { cur = shown = await M.resolveTarget({context: chosen}); } catch (e) { box.innerHTML = hereHtml(null, e.message); return; }
@@ -482,7 +482,7 @@ export async function viewFinding(id) {
     <section class="vc-card vc-fhead" style="${famVars(f.category)}"><div class="vc-card__head">${familyBadge(f.category)}<span class="vc-chips">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
       <h1>${p ? `${esc(p.name)} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</h1>
       <p class="vc-muted">${fdt(f.observedAt)} · ${f.gps?.source === 'device' ? `ubicación del teléfono ±${f.gps.accuracy} m` : 'sin ubicación GPS'}${f.severity?.source === 'tecnico' ? ` · Severidad evaluada ${esc(f.severity.value)}` : ''}${f.author ? ' · ' + esc(f.author) : ''}</p>
-      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
+      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita de campo del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita de campo)</span>`}
         ${!f.visitId ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify ${p ? 'hidden' : ''}>Identificar hacienda y suerte</button>` : ''}</p>
       ${relatedHtml('findings', f, {links: {visit}, counts: {'followups:findingId': fus.length, 'photos:findingId': allPh.length}})}
       ${retroNote(visit, rec, f.observedAt)}

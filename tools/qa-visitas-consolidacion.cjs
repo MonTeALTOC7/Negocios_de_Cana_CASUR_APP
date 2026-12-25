@@ -20,7 +20,7 @@ async function seed() {
   await s.setSetting('author', 'Técnico QA');
   const img = async (color, w = 1200, h = 900) => { const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '60px sans-serif'; x.fillText('QA', 60, 120); return c.convertToBlob({type: 'image/jpeg', quality: 0.85}); };
   const photo = async (id, color, rec) => { const blob = await img(color); await s.put('photos', {id, blob, thumb: blob, size: blob.size, backupState: 'local', schema: 3, rev: 1, draft: false, ...rec}); };
-  // Productor 993 (visita formal + hallazgo de malezas) y productor 7 (hallazgo de campo de riego + foto de plagas).
+  // Productor 993 (visita de campo + hallazgo de malezas) y productor 7 (hallazgo de campo de riego + foto de plagas).
   const visit = await M.createVisit({farmCode: '993', lotKeys: [], startedAt: '2026-12-08T07:30:00'});
   const f1 = await M.createFinding({visit, categoryId: 'malezas', observation: 'Coyolillo en el entresurco (QA sintético).', observedAt: '2026-12-08T08:00:00'});
   const c7 = await M.contextFor('7', '7|01');

@@ -220,7 +220,7 @@ export async function setFindingState(id, state, note = '') {
   return alter('findings', id, cur => (cur.status === state && !note) || repeated(cur, state, note) ? null : {...cur, status: state, updatedAt: nowIso(), rev: cur.rev + 1, history: [...(cur.history || []), {state, at: nowIso(), note, by}]});
 }
 /** Registro rápido de un toque. Por omisión es un hallazgo INDEPENDIENTE (no crea ni reutiliza visitas) con el GPS
-    reciente si existe. Con `visitId` se agrega a esa visita formal; si es de otro día (retrospectiva) toma su fecha y
+    reciente si existe. Con `visitId` se agrega a esa visita de campo; si es de otro día (retrospectiva) toma su fecha y
     NO recibe la ubicación actual del teléfono. */
 export async function quickFinding(categoryId, {visitId = null, id = null, target: shown = null} = {}) {
   const t = shown || await resolveTarget();   // `shown`: el destino que el técnico está viendo al tocar
@@ -482,7 +482,7 @@ export const isLive = R.isLive;
 /** Registros vivos por índice (fotos de un hallazgo, seguimientos de una visita…). */
 export const liveBy = async (storeName, index, value) => (await store.byIndex(storeName, index, value)).filter(R.isLive);
 export const categoryLabel = id => category(id).label;
-/** Productores atendidos en un conjunto de registros: visitas formales, hallazgos independientes y evidencias. */
+/** Productores atendidos en un conjunto de registros: visitas de campo, hallazgos independientes y evidencias. */
 export function attendedProducers({visits = [], findings = [], photos = []}) {
   const m = new Map();
   for (const x of [...visits, ...findings, ...photos]) { const p = producerOf(x); if (p) m.set(p.code, p); }

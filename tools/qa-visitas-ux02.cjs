@@ -1,5 +1,5 @@
 // QA visual y funcional Visitas UX02 — formularios y operaciones de campo: Registrar, hallazgo (formulario y ficha),
-// visita formal (creación y ficha), solicitud (vacía, con varios conceptos, ficha con reservas y registro de entrega),
+// visita de campo (creación y ficha), solicitud (vacía, con varios conceptos, ficha con reservas y registro de entrega),
 // atención (con finca y general), recomendación (formulario y ficha) y compromiso. Anchos 360, 390 y 412 (táctil) y
 // 1536 (PC). Perfil aislado; datos SINTÉTICOS sobre fincas reales del Maestro (solo lectura); servidor de sincronización
 // SIMULADO (https://visitas.test, entorno «pruebas»). No contacta ningún servicio real.
@@ -102,7 +102,7 @@ async function seed() {
       await noOverflow('Ficha de hallazgo');
     });
 
-    // ---------- Visita formal ----------
+    // ---------- Visita de campo ----------
     await go('#/nueva'); await page.waitForSelector('[data-lots-show]'); await page.click('[data-lots-show]'); await page.waitForSelector('[data-lot]'); await shot('04-visita-nueva');
     await check(`${label} · Nueva visita: suertes con datos del Maestro, varias suertes y creación`, async () => {
       const n = await page.locator('[data-lot]').count(); assert.ok(n >= 2, 'suertes: ' + n);

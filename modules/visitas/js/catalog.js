@@ -150,7 +150,7 @@ export const REQUEST_TYPES = [
   {id: 'cosecha', label: 'Cosecha', group: 'servicio', legacy: true, fields: ['area']},
 ];
 export const ACTIVE_REQUEST_TYPES = REQUEST_TYPES.filter(r => !r.legacy);
-/* Medios de una atención al productor. Solo «Campo» es presencial en la finca; ninguna atención es una visita formal. */
+/* Medios de una atención al productor. Solo «Campo» es presencial en la finca; ninguna atención es una visita de campo. */
 export const MEDIUMS = ['Campo', 'Oficina', 'Teléfono', 'WhatsApp', 'Reunión', 'Otro'];
 /* Reserva SIAGRI documentada a mano (no hay integración automática). Reserva ≠ entrega ≠ aplicación agronómica. */
 export const RESERVATION_STATES = ['Reservada', 'Entregada parcialmente', 'Entregada', 'Anulada'];

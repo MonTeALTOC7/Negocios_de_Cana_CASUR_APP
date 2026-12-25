@@ -67,7 +67,7 @@ export async function saveWithCompare(storeName, base, mine, {reason = '', silen
 }
 
 /* ---------- Corregir la ubicación ---------- */
-const TYPE = {visits: ['visita formal', 'visitas formales'], findings: ['hallazgo', 'hallazgos'], followups: ['seguimiento', 'seguimientos'], photos: ['foto', 'fotos']};
+const TYPE = {visits: ['visita de campo', 'visitas de campo'], findings: ['hallazgo', 'hallazgos'], followups: ['seguimiento', 'seguimientos'], photos: ['foto', 'fotos']};
 export const nameOf = (s, r) => s === 'visits' ? `Visita del ${fdate(r.startedAt)}` : s === 'findings' ? `${category(r.category).label} · ${fdate(r.observedAt)}` : s === 'photos' ? `Foto del ${fdate(r.takenAt || r.addedAt)}` : `${KIND[r.kind]?.label || 'Registro'} · ${String(r.text || '').slice(0, 80)}`;
 const lots = keys => !keys.length ? 'Finca completa' : (keys.length > 1 ? 'Suertes ' : 'Suerte ') + [...keys].sort(byLot).map(lotNum).join(', ');
 const low = t => t.charAt(0).toLowerCase() + t.slice(1);   // solo la inicial: la suerte «02A» conserva su letra

@@ -44,11 +44,11 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({
 });
 
 /* ---------- Navegación ----------
-   Móvil: Inicio · Mapa · [Registrar] · Productores · Gestión; «Más» en la cabecera (Evidencias, Visitas formales,
+   Móvil: Inicio · Mapa · [Registrar] · Productores · Gestión; «Más» en la cabecera (Evidencias, Visitas de campo,
    Informes, Datos). Escritorio: barra lateral agrupada Trabajo / Consultas / Sistema. */
 const NAV = [['inicio', 'home', 'Inicio'], ['mapa', 'map', 'Mapa'], ['registrar', 'plus', 'Registrar'], ['productores', 'users', 'Productores'], ['gestion', 'gestion', 'Gestión']];
-const MORE = [['evidencias', 'evidence', 'Evidencias', 'Fotografías rápidas, de hallazgos, de visitas y de seguimiento'], ['visitas', 'calendar', 'Visitas formales', 'Visitas registradas y en curso'],
-  ['nueva', 'plus', 'Nueva visita formal', 'Desde la oficina o retrospectiva'], ['informes', 'report', 'Informes', 'Gestión, técnico, pendientes, evidencias, Excel y GeoJSON'],
+const MORE = [['evidencias', 'evidence', 'Evidencias', 'Fotografías rápidas, de hallazgos, de visitas y de seguimiento'], ['visitas', 'calendar', 'Visitas de campo', 'Visitas registradas y en curso'],
+  ['nueva', 'plus', 'Nueva visita de campo', 'Desde la oficina o retrospectiva'], ['informes', 'report', 'Informes', 'Gestión, técnico, pendientes, evidencias, Excel y GeoJSON'],
   ['datos', 'settings', 'Datos y respaldos', 'Configuración, almacenamiento, respaldos y sincronización'], ['papelera', 'trash', 'Papelera', 'Registros eliminados que se pueden recuperar']];
 const DESK = [['Consultas', MORE.filter(m => ['evidencias', 'visitas', 'informes'].includes(m[0]))], ['Sistema', MORE.filter(m => m[0] === 'datos')]];
 function renderNav() {

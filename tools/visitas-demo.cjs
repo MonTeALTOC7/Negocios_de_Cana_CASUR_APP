@@ -47,9 +47,9 @@ async function seedBody(imp, {farm, key, key2, scale}) {
     const {record} = await PH.createPhotoRecord(new File([blob], name + '.jpg', {type: 'image/jpeg', lastModified: Date.now() - days * DAY}), {source: 'gallery', producer: context.producer, record: lotKey ? context.record : null, dataVersion: context.dataVersion, lotKey, author: 'Técnico de ejemplo', caption: x.caption || '', visitId: x.visitId || null, findingId: x.findingId || null, followupId: x.followupId || null, role: x.role || 'inicial'});
     Object.assign(record, {location: LOC[loc], takenAt: at(days), addedAt: at(days), ...(x.category ? {category: x.category} : {}), ...(x.annotations ? {annotations: x.annotations} : {})}); await s.put('photos', record); return record.id;
   }
-  const v = await M.createVisit({farmCode: farm, lotKeys: [key, key2], startedAt: at(2), notes: 'Recorrido general con el productor. Caña pareja en la cabecera; se acordó revisar el drenaje.', condition: 'Buena'});
-  await M.saveVisitObservation(v.id, {text: 'Población pareja, sin claros en los primeros surcos.', condition: 'Buena', lotKey: key, at: at(2)});
-  await M.saveVisitObservation(v.id, {text: 'Encharcamiento leve en el costado este después de la lluvia.', condition: 'Regular', lotKey: key2, at: at(2)});
+  const v = await M.createVisit({farmCode: farm, lotKeys: [key, key2], startedAt: at(2), notes: 'Recorrido general con el productor. Caña pareja en la cabecera; se acordó revisar el drenaje.', condition: 'positiva'});
+  await M.saveVisitObservation(v.id, {text: 'Población pareja, sin claros en los primeros surcos.', condition: 'positiva', lotKey: key, at: at(2)});
+  await M.saveVisitObservation(v.id, {text: 'Encharcamiento leve en el costado este después de la lluvia.', condition: 'preventiva', lotKey: key2, at: at(2)});
   const old = await M.createVisit({farmCode: farm, lotKeys: [key], startedAt: at(33), notes: 'Revisión de germinación.'}); await M.closeVisit(old.id);
   const f1 = await M.createFinding({visit: v, lotKey: key, categoryId: 'malezas', observation: 'Maleza de hoja ancha en la cabecera sur, entre el surco 4 y el 12.', observedAt: at(2)});
   const f2 = await M.createFinding({context: ctx, categoryId: 'riego', observation: 'Compuerta con fuga: baja presión en los últimos surcos.', observedAt: at(9)});

@@ -142,13 +142,19 @@ export function periodRange(kind, {from = '', to = '', day = R.today()} = {}) {
   return {kind: 'todo', from: '', to: '9999-12-31'};
 }
 export const periodLabel = p => p.kind === 'todo' ? PERIODS.todo : `${p.from} al ${p.to}`;
-const inPeriod = (p) => iso => { const d = civilDate(iso || ''); return !!d && d >= (p.from || '') && d <= (p.to || '9999-12-31'); };
+export const inPeriod = (p) => iso => { const d = civilDate(iso || ''); return !!d && d >= (p.from || '') && d <= (p.to || '9999-12-31'); };
 
 /* ---------- Indicadores de gestión técnica ---------- */
 const reached = (r, kind, states, inP) => (r.history || []).some(h => h.state && states.includes(stateOf(kind, h.state)) && inP(h.at));
 /** Indicadores de gestión de un conjunto de registros en un período. Cada uno: {n, ids}. Los de «al día de consulta»
  *  (vencidos, obligaciones vigentes, hallazgos sin cierre) describen el estado ACTUAL, no el del período: el historial
  *  no permite reconstruir con certeza un estado pasado y no se finge. */
+/** Observaciones de una visita: la general y las agregadas (por suerte o de toda la finca), con su condición. No son hallazgos. */
+export function observationsOf(v) {
+  const at = v.startedAt, by = v.author?.name || '', whole = v.scope === 'finca' ? [] : [...(v.lotKeys || [])];
+  return [...(String(v.general?.notes || '').trim() ? [{id: `${v.id}:general`, general: true, visitId: v.id, text: v.general.notes, condition: v.condition || '', lots: whole, at, by}] : []),
+    ...(v.observationList || []).map(o => ({id: `${v.id}:${o.id}`, visitId: v.id, text: o.text, condition: o.condition || '', lots: o.lotKey ? [o.lotKey] : [], at: o.at || at, by: o.by || by}))];
+}
 export function gestionKpis({visits = [], findings = [], followups = [], photos = []} = {}, period = periodRange('todo'), {day = R.today()} = {}) {
   visits = visits.filter(R.isLive); findings = findings.filter(R.isLive); photos = photos.filter(R.isLive);
   const inP = inPeriod(period), fu = followups.filter(R.isLive);
@@ -165,7 +171,7 @@ export function gestionKpis({visits = [], findings = [], followups = [], photos 
   const all = [...findings, ...fu, ...visits];
   const plansIds = [...new Set(all.flatMap(r => (r.followup?.history || []).filter(h => ['activado', 'reprogramado'].includes(h.action) && inP(h.at)).map(() => r.id)))];
   const out = {
-    visits: pick(V), attentions: pick(A), findings: pick(H), evidences: pick(P), recommendations: pick(REC),
+    visits: pick(V), observations: pick(V.flatMap(observationsOf)), attentions: pick(A), findings: pick(H), evidences: pick(P), recommendations: pick(REC),
     executed: pick(EXE), verified: pick(VER), requests: pick(SOL), commitments: pick(COM),
     followupsScheduled: {n: plansIds.length, ids: plansIds},
     // Al día de consulta:
@@ -217,6 +223,8 @@ export function integralEvents({visits = [], findings = [], followups = [], phot
   const ev = new Map(), put = e => { if (e.at && !ev.has(e.id)) ev.set(e.id, e); };
   const lotsOf = r => r.lotKeys?.length ? [...r.lotKeys] : r.lotKey ? [r.lotKey] : [];
   for (const v of visits.filter(x => !x.deletedAt)) put({id: 'v:' + v.id, type: 'visita', at: v.startedAt, registeredAt: v.createdAt || v.startedAt, updatedAt: v.updatedAt || null, lots: v.scope === 'finca' ? [] : [...(v.lotKeys || [])], finca: v.scope === 'finca', ref: {store: 'visits', id: v.id}, by: v.author?.name || ''});
+  // La observación general ya va con su visita: `nested` la muestra aparte solo al filtrar por observaciones.
+  for (const v of visits.filter(x => !x.deletedAt)) for (const o of observationsOf(v)) put({id: 'o:' + o.id, type: 'observacion', nested: !!o.general, at: o.at, registeredAt: o.at, lots: o.lots, finca: !o.lots.length, note: o.text, condition: o.condition, ref: {store: 'visits', id: v.id}, by: o.by});
   for (const f of findings.filter(x => !x.deletedAt)) {
     put({id: 'h:' + f.id, type: 'hallazgo', at: f.observedAt, registeredAt: f.createdAt || f.observedAt, updatedAt: f.updatedAt || null, lots: lotsOf(f), finca: !f.lotKey, category: f.category, ref: {store: 'findings', id: f.id}, by: f.author || ''});
     (f.history || []).slice(1).forEach((h, i) => h.state && put({id: `h:${f.id}:s${i}`, type: STATE_EV[stateOf('hallazgo', h.state)] || 'estado', at: h.at, registeredAt: h.at, lots: lotsOf(f), finca: !f.lotKey, category: f.category, state: stateOf('hallazgo', h.state), note: h.note || '', ref: {store: 'findings', id: f.id}, by: h.by || ''}));
@@ -241,13 +249,13 @@ export function integralEvents({visits = [], findings = [], followups = [], phot
     put({id: 'e:' + k, type: 'evidencia', at: first.takenAt || first.addedAt, registeredAt: first.addedAt || first.takenAt, lots: first.lotKey ? [first.lotKey] : [], finca: !first.lotKey, count: list.length, photoIds: list.map(p => p.id), ref: {store: 'photos', id: first.id}}); }
   return [...ev.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
-export const EVENT_TYPES = {visita: 'Visita formal', hallazgo: 'Hallazgo', atencion: 'Atención', recomendacion: 'Recomendación', solicitud: 'Solicitud', reserva: 'Reserva SIAGRI', entrega: 'Entrega',
+export const EVENT_TYPES = {visita: 'Visita de campo', observacion: 'Observación', hallazgo: 'Hallazgo', atencion: 'Atención', recomendacion: 'Recomendación', solicitud: 'Solicitud', reserva: 'Reserva SIAGRI', entrega: 'Entrega',
   compromiso: 'Compromiso', seguimiento: 'Seguimiento', verificacion: 'Verificación', estado: 'Cambio de estado', actualizacion: 'Actualización', evidencia: 'Evidencias'};
 /** Filtro de eventos: suerte (clave o «finca»), tipo, categoría y período. Un evento de finca completa NO se atribuye
  *  a cada suerte: aparece solo con el filtro «finca completa» o sin filtro de suerte. */
 export function filterEvents(events, {lot = '', type = '', category = '', period = null} = {}) {
   const inP = period ? inPeriod(period) : () => true;
-  return events.filter(e => (!lot || (lot === 'finca' ? e.finca : e.lots.includes(lot))) && (!type || e.type === type) && (!category || e.category === category) && inP(e.at));
+  return events.filter(e => (!lot || (lot === 'finca' ? e.finca : e.lots.includes(lot))) && (type ? e.type === type : !e.nested) && (!category || e.category === category) && inP(e.at));
 }
 
 /* ---------- Solicitudes y abastecimiento ---------- */
@@ -308,11 +316,11 @@ export function managementStates(followups) {
 /** Estado de gestión de una hacienda en este teléfono. Distingue «sin registros disponibles» (no hay datos locales
  *  legibles) de «sin atención registrada» (hay datos, pero ninguno de esta hacienda). Un dato ausente NO es
  *  incumplimiento. */
-/** Actividad de una hacienda. «Última atención» = SOLO atención efectiva al productor: visita formal (fecha de inicio)
+/** Actividad de una hacienda. «Última atención» = SOLO atención efectiva al productor: visita de campo (fecha de inicio)
  *  o atención registrada (fecha de atención). «Último registro» = cualquier registro (hallazgo, solicitud, compromiso,
  *  recomendación, evidencia), por su fecha de ocurrencia. Nunca se usa la fecha de actualización de un registro ni la
  *  de una fotografía como fecha de atención. */
-export const ATTENTION_KINDS = {visita: 'Visita formal', atencion: 'Atención al productor'};
+export const ATTENTION_KINDS = {visita: 'Visita de campo', atencion: 'Atención al productor'};
 export function activitySummary({visits = [], findings = [], followups = [], photos = []} = {}, {kindLabel = k => k} = {}) {
   let attention = null, record = null, n = 0;
   const seen = (at, kind, effective) => { if (!at) return; n++; const x = {at, kind};
@@ -375,7 +383,7 @@ export {round};
    zona, productor/hacienda, suerte, sistema productivo, categoría, tipo de registro y estado. El estado
    (abiertos / cerrados / vencidos) se evalúa AL DÍA DE CONSULTA. Las evidencias no tienen estado: con un filtro de
    estado quedan fuera y el informe lo dice. `systemOf(r)` y `zoneOf(r)` los resuelve la vista con el Maestro. */
-export const SCOPE_TYPES = {visitas: 'Visitas formales', hallazgos: 'Hallazgos', atenciones: 'Atenciones', recomendaciones: 'Recomendaciones', solicitudes: 'Solicitudes', compromisos: 'Compromisos', evidencias: 'Evidencias'};
+export const SCOPE_TYPES = {visitas: 'Visitas de campo', hallazgos: 'Hallazgos', atenciones: 'Atenciones', recomendaciones: 'Recomendaciones', solicitudes: 'Solicitudes', compromisos: 'Compromisos', evidencias: 'Evidencias'};
 /** Quien hizo o tiene a cargo el registro (filtro «Responsable»). */
 export const peopleOf = r => [...new Set([typeof r.author === 'string' ? r.author : r.author?.name, r.responsible, r.followup?.responsible].map(v => String(v || '').trim()).filter(Boolean))];
 export const SCOPE_STATES = {abiertos: 'Sin estado final', cerrados: 'Con estado final', vencidos: 'Vencidos'};

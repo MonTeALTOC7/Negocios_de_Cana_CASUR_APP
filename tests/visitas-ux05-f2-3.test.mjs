@@ -80,7 +80,7 @@ test('Reactivado sin saber de la eliminación: se distingue de una recuperación
 });
 test('Informes: el hallazgo de una visita que está en la papelera sigue en el informe, como hallazgo de campo', () => {
   const d = base(), data = {visits: [], incompleteVisits: [], findings: d.findings, followups: [], photos: [], goneVisits: new Set(['v1'])}, input = {...data, from: '2026-12-01', to: '2026-12-31', all: data, applied: []};
-  const h = renderReport(periodReportHtml, input, {}); assert.match(h, /Hallazgos de campo \(sin visita formal\)[\s\S]*Finca Uno/); assert.doesNotMatch(renderReport(periodReportHtml, {...input, findings: [T.removeRecord('findings', d.findings[0], {by, at: later})]}, {}), /sin visita formal/);
+  const h = renderReport(periodReportHtml, input, {}); assert.match(h, /Hallazgos de campo \(sin visita de campo\)[\s\S]*Finca Uno/); assert.doesNotMatch(renderReport(periodReportHtml, {...input, findings: [T.removeRecord('findings', d.findings[0], {by, at: later})]}, {}), /sin visita de campo/);
   return geojsonExport(data).text().then(t => assert.match(t, /campo/i));
 });
 test('Recuperar un registro cuyo hallazgo pasó a otro productor: se quita ese vínculo y queda en el historial', () => {

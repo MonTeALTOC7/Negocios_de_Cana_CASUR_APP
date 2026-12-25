@@ -118,14 +118,14 @@ async function seed() {
       assert.deepEqual(await page.locator('[data-prod-row]').evaluateAll(n => n.map(x => x.dataset.prodRow)), ['993']);
       await page.selectOption('select[data-situation]', 'con-registros'); await page.waitForTimeout(300);
       const codes = await page.locator('[data-prod-row]').evaluateAll(n => n.map(x => x.dataset.prodRow)); assert.ok(codes.includes('993') && codes.includes(ids.secFarm) && !codes.includes(ids.none));
-      // UX04-R3 · «sin atención» = sin visita formal ni atención al productor: la finca de secano (solo un hallazgo de
-      // campo) y el productor sin registros entran; Pansaco (visita formal) no.
+      // UX04-R3 · «sin atención» = sin visita de campo ni atención al productor: la finca de secano (solo un hallazgo de
+      // campo) y el productor sin registros entran; Pansaco (visita de campo) no.
       await page.selectOption('select[data-situation]', 'sin-atencion'); await page.waitForTimeout(300);
       await page.fill('[data-q]', ids.secFarm); await page.waitForTimeout(300);
       assert.equal(await page.locator(`[data-prod-row="${ids.secFarm}"]`).count(), 1, 'hallazgo solo: sin atención');
       assert.match(await page.locator(`[data-prod-row="${ids.secFarm}"] [data-last]`).innerText(), /Sin atención registrada · Último registro/);
       await page.fill('[data-q]', '993'); await page.waitForTimeout(300);
-      assert.equal(await page.locator('[data-prod-row="993"]').count(), 0, 'Pansaco tiene visita formal');
+      assert.equal(await page.locator('[data-prod-row="993"]').count(), 0, 'Pansaco tiene visita de campo');
       await page.fill('[data-q]', ''); await page.selectOption('select[data-situation]', ''); await page.waitForTimeout(200);
     });
 
@@ -134,6 +134,7 @@ async function seed() {
     await check(`${label} · Expediente: indicadores agronómicos = cálculo ponderado oficial (denominador, cobertura, aforo ≠ generación)`, async () => {
       const exp = await M(async () => { const D = await import(new URL('js/dossier-metrics.js', location.href).href), MA = await import(new URL('js/maestro.js', location.href).href);
         const {reader} = await MA.maestro(), s = D.agronomicSummary(reader.lotsOf('993'), {version: reader.version()}); return {area: s.activeArea, lots: s.lots, tchPrev: s.tchPrev.value, tchEst: s.tchEst.value, age: s.age.value ?? s.age.partialValue, cov: s.tchEst.coverage}; });
+      if (await page.locator('[data-agro-box]').getAttribute('open') === null) await page.click('[data-agro-box] > summary');   // UX06: los datos del cultivo quedan plegados en el teléfono
       const v = k => page.locator(`[data-kpi-agro="${k}"]`).getAttribute('data-value').then(Number);
       assert.ok(Math.abs(await v('area') - exp.area) < 1e-6); assert.equal(await v('lots'), exp.lots);
       assert.ok(Math.abs(await v('tchPrev') - exp.tchPrev) < 1e-6); assert.ok(Math.abs(await v('tchEst') - exp.tchEst) < 1e-6);

@@ -142,7 +142,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await shot(page, '08-ficha-preview'); await page.click('.vc-sheet [data-close] >> nth=1');
     const size = fs.statSync(path.join(out, 'muestra-ficha-seguimiento.png')).size; assert.ok(size > 50000);
     // Proporciones: el pie documental va DEBAJO de la foto (la imagen original no se cubre) en vertical y horizontal.
-    const scaleOf = (w, h) => Math.min(2048 / Math.max(w, h), Math.max(1, 1080 / w)), sources = [[1000, 1400], [1600, 1200], [900, 700]];
+    const scaleOf = () => 1, /* se descarga a resolución completa */ sources = [[1000, 1400], [1600, 1200], [900, 700]];
     for (const file of ['muestra-foto-etiquetada-vertical.jpg', 'muestra-foto-etiquetada-horizontal.jpg']) {
       const b = fs.readFileSync(path.join(out, file)); let i = 2, W = 0, H = 0; while (i < b.length) { const m = b[i + 1], len = b.readUInt16BE(i + 2); if (m >= 0xC0 && m <= 0xC2) { H = b.readUInt16BE(i + 5); W = b.readUInt16BE(i + 7); break; } i += 2 + len; }
       const src = sources.find(([w, h]) => Math.round(w * scaleOf(w, h)) === W && H > Math.round(h * scaleOf(w, h)) + 150);
@@ -272,7 +272,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.click('#nav a[data-r="productores"]'); await page.waitForSelector('.vc-avatar'); assert.match(await page.locator('[data-list]').innerText(), /Amayo/);
     await page.fill('[data-q]', '242'); await page.waitForTimeout(300); assert.ok(await page.locator('[data-list] .vc-item').count() >= 1); await shot(page, '15-productores');
     await page.goto(V + '#/productor/7'); await ready(page); await page.waitForSelector('.vc-tabs');
-    const resumen = await page.locator('main').innerText(); assert.match(resumen, /Expediente técnico[\s\S]*Amayo[\s\S]*Situación actual[\s\S]*Malezas/i); assert.doesNotMatch(resumen, /impacto|undefined|NaN/i);
+    const resumen = await page.locator('main').innerText(); assert.match(resumen, /Expediente del productor[\s\S]*Amayo[\s\S]*Situación actual[\s\S]*Malezas/i); assert.doesNotMatch(resumen, /impacto|undefined|NaN/i);
     await shot(page, '16-expediente-resumen', true);
     await page.click('[data-tab="suertes"]'); assert.ok(await page.locator('.vc-lotnum').count() > 3);
     await page.click('[data-tab="cronologia"]'); await page.waitForSelector('.vc-timeline');
@@ -282,12 +282,12 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await shot(page, '18-expediente-seguimiento', true);
     await page.click('[data-tab="evidencias"]'); await page.waitForSelector('.vc-galgroup'); await page.waitForTimeout(500); await shot(page, '19-expediente-evidencias', true);
     await page.goto(V + '#/suerte/' + encodeURIComponent('7|01')); await ready(page); await page.waitForSelector('.vc-lotmap svg', {timeout: 30000});
-    const lot = await page.locator('main').innerText(); assert.match(lot, /Suerte 01[\s\S]*código 701[\s\S]*Hallazgos[\s\S]*Malezas[\s\S]*Evidencias[\s\S]*Visitas formales/);
+    const lot = await page.locator('main').innerText(); assert.match(lot, /Suerte 01[\s\S]*código 701[\s\S]*Hallazgos[\s\S]*Malezas[\s\S]*Evidencias[\s\S]*Visitas de campo/);
     await shot(page, '20-ficha-suerte', true);
   });
   await check('Evidencia rápida sin visita: foto → identificar → comentar → etiquetar → descargar; original intacto', async () => {
     await page.goto(V + '#/inicio'); await ready(page); await page.waitForSelector('.vc-stats');
-    assert.match(await page.locator('[data-kpis]').innerText(), /Visitas formales[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Recomendaciones emitidas[\s\S]*Solicitudes recibidas[\s\S]*Seguimientos y compromisos/);
+    assert.match(await page.locator('[data-kpis]').innerText(), /Visitas de campo[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Recomendaciones emitidas[\s\S]*Solicitudes recibidas[\s\S]*Seguimientos y compromisos/);
     await page.evaluate(async () => (await import(new URL('js/model.js', location.href).href)).clearTarget()); await page.reload(); await ready(page);
     // Sin finca seleccionada: la foto se guarda igual, como evidencia por identificar (borrador).
     await page.locator('.vc-quick4 [data-capture]').dispatchEvent('pointerdown');
@@ -316,9 +316,9 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     await page.goto(V + '#/informe/hallazgo/' + fr.id); await ready(page); await page.waitForSelector('.vc-report');
     const txt = await page.locator('.vc-report').innerText(); assert.match(txt, /Hallazgo de campo · Riego/); assert.match(txt, /Pansaco/); assert.doesNotMatch(txt, /undefined|NaN|null/);
     await page.goto(V + '#/informe/periodo/2026-01-01_2030-12-31'); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Hallazgo de campo · Riego"))');   // el informe anterior sigue en pantalla hasta que se dibuja este
-    assert.match(await page.locator('.vc-report').innerText(), /Hallazgos de campo \(sin visita formal\)[\s\S]*Pansaco/i);
+    assert.match(await page.locator('.vc-report').innerText(), /Hallazgos de campo \(sin visita de campo\)[\s\S]*Pansaco/i);
   });
-  await check('Visita formal retrospectiva: hallazgo con la fecha de la visita, sin GPS actual ni atributos actuales', async () => {
+  await check('Visita de campo retrospectiva: hallazgo con la fecha de la visita, sin GPS actual ni atributos actuales', async () => {
     await page.goto(V + '#/nueva?finca=7'); await ready(page);
     await page.waitForSelector('[data-scope="suertes"]'); await page.click('[data-scope="suertes"]'); await page.waitForSelector('[data-lot]', {state: 'attached'});
     await page.locator('[data-lot][value="7|03"]').evaluate(e => { if (!e.checked) e.click(); }); for (const k of ['7|01', '7|02']) await page.locator(`[data-lot][value="${k}"]`).evaluate(e => { if (e.checked) e.click(); });
@@ -326,7 +326,7 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
     visitId = decodeURIComponent(page.url().split('/visita/')[1]);
     await page.waitForSelector('.vc-note--retro', {timeout: 15000}); assert.match(await page.locator('main').innerText(), /Registro retrospectivo/);
     await page.click('[data-reg]'); await page.waitForURL(/registrar\?visita=/); await page.waitForSelector('[data-cat="malezas"]');
-    assert.match(await page.locator('[data-target]').innerText(), /Visita formal del 10-Jun-2025/);
+    assert.match(await page.locator('[data-target]').innerText(), /Visita de campo del 10-Jun-2025/);
     await page.click('[data-cat="malezas"]'); await page.waitForSelector('[data-f="observation"]');
     const f = await db(page, s => s.all('findings').then(l => l.find(x => x.observedAt.startsWith('2025-06-10'))));
     assert.ok(f, 'hallazgo con la fecha de la visita'); assert.equal(f.gps.source, 'none', 'sin ubicación actual'); assert.equal(f.lotKey, '7|03'); assert.equal(f.visitId, visitId);
@@ -336,12 +336,12 @@ const noOverflow = async p => { const o = await p.evaluate(() => document.docume
   });
   await check('Informes (visita, expediente, consolidado) + Excel y GeoJSON', async () => {
     await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report svg');
-    const txt = await page.locator('.vc-report').innerText(); fs.writeFileSync(path.join(out, 'informe-visita.txt'), txt); assert.match(txt, /Informe de visita formal[\s\S]*Negocios de Caña · CASUR[\s\S]*Hallazgos[\s\S]*Malezas/i); assert.doesNotMatch(txt, /undefined|NaN|null/);
+    const txt = await page.locator('.vc-report').innerText(); fs.writeFileSync(path.join(out, 'informe-visita.txt'), txt); assert.match(txt, /Informe de visita de campo[\s\S]*Negocios de Caña · CASUR[\s\S]*Hallazgos[\s\S]*Malezas/i); assert.doesNotMatch(txt, /undefined|NaN|null/);
     await shot(page, '24-informe-visita', true);
-    await page.goto(V + '#/informe/hallazgo/' + findingId); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Informe de visita formal"))');
+    await page.goto(V + '#/informe/hallazgo/' + findingId); await ready(page); await page.waitForSelector('.vc-report h1:not(:text-is("Informe de visita de campo"))');
     const t2 = await page.locator('.vc-report').innerText(); assert.match(t2, /Hallazgo de campo · Malezas/); assert.match(t2, /Aplicar control químico dirigido en la cabecera norte\./); assert.match(t2, /Evidencias del seguimiento/i);
     await page.pdf?.({path: path.join(out, 'muestra-informe-hallazgo.pdf'), format: 'A4', printBackground: true}).catch(() => {});
-    await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report h1:text-is("Informe de visita formal")');
+    await page.goto(V + '#/informe/visita/' + visitId); await ready(page); await page.waitForSelector('.vc-report h1:text-is("Informe de visita de campo")');
     await page.pdf?.({path: path.join(out, 'muestra-informe-visita.pdf'), format: 'A4', printBackground: true}).catch(() => {});
     await page.goto(V + '#/informes'); await ready(page);
     const [x] = await Promise.all([page.waitForEvent('download'), page.click('[data-xlsx]')]); await x.saveAs(path.join(out, 'muestra-visitas.xlsx'));

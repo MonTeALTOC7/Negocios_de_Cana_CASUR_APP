@@ -72,41 +72,55 @@ const urls = new Set();
 export function blobUrl(blob) { const u = URL.createObjectURL(blob); urls.add(u); return u; }
 export function releaseUrls() { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); }
 
-/* ---------- Visor de fotos ---------- */
-export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, describe = () => '', variants = null, menu = null} = {}) {
-  let i = start, mode = 'original', labelUrl = null;
-  const host = document.createElement('div'); host.className = 'vc-lightbox'; host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true');
+/* ---------- Visor de fotos ----------
+   La foto ocupa todo el espacio libre; los controles quedan abajo, al alcance del pulgar, con colores propios para fondo oscuro.
+   Un toque en la foto la amplía. `who(it)` → {title, sub}; `describe(it)` → HTML; `prepare(it, mode)`: deja listo lo que se compartirá. */
+export function lightbox(items, start = 0, {onLabel = null, onShare = null, onDownload = null, onConfig = null, prepare = null, who = () => ({}), describe = () => '', variants = null, menu = null} = {}) {
+  let i = start, mode = 'original', shown = null, turn = 0, timer = null, busy = false;
+  const host = document.createElement('div'); host.className = 'vc-lightbox'; host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true'); host.setAttribute('aria-label', 'Visor de fotografías');
   document.body.append(host); document.body.classList.add('vc-locked');
-  const own = [];
-  async function render() {
-    const it = items[i]; let src = it.blob ? blobUrl(it.blob) : '';
-    if (mode === 'etiquetada' && onLabel) { try { labelUrl && URL.revokeObjectURL(labelUrl); const b = await onLabel(it); labelUrl = URL.createObjectURL(b); own.push(labelUrl); src = labelUrl; } catch (e) { mode = 'original'; toast(e.message, {kind: 'error'}); } }
-    host.innerHTML = `<div class="vc-lightbox__bar"><button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="close" aria-label="Cerrar">${icon('x')}</button>
-      <span class="vc-lightbox__count">${i + 1} / ${items.length}</span>
-      <div class="vc-seg vc-seg--dark" role="group" aria-label="Versión">${['original', 'etiquetada'].map(m => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}">${m === 'original' ? 'Original' : 'Etiquetada'}</button>`).join('')}</div>
-      <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="download" aria-label="Descargar">${icon('download')}</button>
-      <button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="share" aria-label="Compartir">${icon('share')}</button>
-      ${menu ? `<button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="menu" data-rec-menu="${esc(menu(it))}" aria-label="Opciones de la foto">${icon('more')}</button>` : ''}</div>
-      ${mode === 'etiquetada' && variants ? `<div class="vc-lightbox__variants"><div class="vc-seg vc-seg--dark" role="group" aria-label="Variante de etiqueta">${variants.list.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${variants.get() === v.id}" title="${v.hint}">${v.label}</button>`).join('')}</div></div>` : ''}
-      <div class="vc-lightbox__stage">${src ? `<img src="${src}" alt="Fotografía ${i + 1}">` : '<p>Original no disponible en este dispositivo</p>'}
+  const btn = (a, ic, label, extra = '') => `<button class="vc-icon-btn vc-icon-btn--dark" type="button" data-a="${a}" ${extra} aria-label="${label}" title="${label}">${icon(ic)}</button>`;
+  const setBusy = t => { const n = $('.vc-lightbox__busy', host); if (n) { n.hidden = !t; n.textContent = t || ''; } };
+  const show = blob => { const old = shown; shown = blob ? URL.createObjectURL(blob) : null; if (old) setTimeout(() => URL.revokeObjectURL(old), 0); };
+  function paint(src) {
+    const it = items[i], w = who(it), had = $('.vc-lightbox__variants', host)?.scrollLeft || 0, tech = $('.vc-tech', host)?.open && host.dataset.at === String(i); host.dataset.at = i;
+    host.innerHTML = `<div class="vc-lightbox__bar">${btn('close', 'x', 'Cerrar')}<div class="vc-lightbox__who"><b>${esc(w.title || 'Fotografía')}</b><span>${esc(w.sub || '')}</span></div>
+      ${items.length > 1 ? `<span class="vc-lightbox__count">${i + 1} / ${items.length}</span>` : ''}${menu ? btn('menu', 'more', 'Opciones de la foto', `data-rec-menu="${esc(menu(it))}"`) : ''}</div>
+      <div class="vc-lightbox__stage">${src ? `<img src="${src}" alt="Fotografía ${i + 1}${mode === 'etiquetada' ? ' etiquetada' : ''}" data-zoom>` : '<p>Original no disponible en este dispositivo</p>'}<span class="vc-lightbox__busy" role="status" hidden></span>
         ${items.length > 1 ? `<button class="vc-lightbox__nav vc-lightbox__nav--prev" type="button" data-a="prev" aria-label="Anterior">${icon('back')}</button><button class="vc-lightbox__nav vc-lightbox__nav--next" type="button" data-a="next" aria-label="Siguiente">${icon('chevron')}</button>` : ''}</div>
-      <div class="vc-lightbox__info">${describe(it)}</div>`;
+      <div class="vc-lightbox__foot">${mode === 'etiquetada' && variants ? `<div class="vc-lightbox__row"><div class="vc-lightbox__variants"><div class="vc-seg vc-seg--dark" role="group" aria-label="Estilo de etiqueta">${variants.list.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${variants.get() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div></div>${onConfig ? btn('config', 'settings', 'Elegir los datos de la etiqueta') : ''}</div>` : ''}
+        <div class="vc-lightbox__row"><div class="vc-seg vc-seg--dark" role="group" aria-label="Versión">${['original', 'etiquetada'].map(m => `<button type="button" data-mode="${m}" aria-pressed="${mode === m}" ${it.blob ? '' : 'disabled'}>${m === 'original' ? 'Original' : 'Etiquetada'}</button>`).join('')}</div>${btn('download', 'download', 'Descargar', it.blob ? '' : 'disabled')}${btn('share', 'share', 'Compartir', it.blob ? '' : 'disabled')}</div>
+        <div class="vc-lightbox__info">${describe(it)}</div></div>`;
+    const v = $('.vc-lightbox__variants', host); if (v) { v.scrollLeft = had; const on = $('[aria-pressed="true"]', v); if (on && (on.offsetLeft < v.scrollLeft || on.offsetLeft + on.offsetWidth > v.scrollLeft + v.clientWidth)) v.scrollLeft = on.offsetLeft - 12; }
+    if (tech) { const d = $('.vc-tech', host); if (d) d.open = true; }
+  }
+  async function render() {
+    const it = items[i], mine = ++turn; clearTimeout(timer);
+    if (mode === 'etiquetada' && onLabel && it.blob) {
+      paint(shown); setBusy('Preparando…');
+      try { const b = await onLabel(it); if (mine !== turn) return; show(b); paint(shown); } catch (e) { if (mine !== turn) return; mode = 'original'; toast('No se pudo etiquetar la foto: ' + e.message, {kind: 'error'}); return render(); }
+    } else { show(it.blob || null); paint(shown); }
+    if (prepare && it.blob) timer = setTimeout(() => { if (mine === turn && open) prepare(it, mode); }, 500);
   }
   let open = true; const release = pushOverlay(() => close(), host);
-  const close = () => { if (!open) return; open = false; release(); own.forEach(u => URL.revokeObjectURL(u)); host.remove(); if (!$('.vc-sheet')) document.body.classList.remove('vc-locked'); document.removeEventListener('keydown', key); };
-  const go = d => { i = (i + d + items.length) % items.length; void render(); };
-  const key = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
+  const close = () => { if (!open) return; open = false; turn++; clearTimeout(timer); release(); if (shown) URL.revokeObjectURL(shown); host.remove(); if (!$('.vc-sheet')) document.body.classList.remove('vc-locked'); document.removeEventListener('keydown', key); };
+  const go = d => { if (items.length < 2) return; i = (i + d + items.length) % items.length; void render(); };
+  const key = e => { if ($('.vc-sheet')) return; if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
   document.addEventListener('keydown', key);
+  const run = async (fn, text) => { if (busy) return; busy = true; setBusy(text); try { await fn?.(items[i], mode); } catch (e) { toast('No se pudo preparar la foto: ' + e.message, {kind: 'error'}); } finally { busy = false; setBusy(''); } };
   host.addEventListener('click', async e => {
-    const b = e.target.closest('[data-a],[data-mode],[data-variant]'); if (!b) return;
-    if (b.dataset.mode) { mode = b.dataset.mode; await render(); return; }
+    const z = e.target.closest('[data-zoom]');
+    if (z) { const st = z.parentElement, r = z.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, on = st.classList.toggle('is-zoom'); if (on) { st.scrollLeft = z.offsetWidth * fx - st.clientWidth / 2; st.scrollTop = z.offsetHeight * fy - st.clientHeight / 2; } return; }
+    const b = e.target.closest('[data-a],[data-mode],[data-variant]'); if (!b || b.disabled) return;
+    if (b.dataset.mode) { if (mode !== b.dataset.mode) { mode = b.dataset.mode; await render(); } return; }
     if (b.dataset.variant) { variants?.set(b.dataset.variant); await render(); return; }
     const a = b.dataset.a;
     if (a === 'close' || a === 'menu') close(); else if (a === 'prev') go(-1); else if (a === 'next') go(1);
-    else if (a === 'download') onDownload?.(items[i], mode); else if (a === 'share') onShare?.(items[i], mode);
+    else if (a === 'config') { const it = items[i]; close(); onConfig(it); }
+    else if (a === 'download') await run(onDownload, 'Preparando…'); else if (a === 'share') await run(onShare, 'Preparando…');
   });
-  let x0 = null; host.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, {passive: true});
-  host.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); x0 = null; });
+  let x0 = null, y0 = 0; host.addEventListener('touchstart', e => { x0 = e.touches.length === 1 && e.target.closest('.vc-lightbox__stage:not(.is-zoom)') ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, {passive: true});
+  host.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); x0 = null; });
   void render();
   return {close};
 }
@@ -119,7 +133,10 @@ export function download(blob, name) {
 /** Compartir nativo (WhatsApp, correo…) cuando el navegador lo permite; si no, descarga y lo dice: nunca en silencio. */
 export async function share(blobs, names, text = '') {
   const files = blobs.map((b, i) => new File([b], names[i], {type: b.type || 'application/octet-stream'}));
-  if (navigator.canShare?.({files})) { try { await navigator.share({files, text}); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; } }
+  if (navigator.canShare?.({files})) { try { await navigator.share({files, text}); return 'shared'; } catch (e) {
+    if (e.name === 'AbortError') return 'cancelled';
+    if (e.name === 'NotAllowedError') { toast('La foto está lista.', {ms: 12000, actions: [{label: 'Compartir', run: () => navigator.share({files, text}).catch(() => {})}]}); return 'cancelled'; }   // el permiso del toque venció mientras se preparaba
+  } }
   blobs.forEach((b, i) => download(b, names[i]));
   toast(`Este equipo no permite compartir desde la app: ${blobs.length > 1 ? 'los archivos se descargaron' : 'el archivo se descargó'}. Adjuntalo desde la aplicación que uses.`, {ms: 7000});
   return 'downloaded';

@@ -26,7 +26,8 @@ export const canUpload = p => !!p?.blob && !!remoteSha(p) && localFileSha(p) ===
 export const isOnlyHere = p => !!p?.blob && localFileSha(p) !== remoteSha(p);
 
 /* ---------- F4 · Qué hay en la nube, por decisión de la persona ---------- */
-export const MAX_COPY = 2000000;   // bytes, límite de la copia optimizada
+export const MAX_COPY = 2000000;   // bytes, límite de cualquier copia (también lo comprueba la sincronización)
+export const USUAL_COPY = 500000;   // bytes, tope de la copia habitual: por encima es la de más detalle
 /** Foto creada con F4: su archivo no se sube solo. Las anteriores no llevan `cloudPolicy` y siguen como siempre. */
 export const isManaged = p => ['local', 'mini', 'copia', 'original'].includes(p?.cloudPolicy) && !!p.sha256;
 /** Retenida: nadie eligió subirla. Ni el archivo ni la ficha salen del teléfono. */
@@ -34,7 +35,9 @@ export const isHeld = p => isLocalOnly(p) && !!p.sha256;
 /** Archivo que la ficha declara en la nube: null · 'mini' · 'copia' · 'original'. */
 export const cloudKind = p => !remoteSha(p) ? null : !p.originalSha256 || p.originalSha256 === p.sha256 ? 'original' : p.cloudPolicy === 'mini' ? 'mini' : 'copia';
 export const RANK = {mini: 1, copia: 2, original: 3};
-export const cloudRank = p => RANK[p === null || typeof p === 'string' ? p : cloudKind(p)] || 0;
+/** Orden de calidad. La copia de más detalle se guarda como 'copia' (la entienden todas las versiones) y se distingue por su peso. */
+export const isDetailed = p => cloudKind(p) === 'copia' && p.cloudSize > USUAL_COPY;
+export const cloudRank = p => p === null || typeof p === 'string' ? RANK[p] || 0 : isDetailed(p) ? 2.5 : RANK[cloudKind(p)] || 0;
 /** ¿Los bytes de este teléfono son el original? (no una copia descargada). */
 export const hasOriginal = p => !!p?.blob && localFileSha(p) === originalSha(p);
 export const hasOnlyCopy = p => !!p?.blob && !hasOriginal(p);
@@ -47,12 +50,14 @@ export function withDownloaded(cur, blob, sha) {
   return {...rest, blob, ...(sha !== originalSha(cur) ? {blobSha: sha} : {})};
 }
 export const CLOUD_STATES = {
-  'solo-local': {label: 'Solo en este teléfono', short: 'Solo local'},
+  'solo-local': {label: 'Solo local: está en este teléfono', short: 'Solo local'},
   pendiente: {label: 'Pendiente de subir', short: 'Pendiente'},
-  mini: {label: 'Miniatura sincronizada', short: 'Miniatura en la nube', tag: 'Miniatura'},
-  copia: {label: 'Copia optimizada sincronizada', short: 'Copia en la nube', tag: 'Copia'},
-  original: {label: 'Original respaldado en la nube', short: 'Original en la nube', tag: 'Original'},
+  mini: {label: 'Miniatura en la nube', short: 'Miniatura en la nube', tag: 'Miniatura'},
+  copia: {label: 'Optimizada en la nube', short: 'Optimizada en la nube', tag: 'Optimizada'},
+  original: {label: 'Original respaldado en la nube', short: 'Original respaldado', tag: 'Original'},
 };
+/** Lo que se muestra: además, un «pendiente» que se está enviando y un envío con error (el estado de fondo no cambia). */
+export const SHOWN_STATES = {...CLOUD_STATES, sincronizando: {label: 'Sincronizando', short: 'Sincronizando'}, error: {label: 'Error al sincronizar', short: 'Error'}};
 /** Estado de una foto respecto de la nube. `sync`: estado remoto · `queue`: entrada de la cola. Solo cuenta lo que el servidor
  *  confirmó: una elección sin confirmar es «pendiente». → {state, issue, was: archivo anterior que sigue en la nube, dirty} */
 export function cloudState(p, sync = null, queue = null) {
@@ -63,6 +68,8 @@ export function cloudState(p, sync = null, queue = null) {
   const issue = queue && ['error', 'conflicto'].includes(queue.status) ? queue.status : null;
   return ok ? {state: cloudKind(p), issue, was: null, dirty: !!queue} : {state: 'pendiente', issue, was: known && at && at !== sha ? sync.cloud.kind : null, dirty: false};
 }
+/** Estado que se muestra. `sending`: hay una sincronización en curso. */
+export const shownState = (st, sending = false) => st.issue ? 'error' : st.state === 'pendiente' && sending ? 'sincronizando' : st.state;
 /** Original que existe solo en este teléfono: ni en la nube ni en un respaldo comprobado (`backup`: photoBackupState). */
 export const originalAtRisk = (p, st, backup) => hasOriginal(p) && !p.deletedAt && st.state !== 'original' && backup !== 'confirmada';
 /* La elección de archivo viaja como un grupo: nunca se mezclan huellas de dos versiones. */

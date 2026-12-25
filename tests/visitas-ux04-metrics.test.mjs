@@ -124,7 +124,7 @@ test('abastecimiento por concepto y unidad: qq y kg NUNCA se suman; labor por á
 test('catálogo: «sin registros disponibles» ≠ «sin atención registrada»; ausencia no es incumplimiento', () => {
   assert.equal(D.producerStatus(null, {available: false}).key, 'sin-datos');
   assert.equal(D.producerStatus(null).key, 'sin-atencion');
-  assert.equal(D.producerStatus({records: 3, lastAttention: {at: '2026-12-01T10:00:00Z', kind: 'Visita formal'}}).key, 'al-dia');
+  assert.equal(D.producerStatus({records: 3, lastAttention: {at: '2026-12-01T10:00:00Z', kind: 'Visita de campo'}}).key, 'al-dia');
   assert.equal(D.producerStatus({records: 3, overdue: 1, pending: 2}).key, 'vencido');
 });
 
@@ -318,9 +318,9 @@ test('R3 · hallazgo de campo solo (y solicitud suelta): no constituyen atenció
   const s = actOf({followups: [{id: 's', kind: 'solicitud', createdAt: AT}]});
   assert.equal(s.lastAttention, null); assert.equal(D.matchesSituation(s, 'sin-atencion'), true);
 });
-test('R3 · visita formal: es atención y sale del filtro «sin atención»', () => {
+test('R3 · visita de campo: es atención y sale del filtro «sin atención»', () => {
   const s = actOf({visits: [{id: 'v', startedAt: AT}], photos: [{id: 'p', takenAt: '2026-12-11T15:00:00.000Z'}]});
-  assert.equal(s.lastAttention.kind, 'Visita formal'); assert.equal(s.lastAttention.at, AT, 'la foto posterior no reemplaza la fecha de atención');
+  assert.equal(s.lastAttention.kind, 'Visita de campo'); assert.equal(s.lastAttention.at, AT, 'la foto posterior no reemplaza la fecha de atención');
   assert.equal(D.matchesSituation(s, 'sin-atencion'), false); assert.equal(D.producerStatus(s).key, 'al-dia');
 });
 test('R3 · atención al productor registrada: es atención', () => {

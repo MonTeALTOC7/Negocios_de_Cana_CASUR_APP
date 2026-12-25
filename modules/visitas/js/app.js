@@ -21,9 +21,10 @@ import {initTexts} from './texts.js';
 import {viewDeleted, viewTrash} from './views-trash.js';
 import {viewStorage} from './views-storage.js';
 import {initRecordActions} from './views-actions.js';
+import {initTheme, themeHtml} from './theme.js';
 
-export const VISITAS_VERSION = '1.21.0';
-protectModuleActivity(window);
+export const VISITAS_VERSION = '1.22.0';
+protectModuleActivity(window); initTheme();
 const state = {routing: false, keepScroll: false};
 
 /* ---------- Puente con la App Maestra y el SW: checkpoint antes de actualizar o salir ---------- */
@@ -43,11 +44,11 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({
 });
 
 /* ---------- Navegación ----------
-   Móvil: Inicio · Mapa · [Registrar] · Productores · Gestión; «Más» en la cabecera (Evidencias, Visitas formales,
+   Móvil: Inicio · Mapa · [Registrar] · Productores · Gestión; «Más» en la cabecera (Evidencias, Visitas de campo,
    Informes, Datos). Escritorio: barra lateral agrupada Trabajo / Consultas / Sistema. */
 const NAV = [['inicio', 'home', 'Inicio'], ['mapa', 'map', 'Mapa'], ['registrar', 'plus', 'Registrar'], ['productores', 'users', 'Productores'], ['gestion', 'gestion', 'Gestión']];
-const MORE = [['evidencias', 'evidence', 'Evidencias', 'Fotografías rápidas, de hallazgos, de visitas y de seguimiento'], ['visitas', 'calendar', 'Visitas formales', 'Visitas registradas y en curso'],
-  ['nueva', 'plus', 'Nueva visita formal', 'Desde la oficina o retrospectiva'], ['informes', 'report', 'Informes', 'Gestión, técnico, pendientes, evidencias, Excel y GeoJSON'],
+const MORE = [['evidencias', 'evidence', 'Evidencias', 'Fotografías rápidas, de hallazgos, de visitas y de seguimiento'], ['visitas', 'calendar', 'Visitas de campo', 'Visitas registradas y en curso'],
+  ['nueva', 'plus', 'Nueva visita de campo', 'Desde la oficina o retrospectiva'], ['informes', 'report', 'Informes', 'Gestión, técnico, pendientes, evidencias, Excel y GeoJSON'],
   ['datos', 'settings', 'Datos y respaldos', 'Configuración, almacenamiento, respaldos y sincronización'], ['papelera', 'trash', 'Papelera', 'Registros eliminados que se pueden recuperar']];
 const DESK = [['Consultas', MORE.filter(m => ['evidencias', 'visitas', 'informes'].includes(m[0]))], ['Sistema', MORE.filter(m => m[0] === 'datos')]];
 function renderNav() {
@@ -57,7 +58,7 @@ function renderNav() {
     + DESK.map(([g, items]) => `<p class="vc-nav__group">${g}</p>` + items.map(([id, ic, label]) => `<a class="vc-nav__desk" href="#/${id}" data-r="${id}">${icon(ic)}${label}</a>`).join('')).join('');
 }
 function more() {
-  const s = sheet(`<div class="vc-list">${MORE.map(([r, ic, t, sub]) => `<a class="vc-item" href="#/${r}" data-close><span class="vc-item__ic">${icon(ic)}</span><span class="vc-item__body"><span class="vc-item__title">${t}</span><span class="vc-item__sub">${sub}</span></span>${icon('chevron')}</a>`).join('')}</div>`, {title: 'Más'});
+  const s = sheet(`<div class="vc-list">${MORE.map(([r, ic, t, sub]) => `<a class="vc-item" href="#/${r}" data-close><span class="vc-item__ic">${icon(ic)}</span><span class="vc-item__body"><span class="vc-item__title">${t}</span><span class="vc-item__sub">${sub}</span></span>${icon('chevron')}</a>`).join('')}</div><p class="vc-label">Tema de la pantalla</p>${themeHtml()}`, {title: 'Más'});
   return s;
 }
 /** Insignia de Gestión: SOLO compromisos explícitos y seguimientos activados por el usuario que vencieron. */

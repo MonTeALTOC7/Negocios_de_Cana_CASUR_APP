@@ -3,8 +3,8 @@
    abierta; sin elección, la etiqueta sale sin recomendación y se avisa: nunca se escoge una en silencio. */
 import * as store from './store.js';
 import {isLive} from './rules.js';
-import {isTemplate, recommendationsFor} from './label-data.js';
-import {labeledPhoto, labelVariant} from './labels.js';
+import {recommendationsFor} from './label-data.js';
+import {itemsFor, labeledPhoto, labelSize, labelVariant} from './labels.js';
 import {toast} from './ui.js';
 
 const chosen = new Map();
@@ -19,6 +19,12 @@ export async function labelSource(photo) {
 /** Etiqueta de una foto con la configuración de este teléfono. `extra`: lo que la pantalla ya sabe (geometrías, tamaño…). */
 export async function labelFor(photo, extra = {}) {
   const s = await labelSource(photo), b = await labeledPhoto({...s, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== null && v !== undefined))});
-  if (s.needsChoice && isTemplate(extra.variant || labelVariant())) toast(`Esta foto tiene ${s.recs.length} recomendaciones. La etiqueta sale sin ninguna: elegí cuál lleva en «Etiquetar y compartir».`, {ms: 7000});
+  if (s.needsChoice && (extra.items || itemsFor(extra.variant || labelVariant())).recomendacion) toast(`Esta foto tiene ${s.recs.length} recomendaciones. La etiqueta sale sin ninguna: elegí cuál lleva en «Etiquetar y compartir».`, {ms: 7000});
   return b;
+}
+/** La misma etiqueta para descargar o compartir: resolución completa (o la que eligió la persona). Si el teléfono no tiene memoria
+ *  para tanto, sale liviana y se dice. */
+export async function labelToShare(photo, extra = {}) {
+  try { return await labelFor(photo, {size: labelSize(), ...extra}); }
+  catch (e) { if (e.code !== 'MEMORY') throw e; toast('Este teléfono no tiene memoria para la resolución completa: la foto etiquetada sale liviana. El original sigue intacto.', {ms: 7000}); return labelFor(photo, {...extra, size: 'liviana'}); }
 }

@@ -1,5 +1,5 @@
-/* Vistas principales: Inicio, Registrar (evidencia rápida, hallazgo de campo, visita formal, seguimiento), Hallazgo y
-   Evidencia. Un hallazgo o una foto NO requieren una visita formal: llevan su propio contexto (productor, suerte e
+/* Vistas principales: Inicio, Registrar (evidencia rápida, hallazgo de campo, visita de campo, seguimiento), Hallazgo y
+   Evidencia. Un hallazgo o una foto NO requieren una visita de campo: llevan su propio contexto (productor, suerte e
    instantánea agronómica) y se vinculan a una visita solo cuando el técnico registra dentro de ella. */
 import {icon} from './icons.js';
 import {agroIllustration} from './agro-icons.js';
@@ -22,9 +22,10 @@ import {openRemove} from './views-trash.js';
 import {relatedHtml, bindRelated} from './views-links.js';
 import {diffKeys} from './edits.js';
 import {longText} from './texts.js';
-import {originalSha, originalSize, hasOnlyCopy, AVAILABILITY} from './photo-file.js';
-import {followupSheet, placeText, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
-import {labelFor} from './label-source.js';
+import {hasOnlyCopy, AVAILABILITY} from './photo-file.js';
+import {followupSheet, labelVariant, setLabelVariant, LABEL_CHOICES} from './labels.js';
+import {labelToShare} from './label-source.js';
+import {techPanel} from './photo-tech.js';
 import {hasDrawings, describeAnnotations} from './annotations.js';
 import {openDraw, overlayDrawings} from './views-draw.js';
 import {openLabel} from './views-label.js';
@@ -208,7 +209,7 @@ export async function viewHome() {
     <section class="vc-quick4" aria-label="Registrar">
       ${evidenceInput('Evidencia rápida', 'vc-quick__a vc-quick__a--primary vc-act--evidencia', true)}
       <a class="vc-quick__a vc-act--hallazgo" href="#/registrar?accion=hallazgo"><span class="vc-quick__ill">${agroIllustration('hallazgo')}</span><span>Hallazgo de campo</span></a>
-      <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita formal</span></a>
+      <a class="vc-quick__a vc-act--visita" href="#/nueva"><span class="vc-quick__ill">${agroIllustration('visita')}</span><span>Visita de campo</span></a>
       <a class="vc-quick__a vc-act--recomendacion" href="#/seguimiento/nuevo?tipo=recomendacion"><span class="vc-quick__ill">${agroIllustration('recomendacion')}</span><span>Recomendación</span></a>
       <a class="vc-quick__a vc-act--solicitud" href="#/solicitud/nueva"><span class="vc-quick__ill">${agroIllustration('solicitud')}</span><span>Solicitud</span></a>
       <a class="vc-quick__a vc-act--seguimiento" href="#/gestion?k=todos&f=abiertos"><span class="vc-quick__ill">${agroIllustration('seguimiento')}</span><span>Dar seguimiento</span></a></section>
@@ -217,7 +218,7 @@ export async function viewHome() {
     <section class="vc-card vc-kpis2" data-kpis aria-busy="true"><p class="vc-muted">Leyendo los registros de este teléfono…</p></section>
     <div data-pending></div>
     <div class="vc-stack" data-rest></div>
-    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas formales</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`, 'vc-main--home');
+    <nav class="vc-filters vc-homelinks" aria-label="Otras secciones"><a href="#/evidencias">${icon('evidence')}Evidencias</a><a href="#/visitas">${icon('calendar')}Visitas de campo</a><a href="#/informes">${icon('report')}Informes</a><a href="#/datos">${icon('settings')}Datos y respaldos</a></nav>`, 'vc-main--home');
   bindHere(el); bindEvidence(el);
   void renderHere($('[data-here]', el));
   view.cleanup.push(onGps(() => { const box = $('[data-here]', el); if (box && !$('.vc-sheet')) void renderHere(box); }));
@@ -237,7 +238,7 @@ export async function viewHome() {
     const box = $('[data-kpis]', el); box.removeAttribute('aria-busy');
     box.innerHTML = `<div class="vc-card__head"><h2>${icon('gestion')}Gestión</h2><div class="vc-seg vc-seg--sm" role="group" aria-label="Período">${Object.entries(PERIODS).map(([k, [l]]) => `<button type="button" data-period="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div></div>
       ${empty ? '<p class="vc-muted vc-small" style="margin-bottom:8px">Todavía no hay registros en este teléfono.</p>' : ''}
-      <div class="vc-stats">${stat(visits.length, 'Visitas formales', '#/visitas', '', 'calendar', 'visita')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos', '', 'malezas', 'hallazgo')}${stat(photos.length, 'Evidencias', '#/evidencias', '', 'camera', 'evidencia')}
+      <div class="vc-stats">${stat(visits.length, 'Visitas de campo', '#/visitas', '', 'calendar', 'visita')}${stat(field.length, 'Hallazgos de campo', '#/gestion?k=hallazgos&f=todos', '', 'malezas', 'hallazgo')}${stat(photos.length, 'Evidencias', '#/evidencias', '', 'camera', 'evidencia')}
         ${stat(attended.size, 'Productores atendidos', '#/productores?f=atendidos', '', 'users', 'productor')}${stat(K.attentionsOther + K.attentionsField, 'Atenciones al productor', '#/gestion?k=atencion&f=todos', '', 'atencion', 'productor')}${stat(K.recommendations, 'Recomendaciones emitidas', '#/gestion?k=recomendacion', '', 'report', 'hallazgo')}${stat(K.requestsReceived, 'Solicitudes recibidas', '#/gestion?k=solicitud', '', 'clipboard', 'solicitud')}${stat(K.realPending, 'Seguimientos y compromisos', '#/gestion?k=todos&f=agenda', K.realPending ? 'is-pend' : '', 'seguimiento', 'seguimiento')}${K.overdue ? stat(K.overdue, 'Vencidos', '#/gestion?k=todos&f=vencidos', 'is-err', 'alert') : ''}</div>`;
   };
   render(period);
@@ -259,7 +260,7 @@ export async function viewHome() {
   const recentProducers = [...new Map(recent.map(([p, at]) => [p.code, {p, at}])).values()].slice(0, 4);
   $('[data-rest]', el).innerHTML = `
     ${agenda.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('flag')}Agenda: seguimientos y compromisos</h2><a href="#/gestion?k=todos&f=agenda">Ver todo</a></div><div class="vc-list">${agenda.map(a => a.type === 'seguimiento' ? followupRow(a.record) : a.type === 'hallazgo' ? findingRow(a.record) : visitRow(a.record)).join('')}</div></section>` : ''}
-    ${open.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas formales en curso</h2></div><div class="vc-list">${open.map(v => visitRow(v, {findings: data.findings.filter(f => f.visitId === v.id).length, photos: data.photos.filter(p => p.visitId === v.id).length})).join('')}</div></section>` : ''}
+    ${open.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('calendar')}Visitas de campo en curso</h2></div><div class="vc-list">${open.map(v => visitRow(v, {findings: data.findings.filter(f => f.visitId === v.id).length, photos: data.photos.filter(p => p.visitId === v.id).length})).join('')}</div></section>` : ''}
     ${recentProducers.length ? `<section class="vc-card"><div class="vc-card__head"><h2>${icon('users')}Atendidos recientemente</h2><a href="#/productores">Catálogo</a></div><div class="vc-list">${recentProducers.map(({p, at}) => producerRow(p, {last: at, open: [...data.findings, ...data.followups].filter(f => (f.producer?.code || f.producerCode) === p.code && R.isRealPending(f)).length})).join('')}</div></section>` : ''}`;
 }
 
@@ -277,12 +278,12 @@ function renderDrafts(box) {
 /* Ilustración de cada operación (colección agronómica CASUR). */
 const OP_ILL = {evidencia: 'evidencia', hallazgo: 'hallazgo', visita: 'visita', solicitud: 'solicitud', atencion: 'atencion', recomendacion: 'recomendacion', compromiso: 'compromiso', seguimiento: 'seguimiento'};
 const OP_HREF = {hallazgo: '#/registrar?accion=hallazgo', visita: '#/nueva', solicitud: '#/solicitud/nueva', atencion: '#/atencion/nueva', recomendacion: '#/seguimiento/nuevo?tipo=recomendacion', compromiso: '#/seguimiento/nuevo?tipo=compromiso', seguimiento: '#/gestion?k=todos&f=agenda'};
-const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita formal', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['recomendacion', 'recomendacion', 'Recomendación', 'Sin hallazgo ni visita previa'], ['compromiso', 'compromiso', 'Compromiso', 'Acuerdo con el productor'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
+const OPS = [['evidencia', 'camera', 'Evidencia rápida', 'Foto, comentario y etiqueta'], ['hallazgo', 'malezas', 'Hallazgo de campo', 'Sin abrir una visita'], ['visita', 'visita', 'Visita de campo', 'Finca o varias suertes'], ['solicitud', 'solicitud', 'Nueva solicitud', 'Insumos, labores o servicios'], ['atencion', 'atencion', 'Atención al productor', 'Campo, oficina, teléfono…'], ['recomendacion', 'recomendacion', 'Recomendación', 'Sin hallazgo ni visita previa'], ['compromiso', 'compromiso', 'Compromiso', 'Acuerdo con el productor'], ['seguimiento', 'seguimiento', 'Agenda', 'Seguimientos y compromisos']];
 export async function viewCapture(params) {
   const editing = params.get('hallazgo'), context = contextOf(params);   // destino explícito de la pantalla de origen
   let finding = editing ? await M.getLive('findings', editing, 'El hallazgo no existe en este teléfono.') : null;
   let visit = finding?.visitId ? await store.get('visits', finding.visitId) : null;
-  const intoVisit = !finding && params.get('visita') ? await M.getLive('visits', params.get('visita'), 'La visita no existe en este teléfono.') : null;   // registrar dentro de una visita formal
+  const intoVisit = !finding && params.get('visita') ? await M.getLive('visits', params.get('visita'), 'La visita no existe en este teléfono.') : null;   // registrar dentro de una visita de campo
   const favs = await store.getSetting('favorites', DEFAULT_FAVORITES), recents = await store.getSetting('recentCats', []);
   const el = mount(`<section class="vc-ctx" data-target></section>
     <section class="vc-card" data-cats-card ${finding ? 'hidden' : ''}></section><section data-form></section>`);
@@ -294,12 +295,12 @@ export async function viewCapture(params) {
     if (finding) {
       const p = M.producerOf(finding);
       box.innerHTML = `<span class="vc-loc__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-loc__body"><strong>${p ? `${esc(p.name)} · ${finding.lotKey ? 'Suerte ' + esc(lotNum(finding.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</strong>
-        <span>${fdt(finding.observedAt)}${finding.gps?.source === 'device' ? ` · GPS ±${finding.gps.accuracy} m` : ''} · ${finding.visitId ? 'en una visita formal' : 'hallazgo de campo'}</span></div>
+        <span>${fdt(finding.observedAt)}${finding.gps?.source === 'device' ? ` · GPS ±${finding.gps.accuracy} m` : ''} · ${finding.visitId ? 'en una visita de campo' : 'hallazgo de campo'}</span></div>
         ${!finding.visitId ? `<button class="vc-btn vc-btn--sm ${p ? '' : 'vc-btn--primary'}" type="button" data-identify>${p ? 'Cambiar' : 'Identificar'}</button>` : ''}`;
       return;
     }
     if (intoVisit) {
-      box.innerHTML = `<span class="vc-loc__ic">${icon('calendar')}</span><div class="vc-loc__body"><strong>${esc(intoVisit.producer?.name || 'Visita sin productor')}</strong><span>Visita formal del ${fdt(intoVisit.startedAt)}${intoVisit.scope === 'finca' ? ' · Finca completa' : ' · Suertes ' + esc(intoVisit.lotKeys.map(lotNum).join(', '))}</span></div><a class="vc-btn vc-btn--sm" href="#/visita/${esc(intoVisit.id)}">Visita</a>`;
+      box.innerHTML = `<span class="vc-loc__ic">${icon('calendar')}</span><div class="vc-loc__body"><strong>${esc(intoVisit.producer?.name || 'Visita sin productor')}</strong><span>Visita de campo del ${fdt(intoVisit.startedAt)}${intoVisit.scope === 'finca' ? ' · Finca completa' : ' · Suertes ' + esc(intoVisit.lotKeys.map(lotNum).join(', '))}</span></div><a class="vc-btn vc-btn--sm" href="#/visita/${esc(intoVisit.id)}">Visita</a>`;
       return;
     }
     let cur; try { cur = shown = await M.resolveTarget({context: chosen}); } catch (e) { box.innerHTML = hereHtml(null, e.message); return; }
@@ -481,7 +482,7 @@ export async function viewFinding(id) {
     <section class="vc-card vc-fhead" style="${famVars(f.category)}"><div class="vc-card__head">${familyBadge(f.category)}<span class="vc-chips">${stateChip('hallazgo', f.status, f)}${planTag(f)}</span></div>
       <h1>${p ? `${esc(p.name)} · ${f.lotKey ? 'Suerte ' + esc(lotNum(f.lotKey)) : 'Finca completa'}` : 'Hallazgo por identificar'}</h1>
       <p class="vc-muted">${fdt(f.observedAt)} · ${f.gps?.source === 'device' ? `ubicación del teléfono ±${f.gps.accuracy} m` : 'sin ubicación GPS'}${f.severity?.source === 'tecnico' ? ` · Severidad evaluada ${esc(f.severity.value)}` : ''}${f.author ? ' · ' + esc(f.author) : ''}</p>
-      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita formal del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita formal)</span>`}
+      <p class="vc-origin-line">${f.visitId ? `${icon('calendar')}<span>Registrado en la <a class="vc-link" href="#/visita/${esc(f.visitId)}">visita de campo del ${fdate(visit?.startedAt)}</a>${goneTag(visit)}</span>` : `${icon('hallazgo')}<span>Hallazgo de campo independiente (sin visita de campo)</span>`}
         ${!f.visitId ? `<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify ${p ? 'hidden' : ''}>Identificar hacienda y suerte</button>` : ''}</p>
       ${relatedHtml('findings', f, {links: {visit}, counts: {'followups:findingId': fus.length, 'photos:findingId': allPh.length}})}
       ${retroNote(visit, rec, f.observedAt)}
@@ -552,8 +553,9 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const asked = (params.get('grupo') || '').split(',').filter(Boolean), group = (await Promise.all(asked.map(g => store.get('photos', g)))).filter(R.isLive).map(g => g.id);   // sin las que se eliminaron
   const finding = photo.findingId ? await store.get('findings', photo.findingId) : null, visit = photo.visitId ? await store.get('visits', photo.visitId) : null;
   const followup = photo.followupId ? await store.get('followups', photo.followupId) : null;
-  const linked = !!(finding || visit || followup), p = M.producerOf(photo) || M.producerOf(finding) || visit?.producer || null;
-  const src = photo.blob || photo.thumb ? blobUrl(photo.blob || photo.thumb) : null, cat = finding ? category(finding.category) : photo.category ? category(photo.category) : null;
+  const linked = !!(finding || visit || followup), p = M.producerOf(photo) || M.producerOf(finding) || visit?.producer || null, visitObs = visit?.observationList || [];
+  const subjects = M.subjectsOf(await M.liveAll('photos'), p?.code || null).slice(0, 20);
+  const src = photo.blob || photo.thumb ? blobUrl(photo.blob || photo.thumb) : null, cat = photo.category ? category(photo.category) : finding ? category(finding.category) : null;
   const kind = linked ? 'Evidencia · ' + photoKind(photo) : 'Evidencia rápida';
   const lotText = photo.lotKey ? `Suerte ${esc(lotNum(photo.lotKey))}` : 'Finca completa';
   const el = mount(`
@@ -567,23 +569,26 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
     <section class="vc-card vc-form vc-evid__form" data-autosave>
       <div class="vc-target"><span class="vc-item__ic">${icon(p ? 'pin' : 'clock')}</span><div class="vc-target__body"><strong>${p ? esc(p.name) : '¿En qué suerte fue?'}</strong><span class="vc-muted">${p ? lotText : linked ? 'Se toma del registro vinculado' : 'Podés indicarla ahora o después'}</span></div>${p ? '<button class="vc-btn vc-btn--sm" type="button" data-move-open>Cambiar</button>' : linked ? '' : '<button class="vc-btn vc-btn--sm vc-btn--primary" type="button" data-identify>Elegir</button>'}</div>${p ? gpsKept('photos', photo) : ''}
       <label class="vc-field"><span>¿Qué se ve? (opcional)</span><textarea rows="2" data-caption placeholder="Sale completo en la foto etiquetada">${esc(photo.caption || '')}</textarea></label>
-      <div class="vc-evid__row">${!finding ? `<label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">Sin categoría</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` : ''}
+      <div class="vc-evid__row"><label class="vc-field"><span>Categoría (opcional)</span><select data-category><option value="">${finding ? 'La del hallazgo: ' + esc(category(finding.category).label) : 'Sin categoría'}</option>${CATEGORIES.map(c => `<option value="${c.id}" ${photo.category === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
         <button class="vc-btn vc-btn--soft" type="button" data-draw>${icon('edit')}${hasDrawings(photo.annotations) ? 'Editar dibujos' : 'Dibujar'}</button></div>
       ${hasDrawings(photo.annotations) ? `<p class="vc-muted vc-small" data-drawings>${esc(describeAnnotations(photo.annotations))}</p>` : ''}
-      ${group.length > 1 ? `<p class="vc-muted vc-small" data-group-note>La suerte y la categoría valen para las ${group.length} fotos de esta captura. El texto y los dibujos son de cada una.</p>` : ''}
+      <details class="vc-details vc-evid__subj" data-subject-box ${photo.subject || photo.observationId ? 'open' : ''}><summary>${icon('folder')}Asunto${visitObs.length ? ' y observación' : ''}<span class="vc-muted vc-small">${photo.subject ? esc(photo.subject) : 'Agrupar con otras fotos'}</span>${icon('chevron')}</summary><div class="vc-details__body">
+        <label class="vc-field"><span>Asunto</span><input data-subject maxlength="80" list="vc-asuntos" autocomplete="off" placeholder="Ej.: compuerta del canal 3" value="${esc(photo.subject || '')}"><small class="vc-muted">Las fotos con el mismo asunto se ven juntas. No hace falta crear un hallazgo.</small></label><datalist id="vc-asuntos">${subjects.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+        ${visitObs.length ? `<label class="vc-field"><span>Observación de la visita</span><select data-observation><option value="">Ninguna en particular</option>${visitObs.map(o => `<option value="${esc(o.id)}" ${o.id === photo.observationId ? 'selected' : ''}>${esc(`${o.lotKey ? 'Suerte ' + lotNum(o.lotKey) + ': ' : ''}${o.text.length > 60 ? o.text.slice(0, 60) + '…' : o.text}`)}</option>`).join('')}</select></label>` : ''}</div></details>
+      ${group.length > 1 ? `<p class="vc-muted vc-small" data-group-note>La suerte, la categoría y el asunto valen para las ${group.length} fotos de esta captura. El texto y los dibujos son de cada una.</p>` : ''}
       <div class="vc-evid__go"><button class="vc-btn" type="button" data-evid-save>${icon('check')}Guardar</button><button class="vc-btn vc-btn--primary" type="button" data-preview-label>${icon('share')}Guardar y compartir</button></div>
       <p class="vc-muted vc-small" data-saved>Guardada en este teléfono.</p><p class="vc-syncline" data-sync="photos:${esc(photo.id)}"></p>
       ${!finding && !followup ? `<div class="vc-row-actions vc-row-actions--start">${evidenceInput('Otra foto', 'vc-btn')}</div>` : ''}</section>
     ${cloudCard(photo)}
     <details class="vc-card vc-details vc-evid__more" data-evid-more ${moreOpen.has(id) ? 'open' : ''}><summary>${icon('more')}Más<span class="vc-muted vc-small">Vincular, hallazgo, descargar, historial, eliminar</span>${icon('chevron')}</summary><div class="vc-details__body vc-form">
-      <p class="vc-muted vc-small">${fdt(photo.takenAt || photo.addedAt)} · ${esc(placeText(photo.location).text)} · original ${esc(photo.originalName || '')} (${Math.round((originalSize(photo) || 0) / 1024)} KB · SHA-256 ${esc(String(originalSha(photo) || '').slice(0, 12))}…)${photo.record ? ` · código ${esc(photo.record.identity.lotCode)}` : ''}</p>
+      <p class="vc-muted vc-small">Tomada el ${fdt(photo.takenAt || photo.addedAt)}</p>
       ${!finding && !followup ? `<button class="vc-btn vc-btn--soft" type="button" data-to-finding>${icon('hallazgo')}Crear hallazgo con esta foto</button>` : ''}
       ${relatedHtml('photos', photo, {links: {visit, finding, followup, allowFinding: true, allowFollowup: true}})}
       <p class="vc-muted vc-small">Una foto puede estar a la vez en una visita, un hallazgo y un seguimiento. No se copia: es el mismo archivo.</p>
       <p class="vc-label">Etiqueta para descargar</p>
       <div class="vc-seg vc-seg--wrap" role="group" aria-label="Variante de etiqueta" data-variants>${LABEL_CHOICES.map(v => `<button type="button" data-variant="${v.id}" aria-pressed="${labelVariant() === v.id}" title="${esc(v.hint)}">${esc(v.label)}</button>`).join('')}</div>
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-dl-label>${icon('download')}Descargar etiquetada</button><button class="vc-btn" type="button" data-dl-orig>${icon('image')}Descargar ${hasOnlyCopy(photo) ? 'la copia' : 'original'}</button><a class="vc-btn" href="#/informe/evidencia/${esc(photo.id)}" data-report-link="evidencia">${icon('report')}Informe</a></div>
-      ${changesHtml('photos', photo)}
+      ${techPanel(photo)}${changesHtml('photos', photo)}
       <div class="vc-row-actions vc-row-actions--start"><button class="vc-btn" type="button" data-delete>${icon('trash')}Eliminar foto</button></div></div></details>`);
   $('[data-evid-more]', el).addEventListener('toggle', e => { if (e.target.matches('[data-evid-more]')) moreOpen[e.target.open ? 'add' : 'delete'](id); });
   const peers = group.filter(g => g !== id), mates = async test => (await Promise.all(peers.map(g => store.get('photos', g)))).filter(x => R.isLive(x) && test(x)), spot = x => `${M.producerOf(x)?.code || ''}|${x.lotKey || ''}`;
@@ -594,18 +599,21 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
   if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
-  let timer = null, cat0 = photo.category || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
+  let timer = null, cat0 = photo.category || null, subj0 = photo.subject || null, obs0 = photo.observationId || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
   const saveCaption = async () => {
     const sel = $('[data-category]', el);   // «Sin categoría» también se guarda: la elección del técnico manda
-    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined}) || photo;
+    const subj = $('[data-subject]', el)?.value.trim() || null, obsSel = $('[data-observation]', el), obs = obsSel ? obsSel.value || null : obs0, was = subj0;   // asunto y observación: solo si se tocaron aquí; lo que llegó de otro teléfono no se pisa
+    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined, subject: subj === subj0 ? undefined : subj, observationId: obs === obs0 ? undefined : obs}) || photo;
+    subj0 = subj; obs0 = obs;
+    if (peers.length && subj !== was) { for (const m of await mates(x => (x.subject || null) === was)) await M.savePhotoInfo(m.id, {subject: subj}); }   // igual que la categoría: es de toda la captura
     if (sel && peers.length && (sel.value || null) !== cat0) {   // la categoría es de toda la captura; una que ya se cambió por separado se respeta
       for (const m of await mates(x => !x.findingId && (x.category || null) === cat0)) await M.savePhotoInfo(m.id, {category: sel.value || null}); cat0 = sel.value || null;
     }
     const s = $('[data-saved]', el); if (s) s.textContent = 'Guardado en este teléfono.';
     draft.clean();
   };
-  el.addEventListener('input', e => { if (e.target.matches('[data-caption]')) { $('[data-saved]', el).textContent = 'Guardando…'; clearTimeout(timer); timer = setTimeout(() => void saveCaption(), 500); } });
-  el.addEventListener('change', e => { if (e.target.matches('[data-category]')) void saveCaption(); });
+  el.addEventListener('input', e => { if (e.target.matches('[data-caption],[data-subject]')) { $('[data-saved]', el).textContent = 'Guardando…'; clearTimeout(timer); timer = setTimeout(() => void saveCaption(), 500); } });
+  el.addEventListener('change', e => { if (e.target.matches('[data-category],[data-subject],[data-observation]')) void saveCaption(); });
   const draft = openDraft({form: 'comentario-foto', key: id, title: 'Comentario de una foto', hash: '#/evidencia/' + id});
   draft.bind($('[data-caption]', el).closest('[data-autosave]'));
   view.flush = async () => { if (timer) { clearTimeout(timer); timer = null; await saveCaption(); } };
@@ -643,7 +651,7 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
         if (act.matches('[data-dl-orig]')) download(photo.blob, name('.' + photoExtension(photo)));
         else {
           if (!p) toast('La foto se etiqueta como «sin productor identificado»: podés identificarla antes.');
-          download(await labelFor(await M.getLive('photos', id)), name('_etiquetada.jpg'));
+          download(await labelToShare(await M.getLive('photos', id)), name('_etiquetada.jpg'));
         }
       } catch (err) { toast('No se pudo preparar la foto: ' + err.message, {kind: 'error'}); } finally { act.disabled = false; }
     }

@@ -13,7 +13,7 @@ const ICON = {visits: () => 'calendar', findings: r => category(r.category).icon
 const PAGE = 40, num = k => k.split('|')[1], lots = list => `${list.length > 1 ? 'las suertes' : 'la suerte'} ${list.map(num).join(', ')}`;
 const textOf = (s, r) => s === 'visits' ? r.general?.notes : s === 'findings' ? r.observation : s === 'photos' ? r.caption : r.text;
 /** Fila de un registro para elegir: qué es, dónde, cuándo, cómo empieza su texto y a qué pertenece ahora. */
-function rowOf(s, r, {field = null, targetId = null, data = {}} = {}) {
+export function rowOf(s, r, {field = null, targetId = null, data = {}} = {}) {
   const p = r.producer || (r.producerCode ? {name: r.producerName} : null), t = s === 'followups' ? '' : textOf(s, r) || '', cur = field && r[field] && r[field] !== targetId ? (data[L.PARENT_STORE[field]] || []).find(x => x.id === r[field]) : null;
   const sub = [p ? E.placeOf(p, E.lotsOf(s, r)) : 'Sin identificar', fdt(L.dateOf(s, r)), s === 'visits' ? (r.status === 'abierta' ? 'En curso' : 'Cerrada') : s === 'followups' ? stateOf(r.kind, r.state) : ''].filter(Boolean).join(' · ');
   return {key: `${s}:${r.id}`, store: s, rec: r, title: nameOf(s, r), sub, text: t.length > 90 ? t.slice(0, 90) + '…' : t, moves: !!cur, note: cur ? `Ahora en: ${nameOf(L.PARENT_STORE[field], cur)}` : '', hay: [nameOf(s, r), sub, textOf(s, r), r.author?.name || r.author].join(' ')};
@@ -22,7 +22,7 @@ function rowOf(s, r, {field = null, targetId = null, data = {}} = {}) {
  * Elegir registros existentes, con búsqueda sobre TODOS (no solo los que caben en pantalla). Uno o varios.
  * Devuelve las filas elegidas, o null si se cierra.
  */
-function pickSheet({title, rows, multi = false, action = 'Agregar', danger = false, intro = ''}) {
+export function pickSheet({title, rows, multi = false, action = 'Agregar', danger = false, intro = ''}) {
   return new Promise(resolve => {
     const chosen = new Map(); let q = '', shown = PAGE, finished = false; const done = v => { if (!finished) { finished = true; resolve(v); } };
     const s = sheet(`<div class="vc-form vc-pick" data-picker>${intro ? `<p class="vc-muted vc-small">${intro}</p>` : ''}<label class="vc-search">${icon('search')}<input class="vc-input" type="search" data-pick-q placeholder="Tipo, texto, suerte, fecha…" aria-label="Buscar registros"></label>
@@ -63,6 +63,13 @@ async function attach(items, field, targetStore, target, after) {
   const r = await M.linkMany(items.map(i => ({store: i.store, id: i.rec.id})), field, target.id, {extend: how === 'extend'}); await after();
   if (!r.items.length) { toast('Ya estaba vinculado'); return; }
   undoToast((r.items.length === 1 ? 'Vinculado' : `${r.items.length} registros vinculados`) + (r.extended.length ? ` · la visita suma ${lots(r.extended)}` : ''), field, r.items, after, r.extended.length ? ` · la visita conserva ${lots(r.extended)}` : '');
+}
+
+/** Vincula varias fotos del mismo productor a un registro existente. */
+export async function linkPhotos(ids, field, after) {
+  const data = await M.allData(), recs = ids.map(id => data.photos.find(p => p.id === id)).filter(Boolean), s = L.PARENT_STORE[field];
+  const list = L.parentsFor(field, recs[0], data).filter(t => recs.every(r => L.parentsFor(field, r, data).includes(t) || r[field] === t.id)); if (!list.length) { toast('No hay un registro de ese tipo que sirva para todas las fotos elegidas (deben ser del mismo productor).', {ms: 6000}); return; }
+  const got = await pickSheet({title: TITLES[field], rows: list.map(t => rowOf(s, t))}); if (got) await attach(recs.map(rec => ({store: 'photos', rec})), field, s, got[0].rec, after);
 }
 
 /* ---------- Bloque «Relacionados» ---------- */

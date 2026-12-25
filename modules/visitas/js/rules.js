@@ -124,8 +124,8 @@ export const scopeLabel = (r, lotNum = k => String(k).split('|')[1]) => {
 export function link(record, field, value, {by = '', at = new Date().toISOString(), note = ''} = {}) {
   if (!['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(field)) throw Error('Vínculo no admitido: ' + field);
   const from = record[field] ?? null, to = value || null;
-  if (from === to) return null;
-  return {...record, [field]: to, linkHistory: [...(record.linkHistory || []), {field, from, to, at, by, note}]};
+  if (from === to) return null;   // la observación de una foto es de SU visita: sin ese vínculo, se quita
+  return {...record, [field]: to, ...(field === 'visitId' && record.observationId ? {observationId: null} : {}), linkHistory: [...(record.linkHistory || []), {field, from, to, at, by, note}]};
 }
 /** Un registro de un productor solo se vincula con otro del MISMO productor (o se identifica con el del destino). */
 export function canLink(record, target) {

@@ -94,7 +94,7 @@ const LONG = n => ('Aplicación localizada en la cabecera con equipo de espalda,
 async function etiqueta(browser) {
   const {ctx, p} = await open(browser), net = []; const x = await scene(p, {recs: ['Control manual de malezas.  Revisar\nen 8 días'], gps: true}), sha = await shaOf(p, x.id);
   await check('Primera vez: plantilla «Productor», sin datos internos, con la recomendación exacta', async () => {
-    const l = await label(p, x.id); assert.equal(l.variant, 'productor'); assert.deepEqual([...l.items].sort(), ['categoria', 'fecha', 'lugar', 'observacion', 'recomendacion']); const t = l.lines.flat().join(' | '); assert.match(t, /Control manual de malezas/); assert.doesNotMatch(t, /Falla del preemergente|11\.535|Técnico QA|SHA|ID /);
+    const l = await label(p, x.id); assert.equal(l.variant, 'productor'); assert.deepEqual([...l.items].sort(), ['categoria', 'fecha', 'lugar', 'observacion', 'recomendacion']); const t = l.lines.flat().join(' | '); assert.match(t, /Control manual de malezas/); assert.doesNotMatch(t, /Falla del preemergente|11\.535|Técnico QA|SHA|ID |GPS/); assert.equal(l.lines[0].join(' '), 'Pansaco', 'el productor encabeza');
   });
   await check('La pantalla prepara la foto y comparte con un toque; nada sale antes', async () => {
     await go(p, '#/evidencia/' + x.id, '[data-preview-label]'); p.on('request', r => { if (/^https?:/.test(r.url())) net.push(r.url()); }); await p.click('[data-preview-label]'); await p.waitForFunction(() => /Compartir · /.test(document.querySelector('[data-lab-share]')?.textContent || '')); await shot(p, 'etiquetar');
@@ -108,8 +108,8 @@ async function etiqueta(browser) {
     await p.evaluate(() => localStorage.removeItem('casur-visitas-label-config'));
   });
   await check('Compartir el original entrega los mismos bytes de la cámara', async () => { await p.evaluate(() => { window.__shared = []; }); await p.click('[data-lab="original"]'); await p.waitForFunction(() => window.__shared.length === 1); const f = (await p.evaluate(() => window.__shared))[0].files[0]; assert.equal(f.sha, sha); assert.equal(await shaOf(p, x.id), sha); });
-  await check('Resolución original y sin pérdida: mismo ancho de foto que la cámara', async () => {
-    await p.click('[data-size="original"]'); await p.waitForFunction(() => document.querySelector('[data-lab-share]').textContent === 'Preparar la foto' && document.querySelector('[data-busy]').hidden); await p.click('[data-lab="share"]'); await p.waitForFunction(() => /Compartir · /.test(document.querySelector('[data-lab-share]').textContent)); await p.evaluate(() => { window.__shared = []; }); await p.click('[data-lab="share"]'); await p.waitForFunction(() => window.__shared.length === 1);
+  await check('De entrada, resolución completa y un solo toque; original y sin pérdida: mismo ancho de foto que la cámara', async () => {
+    assert.equal(await p.getAttribute('[data-size="original"]', 'aria-pressed'), 'true'); await p.waitForFunction(() => /Compartir · /.test(document.querySelector('[data-lab-share]').textContent)); await p.evaluate(() => { window.__shared = []; }); await p.click('[data-lab="share"]'); await p.waitForFunction(() => window.__shared.length === 1); assert.equal((await p.evaluate(() => window.__shared))[0].files[0].type, 'image/jpeg');
     const big = await scene(p, {w: 4000, h: 3000, recs: ['Texto']}), o = await label(p, big.id, {size: 'original'}), n = await label(p, big.id, {size: 'png'}), l = await label(p, big.id); assert.deepEqual([o.W, o.H, o.iw, o.type], [4000, 3000, 4000, 'image/jpeg']); assert.deepEqual([n.W, n.type], [4000, 'image/png']); assert.equal(l.W, 2048);
     const exact = await run(p, async (imp, id) => { const r = await (await imp('store.js')).get('photos', id), read = async b => { const i = await createImageBitmap(b), c = new OffscreenCanvas(4000, 3000), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, 4000, 3000).data; }, a = await read(r.blob), b = await read(await (await imp('label-source.js')).labelFor(r, {size: 'png'})); let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; }, big.id); assert.equal(exact, 0, 'PNG: los píxeles de la foto son idénticos');
   });
@@ -135,13 +135,24 @@ async function etiqueta(browser) {
 }
 
 async function variantes(browser) {
-  if (!old) { console.log('SKIP · sin BASE_ANTERIOR'); return; }
-  const make = async v => { const {ctx, p} = await open(browser, {}, url(v)), r = await run(p, async imp => {
-    const L = await imp('labels.js'), {maestro, snapshotRecord} = await imp('maestro.js'), {reader} = await maestro(), rec = reader.list().find(r => r.identity.lotCode === '99301'), out = {};
-    for (const [w, h] of [[1200, 1600], [1600, 1200], [600, 450], [3000, 2250]]) { const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#6B8F45'; x.fillRect(0, 0, w, h); x.fillStyle = '#eee'; x.fillRect(w / 4, h / 4, w / 3, h / 5); const blob = await c.convertToBlob({type: 'image/jpeg', quality: .9});
-      for (const variant of ['compacta', 'tecnica', 'sinmapa']) { const b = await L.labeledPhoto({photo: {id: 'foto-qa-00000001', blob, takenAt: '2026-12-08T08:14:00-06:00', location: {lat: 11.535, lon: -85.835, accuracy: 6, source: 'exif'}, producer: {code: '993', name: rec.farm.name}, lotKey: '993|01', record: snapshotRecord(rec), caption: 'Texto '.repeat(60), category: 'malezas', sha256: 'abcdef0123456789'}, variant, author: 'Técnico QA'}); out[`${w}x${h} ${variant}`] = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); } }
-    return out; }); await ctx.close(); return r; };
-  await check('Compacta, Técnica y Sin mapa: archivos idénticos a los de la versión anterior', async () => { const [a, b] = [await make(old), await make(base)]; assert.equal(Object.keys(a).length, 12); assert.deepEqual(b, a); return '12 combinaciones'; });
+  const {ctx, p} = await open(browser);
+  await check('Los cinco estilos en cuatro tamaños: foto entera, nada informático impreso y respeto a lo elegido en versiones anteriores', async () => {
+    const r = await run(p, async imp => {
+      const L = await imp('labels.js'), {maestro, snapshotRecord} = await imp('maestro.js'), {reader} = await maestro(), rec = reader.list().find(r => r.identity.lotCode === '99301'), out = [];
+      const pick = {}; localStorage.setItem('casur-visitas-label-variant', 'tecnica'); localStorage.setItem('casur-visitas-label-config', JSON.stringify({dibujos: false, productor: {mapa: true}, tam: 'liviana'}));
+      Object.assign(pick, {variant: L.labelVariant(), size: L.labelSize(), tec: L.itemsFor('tecnica').dibujos, prod: L.itemsFor('productor').mapa && L.itemsFor('productor').dibujos}); localStorage.removeItem('casur-visitas-label-variant'); localStorage.removeItem('casur-visitas-label-config');
+      Object.assign(pick, {variant0: L.labelVariant(), size0: L.labelSize()});
+      for (const [w, h] of [[1200, 1600], [1600, 1200], [600, 450], [3000, 2250]]) {
+        const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#6B8F45'; x.fillRect(0, 0, w, h); x.fillStyle = '#eee'; x.fillRect(w / 4, h / 4, w / 3, h / 5); const blob = await c.convertToBlob({type: 'image/png'}), raw = x.getImageData(0, 0, w, h).data;
+        for (const {id: variant} of L.LABEL_CHOICES) {
+          const b = await L.labeledPhoto({photo: {id: 'foto-qa-00000001', blob, takenAt: '2026-12-08T08:14:00-06:00', location: {lat: 11.6, lon: -85.835, accuracy: 6, source: 'exif'}, producer: {code: '993', name: rec.farm.name}, lotKey: '993|01', record: snapshotRecord(rec), caption: 'Texto '.repeat(60), category: 'malezas', sha256: 'abcdef0123456789'}, variant, size: 'png', author: 'Técnico QA'});
+          const i = await createImageBitmap(b), d = new OffscreenCanvas(w, h), g = d.getContext('2d'); g.drawImage(i, 0, 0); const now = g.getImageData(0, 0, w, h).data; let diff = 0; for (let k = 0; k < now.length; k++) if (now[k] !== raw[k]) diff++;
+          out.push({k: `${w}x${h} ${variant}`, variant, diff, W: b.layout.W, map: b.layout.withMap, text: b.layout.lines.flat().join(' ')});
+        } }
+      return {out, pick}; });
+    assert.equal(r.out.length, 20); for (const o of r.out) { assert.equal(o.diff, 0, o.k + ': la foto cambió'); assert.doesNotMatch(o.text, /SHA|abcdef|foto-qa|GPS|Punto|99301|sincroniz|respald/i, o.k); assert.match(o.text, /Pansaco.*Suerte 01/, o.k); if (o.variant === 'sinmapa') assert.equal(o.map, false); if (o.variant === 'tecnica') assert.equal(o.map, true, o.k); }
+    assert.deepEqual(r.pick, {variant: 'tecnica', size: 'liviana', tec: false, prod: true, variant0: 'productor', size0: 'original'}); return '20 combinaciones'; });
+  await ctx.close();
 }
 /* ---------- F3.2 · evidencia rápida en una pantalla ---------- */
 const all = p => run(p, async imp => (await (await imp('store.js')).all('photos')).map(({blob, thumb, ...r}) => r));

@@ -187,7 +187,7 @@ const ILL = {
   hallazgo: () => ground(54) + cane(12, 18, 55, {n: 2, w: 3.4, gap: 4.4}) + cane(52, 20, 55, {n: 2, w: 3.4, gap: 4.4})
     + ell(32, 54, 8, 2.2, 'rgba(0,0,0,0.18)') + path('M32 54s-13-12.4-13-23a13 13 0 0 1 26 0c0 10.6-13 23-13 23Z', K.gold) + circ(32, 31, 8.4, K.paper)
     + rect(30.6, 25, 2.8, 8, K.petrol, 1.4) + circ(32, 36.2, 1.7, K.petrol),
-  /* Visita formal: técnico recorriendo el cañaveral con su ficha y la fecha agendada. */
+  /* Visita de campo: técnico recorriendo el cañaveral con su ficha y la fecha agendada. */
   visita: () => ground(54) + cane(46, 16, 55, {n: 2, w: 3.4, gap: 4.4}) + cane(58, 24, 55, {n: 1, w: 3})
     + person(22, 30, K.shirt, {cap: K.petrol}) + rect(10, 52, 24, 4, K.shirt, 1)
     + rect(27, 37, 10, 13, '#9C6B3E', 1.4) + rect(28.4, 39, 7.2, 9.6, K.paper, 0.8) + line('M29.6 42h4.8M29.6 44.6h4.8M29.6 47h3', K.line, 0.9)

@@ -61,11 +61,13 @@ test('dos equipos dibujan a la vez: se elige, no se mezcla; el que no dibujó no
 const record = {identity: {farmCode: '993', lot: '01', lotCode: '99301'}, farm: {name: 'Pansaco'}, attributes: {variety: 'CP72-2086', plantingDate: '2024-01-10', lastCutDate: '2026-02-01'}, state: {}};
 const photo = {id: 'f1', producer: {code: '993', name: 'Juan Pérez'}, lotKey: '993|01', record, takenAt: '2026-12-08T14:14:00Z', caption: 'Comentario de la foto', category: 'malezas', author: 'Técnico QA', annotations: {items: [{t: 'flecha', p: [0, 0, 1, 1]}]}};
 const finding = {id: 'h1', category: 'malezas', observation: 'Observación\nen dos líneas', diagnosis: 'Hipótesis', author: 'Técnico QA'}, rec = {id: 'r1', kind: 'recomendacion', text: 'Aplicar 2 L/ha.  Revisar  en 8 días'};
-test('plantillas: Productor sin datos internos; Interna con todo menos la etapa; los cambios se suman', () => {
-  assert.equal(LABEL_DATA.length, 12); const p = templateItems('productor'), i = templateItems('interna');
+test('estilos: Productor sin datos internos; Interna para seguimiento; «Sin mapa» nunca lo lleva; los cambios se suman', () => {
+  assert.equal(LABEL_DATA.length, 15); assert.equal(new Set(LABEL_DATA.map(d => d.id)).size, 15); const p = templateItems('productor'), i = templateItems('interna');
   assert.deepEqual(Object.keys(p).filter(k => p[k]), ['lugar', 'fecha', 'categoria', 'observacion', 'recomendacion', 'dibujos']);
-  assert.deepEqual(Object.keys(i).filter(k => !i[k]), ['etapa']); assert.equal(templateItems('productor', {mapa: true, fecha: false}).mapa, true); assert.equal(templateItems('productor', {fecha: false}).fecha, false);
-  assert.equal(LABEL_TEMPLATES.length, 2);
+  assert.deepEqual(Object.keys(i).filter(k => !i[k]), ['etapa', 'agro']); assert.equal(templateItems('productor', {mapa: true, fecha: false}).mapa, true); assert.equal(templateItems('productor', {fecha: false}).fecha, false);
+  assert.deepEqual(LABEL_TEMPLATES.map(t => t.id), ['productor', 'interna', 'compacta', 'tecnica', 'sinmapa']);
+  const t = templateItems('tecnica'), n = templateItems('sinmapa', {mapa: true}); assert.equal(n.mapa, false, 'ni pidiéndolo'); assert.deepEqual({...t, mapa: false}, n, '«Sin mapa» es la técnica sin mapa'); assert.ok(t.hora && t.variedad && t.mapa);
+  assert.doesNotMatch(LABEL_DATA.map(d => d.label).join(' '), /SHA|identificador|sincroniz|respaldo|origen/i, 'ningún dato informático se ofrece');
 });
 test('etiqueta: cada dato se enciende y se apaga; el texto es idéntico al registrado', () => {
   const all = Object.fromEntries(LABEL_DATA.map(d => [d.id, true])), V = labelValues({photo, finding, rec, items: all, coords: '11.53° N'}).on;
@@ -77,7 +79,13 @@ test('etiqueta: cada dato se enciende y se apaga; el texto es idéntico al regis
 });
 test('etiqueta: un dato vacío no deja rastro', () => {
   const all = Object.fromEntries(LABEL_DATA.map(d => [d.id, true])), V = labelValues({photo: {id: 'x', addedAt: '2026-12-08T14:14:00Z', caption: '  '}, items: all});
-  assert.deepEqual(Object.keys(V.on), ['fecha']); assert.equal(V.has.recomendacion, false);
+  assert.deepEqual(Object.keys(V.on), ['fecha', 'hora']); assert.equal(V.has.recomendacion, false);
+});
+test('actividad sin suerte: ni suerte, ni variedad, ni edad, ni mapa; el tipo de actividad sale del registro', () => {
+  const all = Object.fromEntries(LABEL_DATA.map(d => [d.id, true])), social = {id: 'x', producer: photo.producer, takenAt: photo.takenAt, caption: 'Reunión'};
+  const V = labelValues({photo: social, followup: {kind: 'atencion', state: 'Realizada', producer: photo.producer}, items: all}).on;
+  assert.deepEqual(V.lugar, {title: 'Juan Pérez', sub: 'Hacienda 993'}); assert.equal(V.categoria, 'Atención al productor'); for (const k of ['variedad', 'etapa', 'agro', 'mapa']) assert.ok(!(k in V), k);
+  assert.match(labelValues({photo: social, items: all}).on.lugar.sub, /Finca completa/); assert.equal(labelValues({photo: {...social, category: 'riego'}, items: all}).on.categoria, 'Riego');
 });
 test('etapa: solo el nombre; la observada en campo manda', () => {
   assert.equal(stageName(null, record, '2026-12-08T14:14:00Z'), 'Maduración'); assert.equal(stageName({phenology: {corrected: 'Gran crecimiento'}}, record, '2026-12-08T14:14:00Z'), 'Gran crecimiento'); assert.equal(stageName(null, null, null), '');

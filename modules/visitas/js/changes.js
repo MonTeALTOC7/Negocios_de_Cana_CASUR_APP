@@ -8,7 +8,7 @@ import {describeAnnotations} from './annotations.js';
 const LABEL = {text: 'Texto', observation: 'Observación', diagnosis: 'Diagnóstico', details: 'Detalles técnicos', severity: 'Severidad', category: 'Categoría', observedAt: 'Fecha y hora', phenology: 'Etapa del cultivo',
   producer: 'Productor o finca', lotKey: 'Suerte', lotKeys: 'Suertes', scope: 'Alcance', items: 'Conceptos', product: 'Producto', quantity: 'Cantidad', unit: 'Unidad', area: 'Área', priority: 'Prioridad', responsible: 'Responsable',
   dueDate: 'Fecha', requiredDate: 'Fecha requerida', notes: 'Observaciones', medium: 'Medio', attendedAt: 'Fecha de atención', agreements: 'Acuerdos', participants: 'Participantes', startedAt: 'Fecha y hora', general: 'Observación general',
-  author: 'Técnico', status: 'Estado', followup: 'Seguimiento programado', caption: 'Comentario', annotations: 'Dibujos', technician: 'Técnico', condition: 'Condición general', observationList: 'Otras observaciones', number: 'Número', date: 'Fecha', note: 'Nota',
+  author: 'Técnico', status: 'Estado', followup: 'Seguimiento programado', caption: 'Comentario', subject: 'Asunto', observationId: 'Observación de la visita', annotations: 'Dibujos', technician: 'Técnico', condition: 'Condición general', observationList: 'Otras observaciones', number: 'Número', date: 'Fecha', note: 'Nota',
   visitId: 'Vínculo con la visita', findingId: 'Vínculo con el hallazgo', followupId: 'Vínculo con el seguimiento', attentionId: 'Vínculo con la atención', followupOf: 'Visita de seguimiento de', relatedTo: 'Relacionado con', deletedAt: 'Registro'};
 export const fieldLabel = k => LABEL[k] || 'Dato';
 const HIDDEN = new Set(['record', 'dataVersion', 'lotSources']);   // acompañan a la suerte: no son un cambio aparte
@@ -22,8 +22,8 @@ export function fieldText(storeName, k, v, rec = {}) {
   if (k === 'lotKeys') return empty(v) ? 'Finca completa' : v.map(lot).join(', ');
   if (k === 'general') return v?.notes || 'vacío';
   if (k === 'author' || k === 'technician') return (typeof v === 'string' ? v : v?.name) || 'vacío';
-  if (empty(v)) return ['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(k) ? 'sin vincular' : 'vacío';
-  if (['visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(k)) return 'vinculado';
+  if (empty(v)) return ['observationId', 'visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(k) ? 'sin vincular' : 'vacío';
+  if (['observationId', 'visitId', 'findingId', 'followupId', 'attentionId', 'followupOf', 'relatedTo'].includes(k)) return 'vinculado';
   if (k === 'producer') return `${v.name || ''} (${v.code})`;
   if (k === 'severity') return v.value || 'vacío';
   if (k === 'category') return storeName === 'followups' ? requestType(v).label : category(v).label;

@@ -88,7 +88,7 @@ async function ubicacion(browser) {
   await ctx.close();
 }
 
-/* ---------- Visita formal ---------- */
+/* ---------- Visita de campo ---------- */
 async function visita(browser) {
   const {ctx, p} = await open(browser), x = await scene(p, {closed: true}), h0 = await shas(p, [x.p1, x.p2]), t0 = await totals(p);
   await check('Quitar una suerte de la visita: pregunta por su hallazgo y permite reasignarlo o sacarlo', async () => {
@@ -213,7 +213,7 @@ async function eliminar(browser) {
   });
   await check('Visita en la papelera: sus hallazgos siguen en Gestión, informes y Excel; el vínculo lo dice y permite recuperarla', async () => {
     await go(p, '#/visita/' + x.v, '[data-delete]'); await delOpen(p); await delOk(p); await go(p, '#/hallazgo/' + x.f, '[data-gone]'); await shot(p, 'hallazgo-con-visita-eliminada'); assert.match(await p.innerText('main, .vc-main'), /En la papelera/i);
-    await go(p, '#/gestion?k=hallazgos&f=todos', '[data-list]'); const g = await p.innerText('[data-list]'); assert.match(g, /Hallazgo de campo/i); await go(p, '#/informe/periodo/2026-11-30_2026-12-02', '[data-report]'); assert.match(await p.innerText('[data-report]'), /sin visita formal/i);
+    await go(p, '#/gestion?k=hallazgos&f=todos', '[data-list]'); const g = await p.innerText('[data-list]'); assert.match(g, /Hallazgo de campo/i); await go(p, '#/informe/periodo/2026-11-30_2026-12-02', '[data-report]'); assert.match(await p.innerText('[data-report]'), /sin visita de campo/i);
     const xl = await run(p, async imp => { const R = await imp('reports.js'), M = await imp('model.js'); return (await R.excelExport(await M.everything())).size > 1000; }); assert.equal(xl, true);
     await go(p, '#/hallazgo/' + x.f, '[data-gone]'); await p.locator('.vc-origin-line a').first().click(); await p.waitForSelector('[data-deleted="visits"]'); assert.match(await p.innerText('.vc-main'), /Asociados que siguen vigentes/); await p.click('[data-recover-one]'); await p.waitForFunction(() => !document.querySelector('[data-deleted]')); assert.deepEqual(await live(p), ids);
   });

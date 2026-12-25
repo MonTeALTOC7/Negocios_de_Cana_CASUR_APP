@@ -1,7 +1,7 @@
 /* Evidencias documentales propias de Visitas (canvas). Los originales nunca se modifican: aquí solo se generan copias.
-   - Foto etiquetada: la fotografía queda ENTERA y sin cubrir; debajo se agrega un pie compacto (sin bloques blancos)
-     con finca y suerte, código de finca, categoría, fecha, ubicación verificable o su caso de integridad GPS, la
-     descripción completa y un minimapa vectorial offline (15–22 % del ancho). Variantes: Compacta, Técnica, Sin mapa.
+   - Foto etiquetada: la fotografía queda ENTERA y sin cubrir; debajo (o al costado) va un pie con el productor primero, los
+     datos que eligió la persona y, si hay suerte, un mapa vectorial offline con su polígono y el punto real de captura.
+     Cinco estilos (label-data.js). No se imprimen huellas, identificadores ni avisos técnicos: están en «Detalles técnicos».
    - Ficha de seguimiento: documento vertical con Observación → Recomendación y solicitudes → Seguimiento,
      evidencias numeradas (sin recorte: cada foto completa dentro de su celda), antes/después y minimapa vectorial.
    Ningún texto se corta: los párrafos se ajustan en líneas y la altura del documento se calcula con su contenido.
@@ -13,12 +13,10 @@ import {category, filledDetails, familyStyle, KIND, requestType, stateOf} from '
 import {plannedFollowup, dueOf, requiredDateOf} from './rules.js';
 import {agroCard, ageLabel} from './agro.js';
 import {locationLabel} from './photos.js';
-import {originalSha} from './photo-file.js';
-import {byLot, coordsOf, drawUnion, northArrow, projector} from './geo-draw.js';
+import {byLot, coordsOf, drawUnion, northArrow, projector, scaleBar} from './geo-draw.js';
 import {drawAnnotations} from './annotations.js';
 import {LABEL_TEMPLATES, isTemplate, labelValues, templateItems, stageName} from './label-data.js';
-import {GPS_NOTE, footerLayout, gpsCase, labelIdentity, mapLots, unitOf, variantOf} from './label-model.js';
-import {LABEL_VARIANTS} from './label-model.js';
+import {LABEL_VARIANTS, footerLayout, gpsCase, labelSpot, mapLots, unitOf, variantOf} from './label-model.js';
 export {LABEL_VARIANTS};
 
 const C = {petrol900: '#0F2A33', petrol800: '#143A46', petrol700: '#1B4D5C', petrol600: '#23647A', petrol500: '#2F7E97', petrol100: '#DCEBF0', petrol50: '#EEF5F7',
@@ -88,9 +86,7 @@ export function drawIllustration(ctx, name, x, y, size, color = '#1B4D5C') {
 }
 const toBlob = (canvas, type = 'image/jpeg', q = 0.92) => new Promise(r => canvas.toBlob(r, type, q));
 
-/* ---------- Foto etiquetada: imagen completa + pie compacto (variantes Compacta / Técnica / Sin mapa) ---------- */
-const kindText = (photo, finding) => finding ? category(finding.category).label : photo.followupId ? 'Seguimiento' : photo.category ? category(photo.category).label : photo.visitId ? 'Evidencia de la visita' : 'Evidencia de campo';
-const kindIcon = (photo, finding) => finding ? category(finding.category).icon : photo.followupId ? 'seguimiento' : photo.category ? category(photo.category).icon : 'camera';
+/* ---------- Foto etiquetada ---------- */
 /** Texto de ubicación para documentos: exacta y verificable, aproximada (rotulada) o ausente. */
 export function placeText(loc) {
   const exact = coordsText(loc); if (exact) return {text: exact + (loc.source === 'exif' ? ' · GPS de la cámara' : ' · GPS del teléfono'), ok: true};
@@ -98,16 +94,20 @@ export function placeText(loc) {
   return {text: 'Sin ubicación verificable', ok: false};
 }
 /* Preferencias de la etiqueta: son de ESTE teléfono y no se sincronizan. Quien ya había elegido una variante la conserva;
-   quien nunca eligió empieza por la plantilla «Productor» (F3.1), que no lleva datos internos. */
+   quien nunca eligió empieza por «Productor» (F3.1), que no lleva datos internos. */
 const VARIANT_KEY = 'casur-visitas-label-variant', CONFIG_KEY = 'casur-visitas-label-config', known = v => isTemplate(v) ? v : variantOf(v);
-export const LABEL_CHOICES = [...LABEL_TEMPLATES, ...LABEL_VARIANTS];
+export const LABEL_CHOICES = LABEL_TEMPLATES;
 let memVariant = null, memConfig = null;   // sin almacenamiento, valen mientras la ventana esté abierta
 export function labelVariant() { try { const v = localStorage.getItem(VARIANT_KEY) ?? memVariant; return v ? known(v) : 'productor'; } catch { return memVariant || 'productor'; } }
 export function setLabelVariant(v) { memVariant = known(v); try { localStorage.setItem(VARIANT_KEY, memVariant); } catch { /* sin almacenamiento */ } }
-/** {productor: {dato: true|false}, interna: {…}, lado, tam: 'liviana'|'original'|'png', dibujos: false si se ocultan en las variantes fijas}. */
+/** {[estilo]: {dato: true|false}, lado, tam: 'liviana'|'original'|'png', dibujos: false si se habían ocultado en los tres estilos anteriores a 1.22.0}. */
 export function labelConfig() { try { const c = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null') ?? memConfig; return c && typeof c === 'object' ? c : {}; } catch { return memConfig || {}; } }
 export function setLabelConfig(patch) { memConfig = {...labelConfig(), ...patch}; try { localStorage.setItem(CONFIG_KEY, JSON.stringify(memConfig)); } catch { /* sin almacenamiento */ } return memConfig; }
-export const SIZES = [{id: 'liviana', label: 'Liviana', hint: 'Para chat'}, {id: 'original', label: 'Resolución original', hint: 'JPEG de calidad alta'}, {id: 'png', label: 'Sin pérdida', hint: 'PNG, archivo grande'}];
+/** Datos encendidos de un estilo en este teléfono. */
+export const itemsFor = v => { const c = labelConfig(); return templateItems(v, {...(c.dibujos === false && variantOf(v) === v ? {dibujos: false} : {}), ...c[v]}); };
+export const SIZES = [{id: 'original', label: 'Resolución completa', hint: 'Los mismos píxeles de la foto, JPEG de calidad alta'}, {id: 'liviana', label: 'Liviana', hint: 'Hasta 2048 px, para conexiones lentas'}, {id: 'png', label: 'Sin pérdida', hint: 'PNG, archivo grande'}];
+/** Tamaño con el que se comparte: resolución completa salvo que la persona haya elegido otro. El límite de peso de la nube no se aplica aquí. */
+export const labelSize = () => { const t = labelConfig().tam; return SIZES.some(s => s.id === t) ? t : 'original'; };
 const memoryError = () => Object.assign(Error('El teléfono no tiene memoria para generar esta foto en resolución original. Elegí «Liviana» o compartí el archivo original.'), {code: 'MEMORY'});
 async function output(canvas, size, layout) {
   const blob = await toBlob(canvas, size === 'png' ? 'image/png' : 'image/jpeg', size === 'original' ? 0.95 : 0.9).catch(() => null); canvas.width = canvas.height = 0;
@@ -117,7 +117,7 @@ async function output(canvas, size, layout) {
 }
 /** Geometrías para el minimapa, sin bloquear: si el GIS no responde a tiempo (o no está en caché offline)
     la etiqueta se genera sin mapa en lugar de mostrar un recuadro vacío. */
-async function labelFeatures(lots, ms = 2500) {
+export async function labelFeatures(lots, ms = 2500) {
   if (!lots.length) return [];
   try {
     const {featuresFor} = await import('./geo.js');
@@ -135,95 +135,36 @@ async function farmLotCodes(farmCode, ms = 1500) {
 }
 const LT = {bg: '#0F2A33', bg2: '#143A46', text: '#FFFFFF', soft: '#C9DCE3', mute: '#93AFB9', ok: '#9FE0C2', warn: '#F4C542'};
 
-/** Foto etiquetada. `variant`: una plantilla (label-data.js) o una de las tres variantes fijas, que dan el mismo resultado de
- *  siempre. `size`: liviana (2048 px) · original (mismos píxeles que la cámara) · png (sin pérdida). El original no se toca. */
-export async function labeledPhoto(o) {
-  const variant = known(o.variant || labelVariant());
-  return isTemplate(variant) ? templateLabel({...o, variant}) : fixedLabel({...o, variant});
-}
-async function fixedLabel({photo, visit = null, finding = null, record = null, author = '', variant, features = null, size = 'liviana', drawings = labelConfig().dibujos !== false}) {
-  await fonts();
-  const producer = photo.producer || finding?.producer || visit?.producer || null, lotKey = photo.lotKey || finding?.lotKey || null;
-  record = record || photo.record || finding?.record || null;
-  author = author || finding?.author || visit?.author?.name || '';
-  const bmp = await bitmap(photo.blob); if (!bmp) throw Error('Formato de imagen no compatible para etiquetar');
-  const long = Math.max(bmp.width, bmp.height), scale = size === 'liviana' ? Math.min(2048 / long, Math.max(1, 1080 / bmp.width)) : 1;
-  const W = Math.round(bmp.width * scale), H = Math.round(bmp.height * scale), u = unitOf(W, H), P = 26 * u, gap = 20 * u;
-  const fam = finding ? familyStyle(finding.category) : photo.category ? familyStyle(photo.category) : {color: C.petrol500, soft: C.petrol50};
-  // Geometrías: solo si la variante lleva mapa y hay suerte identificada. La suerte es el foco; el resto, contexto.
-  const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
-  const feats = variant === 'sinmapa' ? [] : features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)}));
-  const focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
-  const gc = gpsCase(photo.location, focus), withMap = variant !== 'sinmapa' && (focus.length > 0 || (feats.length > 0 && !!gc.point));
-  const id = labelIdentity({producer, record, lotKey}), when = photo.takenAt || photo.addedAt, card = record ? agroCard(record, when) : null;
-  const tech = variant === 'tecnica';
-  const head = `${kindText(photo, finding).toUpperCase()}  ·  ${fdate(when)} ${ftime(when)}`;
-  const sub = [id.code, id.producer ? `Productor: ${id.producer}` : '', tech && card?.variety ? `Variedad ${card.variety}` : '', tech && card?.age !== null && card?.age !== undefined ? `Edad ${ageLabel(card.age)}` : ''].filter(Boolean).join('  ·  ');
-  const place = placeText(photo.location), note = GPS_NOTE[gc.kind];
-  const placeLine = gc.verifiable ? place.text + (gc.kind === 'fuera' ? ' · ' + note : '') : note + (gc.kind === 'aproximada' ? ` (${place.text})` : '');
-  const desc = photo.caption || finding?.observation || '';
-  const foot = tech ? [author ? `Técnico: ${author}` : '', `ID ${photo.id.slice(-8)}`, originalSha(photo) ? `SHA-256 ${originalSha(photo).slice(0, 10)}…` : ''].filter(Boolean).join('  ·  ') : '';
-  // Medición: el ancho del texto depende de si hay mapa; el alto final del pie sale del contenido.
-  const m = document.createElement('canvas').getContext('2d');
-  const textW0 = withMap ? footerLayout({W, textH: 0, pad: P, gap, withMap}).textW : W - P * 2;
-  const F = {head: [700, 19 * u, 26 * u], title: [800, 31 * u, 38 * u], sub: [500, 21 * u, 28 * u], place: [500, 20 * u, 27 * u], desc: [400, 22 * u, 29 * u], foot: [500, 17 * u, 23 * u]};
-  const lines = {};
-  const measure = (k, text, w = textW0) => { if (!text) return (lines[k] = []); m.font = font(F[k][0], F[k][1]); return (lines[k] = wrap(m, text, w)); };
-  measure('head', head, textW0 - 34 * u); measure('title', id.title); measure('sub', sub); measure('place', placeLine, textW0 - 26 * u); measure('desc', desc); measure('foot', foot);
-  const blocks = ['head', 'title', 'sub', 'place', 'desc', 'foot'].filter(k => lines[k].length);
-  const space = 6 * u, textH = blocks.reduce((s, k) => s + lines[k].length * F[k][2], 0) + space * (blocks.length - 1) + 22 * u;
-  const L = footerLayout({W, textH, pad: P, gap, withMap});
-  const accent = 6 * u, canvas = document.createElement('canvas'); canvas.width = W; canvas.height = Math.round(H + accent + L.footH);
-  const ctx = canvas.getContext('2d'); if (!ctx) throw memoryError(); ctx.drawImage(bmp, 0, 0, W, H); bmp.close?.();
-  if (drawings) drawAnnotations(ctx, photo.annotations, {w: W, h: H});
-  ctx.fillStyle = LT.bg; ctx.fillRect(0, H, W, canvas.height - H); ctx.fillStyle = fam.color; ctx.fillRect(0, H, W, accent);
-  let y = H + accent + P;
-  const draw = (k, color, x = P, ico = null) => {
-    if (!lines[k].length) return; ctx.font = font(F[k][0], F[k][1]); ctx.fillStyle = color;
-    if (ico) drawIcon(ctx, ico.name, P, y + (F[k][2] - ico.size) / 2 - 1 * u, ico.size, ico.color, 2.1);
-    for (const l of lines[k]) { ctx.fillText(l, x, y + F[k][2] * 0.78); y += F[k][2]; }
-    y += space;
-  };
-  draw('head', LT.soft, P + 34 * u, {name: kindIcon(photo, finding), size: 24 * u, color: fam.color === C.petrol500 ? LT.soft : fam.soft});
-  draw('title', LT.text); draw('sub', LT.soft);
-  draw('place', gc.kind === 'exacta' || gc.kind === 'sin-geometria' ? LT.ok : LT.warn, P + 26 * u, {name: 'pin', size: 20 * u, color: gc.verifiable && gc.kind !== 'fuera' ? LT.ok : LT.warn});
-  draw('desc', LT.text); draw('foot', LT.mute);
-  // Marca discreta en la esquina inferior derecha del bloque de texto.
-  ctx.font = font(700, 15 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right';
-  ctx.fillText('CASUR · Negocios de Caña', P + L.textW, H + accent + L.footH - 10 * u); ctx.textAlign = 'left';
-  if (withMap) drawLabelMap(ctx, W - P - L.mapW, H + accent + P, L.mapW, L.mapH, {features: feats, focusId, gc, u});
-  return output(canvas, size, {W, H, footH: L.footH + accent, textH: Math.round(textH), mapW: L.mapW, mapH: L.mapH, variant, gps: gc.kind, withMap});
-}
-
-/* ---------- Etiqueta por datos (plantillas Productor e Interna) ----------
-   La foto va completa y sin texto encima: solo la cubren los dibujos. Horizontal: texto al pie; vertical: al pie o al
-   costado. La altura sale del contenido: ningún texto se corta. */
+/* La foto va completa y sin texto encima: solo la cubren los dibujos. Horizontal: texto al pie; vertical: al pie o al costado.
+   La altura sale del contenido: ningún texto se corta. */
 export const canSide = photo => (photo?.h || 0) > (photo?.w || 0) * 1.05;
 export const photoBitmap = blob => bitmap(blob);
-async function templateLabel({photo, visit = null, finding = null, record = null, rec = null, author = '', variant, items = null, side = null, features = null, size = 'liviana', maxSide = 2048, bmp = null}) {
-  await fonts();
-  const cfg = labelConfig(); items = items || templateItems(variant, cfg[variant]); side = side ?? cfg.lado === true;
+/** Foto etiquetada en uno de los cinco estilos. `size`: liviana (2048 px) · original (mismos píxeles que la cámara) · png (sin
+ *  pérdida). El original no se toca: se lee y se dibuja en otro archivo. */
+export async function labeledPhoto({photo, visit = null, finding = null, followup = null, record = null, rec = null, author = '', variant = labelVariant(), items = null, side = null, features = null, size = 'liviana', maxSide = 2048, bmp = null}) {
+  await fonts(); variant = known(variant);
+  items = items || itemsFor(variant); side = side ?? labelConfig().lado === true;
   const b = bmp || await bitmap(photo.blob); if (!b) throw Error('Formato de imagen no compatible para etiquetar');
-  const scale = size === 'liviana' ? Math.min(maxSide / Math.max(b.width, b.height), Math.max(1, Math.min(maxSide, 1080) / b.width)) : 1;
-  const W = Math.round(b.width * scale), H = Math.round(b.height * scale), u = unitOf(W, H) * (H > W ? 1.25 : 1.1), P = 26 * u, gap = 22 * u; side = side && canSide({w: W, h: H});
+  const scale = size === 'liviana' ? Math.min(maxSide / Math.max(b.width, b.height), Math.max(1, Math.min(maxSide, 1080) / b.width)) : 1, compact = variant === 'compacta', headed = ['interna', 'tecnica', 'sinmapa'].includes(variant);
+  const W = Math.round(b.width * scale), H = Math.round(b.height * scale), u = unitOf(W, H) * (H > W ? 1.25 : 1.1), P = (compact ? 22 : 28) * u, gap = 24 * u; side = side && canSide({w: W, h: H});
   record = record || photo.record || finding?.record || null;
-  const place = items.coordenadas ? coordsText(photo.location) : '', V = labelValues({photo, visit, finding, record, rec, author, items, hour: variant === 'interna', coords: place}), on = V.on;
-  const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null;
-  const feats = on.mapa ? features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)})) : [], focus = feats.filter(f => String(f.properties?.lotId || '').toUpperCase() === focusId);
-  // Sin coordenadas en la etiqueta tampoco se marca el punto de captura en el mapa.
-  const gc = on.coordenadas ? gpsCase(photo.location, focus) : {kind: 'ninguna', point: null}, withMap = focus.length > 0;
-  const fam = V.category ? familyStyle(V.category) : {color: C.petrol500, soft: C.petrol50}, colW = side ? Math.round(W * 0.66) : W, base = footerLayout({W, textH: 0, pad: P, gap, withMap}), textW = side ? colW - P * 2 : base.textW;
-  const F = {meta: [700, 20 * u, 27 * u], title: [800, 34 * u, 41 * u], sub: [600, 23 * u, 31 * u], head: [800, 17 * u, 25 * u], body: [400, 24 * u, 32 * u], strong: [600, 26 * u, 35 * u], small: [500, 19 * u, 27 * u]};
+  const V = labelValues({photo, visit, finding, followup, record, rec, author, items, coords: items.coordenadas ? coordsText(photo.location) : ''}), on = V.on;
+  const focusId = record?.identity?.lotCode ? String(record.identity.lotCode).toUpperCase() : null, idOf = f => String(f.properties?.lotId || '').toUpperCase();
+  const feats = on.mapa ? features ?? await labelFeatures(mapLots({record, visit, farmLots: await farmLotCodes(record?.identity?.farmCode)})) : [], focus = feats.filter(f => idOf(f) === focusId);
+  const gc = gpsCase(photo.location, focus), withMap = focus.length > 0, farmCode = String(record?.identity?.farmCode || '').toUpperCase();   // sin la suerte dibujada no hay mapa vacío
+  const fam = V.category ? familyStyle(V.category) : {color: C.petrol500, soft: C.petrol50}, colW = side ? Math.round(W * 0.66) : W, textW = side ? colW - P * 2 : footerLayout({W, H, textH: 0, pad: P, gap, withMap}).textW;
+  const F = {title: compact ? [800, 32 * u, 38 * u] : [800, 42 * u, 49 * u], sub: [600, 25 * u, 33 * u], meta: [600, 21 * u, 29 * u], head: [800, 17 * u, 26 * u], body: [400, 25 * u, 34 * u], strong: [600, 26 * u, 35 * u], small: [500, 20 * u, 28 * u]};
   const m = document.createElement('canvas').getContext('2d'), blocks = [], put = (k, text, o = {}) => { if (!text) return; m.font = font(F[k][0], F[k][1]); const inset = (o.box ? 40 : 0) * u + (o.icon ? 34 * u : 0), lines = wrap(m, text, textW - inset); if (lines.length) blocks.push({k, lines, ...o}); };
-  put('meta', [on.categoria?.toUpperCase(), on.fecha].filter(Boolean).join('  ·  '), {color: LT.soft, icon: on.categoria ? category(V.category).icon : 'calendar', gap: 8});
-  if (on.lugar) { put('title', on.lugar.title, {color: LT.text, gap: 2}); put('sub', on.lugar.sub, {color: LT.soft, gap: 14}); }
-  put('small', [on.variedad, on.etapa ? `Etapa ${on.etapa}` : ''].filter(Boolean).join('  ·  '), {color: LT.soft, gap: 14});
-  const section = (title, text, body, o = {}) => { if (!text) return; put('head', title, {color: o.accent || LT.mute, gap: 1, ...(o.box ? {box: 'top'} : {})}); put(body, text, {color: LT.text, gap: 16, ...(o.box ? {box: 'body'} : {})}); };
-  section('OBSERVACIÓN', on.observacion, 'body'); section('DIAGNÓSTICO', on.diagnostico, 'body'); section('RECOMENDACIÓN', on.recomendacion, 'strong', {accent: LT.warn, box: true});
-  put('small', [on.responsable ? `Responsable: ${on.responsable}` : '', on.coordenadas, on.coordenadas && gc.kind === 'fuera' ? GPS_NOTE.fuera : ''].filter(Boolean).join('  ·  '), {color: LT.mute, gap: 12});
-  const boxPad = 16 * u, heightOf = bl => bl.lines.length * F[bl.k][2] + bl.gap * u + (bl.box === 'top' ? boxPad : bl.box === 'body' ? boxPad : 0), brand = 26 * u;
-  const textH = blocks.reduce((s, bl) => s + heightOf(bl), 0) + (blocks.length || withMap ? brand : 0), accent = 6 * u;
-  const sideMap = side && withMap ? {w: Math.round(textW * 0.62), h: Math.round(textW * 0.5)} : null, L = side ? null : footerLayout({W, textH, pad: P, gap, withMap}), footH = side || !(blocks.length || withMap) ? 0 : L.footH + accent;
+  const act = {color: LT.soft, icon: V.category ? category(V.category).icon : 'calendar'}, date = [on.fecha, on.hora].filter(Boolean).join(' · ');
+  if (on.lugar) { put('title', on.lugar.title, {color: LT.text, gap: 3}); put('sub', on.lugar.sub, {color: LT.soft, gap: compact ? 3 : 10}); }
+  put('meta', [on.categoria, date].filter(Boolean).join('  ·  '), {...act, gap: compact ? 6 : 14});
+  put('small', [on.variedad, on.etapa ? `Etapa ${on.etapa}` : '', on.agro].filter(Boolean).join('  ·  '), {color: LT.soft, gap: 14});
+  const section = (title, text, body, o = {}) => { if (!text) return; if (title) put('head', title, {color: o.accent || LT.mute, gap: 1, ...(o.box ? {box: 'top'} : {})}); put(body, text, {color: LT.text, gap: 16, ...(o.box ? {box: 'body'} : {})}); };
+  section(headed ? 'OBSERVACIÓN' : '', on.observacion, 'body'); section('DIAGNÓSTICO', on.diagnostico, 'body'); section('RECOMENDACIÓN', on.recomendacion, 'strong', {accent: LT.warn, box: true});
+  put('small', [on.estado ? `Estado: ${on.estado}` : '', on.responsable ? `Responsable: ${on.responsable}` : ''].filter(Boolean).join('  ·  '), {color: LT.soft, gap: 6}); put('small', on.coordenadas, {color: LT.mute, gap: 6});
+  const boxPad = 16 * u, heightOf = bl => bl.lines.length * F[bl.k][2] + bl.gap * u + (bl.box ? boxPad : 0), brand = 26 * u;
+  const textH = blocks.reduce((s, bl) => s + heightOf(bl), 0) + (blocks.length || withMap ? brand : 0), accent = 7 * u;
+  const sideMap = side && withMap ? {w: Math.round(textW), h: Math.round(textW * 0.8)} : null, L = side ? null : footerLayout({W, H, textH, pad: P, gap, withMap}), footH = side || !(blocks.length || withMap) ? 0 : L.footH + accent;
   const canvas = document.createElement('canvas'); canvas.width = W + (side ? colW : 0); canvas.height = side ? Math.max(H, Math.ceil(textH + P * 2 + (sideMap ? sideMap.h + gap : 0))) : Math.round(H + footH);
   const ctx = canvas.getContext('2d'); if (!ctx) throw memoryError();
   ctx.fillStyle = LT.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(b, 0, 0, W, H); if (!bmp) b.close?.();
@@ -237,38 +178,38 @@ async function templateLabel({photo, visit = null, finding = null, record = null
     ctx.font = font(w, px); ctx.fillStyle = bl.color; for (const l of bl.lines) { ctx.fillText(l, x, y + lh * 0.78); y += lh; }
     y += bl.gap * u + (bl.box === 'body' ? boxPad : 0);
   }
-  if (sideMap) drawLabelMap(ctx, x0, y, sideMap.w, sideMap.h, {features: feats, focusId, gc, u}); else if (withMap) drawLabelMap(ctx, W - P - L.mapW, H + accent + P, L.mapW, L.mapH, {features: feats, focusId, gc, u});
-  if (blocks.length || withMap) { ctx.font = font(700, 16 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right'; ctx.fillText('Negocios de Caña · CASUR', x0 + textW, canvas.height - 12 * u); ctx.textAlign = 'left'; }
-  return output(canvas, size, {W, H, footH, textH: Math.round(textH), variant, side, withMap, gps: gc.kind, tall: footH > H / 2, items: Object.keys(on), lines: blocks.map(bl => bl.lines), drawings: !!on.dibujos});
+  const map = sideMap ? {x: x0, y, ...sideMap} : withMap ? {x: W - P - L.mapW, y: H + accent + P, w: L.mapW, h: L.mapH} : null, drawn = map ? drawLabelMap(ctx, map, {features: feats, focusId, farmCode, gc, u}) : null;
+  if (blocks.length || withMap) { ctx.font = font(700, 16 * u); ctx.fillStyle = LT.mute; ctx.textAlign = 'right'; ctx.fillText('CASUR · Negocios de Caña', x0 + textW, canvas.height - 12 * u); ctx.textAlign = 'left'; }
+  return output(canvas, size, {W, H, footH, textH: Math.round(textH), mapW: map?.w || 0, mapH: map?.h || 0, variant, side, withMap, gps: gc.kind, map: drawn, tall: footH > H / 2, items: Object.keys(on), lines: blocks.map(bl => bl.lines), drawings: !!on.dibujos});
 }
 
-/** Minimapa vectorial del pie (sin teselas, funciona offline): suerte resaltada, vecinas en gris, norte y punto
-    de captura SOLO si es verificable (rojo dentro de la suerte; ámbar con anillo si cae fuera). */
-function drawLabelMap(ctx, x, y, w, h, {features, focusId, gc, u}) {
-  const r = 10 * u, groups = byLot(features), focus = groups.get(focusId) || [];
-  ctx.save(); ctx.fillStyle = '#E9F1F4'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
-  // UX03: encuadre de la finca completa (todas sus suertes); la suerte asociada va resaltada en amarillo.
-  const own = coordsOf(focus), fit = features.length ? coordsOf(features) : own;
-  if (gc.point) fit.push([gc.point.lon, gc.point.lat]);
-  const P = projector(fit, {x, y, w, h, pad: 10 * u, zoom: 0.94});
+/** Mapa vectorial de la etiqueta (sin teselas: funciona sin conexión). Encuadra la SUERTE y el punto de captura; las vecinas dan
+    contexto con su número. El punto solo se dibuja si es verificable y siempre en su posición verdadera, caiga donde caiga. */
+function drawLabelMap(ctx, {x, y, w, h}, {features, focusId, farmCode, gc, u}) {
+  const r = 12 * u, groups = byLot(features), focus = groups.get(focusId) || [], own = coordsOf(focus), pt = gc.point ? [gc.point.lon, gc.point.lat] : null, out = {punto: null, escala: 0};
+  const lotName = id => farmCode && id.startsWith(farmCode) ? id.slice(farmCode.length) : id;
+  const text = (t, [tx, ty], px, color) => { ctx.font = font(800, px); ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = px * 0.28; ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.strokeText(t, tx, ty + px * 0.35); ctx.fillStyle = color; ctx.fillText(t, tx, ty + px * 0.35); ctx.textAlign = 'left'; };
+  ctx.save(); ctx.fillStyle = '#DCE7E0'; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.clip();
+  const P = projector(pt ? [...own, pt] : own, {x, y, w, h, pad: 30 * u, zoom: 0.86});
   if (P) {
-    for (const [lotId, group] of groups) if (lotId !== focusId) drawUnion(ctx, group, P, {x, y, w, h}, {fill: 'rgba(148,163,184,0.25)', stroke: '#A3B1BF', line: 1 * u, gap: 1.2 * u});
-    if (focus.length) drawUnion(ctx, focus, P, {x, y, w, h}, {fill: 'rgba(244,197,66,0.9)', stroke: C.petrol900, line: 2.6 * u, gap: 1.6 * u});
-    // Suerte muy pequeña frente a la finca: anillo de realce alrededor de la suerte (no es un punto de toma).
-    if (own.length) { const pts = own.map(P), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), sz = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      if (sz < 14 * u) { ctx.beginPath(); ctx.arc((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, sz / 2 + 9 * u, 0, Math.PI * 2); ctx.strokeStyle = '#F4C542'; ctx.lineWidth = 3 * u; ctx.stroke(); ctx.strokeStyle = C.petrol900; ctx.lineWidth = 1.2 * u; ctx.stroke(); } }
-    if (gc.point) {
-      const [px, py] = P([gc.point.lon, gc.point.lat]), out = gc.kind === 'fuera';
-      if (out) { ctx.beginPath(); ctx.arc(px, py, 11 * u, 0, Math.PI * 2); ctx.strokeStyle = '#B7791F'; ctx.lineWidth = 2 * u; ctx.stroke(); }
-      // UX04: halo oscuro + aro blanco + núcleo: el punto se distingue sobre el amarillo de la suerte y sobre el gris.
-      ctx.beginPath(); ctx.arc(px, py, 8.6 * u, 0, Math.PI * 2); ctx.fillStyle = C.petrol900; ctx.fill();
-      ctx.beginPath(); ctx.arc(px, py, 7 * u, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
-      ctx.beginPath(); ctx.arc(px, py, 5.2 * u, 0, Math.PI * 2); ctx.fillStyle = out ? '#B7791F' : '#B42318'; ctx.fill();
+    for (const [id, group] of groups) {
+      if (id === focusId) continue;
+      const q = coordsOf(group).map(P), qx = q.map(p => p[0]), qy = q.map(p => p[1]), b = [Math.min(...qx), Math.min(...qy), Math.max(...qx), Math.max(...qy)];
+      if (b[0] > x + w || b[2] < x || b[1] > y + h || b[3] < y) continue;   // fuera del encuadre: no se dibuja
+      drawUnion(ctx, group, P, {x, y, w, h}, {fill: '#C2D2C6', stroke: '#7F9688', line: 1.2 * u, gap: 1.2 * u});
+      const spot = labelSpot(group), c = spot && P(spot), clash = c && pt && Math.hypot(c[0] - P(pt)[0], c[1] - P(pt)[1]) < 28 * u; if (c && !clash && b[2] - b[0] > 46 * u && b[3] - b[1] > 30 * u && c[0] > x + 20 * u && c[0] < x + w - 20 * u && c[1] > y + 16 * u && !(c[0] > x + w - 40 * u && c[1] < y + 52 * u) && c[1] < y + h - 34 * u) text(lotName(id), c, 15 * u, '#4A5D52');
     }
+    drawUnion(ctx, focus, P, {x, y, w, h}, {fill: '#F4C542', stroke: C.petrol900, line: 3.4 * u, gap: 3 * u});
+    const pts = own.map(P), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), sz = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (sz < 26 * u) { ctx.beginPath(); ctx.arc((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, sz / 2 + 10 * u, 0, Math.PI * 2); ctx.strokeStyle = C.petrol900; ctx.lineWidth = 2.2 * u; ctx.stroke(); }   // muy lejos del punto: un aro la señala
+    else { const spot = labelSpot(focus, pt, 50 * u * P.metersPerPx / 111320); if (spot) text(lotName(focusId), P(spot), 24 * u, C.petrol900); }
+    if (pt) { const [px, py] = P(pt); out.punto = [(px - x) / w, (py - y) / h]; for (const [d, c] of [[13, C.petrol900], [11, '#fff'], [7.5, '#C4281B']]) { ctx.beginPath(); ctx.arc(px, py, d * u, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); } }
+    out.escala = Math.round(scaleBar(ctx, x + 14 * u, y + h - 12 * u, w * 0.34, P.metersPerPx, {color: C.petrol900, size: 15 * u, bg: 'rgba(220,231,224,0.88)'}) * P.metersPerPx); out.metrosPorPx = P.metersPerPx;
   }
-  northArrow(ctx, x + w - 13 * u, y + 9 * u, 14 * u, C.petrol900);
+  northArrow(ctx, x + w - 19 * u, y + 11 * u, 19 * u, C.petrol900);
   ctx.restore();
-  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1 * u; rr(ctx, x, y, w, h, r); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5 * u; rr(ctx, x, y, w, h, r); ctx.stroke(); ctx.restore();
+  return out;
 }
 
 /* ---------- Minimapa vectorial ---------- */
@@ -308,7 +249,7 @@ export async function followupSheet({finding, visit = null, record = null, photo
   // Bloques medidos (altura exacta antes de dibujar: nada se corta).
   const F = {title: font(800, 46), body: font(400, 30), meta: font(500, 25), small: font(500, 23), sec: font(800, 28), label: font(600, 22), val: font(700, 26)};
   const nameL = L(F.title, producer.name || ''), subL = L(F.meta, [producer.code ? `Hacienda ${producer.code}` : '', producer.zone, record ? `Suerte ${record.identity.lot} · código ${record.identity.lotCode}` : finding.lotKey ? `Suerte ${finding.lotKey.split('|')[1]}` : 'Finca completa',
-    finding.visitId ? 'Registrado en una visita formal' : 'Hallazgo de campo', author ? `Registró: ${author}` : ''].filter(Boolean).join(' · '));
+    finding.visitId ? 'Registrado en una visita de campo' : 'Hallazgo de campo', author ? `Registró: ${author}` : ''].filter(Boolean).join(' · '));
   const agro = card ? [card.variety ? `Variedad ${card.variety}` : '', card.age !== null ? `Edad ${ageLabel(card.age)}` : '', card.area ? `${card.area.toLocaleString('es-NI', {maximumFractionDigits: 2})} ha` : '', card.irrigation ? `Riego ${card.irrigation}` : '',
     stageName(finding, record, finding.observedAt)].filter(Boolean).join(' · ') : '';
   const agroL = agro ? L(F.meta, agro) : [], obsL = finding.observation ? L(F.body, finding.observation) : [], diagL = finding.diagnosis ? L(F.body, 'Diagnóstico o hipótesis: ' + finding.diagnosis) : [];

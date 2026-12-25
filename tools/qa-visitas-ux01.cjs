@@ -79,8 +79,8 @@ async function seed() {
     });
     await check(`${label} · Inicio: KPI con número, icono y denominación; enlaces y cálculos intactos`, async () => {
       const k = await page.locator('[data-kpis]').innerText();
-      assert.match(k, /Visitas formales[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Atenciones al productor[\s\S]*Recomendaciones emitidas[\s\S]*Solicitudes recibidas[\s\S]*Seguimientos y compromisos/);
-      assert.match(k, /1\s*Visitas formales/); assert.match(k, /2\s*Recomendaciones emitidas/); assert.match(k, /1\s*Vencidos/);
+      assert.match(k, /Visitas de campo[\s\S]*Hallazgos de campo[\s\S]*Evidencias[\s\S]*Productores atendidos[\s\S]*Atenciones al productor[\s\S]*Recomendaciones emitidas[\s\S]*Solicitudes recibidas[\s\S]*Seguimientos y compromisos/);
+      assert.match(k, /1\s*Visitas de campo/); assert.match(k, /2\s*Recomendaciones emitidas/); assert.match(k, /1\s*Vencidos/);
       const hrefs = await page.locator('[data-kpis] .vc-stat').evaluateAll(l => l.map(a => a.getAttribute('href')));
       assert.deepEqual(hrefs, ['#/visitas', '#/gestion?k=hallazgos&f=todos', '#/evidencias', '#/productores?f=atendidos', '#/gestion?k=atencion&f=todos', '#/gestion?k=recomendacion', '#/gestion?k=solicitud', '#/gestion?k=todos&f=agenda', '#/gestion?k=todos&f=vencidos']);
       await page.locator('[data-kpis] .vc-stat').evaluateAll(l => l.forEach(a => { if (!a.querySelector('b') || !a.querySelector('span')) throw Error('KPI sin número o denominación'); }));
@@ -103,7 +103,7 @@ async function seed() {
     await check(`${label} · Navegación: todas las secciones abren y marcan la sección activa`, async () => {
       const items = mobile ? ['inicio', 'mapa', 'registrar', 'productores', 'gestion'] : ['inicio', 'mapa', 'registrar', 'productores', 'gestion', 'evidencias', 'visitas', 'informes', 'datos'];
       for (const id of items) { await page.click(`#nav [data-r="${id}"]`); await page.waitForTimeout(700); assert.equal(await page.getAttribute(`#nav [data-r="${id}"]`, 'aria-current'), 'page', id); }
-      if (mobile) { await go('#/inicio'); await page.click('#moreBtn'); await page.waitForSelector('.vc-sheet'); assert.match(await page.locator('.vc-sheet').innerText(), /Evidencias[\s\S]*Visitas formales[\s\S]*Informes[\s\S]*Datos y respaldos/); await page.locator('.vc-sheet a[href="#/datos"], .vc-sheet [data-go="datos"]').first().click(); await page.waitForTimeout(800); assert.match(page.url(), /#\/datos/); }
+      if (mobile) { await go('#/inicio'); await page.click('#moreBtn'); await page.waitForSelector('.vc-sheet'); assert.match(await page.locator('.vc-sheet').innerText(), /Evidencias[\s\S]*Visitas de campo[\s\S]*Informes[\s\S]*Datos y respaldos/); await page.locator('.vc-sheet a[href="#/datos"], .vc-sheet [data-go="datos"]').first().click(); await page.waitForTimeout(800); assert.match(page.url(), /#\/datos/); }
       await go('#/inicio');
     });
     await check(`${label} · Indicador de entorno de pruebas visible`, async () => {

@@ -9,7 +9,7 @@ import * as M from './model.js';
 import * as R from './rules.js';
 import {maestro} from './maestro.js';
 import {copyText} from './texts.js';
-import {labelFor} from './label-source.js';
+import {labelToShare} from './label-source.js';
 import {photoName} from './views-label.js';
 import {MAX_PHOTOS, applyOptions, blockTitle, changedSince, fichaContent, fichaName, lastCommunication, messageText, recText, signatureLines} from './ficha-data.js';
 import {buildFicha, paintPage} from './ficha.js';
@@ -81,7 +81,7 @@ export async function openShare(target, {after = null} = {}) {
           files.push(new File([f.blob], fichaName(content), {type: 'application/pdf'}));
         }
         if (wantPics) for (const b of c.blocks) for (const p of b.photos) {
-          const img = await labelFor(p, {variant: 'productor', size: 'liviana', rec: b.recs.length === 1 ? b.recs[0] : null, needsChoice: false}); if (mine !== turn || !alive) return;
+          const img = await labelToShare(p, {variant: 'productor', rec: b.recs.length === 1 ? b.recs[0] : null, needsChoice: false}); if (mine !== turn || !alive) return;
           files.push(new File([img], photoName(p, '_etiquetada.jpg'), {type: img.type}));
         }
         if (mine !== turn || !alive) return;

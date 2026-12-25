@@ -20,7 +20,7 @@ const suite = (nombre, codigo, total, extra = {}) => ({nombre, total, formato: '
 const tap = (nombre, codigo, total, extra = {}) => ({nombre, total, formato: 'tap', cmd: ['node', '--test', '--test-reporter=tap', guion(codigo, '.test.mjs')], seg: 1, limite: 20, ...extra});
 const catalogo = (grupos, extra = {}) => { const f = path.join(dir, `c${++k}.json`); fs.writeFileSync(f, JSON.stringify({anterior: 'HEAD', grupos, ...extra})); return f; };
 // Dentro de `node --test`, un `node --test` hijo cambia de formato si hereda esta variable.
-const env = {...process.env}; delete env.NODE_TEST_CONTEXT;
+const env = {...process.env, TMPDIR: dir}; delete env.NODE_TEST_CONTEXT;
 const leer = (rc, out) => { const s = /^Registros: (.*)$/m.exec(out)?.[1], f = s && path.join(s, 'resumen.json'); return {rc, out, r: f && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null}; };
 const correr = (grupos, {opciones = [], filtros = [], extra, entorno = {}} = {}) => { const p = spawnSync('python3', [BAT, path.join(dir, 'salida'), ...filtros, ...opciones, '--catalogo', catalogo(grupos, extra)], {encoding: 'utf8', env: {...env, ...entorno}, timeout: 120000}); return leer(p.status, p.stdout + p.stderr); };
 const pasa = (n, m = n) => Array.from({length: n}, (_, i) => `console.log('PASS · c${i}');`).join('') + `console.log('${n}/${m} PASS');`;
@@ -85,10 +85,10 @@ test('puerto ocupado por otro programa: aislada no molesta; sin aislar nunca se 
   assert.equal(a.r.grupos.puerto.estado, a.r.aislamiento ? 'APROBADA' : 'NO EJECUTADA', a.out); assert.equal(b.r.grupos.puerto.estado, 'NO EJECUTADA'); assert.match(b.r.grupos.puerto.causas.join(), /EADDRINUSE/);
 });
 
-for (const senal of ['SIGTERM', 'SIGKILL']) {
-  test(`batería interrumpida con ${senal}: nada aprobado de más y ningún proceso vivo`, async () => {
-    const m = `${marca}-${senal}`, g = [suite('larga', `require('child_process').spawn('node', ['-e', 'setInterval(() => {}, 1000)', '${m}'], {detached: true, stdio: 'ignore'}); console.log('PASS · a'); setInterval(() => {}, 1000)`, 2, {seg: 9}), suite('despues', `setTimeout(() => { ${pasa(1)} }, 60000)`, 1)];
-    const p = spawn('python3', [BAT, path.join(dir, 'salida'), '--sin-aislar', '--catalogo', catalogo(g)], {env}); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; }); const fin = new Promise(r => p.once('close', r));
+for (const [senal, opciones] of [['SIGTERM', ['--sin-aislar']], ['SIGKILL', ['--sin-aislar']], ['SIGKILL', []]]) {
+  test(`batería interrumpida con ${senal} ${opciones.join('') || '(aislada si el sistema lo permite)'}: nada aprobado de más y ningún proceso vivo`, async () => {
+    const m = `${marca}-${senal}-${opciones.length}`, g = [suite('larga', `require('child_process').spawn('node', ['-e', 'setInterval(() => {}, 1000)', '${m}'], {detached: true, stdio: 'ignore'}); console.log('PASS · a'); setInterval(() => {}, 1000)`, 2, {seg: 9}), suite('despues', `setTimeout(() => { ${pasa(1)} }, 60000)`, 1)];
+    const p = spawn('python3', [BAT, path.join(dir, 'salida'), ...opciones, '--catalogo', catalogo(g)], {env}); let out = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; }); const fin = new Promise(r => p.once('close', r));
     for (let i = 0; i < 200 && !vivos(m).length; i++) await espera(100); assert.ok(vivos(m).length, out); await espera(300); p.kill(senal); const rc = await fin;
     for (let i = 0; i < 100 && vivos(m).length; i++) await espera(100); assert.deepEqual(vivos(m), []); assert.doesNotMatch(out, /^APROBADA /m); assert.doesNotMatch(out, /COMPLETA APROBADA/);
     if (senal === 'SIGTERM') { assert.equal(rc, 130); const {r} = leer(rc, out); assert.equal(r.grupos.larga.estado, 'FALLIDA'); assert.match(r.grupos.larga.causas.join(), /se interrumpió/); assert.equal(r.grupos.despues.estado, 'NO EJECUTADA'); }

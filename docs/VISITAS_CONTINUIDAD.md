@@ -144,7 +144,7 @@ python3 tools/bateria-visitas.py --requisitos
 
 ### Batería
 
-La completa tarda unos 10 minutos. Cada corrida crea una subcarpeta con un registro por suite y `resumen.json`:
+La completa tarda de 8 a 10 minutos. Cada corrida crea una subcarpeta con un registro por suite y `resumen.json`:
 
 ```bash
 python3 tools/bateria-visitas.py /tmp/qa
@@ -168,7 +168,8 @@ python3 tools/bateria-visitas.py /tmp/qa unit 'qa-visitas-f5*'
 - Código de salida: 0 aprobada; 1 hay fallidas; 2 hay no ejecutadas; 3 uso o catálogo inválido; 130 interrumpida.
 - **El total de cada suite es exacto.** Al agregar o quitar pruebas se cambia en `tools/bateria-visitas.json`, en la misma PR. No se
   baja para que una suite pase. Las suites nuevas y los grupos `compat-*` de cada versión publicada también se declaran ahí.
-- No hace falta reservar puertos ni cambiar el sistema. Al terminar o interrumpirse, la batería cierra todo lo que abrió.
+- No hace falta reservar puertos ni cambiar el sistema. Al terminar o interrumpirse, la batería cierra todo lo que abrió. Si la
+  matan con SIGKILL no quedan procesos, pero sí una carpeta `casur-bat-*` en el directorio temporal, que se puede borrar.
 - `tests/bateria-visitas.test.mjs` prueba que la herramienta rechaza falsos positivos. Corre también en el Release Gate.
 - **El Release Gate no tiene Chromium:** ahí las pruebas unitarias que lo usan se omiten. Que esté aprobado no reemplaza a la batería.
 

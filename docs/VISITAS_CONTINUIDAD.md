@@ -223,6 +223,13 @@ bash tools/release-gate-local.sh origin/main
 
 **Fallo intermitente ABIERTO, causa no identificada: `compat-1.20.0-c`, comprobación C4b.**
 
+**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux06`, «Un cambio de datos mientras se consulta…».**
+Falló una vez (23/24) el 25-Dic-2026 en la batería de Cosecha, que no cambia Visitas ni esa prueba. La prueba toca la pestaña «Suertes» sin
+esperar a que termine la navegación anterior al mismo productor; con la máquina cargada, esa navegación termina después y abre «Resumen».
+Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegación terminada y la misma demora, la comprobación pasa.
+En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
+corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
+
 - **Qué pasó:** el 25-Dic-2026, en una corrida completa sobre `b2e2c79`, el aviso de actualización no apareció en 60 s. C5 también falló en esa corrida.
 - **Qué no se sabe:** si es de la prueba o de la aplicación (`core/updates/pwa-update.js` y `sw.js`). En ese control la versión instalada
   sigue funcionando.

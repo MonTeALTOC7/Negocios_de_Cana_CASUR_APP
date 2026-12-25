@@ -168,6 +168,7 @@ python3 tools/bateria-visitas.py /tmp/qa unit 'qa-visitas-f5*'
 - Código de salida: 0 aprobada; 1 hay fallidas; 2 hay no ejecutadas; 3 uso o catálogo inválido; 130 interrumpida.
 - **El total de cada suite es exacto.** Al agregar o quitar pruebas se cambia en `tools/bateria-visitas.json`, en la misma PR. No se
   baja para que una suite pase. Las suites nuevas y los grupos `compat-*` de cada versión publicada también se declaran ahí.
+- **Si algo falla y al repetirlo pasa, se informan las dos corridas.** La batería no reintenta sola: un fallo intermitente se investiga.
 - No hace falta reservar puertos ni cambiar el sistema. Al terminar o interrumpirse, la batería cierra todo lo que abrió. Si la
   matan con SIGKILL no quedan procesos, pero sí una carpeta `casur-bat-*` en el directorio temporal, que se puede borrar.
 - `tests/bateria-visitas.test.mjs` prueba que la herramienta rechaza falsos positivos. Corre también en el Release Gate.
@@ -206,6 +207,11 @@ bash tools/release-gate-local.sh origin/main
 | Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
 | Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
+
+**Fallo intermitente sin explicar:** el 25-Dic-2026, en una corrida, `compat-1.20.0-c` (C4b) no mostró el aviso de actualización en 60 s. No se
+reprodujo en 38 repeticiones de esa sección, 20 de ellas con carga adicional. No se sabe si es de la prueba o de la aplicación
+(`core/updates/pwa-update.js`); en ese control la versión instalada sigue funcionando. Si vuelve a ocurrir, el registro dice en qué estado
+quedó el actualizador.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.

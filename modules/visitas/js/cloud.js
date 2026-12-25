@@ -58,6 +58,9 @@ export function choiceProblem(p, kind, sync = null) {
   if (rank && ORDER[kind] <= rank) return rank === ORDER[kind] ? `${KINDS[kind]}: ya está en la nube` : 'En la nube ya hay un archivo mejor';
   return null;
 }
+/** La copia preparada es, byte por byte, la que la nube ya tiene: elegirla otra vez no aporta nada (una foto chica da lo mismo con más detalle). */
+const alreadySent = (p, sync, sha) => !!confirmedKind(sync) && sync.cloud.sha === sha && remoteSha(p) === sha;
+const SENT = 'En la nube ya está ese mismo archivo';
 /** Prepara las copias SIN elegir ni subir nada: para ver el peso real y el ahorro antes de decidir. Devuelve {files: Map id → archivo
  *  (null: el original), before, after, skipped}. */
 export async function prepareCloud(ids, kind, {onProgress = () => {}, stop = () => false} = {}) {
@@ -65,8 +68,8 @@ export async function prepareCloud(ids, kind, {onProgress = () => {}, stop = () 
   for (const [i, id] of [...new Set(ids)].entries()) {
     if (stop()) return out; onProgress(i + 1, ids.length);
     try {
-      const p = await store.get('photos', id), why = choiceProblem(p, kind, await store.get('syncState', 'photos:' + id)); if (why) throw Error(why);
-      const file = kind === 'original' ? null : await derivedFile(p, kind); out.files.set(id, file); out.before += p.blob.size; out.after += (file || p.blob).size;
+      const p = await store.get('photos', id), sync = await store.get('syncState', 'photos:' + id), why = choiceProblem(p, kind, sync); if (why) throw Error(why);
+      const file = kind === 'original' ? null : await derivedFile(p, kind); if (file && alreadySent(p, sync, await sha256(file))) throw Error(SENT); out.files.set(id, file); out.before += p.blob.size; out.after += (file || p.blob).size;
     } catch (e) { if (['STALE_TAB', 'STALE_SESSION'].includes(e.code)) throw e; out.skipped.push({id, reason: e.message}); }
   }
   return out;
@@ -82,7 +85,7 @@ export async function chooseCloud(ids, kind, {onProgress = () => {}, files = nul
       const own = originalSha(p); if (await sha256(p.blob) !== own) throw Error('El archivo de este teléfono no coincide con su huella: no se sube');
       const file = kind === 'original' ? null : files?.get(id) || await derivedFile(p, kind), sha = file ? await sha256(file) : own, size = file ? file.size : p.blob.size;
       await store.updateMany([['photos', id], ['syncState', 'photos:' + id], ['syncState', copyKey(id)]], ([cur, sync, saved]) => {
-        const no = choiceProblem(cur, kind, sync); if (no) throw Error(no); if (originalSha(cur) !== own) throw Error('La foto cambió mientras se preparaba: probá de nuevo');
+        const no = choiceProblem(cur, kind, sync); if (no) throw Error(no); if (originalSha(cur) !== own) throw Error('La foto cambió mientras se preparaba: probá de nuevo'); if (alreadySent(cur, sync, sha)) throw Error(SENT);
         const next = {...cur, updatedAt: new Date().toISOString(), rev: (cur.rev || 0) + 1}; for (const k of FILE_FIELDS) delete next[k];
         Object.assign(next, {sha256: sha, cloudPolicy: stored(kind), cloudSize: size, cloudAt: next.updatedAt}, file ? {originalSha256: own, originalSize: originalSize(cur)} : {});
         // `prev`: lo que la nube tiene hoy, para poder cancelar mientras no se envió.

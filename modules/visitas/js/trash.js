@@ -34,7 +34,7 @@ export function removeRecord(storeName, rec, {by = '', at = new Date().toISOStri
 /** Lo recupera tal como estaba. `null` si no estaba eliminado. */
 export function recoverRecord(storeName, rec, {by = '', at = new Date().toISOString(), reason = '', unlink = []} = {}) {
   if (!isDeleted(rec)) return null;
-  const {deletedAt, deletedBy, deleteReason, removedFromVisit, ...rest} = rec, base = {...rest, ...Object.fromEntries(unlink.map(f => [f, null])), updatedAt: at, rev: (rec.rev || 0) + 1};
+  const {deletedAt, deletedBy, deleteReason, removedFromVisit, ...rest} = rec, base = {...rest, ...Object.fromEntries(unlink.map(f => [f, null])), ...(unlink.includes('visitId') && rest.observationId ? {observationId: null} : {}), updatedAt: at, rev: (rec.rev || 0) + 1};
   const previous = {deletedAt: deletedAtOf(rec) || at, ...Object.fromEntries(unlink.map(f => [f, rec[f]]))};
   const next = {...withRevision(rec, base, {by, at, reason, changed: ['deletedAt', ...unlink], kind: 'recuperado', previous}), rev: base.rev};
   return recordBytes(storeName, next) <= SERVER_MAX ? next : base;

@@ -599,12 +599,13 @@ export async function viewEvidenceItem(id, params = new URLSearchParams()) {
   const draw = async () => { await view.flush?.(); if (await openDraw(id)) await refresh(); };
   if (params.get('dibujar')) { replaceUrl('#/evidencia/' + id + (group.length ? '?grupo=' + group.join(',') : '')); setTimeout(() => void draw(), 0); }
   const name = suffix => `${safeName(p?.name || 'Evidencia')}_${fdate(photo.takenAt || photo.addedAt)}_${photo.id.slice(-6)}${suffix}`;
-  let timer = null, cat0 = photo.category || null, subj0 = photo.subject || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
+  let timer = null, cat0 = photo.category || null, subj0 = photo.subject || null, obs0 = photo.observationId || null; const fromPhoto = 'hallazgo-foto-' + id.replace(/^foto-/, '');   // siempre el mismo hallazgo para la misma foto
   const saveCaption = async () => {
     const sel = $('[data-category]', el);   // «Sin categoría» también se guarda: la elección del técnico manda
-    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined, subject: $('[data-subject]', el)?.value.trim() || null, observationId: $('[data-observation]', el) ? $('[data-observation]', el).value || null : undefined}) || photo;
-    const subj = photo.subject || null;
-    if (peers.length && subj !== subj0) { for (const m of await mates(x => (x.subject || null) === subj0)) await M.savePhotoInfo(m.id, {subject: subj}); subj0 = subj; }   // igual que la categoría: es de toda la captura
+    const subj = $('[data-subject]', el)?.value.trim() || null, obsSel = $('[data-observation]', el), obs = obsSel ? obsSel.value || null : obs0, was = subj0;   // asunto y observación: solo si se tocaron aquí; lo que llegó de otro teléfono no se pisa
+    photo = await M.savePhotoInfo(id, {caption: $('[data-caption]', el)?.value, category: sel ? sel.value || null : undefined, subject: subj === subj0 ? undefined : subj, observationId: obs === obs0 ? undefined : obs}) || photo;
+    subj0 = subj; obs0 = obs;
+    if (peers.length && subj !== was) { for (const m of await mates(x => (x.subject || null) === was)) await M.savePhotoInfo(m.id, {subject: subj}); }   // igual que la categoría: es de toda la captura
     if (sel && peers.length && (sel.value || null) !== cat0) {   // la categoría es de toda la captura; una que ya se cambió por separado se respeta
       for (const m of await mates(x => !x.findingId && (x.category || null) === cat0)) await M.savePhotoInfo(m.id, {category: sel.value || null}); cat0 = sel.value || null;
     }

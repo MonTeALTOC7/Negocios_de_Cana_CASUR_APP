@@ -19,3 +19,11 @@ test('«Visita formal» ya no se muestra; el identificador interno del tipo de r
   for (const f of ['views-main.js', 'views-more.js', 'views-dossier.js', 'views-actions.js', 'reports.js', 'components.js']) assert.doesNotMatch(src(f), /visitas? formal/i, f);
 });
 test('Ordenar en lote cambia registros, nunca archivos: el módulo no lee ni escribe el contenido de una foto', () => assert.doesNotMatch(src('views-tidy.js'), /\.blob|createPhotoRecord|store\.put|toBlob/));
+test('Sin su visita, la foto deja de apuntar a una observación: al desvincular, al corregir la ubicación y al recuperarla', async () => {
+  const R = await import('../modules/visitas/js/rules.js'), T = await import('../modules/visitas/js/trash.js'), at = '2026-12-01T12:00:00.000Z';
+  const photo = {id: 'f', visitId: 'v1', findingId: 'h1', observationId: 'o1', producer: {code: '1', name: 'A'}, producerCode: '1', lotKey: '1|01', rev: 3};
+  assert.equal(R.link(photo, 'visitId', 'v2', {at}).observationId, null); assert.equal(R.link(photo, 'findingId', null, {at}).observationId, 'o1', 'otro vínculo no la toca');
+  assert.ok(!('observationId' in R.link({id: 'g', visitId: 'v1'}, 'visitId', null, {at})), 'no agrega el campo donde no existía');
+  const moved = E.applyMove({store: 'photos', rec: photo, from: ['1|01'], to: ['2|05'], unlink: ['visitId']}, {producer: {code: '2', name: 'B'}, records: new Map(), dataVersion: 1}, {at, reason: 'x'}); assert.deepEqual([moved.visitId, moved.observationId, moved.findingId], [null, null, 'h1']);
+  const gone = {...photo, deletedAt: at}; assert.equal(T.recoverRecord('photos', gone, {at, unlink: ['visitId']}).observationId, null); assert.equal(T.recoverRecord('photos', gone, {at}).observationId, 'o1');
+});

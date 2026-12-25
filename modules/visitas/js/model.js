@@ -347,7 +347,6 @@ const LINK_STORE = {visitId: 'visits', findingId: 'findings', followupId: 'follo
 function linkedRec(storeName, cur, field, target, {by, at, note = ''}) {
   const targetStore = LINK_STORE[field]; if (target) { const c = R.canLink(cur, target); if (!c.ok) throw Error(c.reason); }
   let next = R.link(cur, field, target?.id ?? null, {by, at, note}); if (!next) return null;
-  if (field === 'visitId' && next.observationId) next = {...next, observationId: null};   // la observación era de la visita anterior
   if (target && !(cur.producer?.code || cur.producerCode)) {
     const ctx = targetStore === 'visits' ? contextOfVisit(target, cur.lotKey && target.lotKeys?.includes(cur.lotKey) ? cur.lotKey : target.lotKeys?.length === 1 ? target.lotKeys[0] : null)
       : {producer: {...target.producer}, lotKey: target.lotKey ?? null, record: target.record ?? null, dataVersion: target.dataVersion ?? null};

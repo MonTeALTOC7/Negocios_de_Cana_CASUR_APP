@@ -17,7 +17,8 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 
 (async () => {
   const server = spawn('node', [path.join(__dirname, 'visitas-sync-dev-server.mjs'), '--port', '4610'], {stdio: 'pipe'});
-  await new Promise(r => server.stdout.once('data', r));
+  await new Promise((r, no) => { let dicho = ''; server.stderr.on('data', d => { dicho += d; }); server.stdout.once('data', r);   // sin esto, si el servidor no arranca la prueba termina en silencio con código 0
+    server.once('error', no); server.once('exit', c => no(Error(`el servidor de desarrollo no arrancó (código ${c}): ${/Error: .*/.exec(dicho)?.[0] || dicho.trim().slice(0, 200)}`))); });
   const browser = await chromium.launch(), errors = [];
   const device = async () => { const ctx = await browser.newContext({viewport: {width: 412, height: 900}}); const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message)); return {ctx, p}; };
   const jpg = Buffer.from(await (await browser.newPage()).evaluate(async () => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); g.fillStyle = '#3E7B4F'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fff'; g.fillText('Sync QA ' + Math.random(), 20, 120); return [...new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg'))).arrayBuffer())]; }));

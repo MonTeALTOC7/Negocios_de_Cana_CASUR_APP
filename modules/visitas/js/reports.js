@@ -144,10 +144,12 @@ function gestionBlock(g, title = 'Gestión técnica del período') {
   return `<h2>${esc(title)}</h2><dl class="vc-report__kpis">${KPI_PERIOD.map(cell).join('')}</dl>
     <h2>Pendientes al día de consulta</h2><dl class="vc-report__kpis">${KPI_NOW.map(cell).join('')}</dl>`;
 }
+/** De qué fecha es el TCH estimado. Va en el título: no agrega alto a la hoja. */
+const estAt = a => a.aforoDate ? ` · TCH estimado al ${fdate(a.aforoDate)}` : '';
 function agroBlock(a) {
   const cell = (l, v) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`, tch = x => x.value === null ? '—' : fnum(x.value, 1);
-  return `<h2>Datos del Maestro vigente</h2><dl class="vc-report__kpis vc-report__kpis--agro">${cell('Área activa', fnum(a.activeArea) + ' ha')}${cell('Suertes activas', a.activeLots)}
-    ${cell('TCH ' + (zl(a.tchPrev.season) || 'zafra anterior'), tch(a.tchPrev))}${cell('TCH estimado ' + zl(a.tchEst.season) + (a.aforoDate ? ' · ' + fdate(a.aforoDate) : ''), tch(a.tchEst))}${cell('Edad', a.age.value === null ? '—' : fnum(a.age.value, 1) + ' meses')}
+  return `<h2>Datos del Maestro vigente${estAt(a)}</h2><dl class="vc-report__kpis vc-report__kpis--agro">${cell('Área activa', fnum(a.activeArea) + ' ha')}${cell('Suertes activas', a.activeLots)}
+    ${cell('TCH ' + (zl(a.tchPrev.season) || 'zafra anterior'), tch(a.tchPrev))}${cell('TCH estimado ' + zl(a.tchEst.season), tch(a.tchEst))}${cell('Edad', a.age.value === null ? '—' : fnum(a.age.value, 1) + ' meses')}
     ${a.areaBySystem.riego > 0 ? cell('Riego', fnum(a.areaBySystem.riego) + ' ha') : ''}${a.areaBySystem.secano > 0 ? cell('Secano', fnum(a.areaBySystem.secano) + ' ha') : ''}${a.areaBySystem['no identificado'] > 0 ? cell('Sin sistema identificado', fnum(a.areaBySystem['no identificado']) + ' ha') : ''}</dl>`;
 }
 function situationTable(sit) {
@@ -179,7 +181,7 @@ export function producerReportHtml({farm, records, version = {}, visits, finding
     ${gestionBlock(g)}
     ${O.map && features.length ? E.farmMapSvg(features, {highlight: new Set([...H.map(f => recBy.get(f.lotKey)?.identity?.lotCode || f.record?.identity?.lotCode), ...P.map(p => recBy.get(p.lotKey)?.identity?.lotCode)].filter(Boolean)), labels: new Map(records.map(r => [r.identity.lotCode, r.identity.lot])), points: internal() ? mapPoints({findings: H, photos: P}) : [], pointNote: internal()}) : ''}
     ${situationTable(D.agronomicSituation(H, followups, {recordOf: k => recBy.get(k), farmSys}))}
-    ${lotsShown.length ? `<h2>Suertes${full ? '' : ' con hallazgos en el período'}</h2><table><thead><tr><th>Suerte</th><th>Estado</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>TCH ${zl(agro.tchPrev.season)}</th><th>TCH est. ${zl(agro.tchEst.season)}${agro.aforoDate ? '<br>' + fdate(agro.aforoDate) : ''}</th><th>Hallazgos</th><th>Último registro</th></tr></thead><tbody>
+    ${lotsShown.length ? `<h2>Suertes${full ? '' : ' con hallazgos en el período'}${estAt(agro)}</h2><table><thead><tr><th>Suerte</th><th>Estado</th><th>Área</th><th>Variedad</th><th>Edad</th><th>Riego</th><th>TCH ${zl(agro.tchPrev.season)}</th><th>TCH est. ${zl(agro.tchEst.season)}</th><th>Hallazgos</th><th>Último registro</th></tr></thead><tbody>
       ${lotsShown.map(r => { const c = agroCard(r, new Date().toISOString()), lv = lastAt(r.key), n = H.filter(f => f.lotKey === r.key).length;
         return row(esc(r.identity.lot), esc(r.state?.operationalState || '—'), c.area !== null ? fnum(c.area) + ' ha' : '—', esc(c.variety || '—'), c.age !== null ? ageLabel(c.age) : '—', esc(c.irrigation || '—'), c.tchPrev ? fnum(c.tchPrev, 1) : '—', c.tchEst ? fnum(c.tchEst, 1) : '—', n || '—', lv ? fdate(lv) : '—'); }).join('')}</tbody></table>` : ''}
     ${full && H.length ? `<h2>Hallazgos del período</h2>${[...H].sort((a, b) => b.observedAt.localeCompare(a.observedAt)).map(f => findingBlock(f, followups, photos)).join('')}` : ''}

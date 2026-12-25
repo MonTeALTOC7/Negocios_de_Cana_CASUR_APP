@@ -243,6 +243,12 @@ Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegaci�
 En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
 corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
+**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
+Falló una vez (95/96) el 25-Dic-2026 en la batería sobre `4db4ad8`, en `#/evidencias`. Al tocar «Seleccionar», el espacio al pie de la lista usa el
+alto de la barra de la pantalla anterior hasta que el navegador mide la nueva, un instante después (`views-trash.js`, `ResizeObserver`). La prueba mide en
+ese instante. Demorando 400 ms esa medición, falla igual sobre lo publicado (`d170e2d`); si además se espera 700 ms antes de medir, pasa. Efecto en la app:
+la última fila puede quedar tapada un instante. No toca datos. Se corrige en una PR de Visitas, no relajando la prueba.
+
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.
 

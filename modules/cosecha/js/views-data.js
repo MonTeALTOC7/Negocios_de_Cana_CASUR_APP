@@ -4,8 +4,8 @@ import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm}
 import {workbookSheets} from '../../../core/imports/workbook-reader.js';
 import {recognize} from './excel.js';
 import {reviewFile, contrastPivot, makeLoad, FIELDS} from './tickets.js';
-import {pack, unpack, planMerge, sha256} from './package.js';
-import {S, uid, save, markShared, sharing, db} from './state.js';
+import {pack, unpack, planMerge, joined, sha256} from './package.js';
+import {S, uid, save, markShared, sharing, recompute, calculate, stamp, db} from './state.js';
 import {$, grid, facts, toast, busy, download} from './ui.js';
 import {code, lotName, decisionText, seasonPicker} from './views.js';
 
@@ -27,13 +27,19 @@ export async function readFile(file) {
 }
 export async function openFiles(files) {
   busy(true);
-  try { const list = []; for (const f of files) list.push(await readFile(f)); pending = {list, cut: null}; for (const x of list) if (x.kind === 'bascula') prepareReport(x); else if (x.kind === 'paquete') x.merge = planMerge(S.data, x.pack.data); }
+  try { const list = []; for (const f of files) list.push(await readFile(f)); pending = {list, cut: null}; for (const x of list) if (x.kind === 'bascula') prepareReport(x); else if (x.kind === 'paquete') prepareMerge(x); }
   catch (e) { pending = null; toast(e.message, 9000); } finally { busy(false); }
+}
+/** Calcula el resultado de unir antes de guardar: si algo no se puede usar, no se guarda nada. */
+function prepareMerge(x) {
+  x.merge = planMerge(S.data, x.pack.data, S.calc.program.canon); let next;
+  try { next = calculate(joined(S.data, x.merge.missing)); } catch { throw Error('El paquete tiene datos que la app no puede usar. No se cambió nada.'); }
+  x.merge.lost = [...S.calc.tickets.values()].filter(q => !next.tickets.has(q.guide));
 }
 function prepareReport(x) {
   const program = S.calc.program; x.zafra = S.zafra; x.review = reviewFile(x.tickets, {current: S.calc.tickets, zafra: x.zafra, resolve: (f, l) => resolveLot(program, f, l)});
   x.contrast = contrastPivot(x.tickets, x.pivot); x.form ??= {date: x.review.lastDay, incomplete: false, scope: x.review.suggestedScope, doubtful: false, confirmed: false};
-  x.same = S.calc.active.find(l => l.sha256 === x.sha256) || null;
+  x.same = S.calc.active.find(l => l.sha256 === x.sha256) || null; const r = x.review; x.nothing = !!x.same && !(r.nuevos.length + r.modificados.length + r.dudosos.length);
 }
 
 /* ---------- Cargar ---------- */
@@ -51,21 +57,21 @@ const few = (list, map) => list.slice(0, 100).map(map), more = list => list.leng
 const diffRows = list => grid([...TH.slice(0, 3), 'Cambio'], few(list, m => [...ticketRow(m.ticket).slice(0, 3), m.diff.map(d => `${d.label}: ${show(d.from)} → <b>${show(d.to)}</b>`).join('<br>')]), {caption: 'Boletos modificados'}) + more(list);
 function reviewReport(x, i) {
   const r = x.review, f = x.form;
-  const limit = x.same ? `<section class="co-card co-card--warn"><p>Este mismo archivo ya se cargó el ${moment(x.same.loadedAt)}. No agregaría nada.</p></section>` : '', older = S.calc.cut && f.date < S.calc.cut.date;
+  const limit = x.same ? `<section class="co-card co-card--warn"><p>Este mismo archivo ya se cargó el ${moment(x.same.loadedAt)}. ${x.nothing ? 'No agregaría nada.' : 'Trae boletos que hoy no están en uso: podés guardarlo de nuevo.'}</p></section>` : '', older = S.calc.cut && f.date < S.calc.cut.date;
   return `<section class="co-card"><h1>Revisá antes de guardar</h1><p class="co-muted">${esc(x.file)} · hoja ${esc(x.sheet)} · zafra ${esc(x.zafra)}</p>
   <div class="co-kpis"><div class="co-kpi co-kpi--main"><span>Nuevos</span><strong>${num(r.nuevos.length, 0)}</strong><small>${t(r.nuevos.reduce((n, q) => n + q.tons, 0))} t</small></div><div class="co-kpi"><span>Repetidos</span><strong>${num(r.repetidos.length + r.repetidosEnArchivo, 0)}</strong><small>No se duplican</small></div><div class="co-kpi"><span>Modificados</span><strong>${num(r.modificados.length + r.dudosos.length, 0)}</strong><small>${r.dudosos.length ? `${r.dudosos.length} por revisar` : 'Se guarda la versión anterior'}</small></div><div class="co-kpi"><span>Inválidos</span><strong>${num(r.invalidos.length, 0)}</strong><small>No se guardan</small></div></div>
   ${facts([['Boletos válidos en el archivo', `${num(r.valid, 0)} · ${t(r.tons)} t`], ['Período', r.first ? `${dateTime(r.first)} a ${dateTime(r.last)}` : '—'], ['Sin conciliar', `${num(r.sinConciliar.length, 0)}${r.sinConciliar.length ? ' · se guardan y se revisan después' : ''}`], r.externos.length ? ['Lotes externos', num(r.externos.length, 0)] : null, ['Ausentes', `${num(r.ausentes.length, 0)}${r.ausentes.length ? ' · se conservan, no se anulan' : ''}`],
     ['Contraste con la tabla dinámica', !x.contrast ? 'El archivo no trae una comparable' : x.contrast.ok ? `Coincide: ${num(x.contrast.tickets, 0)} boletos, ${t(x.contrast.tons)} t` : `No coincide: ${t(x.contrast.tons)} t contra ${t(x.contrast.reportTons)} t del REPORTE. Se usa el REPORTE.`]])}
   ${detail('Inválidos', r.invalidos.length, grid(['Fila', ...TH, 'Motivo'], few(r.invalidos, m => [String(m.ticket.line), ...ticketRow(m.ticket), esc(m.why)]), {caption: 'Inválidos'}) + more(r.invalidos), true)}${detail('Modificados', r.modificados.length, diffRows(r.modificados), true)}
-  ${detail('Guías repetidas con otra jaula y otra fecha', r.dudosos.length, `<p class="co-small">Puede ser un número de guía reutilizado. No se guardan salvo que lo indiqués.</p>${diffRows(r.dudosos)}`, true)}${detail('Sin conciliar', r.sinConciliar.length, grid(TH, few(r.sinConciliar, ticketRow), {caption: 'Sin conciliar'}) + more(r.sinConciliar))}
+  ${detail('Guías repetidas con otra jaula y otra fecha', r.dudosos.length, `<p class="co-small">La misma guía aparece con otra jaula y otra fecha. No se cambian salvo que lo indiqués.</p>${diffRows(r.dudosos)}`, true)}${detail('Sin conciliar', r.sinConciliar.length, grid(TH, few(r.sinConciliar, ticketRow), {caption: 'Sin conciliar'}) + more(r.sinConciliar))}
   ${detail('Ausentes en este archivo', r.ausentes.length, `<p class="co-small">Ya estaban cargados y no vienen en este reporte. Puede ser un archivo parcial; ausencia no significa anulación.</p>${grid(TH, few(r.ausentes, ticketRow), {caption: 'Ausentes'})}${more(r.ausentes)}`)}${detail('Nuevos', r.nuevos.length, grid(TH, few(r.nuevos, ticketRow), {caption: 'Nuevos'}) + more(r.nuevos))}</section>${limit}
   <section class="co-card"><h2>Confirmá la fecha de corte</h2><p class="co-small co-muted">Sugerida por el último ingreso (${dateTime(r.last)}). La regla de más de dos días sin ingresos usa esta fecha, no la de hoy.</p>
   <form data-form="bascula" data-i="${i}" class="co-list"><label class="co-field">Fecha de corte<input type="date" name="date" required min="${r.lastDay || ''}" data-casur-query value="${esc(f.date || '')}"></label>
   <label class="co-check"><input type="checkbox" name="incomplete" data-casur-query${f.incomplete ? ' checked' : ''}><span>Ese día está incompleto: el reporte se sacó antes de terminar la jornada</span></label>
   <label class="co-field">Qué trae el reporte<select name="scope" data-casur-query><option value="completo"${f.scope === 'completo' ? ' selected' : ''}>Todos los lotes hasta la fecha de corte</option><option value="parcial"${f.scope === 'parcial' ? ' selected' : ''}>Solo algunas fincas, fechas o frentes</option></select></label>
-  ${older ? `<p class="co-small">Este corte es anterior al que ya tenés (${date(S.calc.cut.date)}). Se agregan los boletos que falten; ninguno más reciente se reemplaza.</p>` : ''}${r.dudosos.length ? `<label class="co-check"><input type="checkbox" name="doubtful" data-casur-query><span>Guardar también las ${num(r.dudosos.length, 0)} guías con otra jaula y otra fecha</span></label>` : ''}
+  ${older ? `<p class="co-small">Este corte es anterior al que ya tenés (${date(S.calc.cut.date)}). Se agregan los boletos que falten; ninguno más reciente se reemplaza.</p>` : ''}${r.dudosos.length ? `<label class="co-check"><input type="checkbox" name="doubtful" data-casur-query><span>Reemplazar ${plural(r.dudosos.length, 'boleto ya cargado', 'boletos ya cargados')} con otra jaula y otra fecha. Dejan de sumar ${t(r.dudosos.reduce((n, d) => n + d.old.tons, 0))} t y pasan a sumar ${t(r.dudosos.reduce((n, d) => n + d.ticket.tons, 0))} t; la versión anterior queda en el historial.</span></label>` : ''}
   <label class="co-check"><input type="checkbox" name="confirmed" required data-casur-query><span>Confirmo la fecha de corte</span></label>
-  <div class="co-row"><button class="co-btn co-btn--main"${!r.valid || x.same ? ' disabled' : ''}>Guardar reporte</button><button type="button" class="co-btn" data-act="cancelar">Cancelar</button></div></form></section>`;
+  <div class="co-row"><button class="co-btn co-btn--main"${!r.valid || x.nothing ? ' disabled' : ''}>Guardar reporte</button><button type="button" class="co-btn" data-act="cancelar">Cancelar</button></div></form></section>`;
 }
 function reviewProgram(x, i) {
   const src = toSource(x, 'nuevo'), next = buildProgram({sources: [...S.data.sources, src], decisions: S.data.decisions, maestro: S.maestro, aforo: S.aforo, zafra: x.zafra}), now = S.calc.program, before = now.totals, after = next.totals, changed = [];
@@ -80,13 +86,13 @@ function reviewProgram(x, i) {
   <form data-form="programa" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${same || !x.zafra ? ' disabled' : ''}>Guardar</button><button type="button" class="co-btn" data-act="cancelar">Cancelar</button></form></section>`;
 }
 function reviewPack(x, i) {
-  const m = x.merge, name = id => { const l = S.calc.program.lots.get(id); return l ? lotName(l) : esc(id); };
+  const m = x.merge, name = id => { const l = S.calc.program.lots.get(S.calc.program.canon(id)); return l ? lotName(l) : esc(id); };
   return `<section class="co-card"><h1>Datos del otro equipo</h1><p class="co-muted">${esc(x.pack.device)} · preparado el ${moment(x.pack.createdAt)}</p>${facts([['Archivos nuevos', num(m.missing.sources.length, 0)], ['Cargas de báscula nuevas', num(m.missing.loads.length, 0)], ['Decisiones nuevas', num(m.missing.decisions.length, 0)], ['Datos que solo tiene este equipo', `${num(m.onlyHere, 0)}${m.onlyHere ? ' · se conservan' : ''}`]])}
-  ${m.conflicts.length ? `<h2>Decisiones distintas en los dos equipos</h2><p class="co-small">Queda la más reciente. La otra se conserva en el historial.</p>${grid(['Lote', 'Este equipo', 'Otro equipo', 'Queda'], m.conflicts.map(c => [name(c.target), `${esc(decisionText(c.mine))}<br><span class="co-small co-muted">${moment(c.mine.at)}</span>`, `${esc(decisionText(c.theirs))}<br><span class="co-small co-muted">${moment(c.theirs.at)}</span>`, c.wins === 'mine' ? 'Este equipo' : 'Otro equipo']), {caption: 'Decisiones distintas'})}` : ''}${m.warnings.map(w => `<p class="co-small">${esc(w)}</p>`).join('')}
+  ${m.conflicts.length ? `<h2>Decisiones distintas en los dos equipos</h2><p class="co-small">Queda la más reciente. La otra se conserva en el historial.</p>${grid(['Lote', 'Este equipo', 'Otro equipo', 'Queda'], m.conflicts.map(c => [name(c.target), `${esc(decisionText(c.mine))}<br><span class="co-small co-muted">${moment(c.mine.at)}</span>`, `${esc(decisionText(c.theirs))}<br><span class="co-small co-muted">${moment(c.theirs.at)}</span>`, c.wins === 'mine' ? 'Este equipo' : 'Otro equipo']), {caption: 'Decisiones distintas'})}` : ''}${m.lost.length ? `<p class="co-small"><b>${plural(m.lost.length, 'boleto deja de contarse', 'boletos dejan de contarse')}</b> (${t(m.lost.reduce((n, q) => n + q.tons, 0))} t): el otro equipo deshizo la carga que los trajo.</p>` : ''}
   ${m.total ? '' : '<p><b>Este equipo ya tiene todo lo que trae el paquete.</b></p>'}<form data-form="paquete" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${m.total ? '' : ' disabled'}>Unir los datos</button><button type="button" class="co-btn" data-act="cancelar">${m.total ? 'Cancelar' : 'Cerrar'}</button></form>${m.total && m.onlyHere ? '<p class="co-small co-muted">Después de unir, enviá el paquete de vuelta para que el otro equipo quede igual.</p>' : ''}</section>`;
 }
 const review = () => { const x = pending.list[0], rest = pending.list.length - 1; return (x.kind === 'bascula' ? reviewReport(x, 0) : x.kind === 'programa' ? reviewProgram(x, 0) : reviewPack(x, 0)) + (rest ? `<p class="co-muted co-small">${rest === 1 ? 'Queda 1 archivo' : `Quedan ${rest} archivos`} por revisar.</p>` : ''); };
-const toSource = (x, id = uid()) => ({id, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: new Date().toISOString(), device: S.device, start: x.start || null, parts: x.parts});
+const toSource = (x, id = uid()) => ({id, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: stamp(), device: S.device, start: x.start || null, parts: x.parts});
 
 /** Guarda lo revisado. Una sola transacción por archivo. */
 export async function commit(form) {
@@ -95,11 +101,11 @@ export async function commit(form) {
     const f = Object.fromEntries(new FormData(form)); if (!f.date || !f.confirmed) { toast('Confirmá la fecha de corte.'); return false; }
     if (f.date < x.review.lastDay) { toast(`El reporte trae ingresos hasta el ${date(x.review.lastDay)}: el corte no puede ser anterior.`, 7000); return false; }
     if (f.date > civil() && !confirm(`La fecha de corte (${date(f.date)}) es posterior a hoy. ¿Está bien?`)) return false;
-    prepareReport(x); const load = makeLoad({id: uid(), review: x.review, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: new Date().toISOString(), device: S.device, cut: {date: f.date, incomplete: !!f.incomplete, confirmedAt: new Date().toISOString()}, scope: f.scope, includeDoubtful: !!f.doubtful});
+    prepareReport(x); const load = makeLoad({id: uid(), review: x.review, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: stamp(), device: S.device, cut: {date: f.date, incomplete: !!f.incomplete, confirmedAt: new Date().toISOString()}, scope: f.scope, includeDoubtful: !!f.doubtful});
     await save({loads: [load]}); message = `Reporte guardado: ${plural(load.counts.nuevos, 'boleto nuevo', 'boletos nuevos')}.`;
-  } else if (x.kind === 'programa') { await save({sources: [toSource(x)]}); if (x.zafra !== S.zafra && !S.data.loads.length && S.data.sources.length === 1) { S.zafra = x.zafra; await db.setMeta('zafra', x.zafra); } message = 'Archivo guardado.'; }
-  else { x.merge = planMerge(S.data, x.pack.data); await save(x.merge.missing); await markShared(x.pack.data); message = `Datos unidos: ${plural(x.merge.total, 'registro agregado', 'registros agregados')}.`; }
-  pending.list.shift(); if (!pending.list.length) pending = null; else for (const y of pending.list) if (y.kind === 'bascula') prepareReport(y); else if (y.kind === 'paquete') y.merge = planMerge(S.data, y.pack.data);
+  } else if (x.kind === 'programa') { await save({sources: [toSource(x)]}); if (x.zafra !== S.zafra && !S.data.loads.length && S.data.sources.length === 1) { S.zafra = x.zafra; await db.setMeta('zafra', x.zafra); recompute(); } message = 'Archivo guardado.'; }
+  else { prepareMerge(x); await save(x.merge.missing); await markShared(x.pack.data); message = `Datos unidos: ${plural(x.merge.total, 'registro agregado', 'registros agregados')}.`; }
+  pending.list.shift(); if (!pending.list.length) pending = null; else for (const y of pending.list) if (y.kind === 'bascula') { y.form = null; prepareReport(y); } else if (y.kind === 'paquete') prepareMerge(y);
   toast(message); return true;
 }
 

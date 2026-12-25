@@ -77,3 +77,16 @@ test('fechas civiles, sin zona horaria', () => {
   assert.equal(excelDate(46380.8521, true), '2026-12-24T20:27'); assert.equal(excelDate('24/12/2026 6:05', true), '2026-12-24T06:05'); assert.equal(excelDate('2026-12-24'), '2026-12-24'); assert.equal(excelDate(0), null); assert.equal(excelDate('31/31/2026'), null);
   assert.equal(date('2026-12-24'), '24-Dic-2026'); assert.equal(zafraOf('2026-12-19'), '26/27'); assert.equal(zafraOf('2027-05-01'), '26/27'); assert.equal(zafraOf('2027-11-02'), '27/28'); assert.equal(daysBetween('2026-12-30', '2027-01-02'), 3);
 });
+test('lo decidido sobre un lote conocido solo por código se conserva cuando aparece en el Maestro o en diciembre', () => {
+  const plan = [src('plan', F.plan())], ds = [dec('aptitud', '?|80202', 'incluir'), dec('area', '?|80101', 9), dec('estado', '?|80101', 'final'), dec('alias', '999|07', '?|80102'), dec('bloque', 'b', {name: 'B', lots: ['?|80101', '?|80102']})];
+  const alone = buildProgram({sources: plan, decisions: ds, zafra: '26/27'}); assert.equal(alone.decisions.get('area|?|80101').value, 9);
+  const p = build(ds); assert.equal(p.decisions.get('area|801|01').value, 9); assert.equal(p.decisions.get('estado|801|01').value, 'final'); assert.equal(p.lots.get('802|02').aptitude, 'incluida'); assert.equal(resolveLot(p, '999', '07').id, '801|02'); assert.deepEqual(p.decisions.get('bloque|b').value.lots, ['801|01', '801|02']);
+  assert.equal(build([...ds, dec('area', '801|01', 8, '2026-12-25T13:00:00Z')]).decisions.get('area|801|01').value, 8, 'vale la más reciente'); assert.equal(buildProgram({sources: plan, decisions: [dec('area', '801|01', 7)], zafra: '26/27'}).decisions.get('area|?|80101').value, 7, 'y al revés, si el Maestro no se pudo leer');
+});
+test('división sin TCH de diciembre en el lote original: el terreno no se cuenta dos veces', () => {
+  const lots = F.LOTS.map(r => r[2] === 80109 ? [...r.slice(0, 6), '-', ...r.slice(7)] : r), p = build([], [src('op', F.operativo(lots)), src('plan', F.plan())]), a = p.lots.get('801|09'), b = p.lots.get('801|09A'), T = p.totals;
+  assert.deepEqual(a.splitTo, ['801|09A']); assert.equal(a.target.tons, 558); assert.equal(T.steps.find(s => s.key === 'division').lots, 0); near(T.target.tons, [...p.lots.values()].reduce((n, l) => n + (l.target?.tons || 0), 0)); assert.equal(a.current.isDecember, false); assert.equal(a.current.area + b.current.area, 9); assert.equal(a.current.tons, 6 * 70); assert.equal(a.oct.area, 9);
+});
+test('los segundos no pasan un ingreso al día siguiente', () => {
+  const at = (h, m, s) => 46380 + (h * 3600 + m * 60 + s) / 86400; assert.equal(excelDate(at(23, 59, 40), true), '2026-12-24T23:59'); assert.equal(excelDate(at(0, 0, 30), true), '2026-12-24T00:00'); for (let m = 0; m < 1440; m++) assert.equal(excelDate(46380 + m / 1440, true).slice(11), `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+});

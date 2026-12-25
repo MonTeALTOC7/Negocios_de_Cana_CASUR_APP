@@ -17,7 +17,8 @@ export function excelDate(v, withTime = false) {
   if (v instanceof Date) v = (v.getTime() - v.getTimezoneOffset() * 60000) / 864e5 + 25569;
   if (isNum(v)) {
     if (v < 36526 || v > 73050) return null;      // entre el año 2000 y el 2099
-    const minutes = Math.round((v - 25569) * 1440), day = Math.floor(minutes / 1440), m = minutes - day * 1440, d = fromDays(day);
+    // Se corta al minuto, sin redondear: las 23:59:40 siguen siendo de ese día. La tolerancia (0.6 s) es por los decimales del número de serie.
+    const minutes = Math.floor((v - 25569) * 1440 + 0.01), day = Math.floor(minutes / 1440), m = minutes - day * 1440, d = fromDays(day);
     return withTime ? `${d}T${pad(Math.floor(m / 60))}:${pad(m % 60)}` : d;
   }
   const t = String(v ?? '').trim();

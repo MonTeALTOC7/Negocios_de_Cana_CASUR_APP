@@ -24,7 +24,11 @@ async function paint(keep = false) {
   try { html = await ROUTES[route](id ? decodeURIComponent(id) : null, new URLSearchParams(q)); }
   catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Hoy</a></div></section>`; }
   if (mine !== turn) return;
-  view.innerHTML = html; dirty = false; $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
+  // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
+  const typed = keep && formOpen() ? $$('form[data-form=area],form[data-form=bloque]').map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value])]) : [];
+  view.innerHTML = html; dirty = false;
+  for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v] of values) if (typeof v === 'boolean') f.elements[n].checked = v; else f.elements[n].value = v; } }
+  $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
   for (const a of $$('#nav a')) if (a.dataset.r === (PARENT[route] || route)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   window.scrollTo(0, keep ? y : 0); document.documentElement.dataset.ready = route;
 }
@@ -34,7 +38,7 @@ window.addEventListener('hashchange', () => { visits++; if (!/^#\/(cargar|datos)
 
 const results = limit => { $('#results').innerHTML = V.results(limit); };
 const ACTIONS = {
-  async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null; await decide('estado', b.dataset.id, v, v ? {last: r?.last || null, cut: r?.cut?.date || null} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
+  async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null; await decide('estado', b.dataset.id, v, v ? {last: r?.lastSeen || null, cut: r?.cut?.date || null} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
   async aptitud(b) { await decide('aptitud', b.dataset.id, b.dataset.value || null); toast('Decisión guardada.'); },
   async separar(b) { await decide('division', b.dataset.id, 'separados'); toast('Los dos lotes se muestran por separado.'); },
   async deshacer(b) { if (!confirm('¿Deshacer esta carga? Queda en el historial y podés volver a cargar el archivo.')) return false; await decide('deshacer', b.dataset.id, true); toast('Carga deshecha.'); },
@@ -58,8 +62,8 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
   try {
-    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); toast('Área guardada.'); return void await paint(true); }
-    if (kind === 'bloque') { const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
+    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); dirty = false; toast('Área guardada.'); return void await paint(true); }
+    if (kind === 'bloque') { const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); dirty = false; S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     busy(true); let done; try { done = await D.commit(f); } finally { busy(false); }
     if (done) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }

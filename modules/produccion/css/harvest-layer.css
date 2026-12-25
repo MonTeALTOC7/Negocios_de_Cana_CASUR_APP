@@ -13,5 +13,6 @@
 .casur-cosecha__foot button{min-height:44px;border-radius:9px;border:1px solid #23647A;background:#23647A;color:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 14px;cursor:pointer}
 @media screen{ /* El dato publicado se conserva en la página para los informes; en pantalla lo reemplaza la capa vigente. */
   #cronoContent:has(.casur-cosecha[data-scope=lot][data-estimate]) .kpis:not(.print-export *) :is([data-casur-estimate],[data-crono-tons],[data-ux09-kpi=area]),#cronoContent:has(.casur-cosecha[data-scope=lot][data-week]) .kpis:not(.print-export *) [data-crono-date]{display:none!important}}
+@media screen{#cronoContent [data-casur-published]::after{content:' · ' attr(data-casur-published);font-weight:400}}
 @media(min-width:900px){.casur-cosecha__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.casur-cosecha ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.casur-cosecha{display:none!important}}

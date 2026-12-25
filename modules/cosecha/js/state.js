@@ -2,6 +2,7 @@
 import * as db from '../../../core/harvest/db.js';
 import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {zafraOf, civil} from '../../../core/harvest/format.js';
+import {SEASONAL} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
 export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -14,13 +15,16 @@ export async function start() {
   await reload();
 }
 export async function reload() { S.data = await db.read(); recompute(); }
-export function recompute() { S.calc = compute({...S.data, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra}); }
+export const calculate = data => compute({...data, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
+export function recompute() { S.calc = calculate(S.data); }
+/** Hora de carga. Si el otro equipo tiene el reloj adelantado, lo que se carga ahora igual queda después de lo que ya estaba. */
+export const stamp = () => new Date(Math.max(Date.now(), ...[...S.data.sources, ...S.data.loads].map(r => (Date.parse(r.loadedAt) || 0) + 1))).toISOString();
 export const seasons = () => [...new Set([S.zafra, ...S.data.sources.map(s => s.zafra), ...S.data.loads.map(l => l.zafra)])].sort();
 /** Una decisión se agrega; nunca reemplaza a la anterior. */
 export async function decide(type, target, value, data = null) {
   // Si el reloj de un equipo está atrasado, la decisión nueva igual queda después de la que el usuario tenía a la vista.
-  const last = S.data.decisions.reduce((n, d) => d.type === type && d.target === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
-  await save({decisions: [{id: uid(), type, target, value, data, at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device}]});
+  const same = S.calc.program.canon, last = S.data.decisions.reduce((n, d) => d.type === type && same(d.target) === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
+  await save({decisions: [{id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device}]});
 }
 export async function save(records) { const added = await db.add(records); await reload(); navigator.storage?.persist?.().catch(() => {}); return added; }
 export const count = () => S.data.sources.length + S.data.loads.length + S.data.decisions.length;

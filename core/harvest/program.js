@@ -12,10 +12,19 @@ export const norm = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036
 
 /* ---------- Decisiones: registro que solo crece; vale la más reciente por tipo y destino ---------- */
 export const newer = (a, b) => a.at === b.at ? a.id > b.id : a.at > b.at;
-export function currentDecisions(decisions = []) {
+/** Decisiones que valen para una sola zafra: el lote se cosecha de nuevo en la siguiente. */
+export const SEASONAL = new Set(['estado', 'area', 'aptitud', 'division', 'bloque']);
+export function currentDecisions(decisions = [], zafra = null) {
   const map = new Map();
-  for (const d of decisions) { const k = d.type + '|' + d.target, old = map.get(k); if (!old || newer(d, old)) map.set(k, d); }
+  for (const d of decisions) { if (zafra && d.zafra && d.zafra !== zafra && SEASONAL.has(d.type)) continue; const k = d.type + '|' + d.target, old = map.get(k); if (!old || newer(d, old)) map.set(k, d); }
   return map;
+}
+/** Un lote guardado solo por su código («?|código») pasa a su identidad de hacienda y lote cuando el Maestro o diciembre lo traen. */
+function renamed(d, canon) {
+  if (['estado', 'area', 'aptitud', 'division'].includes(d.type)) { const target = canon(d.target); return target === d.target ? d : {...d, target}; }
+  if (d.type === 'alias' && d.value && d.value !== '@externo') { const value = canon(d.value); return value === d.value ? d : {...d, value}; }
+  if (d.type === 'bloque' && Array.isArray(d.value?.lots)) return {...d, value: {...d.value, lots: [...new Set(d.value.lots.map(canon))]}};
+  return d;
 }
 export const decided = (map, type, target) => { const d = map.get(type + '|' + target); return d && d.value !== null && d.value !== undefined ? d : null; };
 /** Una carga o archivo deshecho se conserva, pero no se usa. */
@@ -67,7 +76,7 @@ export const weekRange = w => w?.from ? `${date(w.from)} al ${date(w.to)}` : '';
  * @param maestro registros del Maestro Central ({key, identity, farm, attributes, estimate}); @param aforo {date, season}
  */
 export function buildProgram({sources = [], decisions = [], maestro = [], aforo = {}, zafra = null} = {}) {
-  const map = currentDecisions(decisions), parts = activeParts(sources, map, zafra), lots = new Map(), byCode = new Map();
+  const parts = activeParts(sources, currentDecisions(decisions), zafra), lots = new Map(), byCode = new Map();
   const index = (code, id) => { const c = cleanCode(code); if (c && !byCode.has(c)) byCode.set(c, id); };
   const lotOf = (id, seed) => {
     if (!lots.has(id)) lots.set(id, {id, farm: null, lot: null, code: null, name: null, zone: null, variety: null, irrigation: null, inMaestro: false, maestroArea: null,
@@ -110,9 +119,11 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
       t.areaInFile = t.area; if (t.tch > 0 && isNum(t.tons) && (!isNum(t.area) || Math.abs(t.area * t.tch - t.tons) > 1)) { t.area = t.tons / t.tch; t.areaDerived = true; }
     }
   } else l.tramos = [];
+  const canon = id => { if (lots.has(id)) return id; const [f, s = ''] = String(id).split('|'), known = f === '?' ? byCode.get(s) : '?|' + f + s; return known && lots.has(known) ? known : id; };
+  const map = currentDecisions(decisions.map(d => renamed(d, canon)), zafra);
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo);
-  return {zafra, lots, byCode, parts, start, decisions: map, totals: totals([...lots.values()]), idOf};
+  return {zafra, lots, byCode, parts, start, decisions: map, totals: totals([...lots.values()]), idOf, canon};
 }
 
 /** División de un lote: «09» + «09A» en diciembre suman el área que octubre tenía en «09» solo. No se inventa: la suma debe cerrar. */
@@ -133,6 +144,8 @@ function finishLot(l, map, parts, aforo) {
   l.current = hit ? {...withTons(hit.e), month: hit.month, monthLabel: MONTH_LABEL[hit.month], isDecember: hit.month === 'dic', zero: hit.state === 'cero', source: src?.fileName || null, sourceAt: src?.loadedAt || null}
     : l.app ? {...withTons({...l.app, area: l.app.area}), month: 'aforo', monthLabel: aforo.date ? 'aforo del ' + date(aforo.date) : 'último aforo', isDecember: false, zero: l.app.tch === 0, source: 'Maestro publicado', sourceAt: aforo.date || null}
       : null;
+  // Lote dividido sin TCH de diciembre: el TCH anterior vale solo para el área que le quedó; la otra parte ya cuenta en el lote nuevo.
+  if (l.current && !l.current.isDecember && l.splitTo.length && isNum(l.dic?.area)) l.current = {...l.current, area: l.dic.area, tons: l.dic.area * l.current.tch, areaAfterSplit: true};
   if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
   l.category = l.plan ? l.plan.category : l.montelimar ? 'Montelimar' : 'Sin programar';
   l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), lots: l.tramos.filter(t => !t.inPlan).length} : null;
@@ -154,7 +167,8 @@ export function totals(list) {
   const plan = list.filter(l => l.plan), group = (key, label, items, area, tons) => ({key, label, lots: items.length, area, tons, ids: items.map(l => l.id)});
   const A = l => l.plan.area || 0, T = l => l.plan.tons || 0, pend = plan.filter(l => l.aptitude === 'pendiente'), out = plan.filter(l => l.aptitude === 'excluida'), apt = plan.filter(l => l.target);
   const tr = apt.filter(l => l.extra), adj = apt.filter(l => l.target.basis === 'dic');
-  const split = list.filter(l => l.splitFrom && !l.plan && apt.some(p => p.id === l.splitFrom) && usable(l.dicState));
+  // Si el lote original conserva las toneladas del plan, esas ya cubren toda el área anterior: el lote nuevo no se suma otra vez.
+  const split = list.filter(l => l.splitFrom && !l.plan && adj.some(p => p.id === l.splitFrom) && usable(l.dicState));
   const xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
     group('plan', 'Plan original', plan, sum(plan, A), sum(plan, T)),
@@ -164,6 +178,7 @@ export function totals(list) {
     group('dic', 'Ajuste por la estimación de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),
     group('division', 'Lotes nuevos por división', split, sum(split, l => l.dic.area), sum(split, l => withTons(l.dic).tons)),
   ];
+  for (const l of split) l.inTarget = true;
   const total = {area: sum(steps, s => s.area), tons: sum(steps, s => s.tons)}, inTarget = [...apt, ...split];
   return {steps, plan: {lots: plan.length, area: steps[0].area, tons: steps[0].tons}, target: {lots: inTarget.length, ...total, withDecember: inTarget.filter(l => usable(l.dicState)).length},
     pending: {lots: pend.length, area: sum(pend, A), tons: sum(pend, T), ids: pend.map(l => l.id)}, montelimar: (m => ({lots: m.length, area: sum(m, l => l.montelimar.area), tons: sum(m, l => l.montelimar.tons)}))(list.filter(l => l.montelimar)),

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
-import {reviewFile, contrastPivot, makeLoad, foldTickets} from '../modules/cosecha/js/tickets.js';
+import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides} from '../modules/cosecha/js/tickets.js';
 import {compute, suggest, blockStatus, byDay} from '../modules/cosecha/js/metrics.js';
 import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
 import {currentDecisions, resolveLot} from '../core/harvest/program.js';
@@ -116,4 +116,52 @@ test('unir dos equipos: mismo resultado en cualquier orden, sin duplicar y con a
   const base = first(), pc = {sources, loads: [base, load('bb', [...F.TICKETS, [5010, '2026-12-25', '07:00', '801', '02', 'JCPRU02', 30]], '2026-12-25', {st: state([base])})], decisions: [dec('estado', '801|01', 'final', {id: 'p1'})]}, tel = {sources: [], loads: [base], decisions: [dec('estado', '801|01', 'cosecha', {id: 't1', at: '2026-12-25T15:00:00Z'}), dec('area', '801|02', 4, {id: 't2'})]};
   const join = (x, y) => { const m = planMerge(x, y).missing; return Object.fromEntries(Object.keys(x).map(k => [k, [...x[k], ...m[k]]])); }, one = join(pc, tel), two = join(tel, pc), view = d => { const s = state(d.loads, d.decisions); return [s.tickets.size, s.rows.get('801|01').state, s.rows.get('801|02').harvested, s.cut.date]; };
   assert.deepEqual(view(one), [8, 'cosecha', 4, '2026-12-25']); assert.deepEqual(view(two), view(one)); const p = planMerge(pc, tel); assert.equal(p.conflicts.length, 1); assert.equal(p.conflicts[0].wins, 'theirs'); assert.equal(planMerge(one, tel).total, 0); assert.equal(planMerge(one, two).conflicts.length, 0);
+});
+const NEW = [5010, '2026-12-25', '07:00', '801', '02', 'JCPRU02', 30], undo = (id, at) => dec('deshacer', id, true, {at}), tons = s => [...s.tickets.values()].reduce((n, t) => n + t.tons, 0);
+test('deshacer la carga que trajo primero los boletos no se los quita a otra que también los trae', () => {
+  const a = first(), b = load('bb', [...F.TICKETS, NEW], '2026-12-25', {st: state([a])}); assert.equal(b.tickets.length, 1, 'no se guardan copias');
+  const s = state([a, b], [undo('a')]); assert.equal(s.tickets.size, 8); assert.ok(Math.abs(tons(s) - 183.15) < 1e-9); assert.equal(s.rows.get('801|01').tons, 63.5); assert.equal(state([a, b], [undo('a'), undo('bb')]).tickets.size, 0);
+  // Una tercera carga que ve los mismos boletos sigue apuntando a donde está su contenido.
+  const c = load('ccc', [...F.TICKETS, NEW], '2026-12-26', {st: s}); assert.equal(c.tickets.length, 0); assert.equal(state([a, b, c], [undo('a'), undo('bb')]).tickets.size, 8);
+});
+test('manda el corte más reciente en cualquier orden de carga, también si ese reporte vio el boleto repetido', () => {
+  const alt = n => F.TICKETS.map(t => t[0] === 5003 ? [...t.slice(0, 6), n] : t), files = {a: [F.TICKETS, '2026-12-24'], b: [F.TICKETS, '2026-12-26'], c: [alt(20), '2026-12-25']};
+  for (const order of ['abc', 'acb', 'bac', 'bca', 'cab', 'cba']) { const done = []; [...order].forEach((k, i) => done.push(load(k, files[k][0], files[k][1], {st: state(done), at: `2026-12-27T0${i}:00:00Z`}))); const s = state(done); assert.equal(s.tickets.get('5003').tons, 28.5, order); assert.equal(s.tickets.size, 7); }
+  const full = load('a', alt(26), '2026-12-24', {at: '2026-12-24T23:00:00Z'}), half = load('bb', F.TICKETS, {date: '2026-12-24', incomplete: true}, {st: state([full]), at: '2026-12-25T08:00:00Z'}); assert.equal(state([full, half]).tickets.get('5003').tons, 26, 'el día incompleto no reemplaza al terminado');
+});
+test('la lista compacta de guías conserva cada una', () => {
+  const g = ['12', '10', '11', '20', '007', 'A-1 B', '999999999999999', '0']; assert.deepEqual(unpackGuides(packGuides(g)).sort(), [...g].sort()); assert.equal(packGuides(['10', '11', '12']), '10+2'); assert.deepEqual(unpackGuides(''), []);
+});
+test('las decisiones de un lote valen para su zafra y no para la siguiente', () => {
+  const z = d => ({...d, zafra: Z}), ds = [z(dec('estado', '801|01', 'final')), z(dec('area', '801|01', 10, {data: {final: true}})), z(dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true}))];
+  assert.equal(state([first()], ds).rows.get('801|01').state, 'final'); const l = {id: 'n', zafra: '27/28', fileName: 'n', loadedAt: '2027-12-21T00:00:00Z', cut: {date: '2027-12-20'}, scope: 'completo', tickets: [{guide: '1', ts: '2027-12-20T08:00', farm: '801', lot: '01', tons: 400, cage: 'JC1'}]};
+  const x = compute({sources, loads: [l], decisions: ds, maestro, zafra: '27/28'}), r = x.rows.get('801|01'); assert.equal(x.blocks.length, 0); assert.deepEqual([r.state, r.manual, r.harvested, r.tch, r.tons], ['cosecha', null, null, null, 400]);
+});
+test('TCH del bloque: exige el área de todo lote cuya caña está en esas toneladas', () => {
+  const one = [['5001', '2026-12-24', '08:10', '801', '01', 'JCPRU01', 63.5]], ok = [dec('area', '801|01', 1, {data: {final: true}}), dec('estado', '801|01', 'final'), dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})], pair = (s, a, b) => blockStatus([s.rows.get(a), s.rows.get(b)]);
+  const m = pair(state([load('a', one, '2026-12-24')], ok), '801|01', '801|02'); assert.equal(m.tch, null); assert.match(m.tchWhy, /1 lote/);
+  const full = pair(state([load('a', one, '2026-12-24')], [...ok, dec('area', '801|02', 1, {data: {final: true}})]), '801|01', '801|02'); assert.deepEqual(full.tch, {value: 31.75, confirmed: false});
+  const j = pair(state([load('a', [[1, '2026-12-24', '08:00', '801', '09', 'JC1', 450]], '2026-12-24')], [dec('area', '801|09', 6)]), '801|09', '801|09A'); assert.equal(j.tch, null); assert.equal(j.noArea, 1);
+});
+test('con cargas mezcladas no hay avance, diferencia ni cierre por lote', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 60], [2, '2026-12-20', '08:00', '801', '02', 'JC1', 9]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02', '801|09'], mixed: true})]);
+  for (const id of ['801|01', '801|02', '801|09']) { const r = s.rows.get(id); assert.deepEqual([r.share, r.diff, r.planShare, r.state], [null, null, null, 'cosecha'], id); assert.match(r.suggestion.reason, /bloque «M»/); }
+  const b = blockStatus(['801|01', '801|02', '801|09'].map(i => s.rows.get(i))); assert.equal(b.tons, 69); assert.ok(b.share > 0); assert.equal(blockStatus([s.rows.get('801|01')]).share, null, 'falta parte del bloque');
+});
+test('la caña de lotes sin estimación no infla el avance', () => {
+  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '880', '01', 'JC1', 900]], '2026-12-24')]), b = blockStatus(['801|01', '?|88001'].map(i => s.rows.get(i))); assert.equal(b.tons, 963.5); assert.ok(Math.abs(b.share - 0.127) < 1e-9); assert.equal(b.diff, 63.5 - 500); assert.deepEqual(b.noEstimate, {lots: 1, tons: 900});
+});
+test('boletos sin conciliar también limitan a los lotes identificados solo por código', () => {
+  const s = state([load('a', [[1, '2026-12-20', '09:00', '880', '01', 'JC1', 30], [2, '2026-12-24', '09:00', '880', '02', 'JC1', 30]], '2026-12-24')]); assert.equal(s.rows.get('?|88001').state, 'revisar');
+  assert.match(suggest({tickets: [{ts: '2026-12-20T10:00'}], cut: {date: '2026-12-24', incomplete: true}}).reason, /incompleto/);
+});
+test('un lote finalizado sin ingresos avisa con cualquier boleto que entre después', () => {
+  const d = dec('estado', '803|01', 'final', {at: '2026-12-26T01:30:00Z', data: {last: null, cut: '2026-12-24'}}), s = state([load('a', [...F.TICKETS, [1, '2026-12-25', '08:00', '803', '01', 'JC1', 20], [2, '2026-12-26', '08:00', '803', '01', 'JC1', 20]], '2026-12-26')], [d]).rows.get('803|01'); assert.equal(s.state, 'final'); assert.equal(s.late.length, 2); assert.equal(s.closedOn, '2026-12-25', 'fecha de Managua');
+});
+test('paquete: un registro con otra forma se rechaza entero, también si trae código', async () => {
+  const good = {sources, loads: [first()], decisions: [dec('bloque', 'b', {name: 'M', lots: ['801|01'], mixed: true}), dec('deshacer', 'x', true), dec('alias', '1|1', '@externo'), dec('estado', '801|01', null)]}, send = async d => unpack(await pack(d, {createdAt: 'x', device: 'P'})); await send(good);
+  const evil = '"><img src=x onerror=alert(1)>', bad = [dec('estado', '801|01', evil), dec('bloque', 'b', {lots: ['801|01']}), dec('bloque', 'b', {name: 'x', lots: {length: evil}}), dec('area', '801|01', evil), dec('otro', 'x', 1), dec('constructor', 'x', 1), dec('area', '801|01', 1, {at: 'ayer'})];
+  for (const d of bad) await assert.rejects(send({...good, decisions: [d]}), /no se reconocen/, d.type); const L = first();
+  for (const l of [{...L, cut: {date: evil}}, {...L, scope: 1}, {...L, counts: {nuevos: evil}}, {...L, tickets: [{...L.tickets[0], tons: '5'}]}, {...L, seen: {a: '1+99999999'}}, {...L, zafra: evil}]) await assert.rejects(send({...good, loads: [l]}), /no se reconocen/);
+  await assert.rejects(send({...good, sources: [{...sources[1], parts: {plan: [{code: 1}]}}]}), /no se reconocen/); await assert.rejects(send({...good, sources: [{...sources[1], parts: {raro: []}}]}), /no se reconocen/);
 });

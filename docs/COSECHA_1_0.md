@@ -8,6 +8,7 @@ toneladas inventadas.
 
 **Maestro de Suertes (fase 1).** Si el equipo tiene cargada la estimación de diciembre, la ficha muestra primero área, TCH, toneladas y
 semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma sus lotes con TCH ponderado.
+Los estimados publicados que siguen a la vista se rotulan con la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
 Sin archivos cargados, la ficha es idéntica a la publicada.
 
 **Módulo Cosecha (fase 2).**
@@ -40,6 +41,7 @@ plan no incluye, ajuste por diciembre y lotes nuevos por división. Los lotes co
 No se corrige el archivo ni el dato oficial. Las sumas usan los valores completos: redondear cada tramo antes de sumar puede dar 0.01 ha de más.
 
 **División de un lote.** Se reconoce solo si el lote nuevo no está en el Maestro y las dos áreas de diciembre suman la original (±0.05 ha).
+Si el lote original no tiene diciembre válido, la meta conserva las toneladas del plan y no suma el lote nuevo: el terreno no se cuenta dos veces.
 El historial queda en el lote original, el mapa avisa que muestra el límite anterior y no se inventa geometría. Si báscula trae solo el código
 original, el resultado es **conjunto y pendiente de conciliar**: no se reparten toneladas.
 
@@ -54,16 +56,22 @@ boletos tienen jaula y hora y ninguna carga se comparte con otro lote.
 | Sin boletos | Sin ingresos registrados |
 | Hasta 2 días calendario desde el último ingreso | En cosecha |
 | Más de 2 días | Probablemente finalizado |
-| Corte incompleto, reporte parcial que no trae el lote, códigos sin conciliar de esa finca o lote dividido sin distinguir | No sugiere cierre; explica por qué |
+| Códigos sin conciliar de esa hacienda, lote dividido sin distinguir o lote que no está en el Maestro ni en el plan | No sugiere cierre; explica por qué |
+
+Si el día de corte está incompleto, ese día no se cuenta. Un reporte parcial solo mueve la fecha de corte de los lotes que trae.
 
 La decisión manual prevalece. Si después entra un boleto, avisa y no la cambia. «Sigue en cosecha» se vuelve a preguntar con un corte posterior.
+Las decisiones sobre un lote valen para su zafra. Si un lote conocido solo por su código aparece después en el Maestro o en diciembre, las conserva.
 
 **TCH real.** Toneladas de báscula entre área cosechada. Sin área no se calcula. Es provisional hasta que el lote esté finalizado y el área
-confirmada. En un bloque: toneladas totales entre hectáreas totales. Con cargas mezcladas se muestra solo el total del bloque.
+confirmada. En un bloque: toneladas totales entre hectáreas totales. Si falta el área de un lote cuya caña está en esas toneladas, no se calcula.
+Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloque completo, no de cada lote.
+
+**Avance.** Compara conjuntos iguales: la caña de lotes sin estimación se informa aparte y no entra en el porcentaje.
 
 **Importar báscula.** Identidad: zafra y número de guía. Repetir un archivo no duplica. Un boleto modificado muestra cada diferencia y conserva la
 versión anterior. Manda el corte más reciente, aunque se cargue antes. Un boleto ausente no se anula. Una guía repetida con otra jaula **y** otra
-fecha no entra sin confirmarla. La tabla dinámica se contrasta con sus valores; no se ejecutan fórmulas. El nombre del operador no se guarda.
+fecha no reemplaza a la cargada sin confirmarlo. Cada reporte recuerda también los boletos que vio repetidos: deshacer otra carga no se los quita. La tabla dinámica se contrasta con sus valores; no se ejecutan fórmulas. El nombre del operador no se guarda.
 
 ## 3. Dónde quedan los datos
 
@@ -71,7 +79,7 @@ fecha no entra sin confirmarla. La tabla dinámica se contrasta con sus valores;
 - Solo se agregan registros: archivos, cargas y decisiones. Deshacer también es un registro.
 - **Entre equipos:** «Enviar al otro equipo» genera un archivo `.txt` con todo. En el otro equipo se elige, se revisa y se une. Unir nunca borra ni
   duplica, y da lo mismo en qué orden se haga. Si los dos equipos decidieron distinto, vale la decisión más reciente y se avisa.
-- El paquete verifica su integridad, pero **no va cifrado**.
+- El paquete verifica su integridad y la forma de cada registro; si algo no calza, se rechaza entero. **No va cifrado**.
 - El navegador puede borrar datos si al equipo le falta espacio o si se limpian los datos del sitio. Por eso la app avisa cuántos cambios faltan
   respaldar.
 
@@ -81,9 +89,9 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 38 |
-| `tools/qa-cosecha.cjs`: dos equipos simulados, carga, decisiones, bloques, transferencia, reloj atrasado, privacidad | 28 |
-| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 11 + 11 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 51 |
+| `tools/qa-cosecha.cjs`: dos equipos simulados, carga, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 35 |
+| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 12 + 12 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
 Los totales de la batería completa están en la PR.

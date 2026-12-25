@@ -1,6 +1,6 @@
 /* Seguimiento por lote y por bloque: estado, avance, área cosechada, TCH real, boletos, cargas y jaulas. Motor puro. */
 import {resolveLot, decided, sumCurrent, currentDecisions, buildProgram} from '../../../core/harvest/program.js';
-import {daysBetween, addDays} from '../../../core/harvest/format.js';
+import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 
 export const LIMIT_DAYS = 2;
@@ -31,7 +31,7 @@ export function compute({sources = [], loads = [], decisions = [], maestro = [],
   }
   // Corte por lote: un reporte completo cubre todos los lotes; uno parcial, solo los que trae.
   const cutFor = lot => { let best = null; for (const l of active) { if (l.scope === 'parcial' && !l.farms?.some(k => { const [f, s] = k.split('|'); return resolveLot(program, f, s).id === lot; })) continue; if (!best || l.cut.date > best.date || (l.cut.date === best.date && best.incomplete && !l.cut.incomplete)) best = {...l.cut, load: l.id, scope: l.scope, loadedAt: l.loadedAt}; } return best; };
-  const blocks = [...map.values()].filter(d => d.type === 'bloque' && d.value).map(d => ({id: d.target, ...d.value})).sort((a, b) => a.name.localeCompare(b.name));
+  const blocks = [...map.values()].filter(d => d.type === 'bloque' && typeof d.value?.name === 'string' && Array.isArray(d.value.lots)).map(d => ({id: d.target, ...d.value})).sort((a, b) => a.name.localeCompare(b.name));
   const mixedOf = id => blocks.find(b => b.mixed && b.lots.includes(id)) || null;
   const farmsPending = new Set([...unmatched.values()].flat().map(t => t.farm));
   const ctx = {program, map, byLot, shared, cutFor, mixedOf, farmsPending}, rows = new Map();
@@ -45,30 +45,32 @@ export function suggest({tickets, cut, limits = []}) {
   if (!tickets.length) return {state: 'sin', days: null, reason: 'La báscula no registra ingresos de este lote.'};
   const last = tickets.reduce((m, t) => t.ts > m ? t.ts : m, '').slice(0, 10);
   if (!cut) return {state: 'revisar', days: null, last, reason: 'Falta confirmar la fecha de corte del reporte.'};
-  const upTo = cut.incomplete ? addDays(cut.date, -1) : cut.date, days = Math.max(0, daysBetween(last, upTo));
-  if (days <= LIMIT_DAYS) return {state: 'cosecha', days, last, reason: days === 0 ? 'Con ingresos el último día del reporte.' : `${days} ${days === 1 ? 'día' : 'días'} sin ingresos hasta el corte; la regla pide más de ${LIMIT_DAYS}.`};
-  if (limits.length) return {state: 'revisar', days, last, reason: `${days} días sin ingresos, pero no se sugiere cierre: ${limits.join(' ')}`};
-  return {state: 'probable', days, last, reason: `${days} días sin ingresos hasta la fecha de corte.`};
+  const upTo = cut.incomplete ? addDays(cut.date, -1) : cut.date, days = Math.max(0, daysBetween(last, upTo)), partial = cut.incomplete ? ' El último día está incompleto y no se cuenta.' : '';
+  if (days <= LIMIT_DAYS) return {state: 'cosecha', days, last, reason: days === 0 ? 'Con ingresos el último día del reporte.' : `${days} ${days === 1 ? 'día' : 'días'} sin ingresos hasta el corte; la regla pide más de ${LIMIT_DAYS}.${partial}`};
+  if (limits.length) return {state: 'revisar', days, last, reason: `${days} días sin ingresos, pero no se sugiere cierre: ${limits.join(' ')}${partial}`};
+  return {state: 'probable', days, last, reason: `${days} días sin ingresos hasta la fecha de corte.${partial}`};
 }
 
 function lotStatus(l, {program, map, byLot, shared, cutFor, mixedOf, farmsPending}) {
   const tickets = (byLot.get(l.id) || []).slice().sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0), t = trips(tickets), cut = cutFor(l.id), limits = [], notes = [];
   // División de un lote: si báscula identifica solo uno de los dos, el resultado es del conjunto y no se reparte.
   const partnerId = l.splitFrom || l.splitTo[0] || null, partner = partnerId ? program.lots.get(partnerId) : null, separated = partner && decided(map, 'division', l.splitFrom || l.id)?.value === 'separados';
+  const mixed = mixedOf(l.id), pool = mixed ? mixed.lots.flatMap(id => byLot.get(id) || []).sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0) : tickets;   // con cargas mezcladas no se sabe de qué lote es cada boleto: cuentan todos los del bloque
   const mine = tickets.length, theirs = partner ? (byLot.get(partnerId) || []).length : 0, joint = !!partner && !separated && !(mine && theirs) ? {with: partnerId, parent: l.splitFrom || l.id, pending: !!(mine || theirs), hasTickets: mine > 0} : null;
   if (joint?.pending) limits.push('la báscula identifica solo uno de los dos lotes divididos.');
-  if (farmsPending.has(l.farm)) limits.push('hay boletos de esta hacienda sin conciliar.');
+  if (farmsPending.has(l.farm) || tickets.some(x => farmsPending.has(x.farm))) limits.push('hay boletos de esta hacienda sin conciliar.');
   if (!l.plan && !l.inMaestro && !l.inDecember) limits.push('el lote no está en el Maestro ni en el plan.');
-  const suggestion = suggest({tickets, cut, limits}), manual = decided(map, 'estado', l.id), mixed = mixedOf(l.id);
-  let state = manual ? manual.value : l.montelimar && !mine ? 'montelimar' : suggestion.state;
+  const suggestion = suggest({tickets: pool, cut, limits}), choice = decided(map, 'estado', l.id), manual = choice && ['final', 'cosecha'].includes(choice.value) ? choice : null;
+  if (mixed && pool.length) suggestion.reason = `Según las cargas del bloque «${mixed.name}»: ${suggestion.reason[0].toLowerCase()}${suggestion.reason.slice(1)}`;
+  let state = manual ? manual.value : l.montelimar && !pool.length ? 'montelimar' : suggestion.state;
   if (!manual && joint?.pending && !mine) state = 'revisar';
   // Un ingreso posterior al cierre no cambia la decisión: se avisa.
-  const closedOn = manual?.value === 'final' ? manual.data?.closed || manual.at.slice(0, 10) : null, known = manual?.data?.last || null;
-  const late = manual?.value === 'final' ? tickets.filter(x => known ? x.ts > known : x.ts.slice(0, 10) > closedOn) : [];
+  const closedOn = manual?.value === 'final' ? civil(manual.at) : null, known = manual?.data && 'last' in manual.data ? manual.data.last || '' : null;
+  const late = manual?.value === 'final' ? pool.filter(x => known !== null ? x.ts > known : x.ts.slice(0, 10) > closedOn) : [];
   // «Sigue en cosecha» vale para el corte en que se decidió: si con un reporte posterior sigue sin ingresos, se vuelve a preguntar.
   const recheck = manual?.value === 'cosecha' && suggestion.state === 'probable' && !!cut && cut.date > (manual.data?.cut || '');
   const areaD = decided(map, 'area', l.id), harvested = areaD && isNum(areaD.value) && areaD.value > 0 ? areaD.value : null;
-  const base = l.current?.tons ?? null, tons = t.tons, final = manual?.value === 'final';
+  const tons = t.tons, final = manual?.value === 'final';
   const tch = tons === null || mixed || joint?.pending ? null : harvested ? {value: tons / harvested, confirmed: final && !!areaD.data?.final} : null;
   const tchWhy = tons === null ? 'Sin ingresos' : mixed ? `Cargas mezcladas: se calcula en el bloque «${mixed.name}»` : joint?.pending ? 'Pendiente de conciliar la división' : !harvested ? 'Falta el área cosechada' : tch.confirmed ? 'Confirmado' : !final ? 'Provisional: el lote no está finalizado' : 'Provisional: el área no está confirmada';
   const w = l.week, first = tickets[0]?.ts || null; let timing = null;
@@ -76,21 +78,26 @@ function lotStatus(l, {program, map, byLot, shared, cutFor, mixedOf, farmsPendin
   const sharedLoads = [...t.keys.keys()].filter(k => shared.get(k)?.size > 1).length; delete t.keys;
   if (sharedLoads) { t.reliable = false; t.perLoad = null; t.sharedLoads = sharedLoads; }
   if (l.montelimar && !mine) notes.push('Lo cosecha Montelimar: no se espera en la báscula de CASUR.'); if (l.montelimar && mine) notes.push('Está programado con Montelimar y tiene ingresos en CASUR: revisar.');
-  return {id: l.id, lot: l, tickets, trips: t, tons, cut, suggestion, state, manual, closedOn, late, recheck, joint, mixed, harvested, area: areaD, tch, tchWhy, timing, first, last: tickets.at(-1)?.ts || null, notes,
-    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, planShare: tons !== null && l.plan?.tons > 0 ? tons / l.plan.tons : null};
+  const base = mixed ? null : l.current?.tons ?? null, planned = mixed ? null : l.plan?.tons ?? null;   // sin comparación por lote si las cargas se mezclan
+  return {id: l.id, lot: l, tickets, lastSeen: pool.at(-1)?.ts || null, trips: t, tons, cut, suggestion, state, manual, closedOn, late, recheck, joint, mixed, harvested, area: areaD, tch, tchWhy, timing, first, last: tickets.at(-1)?.ts || null, notes,
+    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, planShare: tons !== null && planned > 0 ? tons / planned : null};
 }
 
 /** Bloque de uno o varios lotes: totales sobre totales. Nunca se promedian los TCH ni se reparten toneladas. */
 export function blockStatus(rows) {
   const tickets = rows.flatMap(r => r.tickets), t = trips(tickets); delete t.keys;
-  const withTons = rows.filter(r => r.tons !== null), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = withTons.filter(r => !r.harvested), area = sum(rows, r => r.harvested);
+  const withTons = rows.filter(r => r.tons !== null);
+  // Lotes que tienen caña en estas toneladas, aunque la báscula las registre bajo otro lote del bloque mezclado o de la división.
+  const need = rows.filter(r => r.tons !== null || (r.mixed && withTons.some(x => x.mixed?.id === r.mixed.id)) || (r.joint?.pending && withTons.some(x => x.id === r.joint.with))), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = need.filter(r => !r.harvested), area = sum(rows, r => r.harvested);
   const tons = withTons.length ? sum(withTons, r => r.tons) : null, current = sumCurrent(rows.map(r => r.lot)), planned = rows.filter(r => r.lot.plan), planTons = planned.length ? sum(planned, r => r.lot.plan.tons) : null;
-  const confirmed = !noArea.length && withTons.length > 0 && withTons.every(r => r.manual?.value === 'final' && r.area?.data?.final);
+  const confirmed = !noArea.length && need.length > 0 && need.every(r => r.manual?.value === 'final' && r.area?.data?.final);
   const tch = tons === null || noArea.length || !(area > 0) || pendingJoint.length ? null : {value: tons / area, confirmed};
+  // El avance compara conjuntos iguales: la caña de lotes sin estimación (o sin plan) se informa aparte, no en el porcentaje.
+  const est = withTons.filter(r => isNum(r.lot.current?.tons) || (r.mixed && rows.some(x => x.mixed?.id === r.mixed.id && isNum(x.lot.current?.tons)))), out = withTons.filter(r => !est.includes(r)), estTons = sum(est, r => r.tons);
   const mixedOut = rows.filter(r => r.mixed && !r.mixed.lots.every(id => rows.some(x => x.id === id)));
   return {lots: rows.length, trips: t, tons, current, planTons, planArea: planned.length ? sum(planned, r => r.lot.plan.area) : null, harvested: area || null, noArea: noArea.length, tch: mixedOut.length ? null : tch,
     tchWhy: tons === null ? 'Sin ingresos' : mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Hay una división pendiente de conciliar' : noArea.length ? `Falta el área cosechada de ${noArea.length} ${noArea.length === 1 ? 'lote' : 'lotes'}` : confirmed ? 'Confirmado' : 'Provisional',
-    diff: tons !== null && current.tons !== null ? tons - current.tons : null, share: tons !== null && current.tons > 0 ? tons / current.tons : null, planShare: tons !== null && planTons > 0 ? tons / planTons : null,
+    diff: tons !== null && current.tons !== null && !mixedOut.length ? estTons - current.tons : null, share: tons !== null && current.tons > 0 && !mixedOut.length ? estTons / current.tons : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons)}, mixedOut: mixedOut.length,
     first: tickets.reduce((m, x) => !m || x.ts < m ? x.ts : m, null), last: tickets.reduce((m, x) => !m || x.ts > m ? x.ts : m, null), states: rows.reduce((o, r) => { o[r.state] = (o[r.state] || 0) + 1; return o; }, {})};
 }
 /** Ingresos por día. */

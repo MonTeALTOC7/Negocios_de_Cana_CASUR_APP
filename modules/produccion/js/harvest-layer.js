@@ -7,11 +7,11 @@ import {buildMaestroView, maestroReader} from '../../../core/shared-data/maestro
 import {esc, num, date, moment} from '../../../core/harvest/format.js';
 
 const host = document.getElementById('cronoContent'), t = v => num(v);
-let program = null, stamp = 0, painting = false;
+let program = null, published = '', stamp = 0, painting = false;
 async function load() {
   const data = await readExisting().catch(() => null), parts = data?.sources?.length ? data : null; program = null; stamp++;
   if (parts && window.CRONO_DATA?.meta?.dataVersion) {
-    try { const view = buildMaestroView(window.CRONO_DATA), next = buildProgram({...parts, maestro: maestroReader(view).list(), aforo: {date: view.aforoDate}, zafra: view.estimateSeason || null}); if (Object.keys(next.parts).length) program = next; }
+    try { const view = buildMaestroView(window.CRONO_DATA), next = buildProgram({...parts, maestro: maestroReader(view).list(), aforo: {date: view.aforoDate}, zafra: view.estimateSeason || null}); if (Object.keys(next.parts).length) { program = next; published = view.aforoDate ? 'aforo ' + date(view.aforoDate) : 'dato publicado'; } }
     catch (e) { console.warn('[Maestro] No se pudo leer la capa de cosecha', e); }
   }
   paint();
@@ -20,11 +20,15 @@ const cell = (label, value, note, key) => `<div data-k="${key}"><span>${label}</
 const tag = c => `<em class="casur-cosecha__tag"${c?.isDecember ? ' data-dic' : ''}>${!c ? 'Sin estimación' : c.isDecember ? 'Diciembre' : esc(c.monthLabel[0].toUpperCase() + c.monthLabel.slice(1))}</em>`;
 const row = (label, e, note = '') => e ? `<div><dt>${label}</dt><dd>${t(e.area)} ha · ${t(e.tch)} TCH · ${t(e.tons)} t${note ? `<small>${note}</small>` : ''}</dd></div>` : '';
 const foot = l => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<div class="casur-cosecha__foot"><small>Dato privado de este equipo${s ? ` · ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}. Los PDF e imágenes del Maestro siguen usando el dato publicado.</small><button type="button" data-cosecha="${esc(l || '')}">Ver en Cosecha</button></div>`; };
+// El aviso de Programación va dentro de la tarjeta de fecha publicada, que esta capa reemplaza en pantalla: se repite acá.
+const alertText = l => { const a = (window.CRONO_DATA?.operational?.planAlerts || []).find(x => String(x.key).toUpperCase() === l.code); return a ? `<b>Revisar con Programación:</b> la fecha publicada${a.plan ? ` (${date(a.plan)})` : ''} queda a ${num(a.months)} meses de la referencia del ciclo, ${date(a.base)}.` : ''; };
+// Los demás estimados que siguen a la vista son los publicados: se rotulan con su fecha para no confundirlos con la estimación vigente.
+function label(on) { for (const n of host.querySelectorAll('.context-production dt,.ux09-farm-metrics dt')) if (/^(Ton\.|TCH) est/i.test(n.textContent)) { if (on) n.dataset.casurPublished = published; else delete n.dataset.casurPublished; } }
 function lotHtml(l) {
   const c = l.current, w = l.week, status = l.aptitude === 'pendiente' ? `Planificado, aptitud pendiente de confirmar: diciembre lo clasifica «${esc(l.aptitudeReason)}».` : l.aptitude === 'excluida' ? 'Confirmado no apto: fuera de la meta revisada.' : '';
   const old = c && !c.isDecember ? `${l.classification ? `En diciembre quedó clasificado «${esc(l.classification)}», sin TCH.` : 'No hay dato de diciembre para este lote.'} Se muestra el último disponible.` : '';
   return `<div class="casur-cosecha__head"><h3>Estimación vigente</h3>${tag(c)}</div><div class="casur-cosecha__grid">${cell('Área', `${t(c?.area ?? l.plan?.area)} ha`, '', 'area')}${cell('TCH', t(c?.tch), c?.zero ? 'Cero en el archivo' : c ? (c.isDecember ? 'Diciembre' : esc(c.monthLabel)) : 'Sin dato', 'tch')}${cell('Toneladas', `${t(c?.tons)} t`, '', 'tons')}${cell('Programado', esc(weekText(w)), weekRange(w), 'week')}</div>
-  ${[status, old, l.splitFrom ? 'Proviene de la división de otro lote.' : '', l.splitTo.length ? `Antes tenía ${t(l.splitArea)} ha: en diciembre se separó el lote ${l.splitTo.map(i => esc(program.lots.get(i).lot)).join(', ')}. El historial queda en este lote y el mapa muestra el límite anterior.` : '', l.tramos.length ? `Programado en ${l.tramos.length} tramos: ${l.tramos.map(x => t(x.area)).join(' + ')} ha.` : ''].filter(Boolean).map(x => `<p>${x}</p>`).join('')}
+  ${[status, old, l.splitFrom ? 'Proviene de la división de otro lote.' : '', c?.areaAfterSplit ? 'El área es la que quedó después de la división.' : '', l.splitTo.length ? `Antes tenía ${t(l.splitArea)} ha: en diciembre se separó el lote ${l.splitTo.map(i => esc(program.lots.get(i).lot)).join(', ')}. El historial queda en este lote y el mapa muestra el límite anterior.` : '', alertText(l), l.tramos.length ? `Programado en ${l.tramos.length} tramos: ${l.tramos.map(x => t(x.area)).join(' + ')} ha.` : ''].filter(Boolean).map(x => `<p>${x}</p>`).join('')}
   <details><summary>Octubre y plan original</summary><dl>${row('Octubre', l.oct || l.app, 'Antecedente')}${row('Plan original', l.plan, 'Se conserva sin cambios')}${l.montelimar ? `<div><dt>Montelimar</dt><dd>${t(l.montelimar.area)} ha · ${t(l.montelimar.tons)} t<small>${date(l.montelimar.day)}</small></dd></div>` : ''}</dl></details>${foot(l.id)}`;
 }
 function farmHtml(lots) {
@@ -38,7 +42,7 @@ function paint() {
     const old = host.querySelector('.casur-cosecha'), kpis = host.querySelector('#cronoPrintPanel .kpis'), scope = host.dataset.geoScope, farm = String(document.getElementById('cronoProducerSelect')?.value || '');
     const lot = program && scope === 'lot' ? program.lots.get(program.byCode.get(String(host.dataset.geoLotId).toUpperCase())) : null, known = l => l.plan || l.montelimar || l.inDecember, lots = program && scope === 'farm' ? [...program.lots.values()].filter(l => l.farm === farm && known(l)) : [];
     const html = !kpis ? '' : lot && known(lot) ? lotHtml(lot) : lots.length ? farmHtml(lots) : '', key = `${stamp}|${scope}|${lot?.id || farm}`;
-    if (!html) { old?.remove(); return; }
+    label(!!html); if (!html) { old?.remove(); return; }
     if (old?.dataset.key === key && old.nextElementSibling === kpis) return;
     old?.remove(); const box = document.createElement('section'); box.className = 'casur-cosecha no-print export-excluded'; box.dataset.exportExclude = 'true'; box.dataset.key = key; box.dataset.scope = scope;
     if (lot) { box.toggleAttribute('data-estimate', !!lot.current); box.toggleAttribute('data-week', !!lot.week); }

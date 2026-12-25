@@ -36,7 +36,7 @@
   {"nombre": "qa-visitas-ux04", "total": 50, "seg": 133, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux04.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-visitas-ux05-f2", "total": 96, "seg": 58, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux05-f2.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-visitas-ux05", "total": 51, "seg": 75, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux05.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
-  {"nombre": "qa-visitas-ux06", "total": 23, "seg": 60, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux06.cjs", "{SALIDA}", "422b000"], "necesita": ["node", "chromium", "git"], "commits": ["422b000"]},
+  {"nombre": "qa-visitas-ux06", "total": 24, "seg": 60, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux06.cjs", "{SALIDA}", "422b000"], "necesita": ["node", "chromium", "git"], "commits": ["422b000"]},
   {"nombre": "qa-visitas", "total": 28, "seg": 115, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "compat-1.21.0-ab", "total": 12, "seg": 19, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-compat.cjs", "{SALIDA}", "422b000", "a,b"], "necesita": ["node", "chromium", "postgres", "infra", "git"], "commits": ["422b000"]},
   {"nombre": "compat-1.21.0-c", "total": 7, "seg": 23, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-compat.cjs", "{SALIDA}", "422b000", "c"], "necesita": ["node", "chromium", "postgres", "infra", "git"], "commits": ["422b000"], "no_aplica_si_version": "1.21.0"},

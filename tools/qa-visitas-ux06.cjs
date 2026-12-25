@@ -82,6 +82,11 @@ async function expediente() {
   await check('Visita sin hallazgos: observaciones positiva y preventiva guardadas como tales, sin crear otro registro', async () => {
     const n = await inventory(p); await D.run(p, async (imp, id) => { await (await imp('model.js')).saveVisitObservation(id, {text: 'Riego parejo', condition: 'positiva'}); }, ids.visit); const m = await inventory(p); assert.deepEqual({...m}, {...n}); await go('#/visita/' + ids.visit, '[data-obs]'); assert.equal(await p.locator('[data-obs]').count(), 3);
   });
+  await check('Acceso bloqueado: si la pantalla se repinta mientras se escribe para entrar, no se borra el usuario ni la contraseña', async () => {
+    await go('#/datos', '#view'); await D.run(p, async imp => { await (await imp('store.js')).setSetting('localLock', {name: 'Persona ficticia'}); }); const paint = () => p.evaluate(() => new Promise(r => window.dispatchEvent(new CustomEvent('casur-visitas:refresh', {detail: r}))));
+    await paint(); await p.waitForSelector('section[data-locked]'); const old = await p.$('section[data-locked]'); await p.fill('[data-sync-user]', 'ficticio@ejemplo.invalid'); await p.fill('[data-sync-pass]', 'clave-ficticia'); await paint();
+    assert.equal(await old.evaluate(e => e.isConnected), false, 'la pantalla se volvió a pintar'); assert.deepEqual(await p.evaluate(() => [document.querySelector('[data-sync-user]').value, document.querySelector('[data-sync-pass]').value, document.activeElement.matches('[data-sync-pass]')]), ['ficticio@ejemplo.invalid', 'clave-ficticia', true]);
+  });
   await s.close();
 }
 

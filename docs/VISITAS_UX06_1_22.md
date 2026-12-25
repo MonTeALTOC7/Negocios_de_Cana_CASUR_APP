@@ -67,7 +67,7 @@ editar la misma foto: hay una prueba que abre la base con 1.21.0, edita y vuelve
 
 Los resultados de la batería completa figuran en la PR. Se agregaron:
 
-- `tools/qa-visitas-ux06.cjs` (23): 29 pantallas en tema claro (360 y 412 px) y oscuro (360 y 320 px), con contraste ≥ 4.5:1, sin desborde y controles de
+- `tools/qa-visitas-ux06.cjs` (24): 29 pantallas en tema claro (360 y 412 px) y oscuro (360 y 320 px), con contraste ≥ 4.5:1, sin desborde y controles de
   40 px o más; expediente, regreso con contexto, asunto, orden y vínculo en lote, observación, etiqueta sin suerte, cambios que llegan de otro teléfono y convivencia con 1.21.0.
 - `tools/qa-visitas-f4.cjs` (+2): revisión previa, peso y subida de los mismos bytes; un archivo que ya está en la nube no se vuelve a subir.
 - `tests/visitas-ux06.test.mjs` (7) y `tests/visitas-labels.test.mjs` (+2).
@@ -78,6 +78,8 @@ Los resultados de la batería completa figuran en la PR. Se agregaron:
 - Escribir la descripción de una foto reenviaba también su asunto y su observación, y podía pisar los que llegaron de otro teléfono.
 - Al corregir la finca o recuperar una foto sin su visita, quedaba la marca de una observación de la visita anterior.
 - Con F4 encendida, una foto chica podía ponerse en cola una y otra vez con «Más detalle» aunque el archivo fuera el mismo.
+- Defecto anterior a UX06, también en 1.21.0: al cerrar la sesión desde otra ventana, la pantalla de bloqueo se pintaba dos veces y podía
+  borrar el usuario recién escrito. Hizo fallar una vez `qa-visitas-166` (5a). Reproducido en las dos versiones y corregido; no afectaba datos.
 
 **Expectativas de pruebas anteriores que cambiaron, porque lo pedido las contradice.** Ninguna se quitó ni bajó su total:
 

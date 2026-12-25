@@ -1000,12 +1000,15 @@ async function sessionActions(e, el) {
 /** Acceso local bloqueado: sin registros, fotos ni documentos a la vista. Solo volver a entrar (mismo usuario) o
  *  comprobar un respaldo. Retirar datos exige antes una sesión activa del dueño (no se ofrece aquí). */
 function viewLocked({lock, head, loginForm, backups}) {
+  // El aviso de otra ventana y el regreso a esta pueden pintarla dos veces seguidas: lo que ya se escribió para entrar sigue ahí.
+  const LOGIN = ['[data-sync-endpoint]', '[data-sync-user]', '[data-sync-pass]'], was = $('#view section[data-locked]'), typed = was ? LOGIN.map(q => $(q, was)?.value) : [], at = was ? LOGIN.findIndex(q => $(q, was) === document.activeElement) : -1;
   const el = mount(`<section class="vc-card vc-form" data-sync-card data-locked><div class="vc-card__head"><h2>${icon('alert')}Acceso local bloqueado</h2><span class="vc-chip ${head[0]}" data-sync-state>${head[1]}</span></div>
       <p>Este equipo conserva datos de <strong>${esc(lock.name || 'otro usuario')}</strong>${lock.environment ? ` (${esc(SY.ENV_LABEL[lock.environment] || lock.environment)})` : ''}. Para verlos, esa persona debe volver a iniciar sesión. Otro usuario no puede entrar hasta que se retiren.</p>
       ${loginForm(true, '')}
       <p class="vc-muted vc-small" data-locked-removal>Para retirar los datos de este equipo, su dueño debe iniciar sesión (con conexión) y usar «Retirar datos del equipo».</p></section>
     <section class="vc-card"><div class="vc-card__head"><h2>${icon('download')}Respaldos</h2></div>${backupList(backups)}
       <div class="vc-row-actions vc-row-actions--start" style="margin-top:8px"><label class="vc-btn vc-btn--sm">${icon('check')}Comprobar un respaldo guardado<input type="file" accept=".zip,application/zip" multiple data-verify hidden></label></div><div data-verify-report role="status"></div></section>`);
+  LOGIN.forEach((q, i) => { const f = $(q, el); if (f && typed[i]) f.value = typed[i]; }); if (at >= 0) $(LOGIN[at], el)?.focus();
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-sync-login]')) {
       const b = e.target.closest('[data-sync-login]'); b.disabled = true;

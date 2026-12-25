@@ -45,7 +45,7 @@ const results = limit => { $('#results').innerHTML = V.results(limit); };
 /* Reportes: lo que se está viendo, con las mismas cuentas. */
 const stampFile = (blob, name, type) => new File([blob], name, {type});
 function report(ctx) {
-  const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, general = kind === 'ambito' && V.scope() === 'casur', b = kind === 'bloque' ? V.blockRows(id) : null, rows = kind === 'lote' ? [c.rows.get(id)] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows();
+  const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, general = kind === 'ambito' && V.scope() === 'casur', b = kind === 'bloque' ? V.blockRows(id) : null, rows = kind === 'lote' ? [c.rows.get(id)] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active);
   const title = kind === 'lote' ? `${rows[0].lot.name} · Lote ${rows[0].lot.lot}` : b ? b.saved?.name || `${[...new Set(rows.map(r => r.lot.name))].join(', ')} · Lotes ${rows.map(r => r.lot.lot).join(', ')}` : V.scopeTitle();
   const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, cut: c.cut, zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => r.tickets), ...loose]});
 }

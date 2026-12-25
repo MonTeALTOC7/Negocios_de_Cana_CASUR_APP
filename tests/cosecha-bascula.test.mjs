@@ -204,13 +204,14 @@ test('corregir un reporte conserva los boletos que ya aportaba, aunque otro los 
 });
 test('avance: un grupo inseparable con un lote sin estimación no entra y se informa', () => {
   const lots = F.LOTS.map(r => r[2] === '80109A' ? [...r.slice(0, 6), '-', ...r.slice(7)] : r), own = [src('op', F.operativo(lots)), src('plan', F.plan())], l = load('a', [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 480], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24');
-  const s = compute({sources: own, loads: [l], decisions: [], maestro, zafra: Z}), at = i => s.rows.get(i), j = blockStatus([at('801|09'), at('801|09A')]); assert.deepEqual([j.share, j.diff, j.tons, j.noEstimate], [null, null, 480, {lots: 1, tons: 480}]);
+  const s = compute({sources: own, loads: [l], decisions: [], maestro, zafra: Z}), at = i => s.rows.get(i), j = blockStatus([at('801|09'), at('801|09A')]); assert.deepEqual([j.share, j.diff, j.tons, j.noEstimate], [null, null, 480, {lots: 1, tons: 480, estimated: 330}]);
   const more = blockStatus([at('801|09'), at('801|09A'), at('801|01')]); assert.deepEqual([more.share, more.diff], [.5, -250]);
   const m = compute({sources, loads: [load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 900]], '2026-12-24')], decisions: [dec('bloque', 'b', {name: 'M', lots: ['801|01', '?|88001'], mixed: true})], maestro, zafra: Z}), b = blockStatus(['801|01', '?|88001'].map(i => m.rows.get(i))); assert.equal(b.share, null); assert.equal(b.noEstimate.tons, 900);
 });
 test('avance: Montelimar, no aptos y aptitud pendiente sin ingresos no cuentan como faltante', () => {
   const l = load('a', [[1, '2026-12-23', '08:00', '803', '02A', 'JC1', 720]], '2026-12-24'), s = state([l]), b = blockStatus(['803|02A', '803|10', '802|02'].map(i => s.rows.get(i))); assert.deepEqual([b.share, b.diff, b.away], [1, 0, {lots: 2, tons: 5 * 80 + 6 * 40}]); assert.equal(b.current.tons, 720 + 400 + 240);
   const entered = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120]], '2026-12-24')]); assert.equal(blockStatus([entered.rows.get('802|02')]).share, .5, 'si trajo caña, cuenta');
+  const dry = blockStatus(['803|02A', '802|04'].map(i => s.rows.get(i))); assert.deepEqual([dry.share, dry.diff, dry.away], [1, 0, {lots: 1, tons: 200}], '«Sin Caña» fuera del plan tampoco es un faltante');
 });
 test('comparación con el plan: todos los tramos, y nunca contra uno solo de dos lotes divididos', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09');

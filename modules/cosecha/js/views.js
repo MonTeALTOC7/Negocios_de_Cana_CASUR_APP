@@ -11,7 +11,7 @@ export const code = l => l.code || `${l.farm || ''}${l.lot || ''}`;
 export const areaOf = l => l.current?.area ?? l.plan?.area ?? l.dic?.area ?? null;
 export const lotName = l => `${esc(l.name || 'Sin nombre')} · Lote ${esc(l.lot || code(l))}`;
 const got = r => r.mixed ? `<a href="#/bloque/${encodeURIComponent(r.mixed.id)}">En el bloque</a>` : r.tons === null ? '—' : num(r.tons);   // con cargas mezcladas no hay toneladas por lote
-const uncounted = b => [b.noEstimate.lots ? `No cuenta ${num(b.noEstimate.tons)} t recibidas en ${plural(b.noEstimate.lots, 'lote')} sin estimación completa` : '', b.away.lots ? `No cuenta ${num(b.away.tons)} t estimadas de ${plural(b.away.lots, 'lote')} de Montelimar, no aptos o con aptitud pendiente` : ''].filter(Boolean).join('. ');
+const uncounted = b => [b.noEstimate.lots ? `No cuenta ${num(b.noEstimate.tons)} t recibidas${b.noEstimate.estimated ? ` ni ${num(b.noEstimate.estimated)} t estimadas` : ''} en ${plural(b.noEstimate.lots, 'lote')} sin estimación completa` : '', b.away.lots ? `No cuenta ${num(b.away.tons)} t estimadas de ${plural(b.away.lots, 'lote')} de Montelimar, no aptos o con aptitud pendiente` : ''].filter(Boolean).join('. ');
 const url = id => '#/lote/' + encodeURIComponent(id);
 export const pill = r => `<span class="co-pill" data-s="${esc(r.state)}">${esc(STATES[r.state] ?? '')}</span>`;
 const t = v => num(v), tag = c => !c ? '<span class="co-tag">Sin estimación</span>' : `<span class="co-tag${c.isDecember ? ' co-tag--dic' : ''}">${c.isDecember ? 'Diciembre' : esc(c.monthLabel[0].toUpperCase() + c.monthLabel.slice(1))}</span>`;

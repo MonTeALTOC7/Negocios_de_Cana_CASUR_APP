@@ -1,5 +1,5 @@
 /* Seguimiento por lote y por bloque: estado, avance, área cosechada, TCH real, boletos, cargas y jaulas. Motor puro. */
-import {resolveLot, decided, sumCurrent, currentDecisions, buildProgram} from '../../../core/harvest/program.js';
+import {resolveLot, decided, sumCurrent, currentDecisions, buildProgram, milling} from '../../../core/harvest/program.js';
 import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 
@@ -104,12 +104,12 @@ export function blockStatus(rows) {
   const mates = r => rows.filter(x => x.id === r.id || (r.mixed && x.mixed?.id === r.mixed.id) || (r.joint?.pending && x.id === r.joint.with)), known = r => mates(r).every(x => isNum(x.lot.current?.tons));
   const est = withTons.filter(known), out = withTons.filter(r => !known(r)), estTons = sum(est, r => r.tons);
   // Lo que no se espera en la báscula de CASUR y no trajo caña tampoco divide: se informa aparte.
-  const away = rows.filter(r => !need.includes(r) && isNum(r.lot.current?.tons) && ((r.lot.montelimar && !r.lot.plan) || ['excluida', 'pendiente'].includes(r.lot.aptitude))), base = sumCurrent(rows.filter(r => !away.includes(r) && (!need.includes(r) || known(r))).map(r => r.lot)).tons;
+  const away = rows.filter(r => !need.includes(r) && isNum(r.lot.current?.tons) && ((r.lot.montelimar && !r.lot.plan) || ['excluida', 'pendiente'].includes(r.lot.aptitude) || (r.lot.aptitude !== 'incluida' && !!r.lot.classification && !milling(r.lot.classification)))), base = sumCurrent(rows.filter(r => !away.includes(r) && (!need.includes(r) || known(r))).map(r => r.lot)).tons;
   const mixedOut = rows.filter(r => r.mixed && !r.mixed.lots.every(id => rows.some(x => x.id === id)));
   const whole = !mixedOut.length && !pendingJoint.length;
   return {lots: rows.length, trips: t, tons, current, planTons, planArea: planned.length ? sum(planned, r => r.lot.plan.area) : null, harvested: area || null, noArea: noArea.length, tch: mixedOut.length ? null : tch,
     tchWhy: tons === null ? 'Sin ingresos' : mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Hay una división pendiente de conciliar' : noArea.length ? `Falta el área cosechada de ${noArea.length} ${noArea.length === 1 ? 'lote' : 'lotes'}` : confirmed ? 'Confirmado' : 'Provisional',
-    diff: est.length && base !== null && whole ? estTons - base : null, share: tons !== null && base > 0 && whole && (est.length || !out.length) ? estTons / base : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons)}, away: {lots: away.length, tons: sum(away, r => r.lot.current.tons)}, partial: mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Falta el otro lote de una división pendiente de conciliar' : '',
+    diff: est.length && base !== null && whole ? estTons - base : null, share: tons !== null && base > 0 && whole && (est.length || !out.length) ? estTons / base : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons), estimated: sum(need.filter(r => !known(r) && isNum(r.lot.current?.tons)), r => r.lot.current.tons)}, away: {lots: away.length, tons: sum(away, r => r.lot.current.tons)}, partial: mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Falta el otro lote de una división pendiente de conciliar' : '',
     first: tickets.reduce((m, x) => !m || x.ts < m ? x.ts : m, null), last: tickets.reduce((m, x) => !m || x.ts > m ? x.ts : m, null), states: rows.reduce((o, r) => { o[r.state] = (o[r.state] || 0) + 1; return o; }, {})};
 }
 /** Ingresos por día. */

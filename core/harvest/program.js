@@ -41,7 +41,7 @@ export function activeParts(sources = [], map = new Map(), zafra = null) {
 }
 
 /* ---------- Estimaciones ---------- */
-const milling = c => !c || /^molienda/.test(norm(c));
+export const milling = c => !c || /^molienda/.test(norm(c));
 /** Diciembre es válido si trae un TCH numérico. El cero solo vale como cero real en un lote clasificado para molienda. */
 export function estimateState(e, classification) {
   if (!e || !isNum(e.tch)) return 'falta';

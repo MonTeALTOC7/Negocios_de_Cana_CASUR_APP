@@ -70,7 +70,7 @@ confirmada. En un bloque: toneladas totales entre hectáreas totales. Si falta e
 Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloque completo, no de cada lote.
 
 **Avance.** Compara conjuntos iguales. Se informan aparte y no entran en el porcentaje: la caña de lotes sin estimación, la de un grupo inseparable
-(cargas mezcladas o división sin distinguir) al que le falta la estimación de un lote, y lo estimado en lotes de Montelimar, no aptos o con aptitud
+(cargas mezcladas o división sin distinguir) al que le falta la estimación de un lote, y lo estimado en lotes de Montelimar, no aptos (con o sin plan) o con aptitud
 pendiente que no trajeron caña.
 
 **Comparación con el plan.** Usa todos los tramos programados. Un lote que se dividió no se compara solo: el plan cubre los dos.

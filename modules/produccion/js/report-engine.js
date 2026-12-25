@@ -90,9 +90,12 @@
         // Encabezado uniforme aprobado (todos los exportadores): marca y fecha de consulta a la derecha.
         this.text(x + w, M - 1, 'Negocios de Caña · CASUR', 7.6, 'semibold', C.petrol, 'right');
         this.text(x + w, M + 9.5, 'Consulta: ' + meta.consulta, 7.3, 'normal', C.muted, 'right');
+        // Qué estimación usa el informe y de qué mes es: va en todas las páginas, porque una hoja suelta también se comparte.
+        if (meta.estimate) this.text(x + w, M + 20, meta.estimate, 7.3, 'semibold', C.ink, 'right');
         const yy = Math.max(M + 44, my + 2); this.line(x, yy, x + w, yy, C.petrol, 1.2); return yy + 12;
       }
       this.text(x, M - 6, meta.title + ' · ' + meta.subject, 7.8, 'semibold', C.ink);
+      if (meta.estimate) this.text(x + w, M - 5.6, meta.estimate, 7.3, 'semibold', C.ink, 'right');
       this.line(x, M + 6, x + w, M + 6, C.petrol, 0.8); return M + 14;
     }
     footers() {

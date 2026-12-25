@@ -1,6 +1,6 @@
 # Cosecha 1.0.0 · Maestro V1.9.0 · App Maestra 1.16.0: estimación vigente y seguimiento de la zafra
 
-**Estado: PR en borrador, sin publicar.** No cambia Supabase, Worker, R2, F4, fotografías, Visitas ni la dirección de la aplicación.
+**Estado: PR en borrador, sin publicar.** No cambia Supabase, Worker, R2, F4, fotografías ni la dirección de la aplicación.
 Los datos de cosecha **no están en este repositorio**: cada archivo se carga en el equipo. Las capturas y pruebas usan fincas, guías y
 toneladas inventadas.
 
@@ -9,7 +9,7 @@ toneladas inventadas.
 **Maestro de Suertes (fase 1).** Si el equipo tiene cargada la estimación de diciembre, la ficha muestra primero área, TCH, toneladas y
 semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma todos sus lotes con estimación, estén o no en los archivos, con TCH ponderado.
 Los estimados publicados que siguen a la vista se rotulan con la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
-Sin archivos cargados, la ficha es idéntica a la publicada. La capa no viaja en informes ni en el HTML que exporta el Módulo técnico.
+Sin archivos cargados, la ficha es la publicada. La capa no viaja en informes ni en el HTML que exporta el Módulo técnico.
 
 **Módulo Cosecha (fase 2).**
 
@@ -37,8 +37,11 @@ plan no incluye, ajuste por diciembre y lotes nuevos por división. Los lotes co
 **Aptitud.** «No apta para cosecha» con plan queda como «Planificado, aptitud pendiente de confirmar»: fuera de la meta, dentro del plan y con su
 área y toneladas aparte. Cada lote se confirma por separado y se puede volver atrás.
 
-**Tramos.** Se conservan todos. Cuando la hoja repite la misma área en dos tramos, el área se calcula con toneladas ÷ TCH y se marca con «*».
-No se corrige el archivo ni el dato oficial. Las sumas usan los valores completos: redondear cada tramo antes de sumar puede dar 0.01 ha de más.
+**Tramos.** Se conservan todos. Un lote con dos tramos es un solo lote. El área se infiere con toneladas ÷ TCH en dos casos: la hoja repite la misma área en
+dos tramos, o el área del plan contradice a sus propias toneladas y TCH. Se marca «* Inferida», el lote queda «Área por revisar» y no es un dato oficial.
+Entra en la meta solo si el lote no tiene diciembre, y Programa dice cuántas hectáreas de la meta son inferidas. Las toneladas nunca cambian.
+La persona confirma, corrige con un motivo o vuelve a dejarla por revisar: es una decisión aparte, con historial y equipo, que viaja en el paquete. El
+archivo no se toca. Si un archivo nuevo trae otras toneladas para ese tramo, la revisión anterior no se arrastra y se pide de nuevo. Las sumas usan los valores completos: redondear cada tramo antes de sumar puede dar 0.01 ha de más.
 
 **División de un lote.** Se reconoce solo si el lote nuevo no está en el Maestro y las dos áreas de diciembre suman la original (±0.05 ha).
 Si el lote original no tiene diciembre válido, la meta conserva las toneladas del plan y no suma el lote nuevo: el terreno no se cuenta dos veces.
@@ -48,7 +51,9 @@ original, el resultado es **conjunto y pendiente de conciliar**: no se reparten 
 deshacer.
 
 **Boleto, carga y jaula.** Boleto es un número de guía. Carga es la misma jaula con la misma hora de entrada, aunque tenga dos boletos. Jaula es un
-código JC distinto; los demás equipos se cuentan aparte. Las toneladas por boleto se muestran siempre. Las toneladas por carga, solo si todos los
+código JC distinto; los demás equipos se cuentan aparte. Las toneladas por boleto se muestran siempre. **Agrupar por jaula y hora es una inferencia, no un viaje confirmado**: el
+reporte no trae número de viaje. Por eso se rotulan «Cargas estimadas» y «Toneladas por carga (estimado)». Boletos y toneladas salen del reporte y se
+pueden verificar guía por guía. Las toneladas por carga, solo si todos los
 boletos tienen jaula y hora y ninguna carga se comparte con un lote de fuera de la vista (lote o bloque).
 
 **Estado.** Lo cuenta desde la **fecha de corte confirmada** del reporte, no desde hoy:
@@ -88,7 +93,9 @@ deshecha se puede volver a usar. La tabla dinámica se contrasta con sus valores
 - Solo se agregan registros: archivos, cargas y decisiones. Deshacer también es un registro.
 - **Entre equipos:** «Enviar al otro equipo» genera un archivo `.txt` con todo. En el otro equipo se elige, se revisa y se une. Unir nunca borra ni
   duplica, y da lo mismo en qué orden se haga. Si los dos equipos decidieron distinto, vale la decisión más reciente y se avisa.
-- El paquete verifica su integridad y la forma de cada registro; si algo no calza, se rechaza entero. Antes de entregarlo, la app comprueba que lo puede volver a leer. **No va cifrado**.
+- El paquete verifica su integridad y la forma de cada registro; si algo no calza, se rechaza entero. Antes de entregarlo, la app comprueba que lo puede volver a leer. **No va cifrado**: quien
+  tenga el archivo puede leer fincas, lotes, guías, toneladas y decisiones. No lleva contraseñas ni da acceso a la app. Perderlo no borra nada: se genera
+  otro. Conviene enviarlo solo a uno mismo y borrarlo después de unir. Opciones para protegerlo: `docs/COSECHA_SINCRONIZACION_PROPUESTA.md` § 6.
 - El navegador puede borrar datos si al equipo le falta espacio o si se limpian los datos del sitio. Por eso la app avisa cuántos cambios faltan
   respaldar.
 
@@ -98,9 +105,9 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 64 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 47 |
-| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 14 + 14 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 70 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría | 51 |
+| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF | 16 + 16 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
 Los totales de la batería completa están en la PR.
@@ -110,12 +117,36 @@ Chromium emulado.
 
 ## 5. Riesgos y límites
 
-- Los PDF e imágenes del Maestro **siguen usando el dato publicado de octubre**. La ficha lo dice. Los informes son la fase 3, sin autorizar.
-- Las tablas internas del Maestro (detalle por suerte, zonas, análisis) también siguen con el dato publicado.
+- Pantallas e informes del Maestro **siguen con la estimación publicada de octubre**: ver § 6.
+- El Estimador TCH usa su propia estimación, con fecha efectiva del 17-Jul-2026. Su ficha muestra la fecha; **su imagen y su comparación dicen
+  «Estimado oficial zafra 26/27» sin fecha**. No se corrigió: `tools/check-context-hotfix.mjs`, del Release Gate, exige que `modules/tch/js` no cambie.
+  Hace falta autorización para actualizar ese control junto con el módulo.
 - Un lote nuevo por división no está en el buscador del Maestro: se abre desde la lista de la finca o desde Cosecha.
 - Si cambia el formato de los Excel, la app dice qué no reconoce y no guarda nada.
 
-## 6. Reversión
+## 6. Qué usa octubre y cómo se dice
 
-`node tools/preparar-reversion.mjs d170e2d CARPETA 1.16.1 1.22.1`. Se publica con un número mayor. La base `casur-cosecha` queda intacta en el
+| Dónde | Qué estimación usa | Cómo lo indica |
+|---|---|---|
+| Ficha del lote y de la finca en el Maestro; todo Cosecha | Diciembre si el equipo lo tiene; si no, la última con su mes | Rótulo de mes en cada dato |
+| Maestro: Resumen, Cronológico general, sus tablas y ranking, Zonas, Selección múltiple | Octubre | Franja «Estimación Z26/27: octubre · 12-Oct-2026» |
+| PDF y PNG: Cronológico de finca, de suerte y múltiple; Zona cronológico | Octubre | La misma línea en el encabezado de **cada página** |
+| Informes y ficha de Visitas | Octubre | Fecha junto al TCH estimado |
+| Históricos | No usan estimados | No llevan la línea |
+
+El mes sale de la fecha de los datos cargados, no está escrito a mano. Si este equipo ya tiene diciembre en Cosecha, la franja avisa que esas cifras no lo
+incluyen, y la app lo pregunta antes de generar el informe. Cancelar no genera nada.
+
+**Alcance para llevar diciembre a los informes (fase 3, sin autorizar):**
+
+1. Una sola fuente para todos los informes: área, TCH y toneladas de diciembre del mismo registro, nunca el TCH de un mes con el área de otro.
+2. Columna de mes por lote y subtotales por mes, porque una finca puede mezclar diciembre y octubre.
+3. Resolver qué se hace con lo que hoy depende de octubre: ranking, plan mensual, zonas, escenario optimista y comparación con el histórico.
+4. Tramos, área inferida, aptitud pendiente y lotes divididos, con la misma regla que Programa.
+5. Decidir si el informe con datos privados puede salir de un equipo que no es el del propietario.
+6. Pruebas: cada total del informe igual al de Cosecha, y el informe de octubre sin cambios cuando no hay diciembre.
+
+## 7. Reversión
+
+`node tools/preparar-reversion.mjs d170e2d CARPETA 1.16.1 1.22.2`. Se publica con un número mayor. La base `casur-cosecha` queda intacta en el
 equipo y vuelve a verse cuando el módulo regrese. Comprobado con datos sintéticos.

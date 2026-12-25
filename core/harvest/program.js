@@ -13,7 +13,7 @@ export const norm = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036
 /* ---------- Decisiones: registro que solo crece; vale la más reciente por tipo y destino ---------- */
 export const newer = (a, b) => a.at === b.at ? a.id > b.id : a.at > b.at;
 /** Decisiones que valen para una sola zafra: el lote se cosecha de nuevo en la siguiente. */
-export const SEASONAL = new Set(['estado', 'area', 'aptitud', 'division', 'bloque']);
+export const SEASONAL = new Set(['estado', 'area', 'aptitud', 'division', 'bloque', 'tramo']);
 export function currentDecisions(decisions = [], zafra = null) {
   const map = new Map();
   for (const d of decisions) { if (zafra && d.zafra && d.zafra !== zafra && SEASONAL.has(d.type)) continue; const k = d.type + '|' + d.target, old = map.get(k); if (!old || newer(d, old)) map.set(k, d); }
@@ -21,7 +21,7 @@ export function currentDecisions(decisions = [], zafra = null) {
 }
 /** Un lote guardado solo por su código («?|código») pasa a su identidad de hacienda y lote cuando el Maestro o diciembre lo traen. */
 function renamed(d, canon) {
-  if (['estado', 'area', 'aptitud', 'division'].includes(d.type)) { const target = canon(d.target); return target === d.target ? d : {...d, target}; }
+  if (['estado', 'area', 'aptitud', 'division', 'tramo'].includes(d.type)) { const target = canon(d.target); return target === d.target ? d : {...d, target}; }
   if (d.type === 'alias' && d.value && d.value !== '@externo') { const value = canon(d.value); return value === d.value ? d : {...d, value}; }
   if (d.type === 'bloque' && Array.isArray(d.value?.lots)) return {...d, value: {...d.value, lots: [...new Set(d.value.lots.map(canon))]}};
   return d;
@@ -70,6 +70,12 @@ export function deduceStart(rows) {
 export const weekText = w => !w ? 'Sin semana programada' : w.week && (w.midpoint || !w.day) ? 'Semana ' + w.week : w.week ? `Semana ${w.week} · ${date(w.day)}` : date(w.day);
 export const weekRange = w => w?.from ? `${date(w.from)} al ${date(w.to)}` : '';
 
+/* ---------- Tramos ---------- */
+/** ¿El renglón se contradice? Área × TCH tiene que dar sus toneladas; se tolera el redondeo del archivo (área a 2 decimales y TCH entero). */
+export const contradicts = e => !!e && e.area > 0 && e.tch > 0 && isNum(e.tons) && Math.abs(e.area * e.tch - e.tons) > 1 + e.area * 0.5 + e.tch * 0.005;
+/** Identidad de un tramo dentro de su lote: semana y toneladas del archivo. Si un archivo nuevo las cambia, el área se vuelve a revisar. */
+const nameTramos = l => { const seen = new Map(); for (const t of l.tramos) { const k = `${t.week?.week ?? ''}-${(t.tons || 0).toFixed(2)}`, n = seen.get(k) || 0; seen.set(k, n + 1); t.id = `${l.id}#${k}${n ? '-' + (n + 1) : ''}`; } };
+
 /* ---------- Lotes ---------- */
 /**
  * @param sources archivos cargados en este equipo; @param decisions decisiones;
@@ -112,15 +118,19 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
     l.montelimar = {area: r.area, tons: r.tons, day: r.day}; if (!l.week) l.week = weekInfo(null, r.day, start);
   }
   // Tramos: el archivo del plan conserva uno solo; los demás existen únicamente en la programación logística.
-  for (const l of lots.values()) if (l.tramos.length > 1) {
+  for (const l of lots.values()) {
+    if (l.plan && !l.plan.repeated && contradicts(l.plan)) l.plan.conflict = true;
+    // Un solo tramo con el renglón del plan contradictorio: se revisa igual que los demás.
+    if (l.tramos.length < 2) l.tramos = l.plan?.conflict ? [{area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons, week: l.plan.week, front: l.plan.front, sequence: l.plan.sequence, classification: null}] : [];
     let used = false;
     for (const t of l.tramos) {
       t.inPlan = !used && !!l.plan && Math.abs((t.tons || 0) - (l.plan.tons || 0)) < 0.6; used ||= t.inPlan;
-      // La hoja repite la misma área en los dos tramos. Si no concuerda con sus toneladas, el área se calcula (t ÷ TCH) y se avisa.
-      t.areaInFile = t.area; if (t.tch > 0 && isNum(t.tons) && (!isNum(t.area) || Math.abs(t.area * t.tch - t.tons) > 1)) { t.area = t.tons / t.tch; t.areaDerived = true; }
+      // La hoja repite la misma área en los dos tramos. Si no concuerda con sus toneladas, el área se infiere (t ÷ TCH) y queda por revisar.
+      t.areaInFile = t.area; if (t.tch > 0 && isNum(t.tons) && (!isNum(t.area) || Math.abs(t.area * t.tch - t.tons) > 1)) { t.area = t.tons / t.tch; t.areaDerived = true; t.areaInferred = t.area; }
     }
-  } else l.tramos = [];
-  const canon = id => { if (lots.has(id)) return id; const [f, s = ''] = String(id).split('|'), known = f === '?' ? byCode.get(s) : '?|' + f + s; return known && lots.has(known) ? known : id; };
+    nameTramos(l);
+  }
+  const canon = id => { if (lots.has(id)) return id; if (String(id).includes('#')) { const [lot, ...key] = String(id).split('#'); return [canon(lot), ...key].join('#'); } const [f, s = ''] = String(id).split('|'), known = f === '?' ? byCode.get(s) : '?|' + f + s; return known && lots.has(known) ? known : id; };
   const map = currentDecisions(decisions.map(d => renamed(d, canon)), zafra);
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo);
@@ -150,7 +160,11 @@ function finishLot(l, map, parts, aforo) {
   if (l.current && !l.current.isDecember && l.splitTo.length && isNum(l.dic?.area)) l.current = {...l.current, area: l.dic.area, tons: l.dic.area * l.current.tch, areaAfterSplit: true};
   if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
   l.category = l.plan ? l.plan.category : l.montelimar ? 'Montelimar' : 'Sin programar';
-  l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), lots: l.tramos.filter(t => !t.inPlan).length} : null;
+  // La decisión sobre un tramo reemplaza solo el área calculada: el archivo, sus toneladas y el valor inferido se conservan.
+  for (const t of l.tramos) { const d = decided(map, 'tramo', t.id); t.areaDecision = d; if (d && t.areaDerived) { t.area = d.value; t.areaDerived = false; } }
+  l.inferred = l.tramos.filter(t => t.areaDerived); l.reviewed = l.tramos.filter(t => t.areaInferred && t.areaDecision); l.dicConflict = contradicts(l.dic);
+  l.tramoArea = l.tramos.length ? sum(l.tramos, t => t.area) : null; l.matchesMaestro = l.tramoArea !== null && isNum(l.maestroArea) ? Math.abs(l.tramoArea - l.maestroArea) <= 0.02 : null;
+  l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), tramos: l.tramos.filter(t => !t.inPlan).length, conflict: l.plan.conflict ? (l.tramos.find(t => t.inPlan)?.area ?? l.plan.area) - l.plan.area : 0} : null;
   // Aptitud: un lote planificado que diciembre no clasifica para molienda queda a la espera de la decisión.
   const doubt = !!l.plan && !!l.classification && !milling(l.classification), d = decided(map, 'aptitud', l.id);
   l.aptitude = !doubt && !d ? 'apta' : d?.value === 'incluir' ? 'incluida' : d?.value === 'excluir' ? 'excluida' : doubt ? 'pendiente' : 'apta';
@@ -161,28 +175,34 @@ function finishLot(l, map, parts, aforo) {
 function target(l) {
   if (!l.plan || l.aptitude === 'pendiente' || l.aptitude === 'excluida') return null;
   if (usable(l.dicState)) { const e = withTons(l.dic); return {area: e.area ?? l.plan.area, tch: e.tch, tons: e.tons, basis: 'dic'}; }
-  return {area: (l.plan.area || 0) + (l.extra?.area || 0), tch: l.plan.tch, tons: (l.plan.tons || 0) + (l.extra?.tons || 0), basis: 'plan'};
+  const area = (l.plan.area || 0) + (l.extra?.area || 0), tons = (l.plan.tons || 0) + (l.extra?.tons || 0);
+  return {area, tch: l.extra && area > 0 ? tons / area : l.plan.tch, tons, basis: 'plan'};
 }
 
-/** Diferencia entre plan original y meta revisada, paso a paso: cada renglón es verificable y la suma cierra. */
+/** Diferencia entre plan original y meta revisada, paso a paso: cada renglón es verificable y la suma cierra.
+    «lots» son los lotes que toca el renglón; «dLots» y «dTramos», cuántos lotes y tramos suma o resta. Un tramo más no es un lote más. */
 export function totals(list) {
-  const plan = list.filter(l => l.plan), group = (key, label, items, area, tons) => ({key, label, lots: items.length, area, tons, ids: items.map(l => l.id)});
+  const plan = list.filter(l => l.plan), group = (key, label, items, area, tons, dLots = 0, dTramos = 0) => ({key, label, lots: items.length, dLots, dTramos, area, tons, ids: items.map(l => l.id)});
   const A = l => l.plan.area || 0, T = l => l.plan.tons || 0, pend = plan.filter(l => l.aptitude === 'pendiente'), out = plan.filter(l => l.aptitude === 'excluida'), apt = plan.filter(l => l.target);
-  const tr = apt.filter(l => l.extra), adj = apt.filter(l => l.target.basis === 'dic');
+  const rowsOf = l => l.plan.repeated || 1, tr = apt.filter(l => l.extra?.tramos), bad = apt.filter(l => l.extra?.conflict), adj = apt.filter(l => l.target.basis === 'dic');
   // Si el lote original conserva las toneladas del plan, esas ya cubren toda el área anterior: el lote nuevo no se suma otra vez.
   const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState));
-  const xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
+  const xc = l => l.extra?.conflict || 0, xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
-    group('plan', 'Plan original', plan, sum(plan, A), sum(plan, T)),
-    group('pendiente', 'Planificados, aptitud pendiente de confirmar', pend, -sum(pend, A), -sum(pend, T)),
-    group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T)),
-    group('tramos', 'Tramos que el archivo del plan no incluye', tr, sum(tr, xa), sum(tr, xt)),
+    group('plan', 'Plan original', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
+    group('pendiente', 'Planificados, aptitud pendiente de confirmar', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
+    group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
+    group('tramos', 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
+    group('contradiccion', 'Área del plan que no concuerda con sus toneladas', bad, sum(bad, xc), 0),
     group('dic', 'Ajuste por la estimación de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),
-    group('division', 'Lotes nuevos por división', split, sum(split, l => l.dic.area), sum(split, l => withTons(l.dic).tons)),
+    group('division', 'Lotes nuevos por división', split, sum(split, l => l.dic.area), sum(split, l => withTons(l.dic).tons), split.length, split.length),
   ];
   for (const l of split) l.inTarget = true;
   const total = {area: sum(steps, s => s.area), tons: sum(steps, s => s.tons)}, inTarget = [...apt, ...split];
-  return {steps, plan: {lots: plan.length, area: steps[0].area, tons: steps[0].tons}, target: {lots: inTarget.length, ...total, withDecember: inTarget.filter(l => usable(l.dicState)).length},
+  // El área inferida entra en la meta solo si el lote no tiene diciembre; se informa aparte, nunca como dato confirmado.
+  const inferred = plan.filter(l => l.inferred.length), counted = inferred.filter(l => l.target?.basis === 'plan'), inf = list => ({lots: list.length, tramos: sum(list, l => l.inferred.length), area: sum(list, l => sum(l.inferred, t => t.area))});
+  return {steps, plan: {lots: plan.length, area: steps[0].area, tons: steps[0].tons}, target: {lots: inTarget.length, tramos: sum(steps, s => s.dTramos), ...total, inferred: inf(counted), withDecember: inTarget.filter(l => usable(l.dicState)).length},
+    review: {...inf(inferred), ids: list.filter(l => l.inferred.length || (l.plan && l.dicConflict)).map(l => l.id)}, reviewed: list.filter(l => l.reviewed.length).map(l => l.id),
     pending: {lots: pend.length, area: sum(pend, A), tons: sum(pend, T), ids: pend.map(l => l.id)}, montelimar: (m => ({lots: m.length, area: sum(m, l => l.montelimar.area), tons: sum(m, l => l.montelimar.tons)}))(list.filter(l => l.montelimar)),
     splitPending: fresh.filter(l => !usable(l.dicState)).map(l => l.id),
     unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido').map(l => l.id)};

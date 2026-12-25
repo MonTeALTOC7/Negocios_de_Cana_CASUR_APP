@@ -11,7 +11,8 @@ Actualizado: 25-Dic-2026.
 ## 1. Estado actual
 
 **Publicado: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)** (PR #100, `main` `d170e2d`, 25-Dic-2026): `docs/VISITAS_UX06_1_22.md`.
-**En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0**, sin publicar: `docs/COSECHA_1_0.md`. Visitas no cambia. Requiere autorización.
+**En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1**, sin publicar: `docs/COSECHA_1_0.md`. En Visitas solo
+cambia el rótulo del TCH estimado, que ahora lleva su fecha. Requiere autorización.
 
 Entre 1.14.0 y 1.15.0, `main` recibió solo documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
 (`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
@@ -213,8 +214,9 @@ bash tools/release-gate-local.sh origin/main
 | Pendiente | Qué falta | Autorización |
 |---|---|---|
 | **Publicar 1.16.0 (Cosecha)** | Autorización de la PR y su commit | Sí |
-| Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`; falta medir el espacio libre del proyecto | Sí, en cada paso |
-| Informes de cosecha (fase 3) | No desarrollados. Los informes del Maestro siguen con el dato publicado de octubre | Sí |
+| Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB. Falta autorizar la migración | Sí, en cada paso |
+| Informes de cosecha (fase 3) | No desarrollados. Los informes siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
+| Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
 | De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |
 | Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
@@ -257,6 +259,7 @@ sistema vacío no está automatizada. Las pruebas no salen a internet: no compru
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
+| 1.22.1 (sin publicar) | Fecha del TCH estimado en informes y mapa. App 1.16.0, PR #101 | `docs/COSECHA_1_0.md` § 6 |
 | 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0, PR #100, `main` `d170e2d` | `docs/VISITAS_UX06_1_22.md` |
 | 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
 | 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |

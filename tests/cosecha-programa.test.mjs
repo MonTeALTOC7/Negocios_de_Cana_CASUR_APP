@@ -103,3 +103,27 @@ test('el aforo de otra zafra no se usa como estimación de esta', () => {
   const later = maestro.map(r => ({...r, estimate: {...r.estimate, season: '27/28'}})), plan = [src('plan', F.plan())], get = (m, a = aforo) => buildProgram({sources: plan, maestro: m, aforo: a, zafra: '26/27'}).lots.get('803|05').current;
   assert.equal(get(maestro).tch, 70); assert.equal(get(later), null); assert.equal(get(maestro.map(r => ({...r, estimate: {...r.estimate, season: null}})), {date: '2027-10-25', season: '27/28'}), null);
 });
+
+test('un tramo más no es un lote más: lotes y tramos cierran por separado', () => {
+  const T = build().totals, by = Object.fromEntries(T.steps.map(s => [s.key, [s.dLots, s.dTramos]]));
+  assert.deepEqual([by.plan, by.pendiente, by.tramos, by.division], [[10, 10], [-2, -2], [0, 1], [1, 1]]); assert.equal(T.steps.reduce((n, s) => n + s.dLots, 0), T.target.lots); assert.equal(T.target.lots, 9); assert.equal(T.target.tramos, 10);
+});
+test('el área inferida se informa aparte; confirmar o corregir no toca el archivo ni las toneladas', () => {
+  const files = both(), was = JSON.stringify(files), p = build([], files), l = p.lots.get('802|01'), q = l.tramos[1]; assert.deepEqual(p.totals.review.ids, ['802|01']); assert.equal(q.areaDerived, true); near(q.areaInferred, 2.455);
+  assert.deepEqual([p.totals.target.inferred.lots, l.target.basis], [0, 'dic'], 'con diciembre la meta no usa el área inferida');
+  const yes = build([dec('tramo', q.id, q.area)], files), fix = build([dec('tramo', q.id, 2.6), ], files), back = build([dec('tramo', q.id, 2.6), dec('tramo', q.id, null, '2026-12-25T13:00:00Z')], files);
+  assert.deepEqual([yes.totals.review.ids, yes.totals.reviewed], [[], ['802|01']]); const t = fix.lots.get('802|01').tramos[1]; assert.deepEqual([t.area, t.areaDerived, t.tons], [2.6, false, 147.3]); near(t.areaInferred, 2.455); near(t.areaInFile, 9.91499999998); assert.equal(back.lots.get('802|01').tramos[1].areaDerived, true);
+  for (const x of [yes, fix, back]) { near(x.totals.target.tons, p.totals.target.tons); assert.equal(x.totals.plan.area, p.totals.plan.area); } assert.equal(JSON.stringify(files), was);
+});
+const broken = () => { const g = F.plan(), row = g[0].rows.find(r => r[4] === '80305'); row[9] = 2.9; const o = F.operativo(); for (const r of o[2].rows) if (r[0] === 80305) r[4] = 2.9; return [src('op', o), src('plan', g)]; };
+test('un renglón del plan que se contradice queda por revisar y su área inferida se cuenta aparte', () => {
+  const p = build([], broken()), l = p.lots.get('803|05'), T = p.totals, step = T.steps.find(s => s.key === 'contradiccion'); assert.equal(l.plan.conflict, true); assert.equal(l.plan.area, 2.9, 'el plan original no cambia'); assert.equal(l.tramos.length, 1); near(l.tramos[0].area, 9); assert.equal(l.matchesMaestro, true);
+  assert.deepEqual([step.lots, step.dLots, step.dTramos, step.tons], [1, 0, 0, 0]); near(step.area, 6.1); assert.deepEqual([T.target.inferred.lots, T.target.inferred.tramos], [1, 1]); near(T.target.inferred.area, 9); near(T.steps.reduce((n, s) => n + s.area, 0), T.target.area); near(l.target.tons, 720);
+  const d = build([dec('tramo', l.tramos[0].id, 8)], broken()); assert.equal(d.totals.target.inferred.lots, 0); near(d.lots.get('803|05').target.area, 8); near(d.lots.get('803|05').target.tch, 90); near(d.totals.target.tons, T.target.tons);
+  assert.equal(build().lots.get('803|05').plan.conflict, undefined); assert.equal([...build().lots.values()].filter(x => x.plan?.conflict).length, 0, 'el redondeo del archivo no es una contradicción');
+});
+test('si un archivo nuevo cambia las toneladas del tramo, lo confirmado no se arrastra: se revisa otra vez', () => {
+  const id = build([], broken()).lots.get('803|05').tramos[0].id, next = broken(); for (const r of next[1].parts.plan) if (r.code === '80305') r.tons = 800; for (const r of next[0].parts.logistica) if (String(r.code) === '80305') r.tons = 800; next[1].id = 'plan-2';
+  assert.deepEqual(build([dec('tramo', id, 9)], next).totals.review.ids.includes('803|05'), true);
+});
+test('09A: se deduce de las áreas y nunca lleva geometría', () => { const l = build().lots.get('801|09A'); assert.equal(l.splitFrom, '801|09'); assert.equal(l.inMaestro, false); assert.doesNotMatch(JSON.stringify(l), /geometry|coordinates|polygon|bbox/i); });

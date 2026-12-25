@@ -262,7 +262,7 @@ export async function viewMap(params) {
       ${ev}
       <div class="vc-map-actions"><a class="vc-btn vc-btn--primary" href="#/registrar?accion=hallazgo&${placeQuery(r.identity.farmCode, r.key)}" data-reg="hallazgo">${icon('hallazgo')}Hallazgo</a><label class="vc-btn" data-capture data-reg-ev>${icon('camera')}Evidencia<input type="file" accept="image/*" capture="environment" data-evidence hidden></label>
         <a class="vc-btn" href="#/nueva?finca=${esc(r.identity.farmCode)}&suerte=${encodeURIComponent(r.key)}">${icon('calendar')}Visita</a><a class="vc-btn" href="#/suerte/${encodeURIComponent(r.key)}">${icon('clipboard')}Ficha</a><a class="vc-btn" href="#/productor/${esc(r.identity.farmCode)}">${icon('folder')}Expediente</a></div>
-      <details class="vc-mapcard__agro" ${wide ? 'open' : ''}><summary>Datos agronómicos · Maestro vigente${icon('chevron')}</summary>${agroHtml(r, now, {compact: true})}</details>`;
+      <details class="vc-mapcard__agro" ${wide ? 'open' : ''}><summary>Datos agronómicos · Maestro vigente${reader.version().aforoDate ? ` · aforo ${esc(fdate(reader.version().aforoDate))}` : ''}${icon('chevron')}</summary>${agroHtml(r, now, {compact: true})}</details>`;
     if (fit && (!mapObj.getBounds().pad(-0.1).contains(L.latLngBounds(f.bbox ? [[f.bbox[1], f.bbox[0]], [f.bbox[3], f.bbox[2]]] : [])) || !wide)) fitTo([f], {animate: false});
   }
   // Búsqueda: haciendas y suertes (nombre, código de hacienda, código completo de suerte, «nombre + suerte»).

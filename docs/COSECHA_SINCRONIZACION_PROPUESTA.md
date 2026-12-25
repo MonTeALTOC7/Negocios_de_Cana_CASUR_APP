@@ -45,7 +45,8 @@ Una sola tabla nueva, en un esquema propio (`cosecha`), separada de Riego, Inven
 | Costo adicional | US$0 | — |
 
 Los límites se consultaron el 25-Dic-2026 en la [documentación de Supabase](https://supabase.com/docs/guides/platform/billing-on-supabase).
-**Falta medir el espacio libre real del proyecto.** Es una consulta de solo lectura que necesita autorización.
+**Medido el 25-Dic-2026** con una consulta de solo lectura autorizada, sin leer registros: el proyecto ocupa 26 MB (41 MB con las bases internas).
+Quedan unos 460 MB del límite gratuito de 500 MB. No se comprobó qué plan tiene contratado el proyecto.
 
 Un proyecto gratuito se pausa tras una semana sin uso. Con Visitas y Riego activos es poco probable; si pasara, la app sigue con los datos del
 equipo. R2 no hace falta: no hay archivos grandes.
@@ -59,9 +60,20 @@ equipo. R2 no hace falta: no hay archivos grandes.
 | C. Archivo cifrado en Drive | No toca Supabase | Permisos de Google, más pasos y más fallas posibles en el teléfono |
 | D. Seguir solo con el paquete | Ya funciona | Hay que acordarse de enviarlo |
 
+**Proteger el paquete.** Hoy no va cifrado. Ninguna de estas opciones está implementada:
+
+| Opción | Protege si el archivo se comparte por error | Costo para la persona |
+|---|---|---|
+| **1. Clave escrita al enviar y al recibir (recomendada)**: AES-256 en el navegador, sin servicios nuevos | Sí, si la clave es larga y no va en el mismo mensaje | Escribir una clave en los dos equipos. Si se pierde, se genera otro paquete |
+| 2. Clave guardada en los dos equipos al vincularlos una vez | Sí | Vincular una vez; repetirlo si se borran los datos del navegador |
+| 3. Carpeta privada de Drive en vez de un chat | Solo mientras la carpeta siga privada | Ninguno nuevo |
+| 4. Borrar el archivo después de unir | Reduce el tiempo de exposición | Acordarse |
+
+El respaldo que se guarda por mucho tiempo necesita una regla aparte: con clave perdida no se recupera. Por eso el cifrado debería ser opcional ahí.
+
 ## 7. Pasos, cada uno con su autorización
 
-1. Consulta de solo lectura: espacio usado y límites del proyecto.
+1. Consulta de solo lectura: espacio usado. **Hecha el 25-Dic-2026.**
 2. PR con la migración y las pruebas de permisos en un PostgreSQL local. Sin aplicarla.
 3. Aplicar la migración: solo crea el esquema `cosecha`. No altera tablas existentes. Se deshace dejando de usarla.
 4. PR de la aplicación con la sincronización **apagada**, para activarla por equipo.

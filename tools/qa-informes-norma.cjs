@@ -10,6 +10,8 @@ const FORBIDDEN = [/\((AD|AE|AF|AG|BE|BF|P)\)/, /\b(AD|AE|AF|AG|BE|BF)\/(AD|AE|A
 const editorial = (T, name) => { for (const re of FORBIDDEN) assert.doesNotMatch(T, re, name + ' contiene ' + re);
   // Encabezado uniforme aprobado: «Negocios de Caña · CASUR» y «Consulta: DD-MMM-AAAA · hora» en la cabecera de la página 1.
   const top = T.split('\n').slice(0, 4).join('\n'); assert.match(top, /Negocios de Caña · CASUR/, name + ' marca en el encabezado'); assert.match(top, /Consulta: \d{2}-[A-Z][a-z]{2}-\d{4} · \d{2}:\d{2}/, name + ' consulta en el encabezado');
+  // Todo informe con estimados dice en cada página de qué mes y fecha es la estimación; los demás no llevan la línea.
+  const period = /Estimación Z\d{2}\/\d{2}: [a-z]+ · \d{2}-[A-Z][a-z]{2}-\d{4}/; if (/estimad|estim\./i.test(T)) T.split('\f').filter(x => x.trim()).forEach((pg, i) => assert.match(pg.trim().split('\n').slice(0, 5).join('\n'), period, name + ' estimación en el encabezado p.' + (i + 1))); else assert.doesNotMatch(T, period, name + ' no usa estimados');
   const foot = T.split('\f').filter(x => x.trim()).map(pg => pg.trim().split('\n').slice(-1)[0].trim()); foot.forEach((l, i) => assert.match(l, new RegExp('^Negocios de Caña · CASUR\\s+Página ' + (i + 1) + ' de ' + foot.length + '$'), name + ' pie p.' + (i + 1) + ': ' + l)); };
 
 module.exports = {FORBIDDEN, editorial};

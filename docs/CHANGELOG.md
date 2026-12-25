@@ -2,15 +2,18 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0
+## App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1
 
 - **Cosecha 1.0.0 (nuevo): seguimiento de la zafra.** Ver `docs/COSECHA_1_0.md`.
   - Plan original, meta revisada y toneladas de báscula por lote, bloque y semana. Área cosechada y TCH real.
   - Carga de Excel con revisión previa, sin duplicar boletos, con fecha de corte confirmada.
+  - Área de tramo inferida siempre marcada; se confirma o corrige sin tocar el archivo.
   - Datos privados en el equipo, respaldo y paso entre computadora y teléfono con un archivo.
 - **Maestro V1.9.0 (MINOR):** la ficha muestra primero la estimación vigente de diciembre y la semana programada si el equipo las tiene cargadas.
-  Octubre queda como antecedente. Sin esos datos no cambia nada; los informes tampoco cambian.
-- Sin cambios en Visitas, `casur-visitas` (sigue en v5), Supabase, Worker ni R2.
+  Octubre queda como antecedente. Los informes no usan diciembre: las pantallas, los PDF y las
+  imágenes con estimados dicen ahora de qué mes y fecha son, y la app avisa antes de generarlos si el equipo tiene diciembre.
+- **Visitas 1.22.1 (PATCH):** los informes y la ficha del mapa dicen de qué fecha es el TCH estimado.
+- Sin cambios en `casur-visitas` (sigue en v5), Supabase, Worker ni R2.
 
 ## App Maestra 1.15.0 · Visitas de Campo 1.22.0
 

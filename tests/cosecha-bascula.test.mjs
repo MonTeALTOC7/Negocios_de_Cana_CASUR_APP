@@ -217,3 +217,10 @@ test('comparación con el plan: todos los tramos, y nunca contra uno solo de dos
   const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09');
   assert.ok(Math.abs(t.planned - 742.2) < 1e-6); assert.ok(Math.abs(t.planShare - 618.5 / 742.2) < 1e-9); assert.deepEqual([d.share, d.planShare, d.divided], [1, null, true]);
 });
+
+test('paquete: la revisión de un tramo viaja, avisa si los equipos decidieron distinto y rechaza un área imposible', async () => {
+  const q = state([]).program.lots.get('802|01').tramos[1], d = dec('tramo', q.id, 2.6, {data: {how: 'corregida', file: q.areaInFile, inferred: q.areaInferred, tch: q.tch, tons: q.tons, why: 'Medición inventada'}}), other = {...d, id: 'zz', value: 2.4, at: '2026-12-27T10:00:00.000Z'};
+  const back = await unpack(await pack({sources, loads: [], decisions: [d]}, {createdAt: 'x', device: 'P'})); assert.deepEqual(back.data.decisions, JSON.parse(JSON.stringify([d])));
+  const m = planMerge({sources: [], loads: [], decisions: [d]}, {sources: [], loads: [], decisions: [other]}, state([]).program.canon); assert.equal(m.conflicts.length, 1); assert.equal(m.conflicts[0].wins, 'theirs');
+  for (const value of [0, -1, 'x', 1e9]) await assert.rejects(unpack(await pack({sources, loads: [], decisions: [{...d, value}]}, {createdAt: 'x', device: 'P'})), /no se reconocen/);
+});

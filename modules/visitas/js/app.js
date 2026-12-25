@@ -23,7 +23,7 @@ import {viewStorage} from './views-storage.js';
 import {initRecordActions} from './views-actions.js';
 import {initTheme, themeHtml} from './theme.js';
 
-export const VISITAS_VERSION = '1.22.0';
+export const VISITAS_VERSION = '1.22.1';
 protectModuleActivity(window); initTheme();
 const state = {routing: false, keepScroll: false};
 

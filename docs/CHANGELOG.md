@@ -2,6 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.15.0 · Visitas de Campo 1.22.0
+
+- **Visitas 1.22.0 (MINOR): el productor al frente y evidencias claras (UX06).** Ver `docs/VISITAS_UX06_1_22.md`.
+  - Visor y etiquetas legibles, cinco estilos con datos a elección y mapa con el contorno real de la suerte. Tema claro y oscuro.
+  - Expediente del productor con indicadores navegables, historial y galería con filtros.
+  - Asunto, categoría y observación por foto; «Ordenar» para varias. «Visita formal» pasa a «Visita de campo».
+  - Control fotográfico: copia de hasta 500 KB y revisión previa. F4 sigue apagada.
+- Sin cambios en IndexedDB (sigue en v5), Supabase, Worker ni R2.
+
 ## App Maestra 1.14.0 · Visitas de Campo 1.21.0
 
 - **Visitas 1.21.0 (MINOR): panel de almacenamiento (UX05 F7).** Ver `docs/VISITAS_UX05_1_21.md`.

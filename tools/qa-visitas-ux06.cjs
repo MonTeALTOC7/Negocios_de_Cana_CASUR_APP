@@ -110,6 +110,11 @@ async function evidencias() {
     const chooser = p.locator('[data-results]').locator('xpath=..'); await chooser.locator('input[data-q]').fill('993'); await p.click('[data-results] [data-farm="993"]:not([data-pre])'); await p.click('[data-lots] [data-lot="993|01"]'); await p.waitForTimeout(900);
     const r = await get(p, 'photos', ids.ordenar); assert.deepEqual([r.producer?.code, r.lotKey, r.location.source, r.location.lat ?? null], ['993', '993|01', 'none', null]);
   });
+  await check('Vincular varias fotos a la vez a un hallazgo y a una visita ya existentes, sin crear registros ni copiar archivos', async () => {
+    const n = await inventory(p), pair = [ids.rapida, ids.cuadrada];
+    for (const field of ['findingId', 'visitId']) { await go('#/evidencias', '[data-sel-start]'); await settle(p); if (await p.locator('[data-reset]').isVisible()) { await p.click('[data-reset]'); await settle(p); } await p.click('[data-sel-start]'); for (const id of pair) await p.locator(`[data-list] .vc-ph:has([data-src-photo="${id}"])`).first().click(); await p.locator('[data-sel-extra]', {hasText: 'Ordenar'}).click(); await p.click(`[data-tidy-link="${field}"]`); const to = await p.locator('[data-pick]').first().getAttribute('data-pick'); await p.locator('[data-pick]').first().click(); await p.waitForTimeout(900); for (const id of pair) assert.equal((await get(p, 'photos', id))[field], to, field); }
+    assert.deepEqual(await inventory(p), n);
+  });
   await check('Al cambiar la foto de visita, deja de apuntar a la observación de la visita anterior', async () => {
     const r = await D.run(p, async (imp, [id, code]) => { const M = await imp('model.js'), s = await imp('store.js'), v = await M.createVisit({farmCode: '993', lotKeys: ['993|01'], notes: 'Otra visita', condition: 'normal'}); await M.linkRecord('photos', id, 'visitId', {store: 'visits', id: v.id}).catch(async () => M.linkMany([{store: 'photos', id}], 'visitId', v.id)); const x = await s.get('photos', id); return [x.visitId === v.id, x.observationId]; }, [ids.vertical]); assert.deepEqual(r, [true, null]);
   });

@@ -44,7 +44,7 @@ export function stateText({finding = null, followup = null} = {}) {
   return [state, due ? `Seguimiento ${dateText(due)}` : ''].filter(Boolean).join(' · ');
 }
 /** Tipo de actividad: la categoría de lo observado o, sin ella, el registro al que pertenece la foto. */
-export const activityText = ({photo, finding = null, followup = null, visit = null}) => finding?.category ? category(finding.category).label : photo.category ? category(photo.category).label : followup ? KIND[followup.kind]?.label || '' : visit ? 'Visita de campo' : '';
+export const activityText = ({photo, finding = null, followup = null, visit = null}) => photo.category || finding?.category ? category(photo.category || finding.category).label : followup ? KIND[followup.kind]?.label || '' : visit ? 'Visita de campo' : '';
 
 /** Recomendaciones vigentes que se pueden comunicar con una foto, un hallazgo, una visita o un seguimiento. Las eliminadas
  *  y las canceladas no se ofrecen. Si hay varias, quien llama pregunta: nunca se unen ni se elige una en silencio. */
@@ -64,7 +64,7 @@ export function recommendationsFor({photo = null, finding = null, visit = null, 
 export function labelValues({photo, visit = null, finding = null, followup = null, record = null, rec = null, author = '', items, coords = ''}) {
   const producer = photo.producer || finding?.producer || followup?.producer || visit?.producer || null, lotKey = photo.lotKey || finding?.lotKey || null, at = photo.takenAt || photo.addedAt;
   record = record || photo.record || finding?.record || null;
-  const id = labelIdentity({producer, record, lotKey}), cat = finding?.category || photo.category || null, code = record?.identity?.farmCode || producer?.code || '', farm = record?.farm?.name || '', name = producer?.name || farm;
+  const id = labelIdentity({producer, record, lotKey}), cat = photo.category || finding?.category || null, code = record?.identity?.farmCode || producer?.code || '', farm = record?.farm?.name || '', name = producer?.name || farm;
   const lot = record?.identity?.lot ?? (lotKey ? String(lotKey).split('|')[1] : null), both = farm && id.producer;   // la hacienda se nombra aparte solo si no se llama igual que el productor
   const where = lot ? `Suerte ${lot}` : followup?.kind === 'atencion' ? '' : 'Finca completa', when = dateText(at, true).split(' · ');
   const all = {

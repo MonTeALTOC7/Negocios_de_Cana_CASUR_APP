@@ -135,6 +135,8 @@ export const selectButton = '<button class="vc-btn vc-btn--sm" type="button" dat
 export function bindSelection(el, {list, records = () => [], action, extra = [], kept = null, similar = true}) {
   const chosen = new Map(kept?.chosen || []); let on = !!kept?.on, only = !!kept?.only, alike = new Set();
   const bar = document.createElement('div'); bar.className = 'vc-selbar'; bar.hidden = true; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Selección'); el.append(bar);
+  // El espacio al pie de la lista sale del alto real de la barra: así la última fila nunca queda tapada, tenga los botones que tenga.
+  new ResizeObserver(() => { if (bar.isConnected && !bar.hidden) document.body.style.setProperty('--selbar-h', bar.offsetHeight + 'px'); }).observe(bar);
   const rows = () => $$('a[href]', list()).map(a => ({a, ref: refOf(a)})).filter(x => x.ref), shown = () => rows().filter(x => !x.a.hidden && !x.a.closest('[hidden]'));
   const paint = () => {
     el.classList.toggle('is-selecting', on); document.body.classList.toggle('vc-has-selbar', on); const btn = $('[data-sel-start]', el); if (btn) { btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? 'Listo' : 'Seleccionar'; }

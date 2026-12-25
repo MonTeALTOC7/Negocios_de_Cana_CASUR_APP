@@ -149,7 +149,7 @@ test('con cargas mezcladas no hay avance, diferencia ni cierre por lote', () => 
   const b = blockStatus(['801|01', '801|02', '801|09'].map(i => s.rows.get(i))); assert.equal(b.tons, 69); assert.ok(b.share > 0); assert.equal(blockStatus([s.rows.get('801|01')]).share, null, 'falta parte del bloque');
 });
 test('la caña de lotes sin estimación no infla el avance', () => {
-  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '880', '01', 'JC1', 900]], '2026-12-24')]), b = blockStatus(['801|01', '?|88001'].map(i => s.rows.get(i))); assert.equal(b.tons, 963.5); assert.ok(Math.abs(b.share - 0.127) < 1e-9); assert.equal(b.diff, 63.5 - 500); assert.deepEqual(b.noEstimate, {lots: 1, tons: 900});
+  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '880', '01', 'JC1', 900]], '2026-12-24')]), b = blockStatus(['801|01', '?|88001'].map(i => s.rows.get(i))); assert.equal(b.tons, 963.5); assert.ok(Math.abs(b.share - 0.127) < 1e-9); assert.equal(b.diff, 63.5 - 500); assert.deepEqual(b.noEstimate, {lots: 1, tons: 900, estimated: 0});
 });
 test('boletos sin conciliar también limitan a los lotes identificados solo por código', () => {
   const s = state([load('a', [[1, '2026-12-20', '09:00', '880', '01', 'JC1', 30], [2, '2026-12-24', '09:00', '880', '02', 'JC1', 30]], '2026-12-24')]); assert.equal(s.rows.get('?|88001').state, 'revisar');

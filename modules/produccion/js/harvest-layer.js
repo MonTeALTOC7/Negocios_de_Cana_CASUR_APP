@@ -44,7 +44,7 @@ function paint() {
     const html = !kpis ? '' : lot && known(lot) ? lotHtml(lot) : lots.some(known) ? farmHtml(lots) : '', key = `${stamp}|${scope}|${lot?.id || farm}`;
     label(!!html); if (!html) { old?.remove(); return; }
     if (old?.dataset.key === key && old.nextElementSibling === kpis) return;
-    old?.remove(); const box = document.createElement('section'); box.className = 'casur-cosecha no-print export-excluded'; box.dataset.exportExclude = 'true'; box.dataset.key = key; box.dataset.scope = scope;
+    old?.remove(); const box = document.createElement('section'); box.className = 'casur-cosecha no-print export-excluded'; box.dataset.exportExclude = 'true'; box.dataset.masterRuntimeOnly = 'true'; box.dataset.key = key; box.dataset.scope = scope;
     if (lot) { box.toggleAttribute('data-estimate', !!lot.current); box.toggleAttribute('data-week', !!lot.week); }
     box.innerHTML = html; kpis.before(box);
   } finally { painting = false; }

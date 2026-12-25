@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
-import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides} from '../modules/cosecha/js/tickets.js';
+import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides, holds} from '../modules/cosecha/js/tickets.js';
 import {compute, suggest, blockStatus, byDay} from '../modules/cosecha/js/metrics.js';
 import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
 import {currentDecisions, resolveLot} from '../core/harvest/program.js';
@@ -196,4 +196,23 @@ test('al azar: el boleto vigente es el del corte activo más reciente que lo tra
     const dead = new Set(off.map(d => d.target)), want = {}; for (const s of seenIn.filter(s => !dead.has(s.id)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i)) for (const r of s.rows) want[r[0]] = r[6];
     assert.deepEqual(Object.fromEntries([...state(loads, off).tickets.values()].map(t => [t.guide, t.tons])), want, `caso ${k}`);
   }
+});
+test('corregir un reporte conserva los boletos que ya aportaba, aunque otro los haya reemplazado', () => {
+  const a = first(), re = [...F.TICKETS.slice(1), [5001, '2026-12-25', '11:00', '802', '01', 'JCPRU07', 25]], b = load('bb', re, '2026-12-25', {st: state([a]), includeDoubtful: true}), st = state([a, b]); assert.equal(st.tickets.get('5001').tons, 25);
+  assert.deepEqual([...holds(b)].sort(), F.TICKETS.map(t => String(t[0])).sort()); const fixed = load('ccc', F.TICKETS, {date: '2026-12-24', incomplete: true}, {st, keep: holds(a)}), s = state([a, b, fixed], [undo('a')]); assert.equal(s.tickets.get('5001').tons, 25, 'manda el más reciente');
+  const back = state([a, b, fixed], [undo('a'), undo('bb')]); assert.equal(back.tickets.size, 7); assert.equal(back.tickets.get('5001').tons, 30);
+});
+test('avance: un grupo inseparable con un lote sin estimación no entra y se informa', () => {
+  const lots = F.LOTS.map(r => r[2] === '80109A' ? [...r.slice(0, 6), '-', ...r.slice(7)] : r), own = [src('op', F.operativo(lots)), src('plan', F.plan())], l = load('a', [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 480], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24');
+  const s = compute({sources: own, loads: [l], decisions: [], maestro, zafra: Z}), at = i => s.rows.get(i), j = blockStatus([at('801|09'), at('801|09A')]); assert.deepEqual([j.share, j.diff, j.tons, j.noEstimate], [null, null, 480, {lots: 1, tons: 480}]);
+  const more = blockStatus([at('801|09'), at('801|09A'), at('801|01')]); assert.deepEqual([more.share, more.diff], [.5, -250]);
+  const m = compute({sources, loads: [load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 900]], '2026-12-24')], decisions: [dec('bloque', 'b', {name: 'M', lots: ['801|01', '?|88001'], mixed: true})], maestro, zafra: Z}), b = blockStatus(['801|01', '?|88001'].map(i => m.rows.get(i))); assert.equal(b.share, null); assert.equal(b.noEstimate.tons, 900);
+});
+test('avance: Montelimar, no aptos y aptitud pendiente sin ingresos no cuentan como faltante', () => {
+  const l = load('a', [[1, '2026-12-23', '08:00', '803', '02A', 'JC1', 720]], '2026-12-24'), s = state([l]), b = blockStatus(['803|02A', '803|10', '802|02'].map(i => s.rows.get(i))); assert.deepEqual([b.share, b.diff, b.away], [1, 0, {lots: 2, tons: 5 * 80 + 6 * 40}]); assert.equal(b.current.tons, 720 + 400 + 240);
+  const entered = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120]], '2026-12-24')]); assert.equal(blockStatus([entered.rows.get('802|02')]).share, .5, 'si trajo caña, cuenta');
+});
+test('comparación con el plan: todos los tramos, y nunca contra uno solo de dos lotes divididos', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09');
+  assert.ok(Math.abs(t.planned - 742.2) < 1e-6); assert.ok(Math.abs(t.planShare - 618.5 / 742.2) < 1e-9); assert.deepEqual([d.share, d.planShare, d.divided], [1, null, true]);
 });

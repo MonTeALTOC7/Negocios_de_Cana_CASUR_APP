@@ -75,9 +75,11 @@ export function contrastPivot(rows, pivot) {
   const onlyReport = [...sum.keys()].filter(g => !pivot.has(g)), onlyPivot = [...pivot.keys()].filter(g => !sum.has(g));
   return {tickets: pivot.size, tons: total(pivot), reportTons: total(sum), different, onlyReport, onlyPivot, ok: !different.length && !onlyReport.length && !onlyPivot.length};
 }
-/** Registro de carga: lo nuevo y lo modificado, más la constancia de lo que se vio repetido. */
-export function makeLoad({id, review, zafra, fileName, sha256, loadedAt, device, cut, scope, includeDoubtful = false}) {
-  const doubtful = includeDoubtful ? review.dudosos : [], seen = {}, note = (id, guide) => { if (id) (seen[id] ||= []).push(guide); };
+/** ¿Esta carga trae el boleto? Completo o anotado como repetido. */
+export const holds = load => { const set = new Set(load.tickets.map(t => t.guide)); for (const g of Object.values(load.seen || {})) for (const x of unpackGuides(g)) set.add(x); return set; };
+/** Registro de carga: lo nuevo y lo modificado, más la constancia de lo que se vio repetido. `keep`: guías dudosas que este mismo archivo ya aportaba. */
+export function makeLoad({id, review, zafra, fileName, sha256, loadedAt, device, cut, scope, includeDoubtful = false, keep = null}) {
+  const doubtful = review.dudosos.filter(m => includeDoubtful || keep?.has(m.ticket.guide)), seen = {}, note = (id, guide) => { if (id) (seen[id] ||= []).push(guide); };
   for (const t of review.repetidos) note(review.origin.get(t.guide), t.guide);
   return {id, zafra, fileName, sha256, loadedAt, device, cut, scope, first: review.first, last: review.last, farms: scope === 'parcial' ? [...new Set([...review.nuevos, ...review.repetidos, ...review.modificados.map(m => m.ticket), ...doubtful.map(m => m.ticket)].map(t => t.farm + '|' + t.lot))] : null,
     counts: {nuevos: review.nuevos.length, repetidos: review.repetidos.length + review.repetidosEnArchivo, modificados: review.modificados.length + doubtful.length, invalidos: review.invalidos.length, sinConciliar: review.sinConciliar.length, dudosos: review.dudosos.length - doubtful.length, ausentes: review.ausentes.length},

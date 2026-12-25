@@ -1264,5 +1264,6 @@
 /* Capa privada de cosecha (diciembre, plan y semana). Se carga desde acá para no tocar el documento original; sin datos cargados no agrega nada. */
 (() => {
   const at = path => new URL(path, document.currentScript.src).href, css = document.createElement('link'), layer = document.createElement('script');
-  css.rel = 'stylesheet'; css.href = at('../css/harvest-layer.css'); layer.type = 'module'; layer.src = at('harvest-layer.js'); document.head.append(css, layer);
+  css.rel = 'stylesheet'; css.href = at('../css/harvest-layer.css'); layer.type = 'module'; layer.src = at('harvest-layer.js');
+  css.dataset.masterRuntimeOnly = layer.dataset.masterRuntimeOnly = 'true'; document.head.append(css, layer);   // no viajan en el HTML que exporta el Módulo técnico
 })();

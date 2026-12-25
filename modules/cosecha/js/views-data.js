@@ -3,7 +3,7 @@ import {esc, num, signed, date, dateTime, moment, plural, civil} from '../../../
 import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm} from '../../../core/harvest/program.js';
 import {workbookSheets} from '../../../core/imports/workbook-reader.js';
 import {recognize} from './excel.js';
-import {reviewFile, contrastPivot, makeLoad, foldTickets, changes, FIELDS} from './tickets.js';
+import {reviewFile, contrastPivot, makeLoad, foldTickets, changes, holds, FIELDS} from './tickets.js';
 import {pack, unpack, planMerge, joined, sha256} from './package.js';
 import {S, uid, save, decision, markShared, sharing, recompute, calculate, stamp, db} from './state.js';
 import {$, grid, facts, toast, busy, download} from './ui.js';
@@ -34,31 +34,34 @@ export async function openFiles(files) {
 function prepareMerge(x) {
   x.merge = planMerge(S.data, x.pack.data, S.calc.program.canon); let next;
   try { next = calculate(joined(S.data, x.merge.missing)); } catch { throw Error('El paquete tiene datos que la app no puede usar. No se cambió nada.'); }
-  x.merge.lost = [...S.calc.tickets.values()].filter(q => !next.tickets.has(q.guide));
+  x.merge.lost = [...S.calc.tickets.values()].filter(q => !next.tickets.has(q.guide)); x.merge.changed = compare(next.tickets).filter(c => c.old);
+  x.merge.cut = S.calc.cut && !sameCut(S.calc.cut, next.cut) ? [S.calc.cut, next.cut] : null;
 }
 function prepareReport(x) {
   const program = S.calc.program; x.zafra = S.zafra; x.review = reviewFile(x.tickets, {current: S.calc.tickets, zafra: x.zafra, resolve: (f, l) => resolveLot(program, f, l)});
   x.contrast = contrastPivot(x.tickets, x.pivot);
-  x.same = S.calc.active.find(l => l.sha256 === x.sha256) || null;
+  // El mismo archivo pudo cargarse en los dos equipos: se corrigen todas sus cargas y se muestra la que manda.
+  x.copies = S.calc.active.filter(l => l.sha256 === x.sha256); x.same = x.copies.at(-1) || null; x.keep = new Set(x.copies.flatMap(l => [...holds(l)]));
   x.form ??= x.same ? {date: x.same.cut.date, incomplete: !!x.same.cut.incomplete, scope: x.same.scope, doubtful: false} : {date: x.review.lastDay, incomplete: false, scope: x.review.suggestedScope, doubtful: false};
 }
-const loadOf = (x, f, id = uid()) => makeLoad({id, review: x.review, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: stamp(), device: S.device, cut: {date: f.date, incomplete: !!f.incomplete, confirmedAt: new Date().toISOString()}, scope: f.scope, includeDoubtful: !!f.doubtful});
+const loadOf = (x, f, id = uid()) => makeLoad({id, review: x.review, zafra: x.zafra, fileName: x.file, sha256: x.sha256, loadedAt: stamp(), device: S.device, cut: {date: f.date, incomplete: !!f.incomplete, confirmedAt: new Date().toISOString()}, scope: f.scope, includeDoubtful: !!f.doubtful, keep: x.keep});
 /** Si es el mismo archivo, la carga nueva ocupa el lugar de la anterior: así se corrige la fecha de corte sin duplicar. */
-const recordsOf = (x, load) => ({loads: [load], decisions: x.same ? [decision('deshacer', x.same.id, true)] : []});
+const recordsOf = (x, load) => ({loads: [load], decisions: x.copies.map(l => decision('deshacer', l.id, true))});
+const sameCut = (a, b) => a?.date === b?.date && !!a?.incomplete === !!b?.incomplete, cutLabel = c => date(c.date) + (c.incomplete ? ' (día incompleto)' : '');
+const tonsOf = (list, k) => t(list.reduce((n, c) => n + (k === 'old' ? c.old : c.ticket).tons, 0)), swap = list => `dejan de sumar ${tonsOf(list, 'old')} t y pasan a sumar ${tonsOf(list, 'new')} t`;
 /** El mismo archivo se cargó otra vez, por ejemplo para corregir el corte: se ofrece volver a usar solo la última. */
 const replaced = r => [...S.data.loads, ...S.data.sources].some(o => o.id !== r.id && o.sha256 === r.sha256 && (o.loadedAt > r.loadedAt || !isUndone(S.calc.program.decisions, o.id)));
 /** Qué cambiaría de verdad con lo elegido en el formulario: se calcula igual que al guardar. */
-function effect(x, f) {
-  const data = joined(S.data, {sources: [], ...recordsOf(x, loadOf(x, f, 'prueba'))}), next = foldTickets(data.loads, currentDecisions(data.decisions), x.zafra), out = [];
-  for (const [g, t] of next) { const o = S.calc.tickets.get(g); if (!o || changes(o, t).length) out.push({old: o || null, ticket: t}); }
-  return out;
-}
+const compare = next => { const out = []; for (const [g, q] of next) { const o = S.calc.tickets.get(g); if (!o || changes(o, q).length) out.push({old: o || null, ticket: q}); } return out; };
+function effect(x, f) { const data = joined(S.data, {sources: [], ...recordsOf(x, loadOf(x, f, 'prueba'))}); return compare(foldTickets(data.loads, currentDecisions(data.decisions), x.zafra)); }
 const formOf = form => { const f = Object.fromEntries(new FormData(form)); return {date: f.date, incomplete: !!f.incomplete, scope: f.scope, doubtful: !!f.doubtful}; };
 function outcome(x) {
   const f = x.form, r = x.review; if (!f.date) return {blocked: true, html: ''};
-  const all = effect(x, {...f, doubtful: true}), won = all.filter(c => r.dudosos.some(d => d.ticket.guide === c.ticket.guide)), kept = r.dudosos.length - won.length, moved = x.same && (x.same.cut.date !== f.date || !!x.same.cut.incomplete !== f.incomplete || x.same.scope !== f.scope), nothing = !!x.same && !moved && !all.length, older = S.calc.cut && f.date < S.calc.cut.date, add = (l, k) => t(l.reduce((n, c) => n + (k === 'old' ? c.old : c.ticket).tons, 0));
-  return {blocked: !r.valid || nothing, html: `${x.same ? `<p class="co-small"><b>Este mismo archivo ya se cargó el ${moment(x.same.loadedAt)}, con corte al ${date(x.same.cut.date)}.</b> ${moved ? `Se corrige: el corte queda al ${date(f.date)}${f.incomplete ? ', día incompleto' : ''}. No se duplica ningún boleto.` : nothing ? 'No agregaría nada. Si la fecha de corte estaba mal, cambiala arriba y guardá.' : 'Trae boletos que hoy no están en uso: podés guardarlo de nuevo.'}</p>` : older ? `<p class="co-small">Este corte es anterior al que ya tenés (${date(S.calc.cut.date)}). Se agregan los boletos que falten; ninguno más reciente se reemplaza.</p>` : ''}
-  ${won.length ? `<label class="co-check"><input type="checkbox" name="doubtful" data-casur-query${f.doubtful ? ' checked' : ''}><span>Reemplazar ${plural(won.length, 'boleto ya cargado', 'boletos ya cargados')} con otra jaula y otra fecha. Dejan de sumar ${add(won, 'old')} t y pasan a sumar ${add(won, 'new')} t; la versión anterior queda en el historial.</span></label>` : ''}${kept > 0 ? `<p class="co-small">${plural(kept, 'guía repetida con otra jaula y otra fecha no cambia', 'guías repetidas con otra jaula y otra fecha no cambian')}: hay un reporte más reciente que la sostiene.</p>` : ''}`};
+  const all = effect(x, {...f, doubtful: true}), ask = new Set(r.dudosos.map(d => d.ticket.guide).filter(g => !x.keep.has(g))), won = all.filter(c => c.old && ask.has(c.ticket.guide)), kept = ask.size - won.length, moved = x.copies.some(l => !sameCut(l.cut, f) || l.scope !== f.scope), split = x.copies.some(l => !sameCut(l.cut, x.same.cut)),
+    changed = all.filter(c => c.old && !ask.has(c.ticket.guide)), hit = new Set(changed.map(c => c.ticket.guide)), still = r.modificados.filter(m => !hit.has(m.ticket.guide)).length, nothing = !!x.same && !moved && !all.length, older = S.calc.cut && f.date < S.calc.cut.date;
+  return {blocked: !r.valid || nothing, html: `${x.same ? `<p class="co-small"><b>Este mismo archivo ya se cargó el ${moment(x.same.loadedAt)}, con corte al ${cutLabel(x.same.cut)}.</b> ${split ? `También está cargado con otro corte: ${[...new Set(x.copies.filter(l => !sameCut(l.cut, x.same.cut)).map(l => cutLabel(l.cut)))].join(', ')}. Al guardar queda solo el que confirmés acá. ` : ''}${moved ? `Se corrige: el corte queda al ${date(f.date)}${f.incomplete ? ', día incompleto' : ''}. No se duplica ningún boleto.` : nothing ? 'No agregaría nada. Si la fecha de corte estaba mal, cambiala arriba y guardá.' : 'Trae boletos que hoy no están en uso: podés guardarlo de nuevo.'}</p>` : older ? `<p class="co-small">Este corte es anterior al que ya tenés (${date(S.calc.cut.date)}). Se agregan los boletos que falten; ninguno más reciente se reemplaza.</p>` : ''}
+  ${changed.length ? `<p class="co-small"><b>Al guardar ${plural(changed.length, 'boleto ya cargado cambia', 'boletos ya cargados cambian')}</b>: ${swap(changed)}.</p>` : ''}${still ? `<p class="co-small">${plural(still, 'boleto modificado no reemplaza', 'boletos modificados no reemplazan')} al que tenés: hay un reporte más reciente que lo sostiene.</p>` : ''}
+  ${won.length ? `<label class="co-check"><input type="checkbox" name="doubtful" data-casur-query${f.doubtful ? ' checked' : ''}><span>Reemplazar ${plural(won.length, 'boleto ya cargado', 'boletos ya cargados')} con otra jaula y otra fecha. Dejan de sumar ${tonsOf(won, 'old')} t y pasan a sumar ${tonsOf(won, 'new')} t; la versión anterior queda en el historial.</span></label>` : ''}${kept > 0 ? `<p class="co-small">${plural(kept, 'guía repetida con otra jaula y otra fecha no cambia', 'guías repetidas con otra jaula y otra fecha no cambian')}: hay un reporte más reciente que la sostiene.</p>` : ''}`};
 }
 /** La fecha, el día incompleto y el alcance cambian el resultado: se actualiza el aviso sin repintar la pantalla. */
 export function updateReview(form) { const x = pending?.list[0]; if (x?.kind !== 'bascula') return; x.form = formOf(form); const o = outcome(x); $('[data-outcome]', form).innerHTML = o.html; $('.co-btn--main', form).disabled = o.blocked; }
@@ -113,7 +116,7 @@ const m0 = x => new Set([...x.merge.missing.loads, ...x.merge.missing.sources].m
 function reviewPack(x, i) {
   const map = S.calc.program.decisions, off = [...x.pack.data.loads, ...x.pack.data.sources].filter(r => isUndone(map, r.id) && !m0(x).has(r.id) && !replaced(r)), m = x.merge, name = id => { const l = S.calc.program.lots.get(S.calc.program.canon(id)); return l ? lotName(l) : esc(id); };
   return `<section class="co-card"><h1>Datos del otro equipo</h1><p class="co-muted">${esc(x.pack.device)} · preparado el ${moment(x.pack.createdAt)}</p>${facts([['Archivos nuevos', num(m.missing.sources.length, 0)], ['Cargas de báscula nuevas', num(m.missing.loads.length, 0)], ['Decisiones nuevas', num(m.missing.decisions.length, 0)], ['Datos que solo tiene este equipo', `${num(m.onlyHere, 0)}${m.onlyHere ? ' · se conservan' : ''}`]])}
-  ${m.conflicts.length ? `<h2>Decisiones distintas en los dos equipos</h2><p class="co-small">Queda la más reciente. La otra se conserva en el historial.</p>${grid(['Lote', 'Este equipo', 'Otro equipo', 'Queda'], m.conflicts.map(c => [name(c.target), `${esc(decisionText(c.mine))}<br><span class="co-small co-muted">${moment(c.mine.at)}</span>`, `${esc(decisionText(c.theirs))}<br><span class="co-small co-muted">${moment(c.theirs.at)}</span>`, c.wins === 'mine' ? 'Este equipo' : 'Otro equipo']), {caption: 'Decisiones distintas'})}` : ''}${m.lost.length ? `<p class="co-small"><b>${plural(m.lost.length, 'boleto deja de contarse', 'boletos dejan de contarse')}</b> (${t(m.lost.reduce((n, q) => n + q.tons, 0))} t): el otro equipo deshizo la carga que los trajo.</p>` : ''}
+  ${m.conflicts.length ? `<h2>Decisiones distintas en los dos equipos</h2><p class="co-small">Queda la más reciente. La otra se conserva en el historial.</p>${grid(['Lote', 'Este equipo', 'Otro equipo', 'Queda'], m.conflicts.map(c => [name(c.target), `${esc(decisionText(c.mine))}<br><span class="co-small co-muted">${moment(c.mine.at)}</span>`, `${esc(decisionText(c.theirs))}<br><span class="co-small co-muted">${moment(c.theirs.at)}</span>`, c.wins === 'mine' ? 'Este equipo' : 'Otro equipo']), {caption: 'Decisiones distintas'})}` : ''}${m.lost.length ? `<p class="co-small"><b>${plural(m.lost.length, 'boleto deja de contarse', 'boletos dejan de contarse')}</b> (${t(m.lost.reduce((n, q) => n + q.tons, 0))} t): el otro equipo deshizo la carga que los trajo.</p>` : ''}${m.changed.length ? `<p class="co-small"><b>${plural(m.changed.length, 'boleto cambia', 'boletos cambian')}</b>: ${swap(m.changed)}.</p>` : ''}${m.cut ? `<p class="co-small"><b>La fecha de corte pasa del ${cutLabel(m.cut[0])} ${m.cut[1] ? `al ${cutLabel(m.cut[1])}` : 'a quedar sin reporte'}.</b> Si no es la correcta, elegí de nuevo ese reporte en «Cargar» y cambiala.</p>` : ''}
   ${m.total ? '' : '<p><b>Este equipo ya tiene todo lo que trae el paquete.</b></p>'}${off.length ? `<p class="co-small"><b>${plural(off.length, 'archivo o carga está deshecho', 'archivos o cargas están deshechos')} en este equipo.</b> Para usarlos, entrá a «Cargar» y tocá «Volver a usar esta carga».</p>` : ''}<form data-form="paquete" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${m.total ? '' : ' disabled'}>Unir los datos</button>${cancelar(m.total ? 'Cancelar' : 'Cerrar')}</form>${m.total && m.onlyHere ? '<p class="co-small co-muted">Después de unir, enviá el paquete de vuelta para que el otro equipo quede igual.</p>' : ''}</section>`;
 }
 const review = () => { const x = pending.list[0], rest = pending.list.length - 1; return (x.kind === 'bascula' ? reviewReport(x, 0) : x.kind === 'programa' ? reviewProgram(x, 0) : reviewPack(x, 0)) + (rest ? `<p class="co-muted co-small">${rest === 1 ? 'Queda 1 archivo' : `Quedan ${rest} archivos`} por revisar.</p>` : ''); };
@@ -126,8 +129,8 @@ export async function commit(form) {
     const f = Object.fromEntries(new FormData(form)); if (!f.date || !f.confirmed) { toast('Confirmá la fecha de corte.'); return false; }
     if (f.date < x.review.lastDay) { toast(`El reporte trae ingresos hasta el ${date(x.review.lastDay)}: el corte no puede ser anterior.`, 7000); return false; }
     if (f.date > civil() && !confirm(`La fecha de corte (${date(f.date)}) es posterior a hoy. ¿Está bien?`)) return false;
-    prepareReport(x); const load = loadOf(x, f), fixed = x.same && x.same.cut.date !== f.date;
-    await save(recordsOf(x, load)); message = fixed ? `Corte corregido: ${date(f.date)}.` : `Reporte guardado: ${plural(load.counts.nuevos, 'boleto nuevo', 'boletos nuevos')}.`;
+    prepareReport(x); const load = loadOf(x, f), fixed = x.copies.some(l => !sameCut(l.cut, load.cut));
+    await save(recordsOf(x, load)); message = fixed ? `Corte corregido: ${cutLabel(load.cut)}.${sameCut(S.calc.cut, load.cut) ? '' : ` Sigue mandando otro reporte, al ${cutLabel(S.calc.cut)}.`}` : `Reporte guardado: ${plural(load.counts.nuevos, 'boleto nuevo', 'boletos nuevos')}.`;
   } else if (x.kind === 'programa') { await save({sources: [toSource(x)]}); if (x.zafra !== S.zafra && !S.data.loads.length && S.data.sources.length === 1) { S.zafra = x.zafra; await db.setMeta('zafra', x.zafra); recompute(); } message = 'Archivo guardado.'; }
   else { prepareMerge(x); await save(x.merge.missing); await markShared(x.pack.data); message = `Datos unidos: ${plural(x.merge.total, 'registro agregado', 'registros agregados')}.`; }
   next(); toast(message); return true;

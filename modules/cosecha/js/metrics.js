@@ -83,9 +83,10 @@ function lotStatus(l, {program, map, byLot, shared, cutFor, mixedOf, jointOf, fa
   const others = [...t.keys.keys()].map(k => shared.get(k)).filter(s => s?.size > 1), sharedLoads = others.length, sharedWith = new Set(others.flatMap(s => [...s])); delete t.keys;
   if (sharedLoads) { t.reliable = false; t.perLoad = null; t.sharedLoads = sharedLoads; }
   if (l.montelimar && !mine) notes.push('Lo cosecha Montelimar: no se espera en la báscula de CASUR.'); if (l.montelimar && mine) notes.push('Está programado con Montelimar y tiene ingresos en CASUR: revisar.');
-  const whole = !mixed && !joint?.pending, base = whole ? l.current?.tons ?? null : null, planned = whole ? l.plan?.tons ?? null : null;   // sin comparación por lote si las toneladas son de varios
+  const whole = !mixed && !joint?.pending, base = whole ? l.current?.tons ?? null : null, // El plan se compara completo: con todos sus tramos, y nunca contra uno solo de dos lotes que antes eran uno.
+    divided = l.splitTo.some(id => !program.lots.get(id)?.plan), planned = whole && !divided && l.plan ? (l.plan.tons || 0) + (l.extra?.tons || 0) : null;   // sin comparación por lote si las toneladas son de varios
   return {id: l.id, lot: l, tickets, lastSeen: pool.at(-1)?.ts || null, sharedWith, trips: t, tons, cut, suggestion, state, manual, closedOn, late, recheck, joint, mixed, harvested, area: areaD, tch, tchWhy, timing, first, last: tickets.at(-1)?.ts || null, notes,
-    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, planShare: tons !== null && planned > 0 ? tons / planned : null};
+    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, planned, divided, planShare: tons !== null && planned > 0 ? tons / planned : null};
 }
 
 /** Bloque de uno o varios lotes: totales sobre totales. Nunca se promedian los TCH ni se reparten toneladas. */
@@ -99,12 +100,16 @@ export function blockStatus(rows) {
   const confirmed = !noArea.length && need.length > 0 && need.every(r => r.manual?.value === 'final' && r.area?.data?.final);
   const tch = tons === null || noArea.length || !(area > 0) || pendingJoint.length ? null : {value: tons / area, confirmed};
   // El avance compara conjuntos iguales: la caña de lotes sin estimación (o sin plan) se informa aparte, no en el porcentaje.
-  const est = withTons.filter(r => isNum(r.lot.current?.tons) || (r.mixed && rows.some(x => x.mixed?.id === r.mixed.id && isNum(x.lot.current?.tons)))), out = withTons.filter(r => !est.includes(r)), estTons = sum(est, r => r.tons);
+  // Un grupo que no se puede separar (cargas mezcladas o división sin distinguir) entra solo si todos sus lotes tienen estimación.
+  const mates = r => rows.filter(x => x.id === r.id || (r.mixed && x.mixed?.id === r.mixed.id) || (r.joint?.pending && x.id === r.joint.with)), known = r => mates(r).every(x => isNum(x.lot.current?.tons));
+  const est = withTons.filter(known), out = withTons.filter(r => !known(r)), estTons = sum(est, r => r.tons);
+  // Lo que no se espera en la báscula de CASUR y no trajo caña tampoco divide: se informa aparte.
+  const away = rows.filter(r => !need.includes(r) && isNum(r.lot.current?.tons) && ((r.lot.montelimar && !r.lot.plan) || ['excluida', 'pendiente'].includes(r.lot.aptitude))), base = sumCurrent(rows.filter(r => !away.includes(r) && (!need.includes(r) || known(r))).map(r => r.lot)).tons;
   const mixedOut = rows.filter(r => r.mixed && !r.mixed.lots.every(id => rows.some(x => x.id === id)));
   const whole = !mixedOut.length && !pendingJoint.length;
   return {lots: rows.length, trips: t, tons, current, planTons, planArea: planned.length ? sum(planned, r => r.lot.plan.area) : null, harvested: area || null, noArea: noArea.length, tch: mixedOut.length ? null : tch,
     tchWhy: tons === null ? 'Sin ingresos' : mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Hay una división pendiente de conciliar' : noArea.length ? `Falta el área cosechada de ${noArea.length} ${noArea.length === 1 ? 'lote' : 'lotes'}` : confirmed ? 'Confirmado' : 'Provisional',
-    diff: tons !== null && current.tons !== null && whole ? estTons - current.tons : null, share: tons !== null && current.tons > 0 && whole ? estTons / current.tons : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons)}, partial: mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Falta el otro lote de una división pendiente de conciliar' : '',
+    diff: est.length && base !== null && whole ? estTons - base : null, share: tons !== null && base > 0 && whole && (est.length || !out.length) ? estTons / base : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons)}, away: {lots: away.length, tons: sum(away, r => r.lot.current.tons)}, partial: mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Falta el otro lote de una división pendiente de conciliar' : '',
     first: tickets.reduce((m, x) => !m || x.ts < m ? x.ts : m, null), last: tickets.reduce((m, x) => !m || x.ts > m ? x.ts : m, null), states: rows.reduce((o, r) => { o[r.state] = (o[r.state] || 0) + 1; return o; }, {})};
 }
 /** Ingresos por día. */

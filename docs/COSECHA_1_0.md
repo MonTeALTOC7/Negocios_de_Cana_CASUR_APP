@@ -9,7 +9,7 @@ toneladas inventadas.
 **Maestro de Suertes (fase 1).** Si el equipo tiene cargada la estimación de diciembre, la ficha muestra primero área, TCH, toneladas y
 semana programada vigentes. Octubre y el plan original quedan en «Octubre y plan original». La finca suma todos sus lotes con estimación, estén o no en los archivos, con TCH ponderado.
 Los estimados publicados que siguen a la vista se rotulan con la fecha de su aforo, y el aviso «Revisar con Programación» se conserva.
-Sin archivos cargados, la ficha es idéntica a la publicada.
+Sin archivos cargados, la ficha es idéntica a la publicada. La capa no viaja en informes ni en el HTML que exporta el Módulo técnico.
 
 **Módulo Cosecha (fase 2).**
 
@@ -69,12 +69,17 @@ Las decisiones sobre un lote valen para su zafra. Si un lote conocido solo por s
 confirmada. En un bloque: toneladas totales entre hectáreas totales. Si falta el área de un lote cuya caña está en esas toneladas, no se calcula.
 Con cargas mezcladas, toneladas, avance, TCH y sugerencia de cierre son del bloque completo, no de cada lote.
 
-**Avance.** Compara conjuntos iguales: la caña de lotes sin estimación se informa aparte y no entra en el porcentaje.
+**Avance.** Compara conjuntos iguales. Se informan aparte y no entran en el porcentaje: la caña de lotes sin estimación, la de un grupo inseparable
+(cargas mezcladas o división sin distinguir) al que le falta la estimación de un lote, y lo estimado en lotes de Montelimar, no aptos o con aptitud
+pendiente que no trajeron caña.
+
+**Comparación con el plan.** Usa todos los tramos programados. Un lote que se dividió no se compara solo: el plan cubre los dos.
 
 **Importar báscula.** Identidad: zafra y número de guía. Repetir un archivo no duplica. Un boleto modificado muestra cada diferencia y conserva la
 versión anterior. Manda el corte más reciente, aunque se cargue antes. Un boleto ausente no se anula. Una guía repetida con otra jaula **y** otra
 fecha no reemplaza a la cargada sin confirmarlo. Cada reporte recuerda también los boletos que vio repetidos: deshacer otra carga no se los quita.
-Para corregir una fecha de corte se elige de nuevo el mismo archivo y se cambia la fecha: la carga nueva ocupa el lugar de la anterior. Una carga
+Para corregir una fecha de corte se elige de nuevo el mismo archivo y se cambia la fecha: la carga nueva ocupa el lugar de la anterior, también si
+el mismo archivo se cargó en los dos equipos. Antes de guardar o de unir se avisa qué boletos y qué fecha de corte cambian. Una carga
 deshecha se puede volver a usar. La tabla dinámica se contrasta con sus valores; no se ejecutan fórmulas. El nombre del operador no se guarda.
 
 ## 3. Dónde quedan los datos
@@ -93,9 +98,9 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 60 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 45 |
-| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 13 + 13 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 64 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad | 47 |
+| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa | 14 + 14 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
 Los totales de la batería completa están en la PR.

@@ -255,6 +255,11 @@ Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegaci�
 En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
 corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
+**Intermitencia ABIERTA, causa no identificada: `qa-visitas-ux06`, «Foto por ordenar: se le asigna finca y suerte desde el lote…».**
+Falló una vez (23/24) el 26-Dic-2026 en la batería completa de Cosecha 2.0.0 (`360baddb`), que no cambia Visitas ni `shared/`: el resultado de la
+búsqueda de finca (`[data-results] [data-farm]`) no apareció en 15 s. La suite sola pasó 7 de 7 veces seguidas en la misma máquina. No se investigó
+la causa ni se cambió la prueba. Si aparece, guardar el `.log` y el `resumen.json` antes de repetir.
+
 **Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
 Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva
 (`views-trash.js`, `ResizeObserver`). El 26-Dic-2026, en una máquina donde se repetía casi siempre, falló 5 de 6 veces en la versión anterior (`d170e2d`), 6 de 6 en

@@ -163,4 +163,15 @@ publica con un número mayor. Los datos creados con 2.0.0 se conservan y 1.0.0 l
 
 ## 9. Resultado de la batería completa
 
-BATERIA_PENDIENTE
+Clon limpio y completo, con `npm ci --prefix infra/visitas`, 62 grupos y 1864 comprobaciones esperadas.
+
+| Corrida | Commit | Aprobadas | Fallidas | No ejecutadas | No aplicables |
+|---|---|---|---|---|---|
+| Primera, 26-Dic-2026 | `360baddb` | 61 (1863 comprobaciones) | 1 | 0 | 0 |
+
+La fallida fue `qa-visitas-ux06`, 23 de 24: «Foto por ordenar: se le asigna finca y suerte desde el lote…» no encontró a tiempo el resultado de la
+búsqueda de finca. Visitas y `shared/` son idénticos a `main` en esta entrega. Se guardó el registro antes de repetir; la suite sola pasó 7 de 7
+veces seguidas. Queda anotada como intermitencia abierta en `docs/VISITAS_CONTINUIDAD.md` § 6: **no se da por resuelta**.
+
+Este documento cambió después de esa corrida, así que el commit que se propone es posterior. La corrida sobre ese commit se informa en la PR,
+con su resultado tal como salga.

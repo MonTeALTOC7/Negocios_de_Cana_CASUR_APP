@@ -78,6 +78,13 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     await pc.p.goto(base + '#/inicio'); await pc.p.goto(base + '#/modulo/cosecha'); const m = await pc.maestro(); await pc.cosecha(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha');
     assert.equal(await pc.p.evaluate(() => location.hash), '#/modulo/produccion');
   });
+  await check('recargar la página estando en Cosecha vuelve a Cosecha y a la misma pantalla, no al resumen', async () => {
+    let k = await pc.cosecha(); await k.evaluate(() => { location.hash = '#/datos'; }); await k.waitForFunction(() => document.documentElement.dataset.ready === 'datos');
+    await pc.p.reload(); const m = await pc.maestro(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha'); k = await pc.cosecha(); await k.waitForFunction(() => location.hash === '#/datos');
+    assert.equal(await pc.p.evaluate(() => sessionStorage.getItem('casur_master_resume_view')), null, 'el recuerdo se usa una sola vez');
+    // Fuera de Cosecha no se recuerda nada: el Maestro abre en su resumen, como siempre.
+    await m.evaluate(() => document.querySelector('[data-maestro-tab="resumen"]').click()); await pc.p.reload(); const again = await pc.maestro(); await pc.p.waitForTimeout(800); assert.notEqual(await again.evaluate(() => document.body.dataset.maestroView), 'cosecha');
+  });
   await check('una cuenta sin alta o con otra contraseña no entra y no deja sesión', async () => {
     c = await tel.open('#/datos'); for (const [who, pass, re] of [['sinAlta', db.passwords.sinAlta, /no está autorizada/], ['admin', 'equivocada', /no coinciden/]]) { await c.fill('[name=email]', E.USERS[who].email); await c.fill('[name=password]', pass); await c.click('form[data-form=sesion] .co-btn--main'); await c.waitForFunction(r => new RegExp(r).test(document.querySelector('#toast').innerText), re.source); }
     assert.equal(await c.locator('form[data-form=sesion]').count(), 1); assert.equal(await serverCount(), 0);

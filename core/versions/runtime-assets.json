@@ -1,9 +1,9 @@
 {
   "appVersion": "1.17.0",
-  "releaseId": "1.17.0-02dd100c4214ef3b",
+  "releaseId": "1.17.0-aefe66482ab42e6c",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
-    "app.js": "f3a9bbcf09aa28621f799e3f6a570f6201cec28a0cfa5fb46f4891ce09043761",
+    "app.js": "8485b1d7e08e3af756ba343ebc97ce18554751330d1a5414aa5fba8786d1528e",
     "core/harvest/db.js": "4ca3c955fb3a893a8249d13abb5e223ddfe3ab1a9734be8e2a1cf6195c77766b",
     "core/harvest/format.js": "03cc2d34f9570b0e38a33b5d527e82f8ad63e9bdbede4e75702431523f2cb3ba",
     "core/harvest/program.js": "2ba5ccfb0e1d54709f49e2f0b1be89730e99f042decdce25992b1d1449450a28",

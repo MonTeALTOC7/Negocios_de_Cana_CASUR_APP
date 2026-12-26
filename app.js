@@ -35,6 +35,19 @@ let currentRenderedRoute = '';
 let pendingHistoryRoute = null;
 let historyNavigationPending = false;
 let pendingModuleContext = null;
+// Recargar la página estando en una vista interna (Cosecha, dentro del Maestro) vuelve a esa vista y a su pantalla, no al resumen.
+const RESUME_KEY = 'casur_master_resume_view';
+try {
+  const saved = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null'); sessionStorage.removeItem(RESUME_KEY);
+  if (saved && typeof saved.module === 'string' && typeof saved.view === 'string' && location.hash === '#/modulo/' + saved.module) pendingModuleContext = { targetModuleId: saved.module, context: { kind: 'view', view: saved.view, route: typeof saved.route === 'string' ? saved.route : '' } };
+} catch { /* sin almacenamiento de sesión: se abre el resumen */ }
+window.addEventListener('pagehide', () => {
+  try {
+    const frame = document.getElementById('mFrame'), inner = frame?.contentWindow, view = inner?.document?.body?.dataset?.maestroView, id = /^#\/modulo\/([\w-]+)$/.exec(location.hash)?.[1];
+    if (!id || !view) return; const child = registry.byId(view); if (child?.within !== id) return;
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({ module: id, view, route: inner.CASUR_COSECHA?.frame?.contentWindow?.location?.hash || '' }));
+  } catch { /* nada que recordar */ }
+});
 
 function activeModuleBridge() {
   const frame = $('#mFrame');

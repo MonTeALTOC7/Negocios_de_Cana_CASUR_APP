@@ -1279,19 +1279,25 @@
    estimados. Sale de la fecha efectiva de los datos cargados; si no hay fecha, se dice. Va acá porque index.html no se modifica. */
 window.CASUR_ESTIMATE_PERIOD = (() => {
   const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  let december = false;
   const parts = () => { const m = window.CRONO_DATA?.meta || {}, d = /^\d{4}-(\d{2})-\d{2}/.exec(m.tchEst2627EffectiveDate || ''); return {season: m.estimateSeason || '26/27', month: d ? MONTHS[d[1] - 1] : null, date: d ? window.CASUR_CRONO_PARTICIPATION?.formatDate(d[0]) || d[0] : null}; };
   const text = () => { const p = parts(); return `Estimación Z${p.season}: ${p.month ? `${p.month} · ${p.date}` : 'fecha no registrada'}`; };
   /** Para el encabezado de un informe: la estimación publicada y, si el ámbito tiene diciembre, que va aparte. */
   const report = withDecember => text() + (withDecember && parts().month !== 'diciembre' ? ' · diciembre aparte' : '');
   const uses = kind => ['cronologico', 'cronologico-multiple', 'zona'].includes(kind);
-  function strip(at, side) {
+  /** Mes de la estimación publicada, para rotular columnas: «octubre», o «publicado» si los datos no traen fecha. */
+  const month = () => parts().month || 'publicado';
+  // «diciembre aparte» sale solo si los lotes a la vista fueron evaluados: la misma regla del informe.
+  const covers = codes => !!window.CASUR_DECEMBER?.covers(codes), rowsOf = f => (window.CRONO_DATA?.producers || []).flatMap(p => (p.details || []).filter(r => f(p, r))).map(r => String(r.codLote));
+  const cronoScope = () => { const c = document.getElementById('cronoContent'), farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? [c.dataset.geoLotId] : s === 'farm' && farm ? rowsOf(p => String(p.code) === farm) : undefined; };
+  const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? rowsOf((p, r) => (r.zona || p.zone) === z) : undefined; };
+  function strip(at, side, codes) {
     if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
     if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    const t = report(december); if (n.textContent !== t) n.textContent = t;
+    const t = report(covers(codes)); if (n.textContent !== t) n.textContent = t;
   }
-  const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend'); };
+  const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope()); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope()); };
+  document.addEventListener('change', e => { if (e.target?.id === 'cronoZoneSelect') setTimeout(paint, 0); });
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
   window.addEventListener('load', paint);
-  return Object.freeze({text, report, uses, paint, setDecember: on => { december = !!on; paint(); }});
+  return Object.freeze({text, report, month, uses, paint});
 })();

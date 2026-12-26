@@ -114,7 +114,7 @@ export async function programPages(m, shapes = []) {
   }
   if (y + 60 > bottom) { start(false); }
   box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff');
-  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE + (m.planDate ? ` Plan del ${date(m.planDate)}.` : ''), P, H - 36, 19, C.faint); text(`Negocios de Caña · CASUR${pages.length > 1 ? ` · Página ${i + 1} de ${pages.length}` : ''}`, W - P, H - 36, 19, C.soft, 600, 'right'); });
+  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE + (m.planDate ? ` Plan del ${date(m.planDate)}.` : ''), P, H - 36, 19, C.faint); text(pages.length > 1 ? `CASUR · Página ${i + 1} de ${pages.length}` : 'Negocios de Caña · CASUR', W - P, H - 36, 19, C.soft, 600, 'right'); });
   return pages;
 }
 /** Varias páginas en una sola imagen, una debajo de otra. */

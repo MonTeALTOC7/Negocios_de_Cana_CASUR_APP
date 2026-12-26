@@ -9,15 +9,18 @@
 import {date} from './format.js';
 
 const cut = v => { const t = String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return /mecan/.test(t) ? 'Mecánico' : /manual/.test(t) ? 'Manual' : null; };
-const at = day => `${day || '2000-01-01'}T12:00:00.000Z`;
+const at = day => `${String(day || '2000-01-01').slice(0, 10)}T12:00:00.000Z`;
 
 /** Archivos base de la generación del Maestro. `view` es la vista de core/shared-data/maestro-central.js. */
 export function maestroSources(view) {
   if (!view?.list?.length || !view.estimateSeason) return [];
   const out = [], base = {base: true, device: 'Maestro', zafra: view.estimateSeason, fileName: 'Maestro de Suertes', dataVersion: view.dataVersion}, h = view.harvest;
   const milling = view.list.filter(r => r.state.participatesMilling && r.identity.lotCode);
-  if (milling.length) out.push({...base, id: 'maestro:' + view.dataVersion, derived: true, loadedAt: at(view.generatedAt), start: null, aforoDate: view.aforoDate, planDate: view.generatedAt,
-    parts: {plan: milling.map(r => ({code: r.identity.lotCode, name: r.farm.name, zone: r.farm.zone, variety: r.attributes.variety, category: 'CASUR', area: r.areas.milling, tch: r.estimate.tch, tons: r.estimate.tons,
+  // Sin ningún estimado utilizable (una importación que solo trae inventario) no hay plan que mostrar: cero toneladas sería un dato falso.
+  const usable = r => r.estimate.status === 'usable';
+  if (milling.some(usable)) out.push({...base, id: 'maestro:' + view.dataVersion, derived: true, loadedAt: at(view.generatedAt), start: null, aforoDate: view.aforoDate, planDate: milling.some(r => r.layers.plan?.date?.iso) ? view.generatedAt : null,
+    parts: {plan: milling.map(r => ({code: r.identity.lotCode, name: r.farm.name, zone: r.farm.zone, variety: r.attributes.variety, category: 'CASUR', // La misma cuenta de Cronológico (participation): área de molienda por TCH.
+      area: r.areas.milling, tch: usable(r) ? r.estimate.tch : null, tons: usable(r) ? r.areas.milling * r.estimate.tch : null,
       week: null, day: r.layers.plan?.date?.iso || null, front: null, sequence: null, cutType: cut(r.layers.plan?.cut), condition: null, age: r.layers.plan?.calculatedAge ?? null}))}});
   if (h?.parts && h.season === view.estimateSeason) {
     // El bloque no repite los nombres que ya están en el catálogo: se completan con el Maestro.

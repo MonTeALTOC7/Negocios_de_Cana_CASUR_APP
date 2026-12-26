@@ -25,6 +25,8 @@
     const on = e.detail.view === 'cosecha'; document.documentElement.classList.toggle('casur-en-cosecha', on);
     if (!on) return; mount(); window.scrollTo(0, 0); size(); requestAnimationFrame(size); for (const ms of [300, 1200]) setTimeout(size, ms);
   });
+  // Otra generación del Maestro (importada o recuperada en el Módulo técnico): Cosecha la vuelve a leer.
+  for (const type of ['casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(type, () => { try { child()?.CASUR_COSECHA_REFRESH?.(); } catch { /* todavía carga: la lee al abrir */ } });
   window.addEventListener('resize', size); window.addEventListener('load', size);
   window.addEventListener('scroll', () => { if (document.body.dataset.maestroView === 'cosecha' && window.scrollY) window.scrollTo(0, 0); }, {passive: true});
   if (typeof ResizeObserver === 'function') new ResizeObserver(size).observe(document.body);

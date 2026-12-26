@@ -5,11 +5,16 @@ import fs from 'node:fs';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import {maestroSources, officialNote, planDateOf} from '../core/harvest/maestro-source.js';
 import {buildProgram, sumReference, scopeOf, weekName, weekShort, weekText, weekByDate, mondayOf} from '../core/harvest/program.js';
+import {date} from '../core/harvest/format.js';
+import * as F from './cosecha-sinteticos.mjs';
+import {recognize} from '../modules/cosecha/js/excel.js';
+import {cronologicoFromReportRows} from '../core/shared-data/maestro-central.js';
 import {compute, groupRows, versus} from '../modules/cosecha/js/metrics.js';
 import {paint} from '../modules/cosecha/js/map-layers.js';
 import {programModel} from '../modules/cosecha/js/program-report.js';
 
-const crono = JSON.parse(fs.readFileSync(new URL('../modules/produccion/data/cronologico.json', import.meta.url), 'utf8')), details = crono.producers.flatMap(p => p.details), milling = details.filter(d => d.participatesMilling);
+const crono = JSON.parse(fs.readFileSync(new URL('../modules/produccion/data/cronologico.json', import.meta.url), 'utf8')); delete crono.harvest;   // lo deducido se prueba igual cuando la generación ya incorpore el plan
+const details = crono.producers.flatMap(p => p.details), milling = details.filter(d => d.participatesMilling);
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.005, `${m || ''} ${a} ≠ ${b}`), load = c => { const v = buildMaestroView(c); return {v, base: maestroSources(v), ctx: {maestro: maestroReader(v).list(), aforo: {date: v.aforoDate, season: v.estimateSeason}, zafra: v.estimateSeason}}; };
 const M = load(crono), P = buildProgram({base: M.base, ...M.ctx}), sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0);
 
@@ -20,12 +25,12 @@ test('sin ningún archivo, el plan de Cosecha es el de Cronológico lote por lot
 });
 test('los lotes de semilla, inactivos o sin caña no entran al plan de cosecha', () => { const idle = details.filter(d => !d.participatesMilling); assert.ok(idle.length > 50); for (const d of idle) assert.ok(!P.lots.get(P.byCode.get(String(d.codLote)))?.plan, d.codLote); });
 test('productores: mismas toneladas que la zona 5 de Cronológico', () => { const own = milling.filter(d => d.zona === '5-Productores'), s = sumReference([...P.lots.values()].filter(l => scopeOf(l) === 'productores'), 'oficial'); assert.equal(s.lots, own.length); near(s.tons, sum(own, d => d.forecast.tons)); });
-test('dice de qué fecha es cada referencia y no la presenta como diciembre', () => { assert.equal(officialNote(P), 'Oficial: estimado del 12-Oct-2026 · programación del 22-Nov-2026'); assert.equal(planDateOf(P), '2026-11-22'); assert.equal(sumReference([...P.lots.values()], 'dic').lots, 0); });
+test('dice de qué fecha es cada referencia y no la presenta como diciembre', () => { assert.equal(officialNote(P), `Oficial: estimado del ${date(crono.meta.tchEst2627EffectiveDate)} · programación del ${date(crono.meta.generated)}`); assert.equal(planDateOf(P), crono.meta.generated); assert.equal(sumReference([...P.lots.values()], 'dic').lots, 0); });
 test('las semanas salen de las fechas, de lunes a domingo, y nunca se muestran con un número que parezca oficial', () => {
   assert.equal(mondayOf('2026-12-21'), '2026-12-21'); assert.equal(mondayOf('2026-12-27'), '2026-12-21'); assert.equal(mondayOf('2027-01-03'), '2026-12-28'); assert.equal(P.byDate, true);
   const w = weekByDate('2026-12-24', P.start); assert.deepEqual([w.from, w.to, w.midpoint, weekName(w), weekShort(w), weekText(w)], ['2026-12-21', '2026-12-27', true, 'Semana del 21-Dic', '21-Dic', 'Semana del 21-Dic']); assert.equal(weekText(weekByDate('2026-12-23', P.start)), '23-Dic-2026', 'una fecha puntual se muestra como fecha');
   const lots = [...P.lots.values()].filter(l => l.plan); assert.ok(lots.every(l => l.week.day >= l.week.from && l.week.day <= l.week.to)); assert.equal(sum([...groupRows(lots.map(lot => ({id: lot.id, lot})), 'semana').values()], g => g.length), lots.length);
-  const rows = lots.slice(0, 200).map(lot => ({id: lot.id, lot, tons: null, state: 'sin'})); assert.ok(paint(rows, 'semana').legend.every(e => /^\d\d-\w{3}$/.test(e.label))); const m = programModel(rows, {title: 'x', zafra: '26/27', at: '2026-12-26T12:00:00Z', planDate: planDateOf(P)}); assert.ok(m.groups.every(g => /^Semana del \d\d-\w{3}$/.test(g.label))); assert.equal(m.planDate, '2026-11-22');
+  const rows = lots.slice(0, 200).map(lot => ({id: lot.id, lot, tons: null, state: 'sin'})); assert.ok(paint(rows, 'semana').legend.every(e => /^\d\d-\w{3}$/.test(e.label))); const m = programModel(rows, {title: 'x', zafra: '26/27', at: '2026-12-26T12:00:00Z', planDate: planDateOf(P)}); assert.ok(m.groups.every(g => /^Semana del \d\d-\w{3}$/.test(g.label))); assert.equal(m.planDate, crono.meta.generated);
   assert.equal(weekName({week: 3}), 'Semana 3'); assert.equal(weekName(null), 'Sin semana');
 });
 test('con la báscula sola ya hay avance: se concilia con los lotes del Maestro', () => {
@@ -47,4 +52,18 @@ test('de otra zafra o sin Maestro no se deduce nada', () => { assert.deepEqual(m
 test('el plan del Maestro no se guarda ni se envía, y la sincronización sigue sin activar', () => {
   const state = fs.readFileSync(new URL('../modules/cosecha/js/state.js', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../modules/cosecha/js/app.js', import.meta.url), 'utf8'), source = fs.readFileSync(new URL('../core/harvest/maestro-source.js', import.meta.url), 'utf8');
   assert.doesNotMatch(state, /db\.add\([^)]*base/); assert.doesNotMatch(app, /S\.base/); assert.doesNotMatch(source, /indexedDB|localStorage|fetch\(/); assert.match(fs.readFileSync(new URL('../core/harvest/sync-config.js', import.meta.url), 'utf8'), /url: '', key: ''/);
+});
+
+/* Datos inventados: Maestro con fecha y corte propios, y el Excel operativo cargado en el equipo. */
+const fake = (day = '2027-02-04', first = '2026-12-11') => { const c = F.cronologico(); c.producers.flatMap(p => p.details).forEach((d, i) => { d.plan = {date: {iso: i ? day : first}, cut: 'MANUAL'}; }); return c; }, book = () => { const g = recognize(F.operativo()); return src(g.parts, {start: g.start}); };
+test('el Excel operativo cargado en el equipo conserva su semana, su frente y su corte; Cronológico solo completa lo que falta', () => {
+  const n = load(fake()), p = buildProgram({base: n.base, sources: [book()], ...n.ctx}), at = id => { const l = p.lots.get(id); return [l.week.from, l.front, l.cutType]; };
+  assert.deepEqual(at('801|01'), ['2026-12-21', 'F1', 'Mecánico']); assert.deepEqual(at('803|05'), ['2026-12-28', 'F3', 'Manual'], 'solo está en Logística: semana y frente de ahí'); assert.deepEqual(at('802|04'), ['2027-02-01', null, 'Mecánico'], 'sin semana en el archivo: la de Cronológico');
+  assert.equal(p.lots.get('801|01').plan.tons, 600, 'el oficial sigue siendo el publicado'); const x = p.lots.get('802|01').extra; assert.equal(x.tramos, 1, 'dos tramos son uno más, no dos'); assert.match(p.totals.steps.find(q => q.key === 'tramos').label, /logística cargada y el Maestro/);
+});
+test('un área de tramo ya revisada sigue valiendo con el plan de Cronológico', () => { const n = load(fake()), d = {id: 't1', type: 'tramo', target: '802|01#11-147.30', value: 2.5, data: null, zafra: '26/27', at: '2026-12-20T00:00:00.000Z', device: 'x'}, l = buildProgram({base: n.base, sources: [book()], decisions: [d], ...n.ctx}).lots.get('802|01'); assert.equal(l.reviewed.length, 1); assert.equal(l.inferred.length, 0); });
+test('una generación sin estimados no se presenta como un plan de cero toneladas; sin columna de toneladas, se calculan como en Cronológico', () => {
+  const only = load(cronologicoFromReportRows([{'Hac-Sue': '80101', Cod: '801', Hacienda: 'Finca Prueba Uno', Suerte: '01', Area: 10, Estado: 'Molienda', Destino: 'Molienda', TCH_Estimado_Z2627: null, Ton_Estimadas_Z2627: null, ZONA: '5-Productores'}], {dataVersion: '2026.12.26-siagri.1', generatedAt: '2026-12-26T15:04:05.000Z'})); assert.deepEqual(only.base, []);
+  const c = F.cronologico(); c.meta.generated = '2026-12-26T15:04:05.000Z'; for (const d of c.producers.flatMap(p => p.details)) d.forecast.tons = null; c.producers[0].details[0].forecast.tch = null; const n = load(c), p = buildProgram({base: n.base, ...n.ctx}), s = sumReference([...p.lots.values()], 'oficial'); assert.equal(s.lots, 10, 'el lote sin estimado no suma ni divide'); near(s.tons, 5710.35 - 600);
+  assert.ok(Number.isFinite(Date.parse(n.base[0].loadedAt)), 'fecha válida aunque la generación traiga hora'); assert.equal(officialNote(p), 'Oficial: estimado del 25-Oct-2026', 'sin fechas de cosecha no se anuncia una programación'); assert.equal(planDateOf(p), null);
 });

@@ -106,8 +106,8 @@ export const weekRange = w => w?.from ? `${date(w.from)} al ${date(w.to)}` : '';
 /* ---------- Tramos ---------- */
 /** ¿El renglón se contradice? Área × TCH tiene que dar sus toneladas; se tolera el redondeo del archivo (área a 2 decimales y TCH entero). */
 export const contradicts = e => !!e && e.area > 0 && e.tch > 0 && isNum(e.tons) && Math.abs(e.area * e.tch - e.tons) > 1 + e.area * 0.5 + e.tch * 0.005;
-/** Identidad de un tramo dentro de su lote: semana y toneladas del archivo. Si un archivo nuevo las cambia, el área se vuelve a revisar. */
-const nameTramos = l => { const seen = new Map(); for (const t of l.tramos) { const k = `${t.week?.week ?? ''}-${(t.tons || 0).toFixed(2)}`, n = seen.get(k) || 0; seen.set(k, n + 1); t.id = `${l.id}#${k}${n ? '-' + (n + 1) : ''}`; } };
+/** Identidad de un tramo dentro de su lote: semana y toneladas del archivo, nunca la escala con que se muestran las semanas. Si un archivo nuevo las cambia, el área se vuelve a revisar. */
+const nameTramos = l => { const seen = new Map(); for (const t of l.tramos) { const k = `${t.fileWeek ?? ''}-${(t.tons || 0).toFixed(2)}`, n = seen.get(k) || 0; seen.set(k, n + 1); t.id = `${l.id}#${k}${n ? '-' + (n + 1) : ''}`; } };
 
 /* ---------- Lotes ---------- */
 /**
@@ -135,28 +135,31 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   }
   const idOf = code => { const c = cleanCode(code); if (!byCode.has(c)) byCode.set(c, '?|' + c); return byCode.get(c); };
   // Sin números de semana en el plan, las semanas salen de sus fechas; las de los demás archivos se llevan a la misma escala.
-  const byDate = !!parts.plan?.source.derived, days = byDate ? Object.entries(parts).filter(([k]) => k !== 'montelimar').flatMap(([, p]) => p.rows.map(r => r.day)).filter(Boolean).sort() : [];
-  const start = byDate ? (days.length ? mondayOf(days[0]) : null) : parts.logistica?.source.start || parts.plan?.source.start || deduceStart(parts.plan?.rows) || null, weekOf = (week, day) => byDate ? weekByDate(day, start) : weekInfo(week, day, start);
+  const byDate = !!parts.plan?.source.derived, season = parts.logistica?.source.start || null, dayOf = r => r.day || (isNum(r.week) && r.week > 0 && season ? addDays(season, (r.week - 1) * 7 + 3) : null);
+  const days = byDate ? Object.values(parts).flatMap(p => p.rows.map(dayOf)).filter(Boolean).sort() : [];
+  const start = byDate ? (days.length ? mondayOf(days[0]) : null) : parts.logistica?.source.start || parts.plan?.source.start || deduceStart(parts.plan?.rows) || null, weekOf = (week, day) => byDate ? weekByDate(dayOf({week, day}), start) : weekInfo(week, day, start);
   for (const r of parts.plan?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
     if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; if (l.plan.area > 0) l.plan.tch = l.plan.tons / l.plan.area; continue; }
     l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age};
-    l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition;
+    // Lo deducido de Cronológico es el respaldo: la semana, el corte y el frente de un archivo cargado prevalecen.
+    if (byDate) l.cutType ||= r.cutType; else { l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition; }
   }
   for (const r of parts.logistica?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
-    l.tramos.push({area: r.area, tch: r.tch, tons: r.tons, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, classification: r.classification});
-    if (!l.week) { l.week = weekOf(r.week, r.day); l.front ||= r.front; }
+    l.tramos.push({area: r.area, tch: r.tch, tons: r.tons, week: weekOf(r.week, r.day), fileWeek: isNum(r.week) && r.week > 0 ? r.week : null, front: r.front, sequence: r.sequence, classification: r.classification});
+    if (!l.week) { l.week = weekOf(r.week, r.day); l.front ||= r.front; } else if (byDate) l.front ||= r.front;
   }
   for (const r of parts.montelimar?.rows || []) {
     const l = lotOf(idOf(r.code), {code: cleanCode(r.code), name: r.name, zone: r.zone});
-    l.montelimar = {area: r.area, tons: r.tons, day: r.day}; if (!l.week) l.week = weekInfo(null, r.day, start);
+    l.montelimar = {area: r.area, tons: r.tons, day: r.day}; if (!l.week) l.week = l.plan ? weekOf(null, r.day) : weekInfo(null, r.day, start);
   }
+  if (byDate) for (const l of lots.values()) if (!l.week && l.plan) l.week = weekOf(l.fileWeek?.week, l.fileWeek?.day) || l.plan.week;
   // Tramos: el archivo del plan conserva uno solo; los demás existen únicamente en la programación logística.
   for (const l of lots.values()) {
     if (l.plan && !l.plan.repeated && contradicts(l.plan)) l.plan.conflict = true;
     // Un solo tramo con el renglón del plan contradictorio: se revisa igual que los demás.
-    if (l.tramos.length < 2) l.tramos = l.plan?.conflict ? [{area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons, week: l.plan.week, front: l.plan.front, sequence: l.plan.sequence, classification: null}] : [];
+    if (l.tramos.length < 2) l.tramos = l.plan?.conflict ? [{area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons, week: l.plan.week, fileWeek: l.plan.week?.week ?? null, front: l.plan.front, sequence: l.plan.sequence, classification: null}] : [];
     let used = false;
     for (const t of l.tramos) {
       t.inPlan = !used && !!l.plan && Math.abs((t.tons || 0) - (l.plan.tons || 0)) < 0.6; used ||= t.inPlan;
@@ -172,7 +175,7 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo, byDate ? weekOf : null);
-  return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()]), idOf, canon};
+  return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()], byDate), idOf, canon};
 }
 
 /** División de un lote: «09» + «09A» en diciembre suman el área que octubre tenía en «09» solo. No se inventa: la suma debe cerrar. */
@@ -200,13 +203,13 @@ function finishLot(l, map, parts, aforo, weekOf) {
   // «current» conserva el último dato como antecedente; «estimate» es lo que se puede mostrar como vigente.
   const unfit = !!l.classification && !milling(l.classification);
   l.withheld = !!l.inDecember && !usable(l.dicState) && (unfit || (isNum(l.dic?.area) && l.dic.area <= 0)); l.estimate = l.withheld ? null : l.current;
-  if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekOf ? weekOf(null, l.fileWeek.day) : weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
+  if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekOf ? weekOf(l.fileWeek.week, l.fileWeek.day) : weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
   l.category = l.plan ? l.plan.category : l.montelimar ? 'Montelimar' : 'Sin programar';
   // La decisión sobre un tramo reemplaza solo el área calculada: el archivo, sus toneladas y el valor inferido se conservan.
   for (const t of l.tramos) { const d = decided(map, 'tramo', t.id); t.areaDecision = d; if (d && t.areaDerived) { t.area = d.value; t.areaDerived = false; } }
   l.inferred = l.tramos.filter(t => t.areaDerived); l.reviewed = l.tramos.filter(t => t.areaInferred && t.areaDecision); l.dicConflict = contradicts(l.dic);
   l.tramoArea = l.tramos.length ? sum(l.tramos, t => t.area) : null; l.matchesMaestro = l.tramoArea !== null && isNum(l.maestroArea) ? Math.abs(l.tramoArea - l.maestroArea) <= 0.02 : null;
-  l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), tramos: l.tramos.filter(t => !t.inPlan).length, conflict: l.plan.conflict ? (l.tramos.find(t => t.inPlan)?.area ?? l.plan.area) - l.plan.area : 0} : null;
+  l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), tramos: weekOf ? l.tramos.length - 1 : l.tramos.filter(t => !t.inPlan).length, conflict: l.plan.conflict ? (l.tramos.find(t => t.inPlan)?.area ?? l.plan.area) - l.plan.area : 0} : null;
   // Aptitud: un lote planificado que diciembre no clasifica para molienda queda a la espera de la decisión.
   const doubt = !!l.plan && (unfit || l.withheld), d = decided(map, 'aptitud', l.id);
   l.aptitude = !doubt && !d ? 'apta' : d?.value === 'incluir' ? 'incluida' : d?.value === 'excluir' ? 'excluida' : doubt ? 'pendiente' : 'apta';
@@ -225,7 +228,7 @@ function target(l) {
 
 /** Diferencia entre plan oficial y proyección técnica, paso a paso: cada renglón es verificable y la suma cierra.
     «lots» son los lotes que toca el renglón; «dLots» y «dTramos», cuántos lotes y tramos suma o resta. Un tramo más no es un lote más. */
-export function totals(list) {
+export function totals(list, byDate = false) {
   const plan = list.filter(l => l.plan), group = (key, label, items, area, tons, dLots = 0, dTramos = 0) => ({key, label, lots: items.length, dLots, dTramos, area, tons, ids: items.map(l => l.id)});
   const A = l => l.plan.area || 0, T = l => l.plan.tons || 0, pend = plan.filter(l => l.aptitude === 'pendiente'), out = plan.filter(l => l.aptitude === 'excluida'), apt = plan.filter(l => l.target);
   const rowsOf = l => l.plan.repeated || 1, tr = apt.filter(l => l.extra?.tramos), bad = apt.filter(l => l.extra?.conflict), adj = apt.filter(l => l.target.basis === 'dic');
@@ -236,7 +239,7 @@ export function totals(list) {
     group('plan', 'Plan oficial', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
     group('pendiente', 'Planificados, aptitud pendiente de confirmar', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
     group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
-    group('tramos', 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
+    group('tramos', byDate ? 'Diferencia entre la logística cargada y el Maestro' : 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
     group('contradiccion', 'Área del plan que no concuerda con sus toneladas', bad, sum(bad, xc), 0),
     group('dic', 'Ajuste por la estimación de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),
     group('division', 'Lotes nuevos por división', split, sum(split, l => l.dic.area), sum(split, l => withTons(l.dic).tons), split.length, split.length),
@@ -255,7 +258,7 @@ export function totals(list) {
 export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.area + sum(l.splitTo.map(i => lots.get(i)).filter(x => !x.plan), x => x.dic?.area) < l.plan.area - 0.005;
 /** Referencias con las que se compara la báscula. La oficial es el plan tal como vino; diciembre, solo donde trae un TCH válido. */
 export const reference = {
-  oficial: l => l.plan ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
+  oficial: l => l.plan && (isNum(l.plan.tch) || isNum(l.plan.tons)) ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
   dic: l => usable(l.dicState) ? withTons(l.dic) : null,
 };
 /** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */

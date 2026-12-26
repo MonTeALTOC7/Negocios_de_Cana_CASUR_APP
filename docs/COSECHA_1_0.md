@@ -45,7 +45,15 @@ toneladas no concuerdan con su área. El TCH de un conjunto es toneladas entre �
 **Pendiente** se cuenta lote por lote: no incluye finalizados ni descuenta lo que otro lote entregó de más. Puede no ser igual a la diferencia.
 
 **Diciembre.** Cero, guion y vacío se distinguen: un cero solo vale como dato si el lote está clasificado como molienda. El aforo publicado de otra
-zafra no se usa.
+zafra no se usa. Las áreas reducidas en diciembre son decisiones de campo y se usan tal cual.
+
+**Lotes que diciembre dejó sin producción** (no aptos, sin caña, semilla, baja rentabilidad o área cero): se muestran con su área, su TCH y su clasificación
+de diciembre, sin toneladas. No recuperan octubre, el aforo ni el oficial; octubre queda solo como antecedente. Siguen en el plan oficial si estaban y
+entre los evaluados (Datos → Conciliación de fuentes). Si entregan caña, se conserva entera y se informa aparte del cumplimiento de diciembre. Un no apto
+con TCH o toneladas en diciembre se señala y no se cambia.
+
+**Molienda con el TCH de diciembre en blanco** y área mayor que cero: diciembre no trae una actualización. El Maestro muestra el último dato con su mes y la
+proyección técnica conserva las toneladas del plan.
 
 **CASUR general** incluye la caña de intercambio, a la vista como zona. Montelimar va aparte y no suma.
 
@@ -129,9 +137,9 @@ La sincronización automática está solo diseñada: `docs/COSECHA_SINCRONIZACIO
 
 | Grupo | Comprobaciones |
 |---|---|
-| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 81 |
-| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel, reportes parciales, doble envío y volver | 59 |
-| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF | 16 + 16 |
+| `tests/cosecha-programa.test.mjs`, `tests/cosecha-bascula.test.mjs` | 88 |
+| `tools/qa-cosecha.cjs`: equipos simulados, carga, correcciones, decisiones, bloques, transferencia, relojes desfasados, paquetes alterados, privacidad, revisión de tramos, cargas estimadas, 09A sin geometría, ámbitos, gráfico, tema oscuro, imagen y Excel, reportes parciales, doble envío, volver y lotes no aptos | 60 |
+| `tools/qa-cosecha-app.cjs`: dentro de la app, a 390 y 1280 px, sin conexión; informes del Maestro iguales con y sin la capa; mes de la estimación en pantallas y PDF; el no apto no recupera octubre | 17 + 17 |
 | `tools/qa-modulos-actualizacion.cjs`: 1.15.0 → 1.16.0 y reversión 1.16.0 → 1.16.1 | 35 y 33 |
 
 Los totales de la batería completa están en la PR.

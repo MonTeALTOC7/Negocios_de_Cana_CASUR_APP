@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize, excelDate, number} from '../modules/cosecha/js/excel.js';
-import {buildProgram, resolveLot, weekText, estimateState} from '../core/harvest/program.js';
+import {buildProgram, resolveLot, weekText, estimateState, reducedArea} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import {num, date, zafraOf, daysBetween} from '../core/harvest/format.js';
 import * as F from './cosecha-sinteticos.mjs';
@@ -127,3 +127,30 @@ test('si un archivo nuevo cambia las toneladas del tramo, lo confirmado no se ar
   assert.deepEqual(build([dec('tramo', id, 9)], next).totals.review.ids.includes('803|05'), true);
 });
 test('09A: se deduce de las áreas y nunca lleva geometría', () => { const l = build().lots.get('801|09A'); assert.equal(l.splitFrom, '801|09'); assert.equal(l.inMaestro, false); assert.doesNotMatch(JSON.stringify(l), /geometry|coordinates|polygon|bbox/i); });
+test('lo que diciembre dejó sin producción no recupera octubre, el aforo ni el oficial', () => {
+  const p = build(), at = i => p.lots.get(i);
+  for (const [i, tch] of [['802|02', 0], ['802|03', null], ['802|04', null]]) { const l = at(i); assert.deepEqual([l.withheld, l.estimate, l.dic.tch, l.target], [true, null, tch, null], i); assert.ok(l.oct.tch > 0, 'octubre queda como antecedente'); }
+  assert.deepEqual([at('802|02').plan.area, at('802|02').plan.tch, at('802|02').plan.tons], [6, 42, 252], 'el oficial no cambia'); assert.equal(at('801|01').estimate.tch, 50); assert.equal(at('801|01').withheld, false);
+  assert.equal(at('803|05').withheld, false, 'un lote que diciembre no evaluó conserva su referencia'); assert.equal(at('803|05').target.tons, 720);
+});
+test('un área cero de diciembre se respeta: ni se restaura ni se confunde con un dato que falta', () => {
+  const zero = (code, tch, cl) => lotsWith(code, r => { r[5] = 0; r[6] = tch; r[7] = cl; return r; });
+  const a = build([], zero(80201, '-', 'No Apta para Cosecha')).lots.get('802|01'); assert.deepEqual([a.dic.area, a.withheld, a.estimate, a.target, a.plan.tons], [0, true, null, null, 594.9]);
+  const p = build([], zero(80201, '-', 'Molienda')), b = p.lots.get('802|01'), T = p.totals; assert.deepEqual([b.withheld, b.estimate, b.target, b.aptitude, b.aptitudeReason], [true, null, null, 'pendiente', 'Área cero']); assert.ok(T.pending.ids.includes('802|01')); near(T.steps.reduce((n, s) => n + s.tons, 0), T.target.tons); near(T.plan.tons, 6226.9);
+  const c = build([], zero(80201, 40, 'Molienda')).lots.get('802|01'); assert.deepEqual([c.withheld, c.estimate.area, c.target.area, c.target.tons], [false, 0, 0, 0]);
+});
+test('un área reducida en diciembre se usa tal cual y la oficial queda aparte', () => {
+  const l = build().lots.get('801|02'); assert.deepEqual([l.plan.area, l.dic.area, l.estimate.area, l.target.area, l.target.tons], [20, 18, 18, 18, 1170]);
+});
+test('un no apto con producción en diciembre se señala y su dato no se cambia', () => {
+  const p = build([], lotsWith(80202, put(6, 30))), l = p.lots.get('802|02'); assert.deepEqual([l.aptitudeConflict, l.aptitude, l.dic.tch, l.dic.tons, l.target], [true, 'pendiente', 30, 180, null]);
+  assert.equal([...build().lots.values()].filter(x => x.aptitudeConflict).length, 0);
+});
+test('un no apto con producción que no está en el plan también se señala y no entra en la proyección hasta decidirlo', () => {
+  const split = lotsWith('80109A', put(7, 'No Apta para Cosecha')), p = build([], split), T = p.totals; assert.deepEqual(T.conflicts, ['801|09A']); assert.equal(T.steps.find(s => s.key === 'division').lots, 0); near(T.target.tons, build().totals.target.tons - 120);
+  assert.equal(build([dec('aptitud', '801|09A', 'incluir')], split).totals.steps.find(s => s.key === 'division').tons, 120);
+  const q = build([], lotsWith(80204, put(6, 30))).totals; assert.deepEqual([q.conflicts, q.unscheduled], [['802|04'], []]); assert.deepEqual(build([dec('aptitud', '802|04', 'incluir')], lotsWith(80204, put(6, 30))).totals.unscheduled, ['802|04']); assert.deepEqual(build().totals.conflicts, []);
+});
+test('área reducida: ni una división ni un dato en blanco cuentan como reducción', () => {
+  const n = p => [...p.lots.values()].filter(l => reducedArea(l, p.lots)).map(l => l.id); assert.deepEqual(n(build()), ['801|02']); assert.deepEqual(n(build([], lotsWith(80101, put(5, '-')))), ['801|02']); assert.deepEqual(n(build([], lotsWith(80101, put(5, 0)))), ['801|01', '801|02']);
+});

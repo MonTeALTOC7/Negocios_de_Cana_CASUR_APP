@@ -9,6 +9,7 @@ Formato: [versión] — fecha · resumen.
   - Área cosechada y TCH real. Imagen del avance y Excel de análisis. Tema claro y oscuro.
   - Carga de Excel con revisión previa, sin duplicar boletos, con fecha de corte confirmada.
   - Área de tramo inferida siempre marcada; se confirma o corrige sin tocar el archivo.
+  - Lotes no aptos y áreas en cero o reducidas de diciembre se respetan: no recuperan datos anteriores y siguen en el plan oficial.
   - Datos privados en el equipo, respaldo y paso entre computadora y teléfono con un archivo.
 - **Maestro V1.9.0 (MINOR):** la ficha muestra TCH diciembre, TCH oficial y cosecha prevista si el equipo los tiene cargados.
   Octubre queda como antecedente. Los informes no usan diciembre: las pantallas, los PDF y las

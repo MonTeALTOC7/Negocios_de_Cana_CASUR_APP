@@ -271,3 +271,7 @@ test('vistas parciales: un bloque incompleto no da sus toneladas a un lote y un 
   const q = state([first()], [...closed('801|01', 2), dec('bloque', 'c', {name: 'N', lots: ['802|01', '802|02'], mixed: true}), dec('area', '802|01', 3), dec('area', '802|02', 3)]), b = measured(['801|01', '802|01', '802|02'].map(i => q.rows.get(i))); assert.deepEqual([b.lots, b.tch.value, b.tch.confirmed], [1, 31.75, false]);
   const a = state([first()], [dec('area', '801|09A', 3)]); assert.equal(areaProgress(['801|09A', '802|01'].map(i => a.rows.get(i))).share, 0); assert.ok(areaProgress(['801|09', '801|09A'].map(i => a.rows.get(i))).share > .3);
 });
+test('la caña de un lote no apto se conserva entera y aparte del cumplimiento de diciembre', () => {
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24')]), rows = ['802|02', '801|01'].map(i => s.rows.get(i)), d = versus(rows, 'dic'), o = versus(rows, 'oficial');
+  assert.deepEqual([d.real, d.base, d.share, d.outside], [250, 500, .5, {lots: 1, tons: 120}]); assert.deepEqual([o.real, o.base], [370, 902]); assert.equal(s.rows.get('802|02').tons, 120);
+});

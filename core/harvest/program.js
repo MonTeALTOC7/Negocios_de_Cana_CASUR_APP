@@ -162,6 +162,10 @@ function finishLot(l, map, parts, aforo) {
       : null;
   // Lote dividido sin TCH de diciembre: el TCH anterior vale solo para el área que le quedó; la otra parte ya cuenta en el lote nuevo.
   if (l.current && !l.current.isDecember && l.splitTo.length && isNum(l.dic?.area)) l.current = {...l.current, area: l.dic.area, tons: l.dic.area * l.current.tch, areaAfterSplit: true};
+  // Diciembre lo evaluó y lo dejó sin producción (no apto, sin caña, área cero): es una decisión de campo, no un dato que falta.
+  // «current» conserva el último dato como antecedente; «estimate» es lo que se puede mostrar como vigente.
+  const unfit = !!l.classification && !milling(l.classification);
+  l.withheld = !!l.inDecember && !usable(l.dicState) && (unfit || (isNum(l.dic?.area) && l.dic.area <= 0)); l.estimate = l.withheld ? null : l.current;
   if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
   l.category = l.plan ? l.plan.category : l.montelimar ? 'Montelimar' : 'Sin programar';
   // La decisión sobre un tramo reemplaza solo el área calculada: el archivo, sus toneladas y el valor inferido se conservan.
@@ -170,9 +174,11 @@ function finishLot(l, map, parts, aforo) {
   l.tramoArea = l.tramos.length ? sum(l.tramos, t => t.area) : null; l.matchesMaestro = l.tramoArea !== null && isNum(l.maestroArea) ? Math.abs(l.tramoArea - l.maestroArea) <= 0.02 : null;
   l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), tramos: l.tramos.filter(t => !t.inPlan).length, conflict: l.plan.conflict ? (l.tramos.find(t => t.inPlan)?.area ?? l.plan.area) - l.plan.area : 0} : null;
   // Aptitud: un lote planificado que diciembre no clasifica para molienda queda a la espera de la decisión.
-  const doubt = !!l.plan && !!l.classification && !milling(l.classification), d = decided(map, 'aptitud', l.id);
+  const doubt = !!l.plan && (unfit || l.withheld), d = decided(map, 'aptitud', l.id);
   l.aptitude = !doubt && !d ? 'apta' : d?.value === 'incluir' ? 'incluida' : d?.value === 'excluir' ? 'excluida' : doubt ? 'pendiente' : 'apta';
-  l.aptitudeReason = doubt ? l.classification : null; l.aptitudeDecision = d;
+  l.aptitudeReason = !doubt ? null : unfit ? l.classification : 'Área cero';
+  l.aptitudeConflict = unfit && (l.dic?.tch > 0 || l.dic?.tons > 0);   // no apto con producción: se avisa y el dato queda como vino
+  l.aptitudeDecision = d;
   l.target = target(l);
 }
 /** Proyección técnica del lote (no es la meta oficial): diciembre si es válido; si no, conserva las toneladas del plan. Null si no participa o está pendiente. */
@@ -190,7 +196,7 @@ export function totals(list) {
   const A = l => l.plan.area || 0, T = l => l.plan.tons || 0, pend = plan.filter(l => l.aptitude === 'pendiente'), out = plan.filter(l => l.aptitude === 'excluida'), apt = plan.filter(l => l.target);
   const rowsOf = l => l.plan.repeated || 1, tr = apt.filter(l => l.extra?.tramos), bad = apt.filter(l => l.extra?.conflict), adj = apt.filter(l => l.target.basis === 'dic');
   // Si el lote original conserva las toneladas del plan, esas ya cubren toda el área anterior: el lote nuevo no se suma otra vez.
-  const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState));
+  const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState) && l.aptitude !== 'excluida' && (!l.aptitudeConflict || l.aptitude === 'incluida'));
   const xc = l => l.extra?.conflict || 0, xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
     group('plan', 'Plan oficial', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
@@ -209,8 +215,10 @@ export function totals(list) {
     review: {...inf(inferred), ids: list.filter(l => l.inferred.length || (l.plan && l.dicConflict)).map(l => l.id)}, reviewed: list.filter(l => l.reviewed.length).map(l => l.id),
     pending: {lots: pend.length, area: sum(pend, A), tons: sum(pend, T), ids: pend.map(l => l.id)}, montelimar: (m => ({lots: m.length, area: sum(m, l => l.montelimar.area), tons: sum(m, l => l.montelimar.tons)}))(list.filter(l => l.montelimar)),
     splitPending: fresh.filter(l => !usable(l.dicState)).map(l => l.id),
-    unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido').map(l => l.id)};
+    unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido' && (!l.aptitudeConflict || l.aptitude === 'incluida')).map(l => l.id), conflicts: list.filter(l => l.aptitudeConflict).map(l => l.id)};
 }
+/** ¿Diciembre redujo el área oficial? En un lote dividido se compara con la suma de sus partes. */
+export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.area + sum(l.splitTo.map(i => lots.get(i)).filter(x => !x.plan), x => x.dic?.area) < l.plan.area - 0.005;
 /** Referencias con las que se compara la báscula. La oficial es el plan tal como vino; diciembre, solo donde trae un TCH válido. */
 export const reference = {
   oficial: l => l.plan ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,

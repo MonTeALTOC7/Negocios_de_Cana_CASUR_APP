@@ -196,7 +196,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     c = await tel.open('#/datos'); await c.click('[data-act=salir]'); await c.waitForSelector('form[data-form=sesion]'); c = await tel.open('#/hoy'); assert.equal(await received(c), t); const r = await tel.sync(); assert.equal(r.ok, false); assert.equal(r.kind, 'sesion');
   });
   await check('consulta recibe todo y no puede cargar ni publicar', async () => {
-    c = await tel.signIn('consulta'); assert.equal(await received(c), t); c = await tel.open('#/datos'); assert.match(await c.innerText('#sesion'), /Consulta/); assert.equal(await c.locator('a[href="#/cargar"]', {hasText: 'Cargar el plan'}).count(), 0); await tel.shot('tel-10-datos.png');
+    c = await tel.signIn('consulta'); await c.waitForSelector('#view .co-hero'); assert.equal(await received(c), t); c = await tel.open('#/datos'); assert.match(await c.innerText('#sesion'), /Consulta/); assert.equal(await c.locator('a[href="#/cargar"]', {hasText: 'Cargar el plan'}).count(), 0); await tel.shot('tel-10-datos.png');
     c = await pc.open('#/datos'); assert.match(await c.innerText('#sesion'), /Administración/); assert.match(await c.innerText('#sesion'), /Al día/); await pc.shot('pc-09-datos.png');
   });
   await check('tema oscuro en teléfono y computadora', async () => {

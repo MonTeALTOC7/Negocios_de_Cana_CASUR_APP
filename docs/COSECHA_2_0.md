@@ -168,10 +168,15 @@ Clon limpio y completo, con `npm ci --prefix infra/visitas`, 62 grupos y 1864 co
 | Corrida | Commit | Aprobadas | Fallidas | No ejecutadas | No aplicables |
 |---|---|---|---|---|---|
 | Primera, 26-Dic-2026 | `360baddb` | 61 (1863 comprobaciones) | 1 | 0 | 0 |
+| Segunda, 26-Dic-2026 | `77e9399d` | 61 (1863 comprobaciones) | 1 | 0 | 0 |
 
 La fallida fue `qa-visitas-ux06`, 23 de 24: «Foto por ordenar: se le asigna finca y suerte desde el lote…» no encontró a tiempo el resultado de la
 búsqueda de finca. Visitas y `shared/` son idénticos a `main` en esta entrega. Se guardó el registro antes de repetir; la suite sola pasó 7 de 7
 veces seguidas. Queda anotada como intermitencia abierta en `docs/VISITAS_CONTINUIDAD.md` § 6: **no se da por resuelta**.
 
-Este documento cambió después de esa corrida, así que el commit que se propone es posterior. La corrida sobre ese commit se informa en la PR,
-con su resultado tal como salga.
+En la segunda falló `qa-cosecha-maestro`, 23 de 24: «consulta recibe todo…» leyó las toneladas un instante antes de que la pantalla terminara de
+dibujarse tras iniciar sesión, y obtuvo un texto vacío. `qa-visitas-ux06` pasó. Era un defecto de la prueba: la comprobación gemela del rol operador
+ya esperaba la pantalla y esta no. Se agregó la misma espera; lo que se comprueba no cambió. Sola pasó 4 de 4 veces después del cambio.
+
+Este documento y esa prueba cambiaron después de esas corridas, así que el commit que se propone es posterior. La corrida sobre ese commit se
+informa en la PR, con su resultado tal como salga.

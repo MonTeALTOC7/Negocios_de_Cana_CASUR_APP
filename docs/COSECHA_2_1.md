@@ -1,6 +1,6 @@
 # Cosecha 2.1.0 · el plan sale del Maestro de Suertes
 
-**App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0.** Candidata, **sin publicar**. Visitas, Riego, Inventario y los demás módulos no cambian.
+**App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0.** **Publicada el 26-Dic-2026** (PR #105, `main` `a9c8ed4`). Visitas, Riego, Inventario y los demás módulos no cambian.
 No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincronización sigue apagada.
 
 ## 1. Qué estaba mal
@@ -84,3 +84,9 @@ La comprobación «al generar un informe con diciembre cargado pregunta antes» 
 - **Las cifras oficiales de hoy no son las del plan del 25-Dic.** El cumplimiento se mide contra el aforo de octubre hasta incorporarlo.
 - Un equipo que ya tenía sus archivos cargados los sigue usando.
 - **Reversión:** `node tools/preparar-reversion.mjs ab17a73 CARPETA 1.19.0 1.22.2`. No hay datos que migrar.
+
+## 7. Publicación
+
+Commit autorizado `c1e3e4e6`: batería completa aprobada en un clon limpio (63 grupos, 1892 comprobaciones), actualización y reversión 35 de 35, Release
+Gate aprobado. En el sitio real: 414 archivos idénticos a `main`, actualización 1.17.0 → 1.18.0 en 35 de 35, y Cosecha con el plan del Maestro en un
+equipo nuevo a 390 y 1280 px. No se consultaron ni escribieron datos de producción.

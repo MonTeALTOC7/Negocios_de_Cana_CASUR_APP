@@ -6,16 +6,16 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 25-Dic-2026.
+Actualizado: 26-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)** (PR #100, `main` `d170e2d`, 25-Dic-2026): `docs/VISITAS_UX06_1_22.md`.
-**En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1**, sin publicar: `docs/COSECHA_1_0.md`. En Visitas solo
-cambian el rótulo del TCH estimado, que ahora lleva su fecha, y el espacio bajo la barra de selección. Requiere autorización.
+**Publicado: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1** (PR #101, `main` `d18f04e`, 26-Dic-2026):
+`docs/COSECHA_1_0.md`. En Visitas solo cambian el rótulo del TCH estimado, que ahora lleva su fecha, y el espacio bajo la barra de selección.
 
-Entre 1.14.0 y 1.15.0, `main` recibió solo documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
-(`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
+Verificado sobre el sitio real, con datos sintéticos: los 406 archivos publicados son idénticos a `main`; la actualización desde 1.15.0 espera permiso,
+conserva los datos del equipo y abre los diez módulos con y sin conexión; Cosecha carga los Excel y genera su imagen y su Excel. Los registros del
+servidor no se consultaron.
 
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
@@ -37,7 +37,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `d170e2d`: App Maestra 1.15.0 · Visitas 1.22.0, publicada el 25-Dic-2026 |
+| Producción (PWA) | `main` `d18f04e`: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -213,7 +213,8 @@ bash tools/release-gate-local.sh origin/main
 
 | Pendiente | Qué falta | Autorización |
 |---|---|---|
-| **Publicar 1.16.0 (Cosecha)** | Autorización de la PR y su commit | Sí |
+| Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
+| Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB. Falta autorizar la migración | Sí, en cada paso |
 | **Plan de cosecha para productores** (siguiente entrega) | PNG y PDF de una página con mapa de lotes por semana, y PDF del avance. Usa el modelo de `modules/cosecha/js/reports.js`; ya existen la imagen del avance y el Excel | Sí |
 | Diciembre en los informes del Maestro | No desarrollado. Siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
@@ -246,7 +247,7 @@ corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
 **Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
 Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva
-(`views-trash.js`, `ResizeObserver`). El 26-Dic-2026, en una máquina donde se repetía casi siempre, falló 5 de 6 veces en lo publicado (`d170e2d`), 6 de 6 en
+(`views-trash.js`, `ResizeObserver`). El 26-Dic-2026, en una máquina donde se repetía casi siempre, falló 5 de 6 veces en la versión anterior (`d170e2d`), 6 de 6 en
 `cbaa65a` y 5 de 6 en `6c0e3b6`. Ahora el alto se fija al mostrar la barra: 6 de 6 aprobadas, contra 0 de 6 sin el cambio. Una comprobación nueva lo mide
 en el mismo instante del toque, sin depender de la velocidad del equipo.
 
@@ -271,7 +272,7 @@ sistema vacío no está automatizada. Las pruebas no salen a internet: no compru
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
-| 1.22.1 (sin publicar) | Fecha del TCH estimado en informes y mapa. Espacio bajo la barra de selección. App 1.16.0, PR #101 | `docs/COSECHA_1_0.md` § 6 |
+| 1.22.1 | Fecha del TCH estimado en informes y mapa. Espacio bajo la barra de selección. App 1.16.0, PR #101, `main` `d18f04e` | `docs/COSECHA_1_0.md` § 6 |
 | 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0, PR #100, `main` `d170e2d` | `docs/VISITAS_UX06_1_22.md` |
 | 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
 | 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |

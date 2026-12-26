@@ -1,6 +1,6 @@
 # Cosecha 1.0.0 · Maestro V1.9.0 · App Maestra 1.16.0: plan oficial, diciembre y seguimiento de la zafra
 
-**Estado: PR en borrador, sin publicar.** No cambia Supabase, Worker, R2, F4, fotografías ni la dirección de la aplicación.
+**Estado: publicada el 26-Dic-2026** (PR #101, `main` `d18f04e`). No cambia Supabase, Worker, R2, F4, fotografías ni la dirección de la aplicación.
 Los datos de cosecha **no están en este repositorio**: cada archivo se carga en el equipo. Las capturas y pruebas usan fincas, guías y
 toneladas inventadas.
 

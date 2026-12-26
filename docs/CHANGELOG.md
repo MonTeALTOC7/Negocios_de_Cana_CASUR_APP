@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1
+## App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1 (publicada: PR #101, `main` `d18f04e`)
 
 - **Cosecha 1.0.0 (nuevo): seguimiento de la zafra.** Ver `docs/COSECHA_1_0.md`.
   - Plan oficial, estimación de diciembre y báscula, siempre separados: productores, CASUR general, zona, finca, lote, bloque, semana y frente.

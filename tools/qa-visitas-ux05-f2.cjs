@@ -268,6 +268,9 @@ async function papelera(browser) {
   await check('Objetivos táctiles, sin desborde y barra de selección que no tapa la última fila', async () => {
     const bad = []; for (const [h, css] of [['#/papelera', '[data-trash]'], ['#/gestion?k=hallazgos&f=todos', '[data-list]'], ['#/evidencias', '[data-list]'], ['#/visitas', '[data-list]']]) { await go(p, h, '[data-sel-start]'); await p.click('[data-sel-start]'); const r = await p.evaluate(css => { scrollTo(0, document.documentElement.scrollHeight); const bar = document.querySelector('.vc-selbar').getBoundingClientRect(), rows = [...document.querySelectorAll(css + ' a[role="checkbox"]')].filter(a => a.offsetParent), last = rows.at(-1)?.getBoundingClientRect(); return {over: document.documentElement.scrollWidth > innerWidth + 1, small: [...document.querySelectorAll('.vc-selbar button, [data-sel-start]')].filter(b => b.getBoundingClientRect().height < 40).length, cover: last ? last.bottom > bar.top + 1 : false}; }, css); if (r.over || r.small || r.cover) bad.push([h, r]); await p.click('[data-sel-end]'); } assert.equal(JSON.stringify(bad), '[]');
   });
+  await check('El espacio al pie de la lista usa el alto de la barra desde que aparece, sin esperar otra medición', async () => {
+    for (const h of ['#/evidencias', '#/visitas']) { await go(p, h, '[data-sel-start]'); const [space, bar] = await p.evaluate(() => { document.body.style.setProperty('--selbar-h', '1px'); document.querySelector('[data-sel-start]').click(); return [document.body.style.getPropertyValue('--selbar-h'), document.querySelector('.vc-selbar').offsetHeight]; }); assert.ok(bar > 1); assert.equal(space, bar + 'px', h); await p.click('[data-sel-end]'); }
+  });
   await ctx.close();
 }
 

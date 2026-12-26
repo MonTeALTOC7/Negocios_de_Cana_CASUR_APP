@@ -53,7 +53,7 @@ entre los evaluados (Datos → Conciliación de fuentes). Si entregan caña, se 
 con TCH o toneladas en diciembre se señala y no se cambia.
 
 **Molienda con el TCH de diciembre en blanco** y área mayor que cero: diciembre no trae una actualización. El Maestro muestra el último dato con su mes y la
-proyección técnica conserva las toneladas del plan.
+proyección técnica conserva las toneladas del plan. Ese respaldo es dato oficial: nunca se rotula ni se suma como estimación de diciembre.
 
 **CASUR general** incluye la caña de intercambio, a la vista como zona. Montelimar va aparte y no suma.
 

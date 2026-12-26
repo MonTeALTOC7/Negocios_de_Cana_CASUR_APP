@@ -12,7 +12,7 @@ Actualizado: 25-Dic-2026.
 
 **Publicado: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)** (PR #100, `main` `d170e2d`, 25-Dic-2026): `docs/VISITAS_UX06_1_22.md`.
 **En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1**, sin publicar: `docs/COSECHA_1_0.md`. En Visitas solo
-cambia el rótulo del TCH estimado, que ahora lleva su fecha. Requiere autorización.
+cambian el rótulo del TCH estimado, que ahora lleva su fecha, y el espacio bajo la barra de selección. Requiere autorización.
 
 Entre 1.14.0 y 1.15.0, `main` recibió solo documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
 (`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
@@ -244,11 +244,11 @@ Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegaci�
 En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
 corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 
-**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
-Falló una vez (95/96) el 25-Dic-2026 en la batería sobre `4db4ad8`, en `#/evidencias`. Al tocar «Seleccionar», el espacio al pie de la lista usa el
-alto de la barra de la pantalla anterior hasta que el navegador mide la nueva, un instante después (`views-trash.js`, `ResizeObserver`). La prueba mide en
-ese instante. Demorando 400 ms esa medición, falla igual sobre lo publicado (`d170e2d`); si además se espera 700 ms antes de medir, pasa. Efecto en la app:
-la última fila puede quedar tapada un instante. No toca datos. Se corrige en una PR de Visitas, no relajando la prueba.
+**Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
+Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva
+(`views-trash.js`, `ResizeObserver`). El 26-Dic-2026, en una máquina donde se repetía casi siempre, falló 5 de 6 veces en lo publicado (`d170e2d`), 6 de 6 en
+`cbaa65a` y 5 de 6 en `6c0e3b6`. Ahora el alto se fija al mostrar la barra: 6 de 6 aprobadas, contra 0 de 6 sin el cambio. Una comprobación nueva lo mide
+en el mismo instante del toque, sin depender de la velocidad del equipo.
 
 **Intermitencia ABIERTA de una prueba de Cosecha, causa probable identificada: `qa-cosecha`, «[paquete] dañado o ajeno».**
 Falló 1 vez de 9 el 26-Dic-2026, con tres suites en paralelo. Tras avisar del primer archivo, la pantalla se redibuja; si la prueba pone el segundo en el
@@ -271,7 +271,7 @@ sistema vacío no está automatizada. Las pruebas no salen a internet: no compru
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
-| 1.22.1 (sin publicar) | Fecha del TCH estimado en informes y mapa. App 1.16.0, PR #101 | `docs/COSECHA_1_0.md` § 6 |
+| 1.22.1 (sin publicar) | Fecha del TCH estimado en informes y mapa. Espacio bajo la barra de selección. App 1.16.0, PR #101 | `docs/COSECHA_1_0.md` § 6 |
 | 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0, PR #100, `main` `d170e2d` | `docs/VISITAS_UX06_1_22.md` |
 | 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
 | 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |

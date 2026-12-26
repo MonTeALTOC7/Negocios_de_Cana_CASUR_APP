@@ -15,6 +15,7 @@ Formato: [versión] — fecha · resumen.
   Octubre queda como antecedente. Los informes no usan diciembre: las pantallas, los PDF y las
   imágenes con estimados dicen ahora de qué mes y fecha son, y la app avisa antes de generarlos si el equipo tiene diciembre.
 - **Visitas 1.22.1 (PATCH):** los informes y la ficha del mapa dicen de qué fecha es el TCH estimado.
+  Al seleccionar varias filas, la barra ya no tapa por un instante la última.
 - Sin cambios en `casur-visitas` (sigue en v5), Supabase, Worker ni R2.
 
 ## App Maestra 1.15.0 · Visitas de Campo 1.22.0

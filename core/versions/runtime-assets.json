@@ -1,6 +1,6 @@
 {
   "appVersion": "1.16.0",
-  "releaseId": "1.16.0-19ecfbc8b2054a50",
+  "releaseId": "1.16.0-6c323d47507ad046",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "1985058b351032f35b3861469a9c1b50962ebdf2f9d8a29b80bc2da0d7b4aea9",
@@ -237,7 +237,7 @@
     "modules/visitas/js/views-storage.js": "6f040d8f02392ebb2df99046c25a38d89154f32cabc1a0d55d866eea3e21de34",
     "modules/visitas/js/views-supports.js": "f5edf18cc4649ec79684ff9bf13ee84358ed141cf21eb4bb3418124c88614c24",
     "modules/visitas/js/views-tidy.js": "b8664ab47c5898ff2724f215795c7bc204692c70f5b1bf0b57158db544cdc3d1",
-    "modules/visitas/js/views-trash.js": "010117f53d4b8c85757a81c3fb97a710d8a61594aabc4fe85a8f1ca830b54ce5",
+    "modules/visitas/js/views-trash.js": "4692859fb880f9546cff5e83227f558291a4c0d8a53810dc3f5b5daf9f45965c",
     "modules/visitas/js/xlsx.js": "0d45b5a5dd9d9018232ef4452a0b36d74956ec986ea511d8ef8408215a7e9f52",
     "modules/visitas/js/zip.js": "4e0f417fcaace9b3579647935d08ef02c872dbfc83250037d8ded5ca24a0eb59",
     "modules/visitas/manifest.webmanifest": "9f83b2227ad8ec4972cfdfc1e11ec805f83115ff15d516e0bf1d89b309fb1da8",

@@ -136,7 +136,8 @@ export function bindSelection(el, {list, records = () => [], action, extra = [],
   const chosen = new Map(kept?.chosen || []); let on = !!kept?.on, only = !!kept?.only, alike = new Set();
   const bar = document.createElement('div'); bar.className = 'vc-selbar'; bar.hidden = true; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Selección'); el.append(bar);
   // El espacio al pie de la lista sale del alto real de la barra: así la última fila nunca queda tapada, tenga los botones que tenga.
-  new ResizeObserver(() => { if (bar.isConnected && !bar.hidden) document.body.style.setProperty('--selbar-h', bar.offsetHeight + 'px'); }).observe(bar);
+  const fit = () => { if (bar.isConnected && !bar.hidden) document.body.style.setProperty('--selbar-h', bar.offsetHeight + 'px'); };
+  new ResizeObserver(fit).observe(bar);
   const rows = () => $$('a[href]', list()).map(a => ({a, ref: refOf(a)})).filter(x => x.ref), shown = () => rows().filter(x => !x.a.hidden && !x.a.closest('[hidden]'));
   const paint = () => {
     el.classList.toggle('is-selecting', on); document.body.classList.toggle('vc-has-selbar', on); const btn = $('[data-sel-start]', el); if (btn) { btn.setAttribute('aria-pressed', String(on)); btn.textContent = on ? 'Listo' : 'Seleccionar'; }
@@ -150,6 +151,7 @@ export function bindSelection(el, {list, records = () => [], action, extra = [],
     bar.innerHTML = `<p role="status"><b data-sel-n>${chosen.size}</b> ${chosen.size === 1 ? 'elegido' : 'elegidos'}${hidden ? ` <span data-sel-hidden>· ${hidden} no ${hidden === 1 ? 'está' : 'están'} a la vista</span>` : ''}</p>
       <div class="vc-selbar__links"><button class="vc-link" type="button" data-sel-all>${all ? 'Quitar todos' : `Elegir ${nv === 1 ? 'el visible' : `los ${nv} visibles`}`}</button>${alike.size ? `<button class="vc-link" type="button" data-sel-alike aria-pressed="${only}">${only ? 'Ver todos' : `Ver parecidos (${alike.size})`}</button>` : ''}</div>
       <div class="vc-selbar__acts"><button class="vc-btn vc-btn--sm" type="button" data-sel-end>Cancelar</button>${extra.map((x, i) => `<button class="vc-btn vc-btn--sm" type="button" data-sel-extra="${i}" ${chosen.size ? '' : 'disabled'}>${icon(x.icon)}${esc(x.label)}</button>`).join('')}<button class="vc-btn vc-btn--sm ${action.danger ? 'vc-btn--danger' : 'vc-btn--primary'}" type="button" data-sel-run ${chosen.size ? '' : 'disabled'}>${icon(action.icon)}${esc(action.label)}</button></div>${only ? '<p class="vc-small vc-muted">Mismo tipo, finca, suerte y texto con minutos de diferencia, o la misma foto. Revisá cuál conservar: la app no elige por vos.</p>' : ''}`;
+    fit();   // al mostrarla, sin esperar el aviso del navegador
   };
   const stop = () => { on = only = false; chosen.clear(); paint(); };
   el.addEventListener('click', async e => {

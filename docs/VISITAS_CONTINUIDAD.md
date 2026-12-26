@@ -10,10 +10,11 @@ Actualizado: 25-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.14.0 · Visitas 1.21.0** (PR #96, `main` `422b000`, 24-Dic-2026).
-**Candidata: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)**, sin publicar: `docs/VISITAS_UX06_1_22.md`. Requiere autorización.
+**Publicado: App Maestra 1.15.0 · Visitas 1.22.0 (UX06)** (PR #100, `main` `d170e2d`, 25-Dic-2026): `docs/VISITAS_UX06_1_22.md`.
+**En borrador: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1**, sin publicar: `docs/COSECHA_1_0.md`. En Visitas solo
+cambian el rótulo del TCH estimado, que ahora lleva su fecha, y el espacio bajo la barra de selección. Requiere autorización.
 
-Los cambios posteriores de `main` son solo de documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
+Entre 1.14.0 y 1.15.0, `main` recibió solo documentación y herramientas: PR #97 (`d93c3f6`) y PR #98, la batería que exige evidencia
 (`ecd146e`, 25-Dic-2026). Ninguno cambió la aplicación: tras la PR #98, los 382 archivos publicados son idénticos a `main`.
 
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
@@ -32,11 +33,11 @@ La etapa UX05 está publicada, salvo lo que se indica:
 | F6 | Del plan original: sus informes salieron en F5 y el almacenamiento en F7. El pulido visual pasó a UX06 | Ver UX06 |
 | F7 | Panel de almacenamiento, solo consulta | Publicada |
 | F7, liberar espacio | Quitar archivos del teléfono o de la nube | No desarrollado ni autorizado |
-| UX06 | Visor, etiquetas y mapa; expediente del productor; asunto por foto; copia de 500 KB; tema oscuro | Candidata |
+| UX06 | Visor, etiquetas y mapa; expediente del productor; asunto por foto; copia de 500 KB; tema oscuro | Publicada |
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `422b000`: App Maestra 1.14.0 · Visitas 1.21.0, publicada el 24-Dic-2026 |
+| Producción (PWA) | `main` `d170e2d`: App Maestra 1.15.0 · Visitas 1.22.0, publicada el 25-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -114,7 +115,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
   - `tools/bateria-visitas.py`: las corre todas, con la compatibilidad entre versiones, las unitarias y el backend. El catálogo
     `tools/bateria-visitas.json` dice cuántas comprobaciones tiene que ejecutar cada una.
   - `tools/visitas-demo.cjs`: datos ficticios para pruebas y capturas; oculta los nombres del Maestro. `tools/capturas-visitas.cjs`: capturas.
-  - `tools/qa-modulos-actualizacion.cjs`: actualización real con los nueve módulos, en local o sobre el sitio publicado.
+  - `tools/qa-modulos-actualizacion.cjs`: actualización real con todos los módulos, en local o sobre el sitio publicado.
   - `tools/verificar-publicacion.py`: archivos publicados frente a `main`.
   - `tools/activar-f4.mjs` y `tools/f4-inventario.sql`: inventario y activación de F4.
 
@@ -189,7 +190,7 @@ El backend, también en PostgreSQL 17 si se cambia algo de `infra/` (Supabase QA
 PG_VERSION=17 npm test --prefix infra/visitas
 ```
 
-Actualización desde la versión publicada, con los nueve módulos. Cada carpeta es una copia extraída con `git archive`:
+Actualización desde la versión publicada, con todos los módulos. Cada carpeta es una copia extraída con `git archive`:
 
 ```bash
 node tools/qa-modulos-actualizacion.cjs /tmp/qa/modulos CARPETA_ANTERIOR CARPETA_NUEVA
@@ -212,13 +213,19 @@ bash tools/release-gate-local.sh origin/main
 
 | Pendiente | Qué falta | Autorización |
 |---|---|---|
-| **Publicar 1.22.0 (UX06)** | Autorización de la PR y su commit | Sí |
+| **Publicar 1.16.0 (Cosecha)** | Autorización de la PR y su commit | Sí |
+| Sincronizar Cosecha entre equipos | Diseño listo en `docs/COSECHA_SINCRONIZACION_PROPUESTA.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB. Falta autorizar la migración | Sí, en cada paso |
+| **Plan de cosecha para productores** (siguiente entrega) | PNG y PDF de una página con mapa de lotes por semana, y PDF del avance. Usa el modelo de `modules/cosecha/js/reports.js`; ya existen la imagen del avance y el Excel | Sí |
+| Diciembre en los informes del Maestro | No desarrollado. Siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
+| Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
+| De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |
 | Liberar espacio | Decidir si se hace. Alternativas, riesgos y condiciones en `docs/VISITAS_UX05_1_21.md` § 3. Recomendación: no hacerlo por ahora | Sí, específica |
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
 | Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
 
 **Fallo intermitente ABIERTO, causa no identificada: `compat-1.20.0-c`, comprobación C4b.**
+
 
 - **Qué pasó:** el 25-Dic-2026, en una corrida completa sobre `b2e2c79`, el aviso de actualización no apareció en 60 s. C5 también falló en esa corrida.
 - **Qué no se sabe:** si es de la prueba o de la aplicación (`core/updates/pwa-update.js` y `sw.js`). En ese control la versión instalada
@@ -229,6 +236,24 @@ bash tools/release-gate-local.sh origin/main
   el teléfono «lleno» que deja C4b al cortarse. **Nada de eso lo corrige.**
 - **Si vuelve a ocurrir:** conservar el `.log` y el `resumen.json` antes de repetir, informar las dos corridas y agregar acá la línea `FAIL`.
 - **No se da por resuelto porque deje de aparecer:** hay que identificar la causa y tener una prueba que la reproduzca.
+
+**Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux06`, «Un cambio de datos mientras se consulta…».**
+Falló una vez (23/24) el 25-Dic-2026 en la batería de Cosecha, que no cambia Visitas ni esa prueba. La prueba toca la pestaña «Suertes» sin
+esperar a que termine la navegación anterior al mismo productor; con la máquina cargada, esa navegación termina después y abre «Resumen».
+Se reproduce siempre sobre `d170e2d` demorando 400 ms la carga. Con la navegación terminada y la misma demora, la comprobación pasa.
+En la app equivale a tocar una pestaña mientras el expediente todavía carga: puede volver a «Resumen». No toca datos. Falta decidir si se
+corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
+
+**Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
+Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva
+(`views-trash.js`, `ResizeObserver`). El 26-Dic-2026, en una máquina donde se repetía casi siempre, falló 5 de 6 veces en lo publicado (`d170e2d`), 6 de 6 en
+`cbaa65a` y 5 de 6 en `6c0e3b6`. Ahora el alto se fija al mostrar la barra: 6 de 6 aprobadas, contra 0 de 6 sin el cambio. Una comprobación nueva lo mide
+en el mismo instante del toque, sin depender de la velocidad del equipo.
+
+**Intermitencia ABIERTA de una prueba de Cosecha, causa probable identificada: `qa-cosecha`, «[paquete] dañado o ajeno».**
+Falló 1 vez de 9 el 26-Dic-2026, con tres suites en paralelo. Tras avisar del primer archivo, la pantalla se redibuja; si la prueba pone el segundo en el
+selector que se está reemplazando, nadie lo lee y se agota la espera. Reproducido forzando ese orden, también en el código anterior. No toca datos: el archivo
+se vuelve a elegir. No se cambió la prueba ni la app. Si aparece, guardar el registro antes de repetir.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.
@@ -246,7 +271,8 @@ sistema vacío no está automatizada. Las pruebas no salen a internet: no compru
 
 | Versión | Contenido | Documento |
 |---------|-----------|-----------|
-| 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0. **Candidata** | `docs/VISITAS_UX06_1_22.md` |
+| 1.22.1 (sin publicar) | Fecha del TCH estimado en informes y mapa. Espacio bajo la barra de selección. App 1.16.0, PR #101 | `docs/COSECHA_1_0.md` § 6 |
+| 1.22.0 · UX06 | Productor al frente, visor y etiquetas, asunto por foto. App 1.15.0, PR #100, `main` `d170e2d` | `docs/VISITAS_UX06_1_22.md` |
 | 1.21.0 · F7 | Panel de almacenamiento, solo consulta. App 1.14.0, PR #96, `main` `422b000` | `docs/VISITAS_UX05_1_21.md` |
 | 1.20.0 · F5 | Informes en PDF y Excel. App 1.13.0, PR #95, `main` `562e56c` | `docs/VISITAS_UX05_1_20.md` |
 | 1.19.0 · F4.1 y F4.2 | Subida selectiva, apagada; arranque colgado corregido. App 1.12.0, PR #94, `main` `62b142c` | `docs/VISITAS_UX05_1_19.md` |

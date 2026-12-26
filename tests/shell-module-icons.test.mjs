@@ -11,6 +11,14 @@ for(const id of ['produccion','tch','riego','insumos','inventario','labores']){
 for(const name of ['mod-card__tile','module-switcher__logo','mrow__tile'])assert.ok(shell.includes(name+'"><img'));
 });
 
+test('Cosecha tiene logo propio, con transparencia y disponible sin conexión',()=>{
+ const manifest=JSON.parse(readFileSync('core/versions/runtime-assets.json','utf8'));
+ for(const[name,size]of[['cosecha-512',512],['cosecha-rail',null]]){
+  const file=`shared/assets/logos/${name}.png`,bytes=readFileSync(file);assert.ok(shell.includes(name)||name.endsWith('-rail'));
+  if(size)assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes[25],6);assert.ok(manifest.bundles.core.includes(file));
+ }
+});
+
 test('PNG revisados conservan 512×512, canal alfa y hashes del runtime core',()=>{
  const manifest=JSON.parse(readFileSync('core/versions/runtime-assets.json','utf8'));
  for(const id of ['produccion','tch','riego','insumos','labores']){

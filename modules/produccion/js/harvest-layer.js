@@ -1,0 +1,76 @@
+/* Capa privada de cosecha en las fichas del Maestro: TCH de diciembre, TCH oficial y cosecha prevista, con el antecedente en el detalle.
+   Solo lee lo que se cargó en el módulo Cosecha de este equipo. Sin esa carga no agrega nada, y nunca cambia los datos
+   publicados, las importaciones ni los informes: el bloque queda fuera de toda exportación. */
+import {readExisting, CHANNEL} from '../../../core/harvest/db.js';
+import {buildProgram, milling, sumCurrent, sumReference, scopeOf, weekText, weekRange} from '../../../core/harvest/program.js';
+import {buildMaestroView, maestroReader} from '../../../core/shared-data/maestro-central.js';
+import {esc, num, date, moment} from '../../../core/harvest/format.js';
+
+const host = document.getElementById('cronoContent'), t = v => num(v);
+let program = null, published = '', stamp = 0, painting = false;
+async function load() {
+  const data = await readExisting().catch(() => null), parts = data?.sources?.length ? data : null; program = null; stamp++;
+  if (parts && window.CRONO_DATA?.meta?.dataVersion) {
+    try { const view = buildMaestroView(window.CRONO_DATA), next = buildProgram({...parts, maestro: maestroReader(view).list(), aforo: {date: view.aforoDate}, zafra: view.estimateSeason || null}); if (Object.keys(next.parts).length) { program = next; published = view.aforoDate ? 'aforo ' + date(view.aforoDate) : 'dato publicado'; } }
+    catch (e) { console.warn('[Maestro] No se pudo leer la capa de cosecha', e); }
+  }
+  window.CASUR_ESTIMATE_PERIOD?.setDecember(!!program && [...program.lots.values()].some(l => l.dicState === 'valido'));
+  paint();
+}
+const cell = (label, value, note, key) => `<div data-k="${key}"><span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small></div>`;
+const tag = c => `<em class="casur-cosecha__tag"${c?.isDecember ? ' data-dic' : ''}>${!c ? 'Sin estimación' : c.isDecember ? 'Diciembre' : esc(c.monthLabel[0].toUpperCase() + c.monthLabel.slice(1))}</em>`;
+const row = (label, e, note = '') => e ? `<div><dt>${label}</dt><dd>${t(e.area)} ha · ${t(e.tch)} TCH${e.tons === null ? '' : ` · ${t(e.tons)} t`}${note ? `<small>${note}</small>` : ''}</dd></div>` : '';
+// A la vista solo cifras; de dónde salen y qué usan los informes queda dentro del detalle.
+const origin = () => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<p>Dato privado de este equipo${s ? `: ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}. Los informes del Maestro usan ${esc((window.CASUR_ESTIMATE_PERIOD?.text() || 'la estimación publicada').replace(/^E/, 'la e'))}.</p>`; };
+const foot = l => `<div class="casur-cosecha__foot"><button type="button" data-cosecha="${esc(l || '')}">Ver en Cosecha</button></div>`;
+const tons = e => e ? `${t(e.tons)} t` : 'Sin dato';
+// El aviso de Programación va dentro de la tarjeta de fecha publicada, que esta capa reemplaza en pantalla: se repite acá.
+const alertText = l => { const a = (window.CRONO_DATA?.operational?.planAlerts || []).find(x => String(x.key).toUpperCase() === l.code); return a ? `<b>Revisar con Programación:</b> la fecha publicada${a.plan ? ` (${date(a.plan)})` : ''} queda a ${num(a.months)} meses de la referencia del ciclo, ${date(a.base)}.` : ''; };
+// Los demás estimados que siguen a la vista son los publicados: se rotulan con su fecha para no confundirlos con los de Cosecha.
+function label(on) { for (const n of host.querySelectorAll('.context-production dt,.ux09-farm-metrics dt')) if (/^(Ton\.|TCH) est/i.test(n.textContent)) { if (on) n.dataset.casurPublished = published; else delete n.dataset.casurPublished; } }
+// El plan oficial conserva un solo renglón para dos lotes que antes eran uno: se dice, y no se reparte.
+const joint = l => { const kids = l.plan ? l.splitTo.map(i => program.lots.get(i)).filter(x => !x.plan) : [], from = !l.plan && l.splitFrom ? program.lots.get(l.splitFrom) : null; return kids.length ? `${tons(l.plan)} · ${[l, ...kids].map(x => esc(x.lot)).join(' y ')}` : from?.plan ? `Junto con el ${esc(from.lot)}` : tons(l.plan); };
+/** Lo que diciembre dijo de un lote al que no le puso producción. */
+const ruled = l => /^no apta/i.test(l.classification || '') ? 'No apta' : milling(l.classification) ? 'Sin estimación' : esc(l.classification);
+/** El área que corresponde al TCH que se muestra: la de diciembre, aunque sea cero; la del dato anterior; o la oficial. */
+const areaCell = l => { const c = l.estimate; return l.withheld || (Number.isFinite(l.dic?.area) && (!c || c.isDecember)) ? ['Área diciembre', l.dic?.area] : Number.isFinite(c?.area) ? ['Área', c.area] : l.plan ? ['Área oficial', l.plan.area] : ['Área', l.maestroArea]; };
+function lotHtml(l) {
+  const c = l.estimate, [areaName, area] = areaCell(l), w = l.week, tags = [l.aptitude === 'pendiente' ? 'Aptitud pendiente de confirmar' : l.aptitude === 'excluida' ? 'Confirmado no apto' : '', l.aptitudeConflict ? `Revisar: ${ruled(l)}` : '', l.inferred.length ? 'Área por revisar' : '', l.splitFrom ? 'Lote nuevo' : '', scopeOf(l) === 'montelimar' ? 'Montelimar' : ''].filter(Boolean).map(x => `<em class="casur-cosecha__tag">${x}</em>`).join('');
+  const more = [c && !c.isDecember ? l.classification ? `Diciembre lo clasifica «${esc(l.classification)}», sin TCH: se muestra el último disponible.` : 'Sin dato de diciembre: se muestra el último disponible.' : '', l.splitFrom ? 'Proviene de la división de otro lote.' : '', c?.areaAfterSplit ? 'El área es la que quedó después de la división.' : '', l.splitTo.length ? `Antes tenía ${t(l.splitArea)} ha: en diciembre se separó el lote ${l.splitTo.map(i => esc(program.lots.get(i).lot)).join(', ')}. El historial queda en este lote y el mapa muestra el límite anterior.` : '', l.tramos.length > 1 ? `Programado en ${l.tramos.length} tramos: ${l.tramos.map(x => t(x.area) + (x.areaDerived ? ' *' : '')).join(' + ')} ha.` : '', l.inferred.length ? '* Área inferida con toneladas ÷ TCH: no es un dato oficial.' : ''].filter(Boolean).map(x => `<p>${x}</p>`).join('');
+  return `<div class="casur-cosecha__head"><h3>Cosecha ${esc(program.zafra || '')}</h3>${tags}</div><div class="casur-cosecha__grid">${cell(areaName, `${t(area)} ha`, '', 'area')}${cell(monthly(c), t(l.withheld ? l.dic?.tch : c?.tch), l.withheld ? ruled(l) : tons(c), 'tch')}${cell('TCH oficial', l.plan ? t(l.plan.tch) : '—', joint(l), 'plan')}${cell('Cosecha prevista', esc(weekText(w)), [weekRange(w), esc(l.cutType || '')].filter(Boolean).join(' · '), 'week')}</div>
+  ${alertText(l) ? `<p>${alertText(l)}</p>` : ''}<details><summary>Detalle</summary><dl>${row('Diciembre', l.withheld || ['valido', 'cero'].includes(l.dicState) ? l.dic : null, l.withheld ? ruled(l) : '')}${l.oct ? row('Octubre', l.oct, 'Antecedente') : row(esc(published[0].toUpperCase() + published.slice(1)), l.app, 'Antecedente')}${row('Oficial', l.plan)}${l.front ? `<div><dt>Frente</dt><dd>${esc(l.front)}${l.condition ? ' · ' + esc(l.condition) : ''}</dd></div>` : ''}${l.montelimar ? `<div><dt>Montelimar</dt><dd>${t(l.montelimar.area)} ha · ${t(l.montelimar.tons)} t<small>${date(l.montelimar.day)}</small></dd></div>` : ''}</dl>${more}${origin()}</details>${foot(l.id)}`;
+}
+const monthly = c => !c || c.isDecember ? 'TCH diciembre' : `TCH ${esc(c.monthLabel[0].toLowerCase() + c.monthLabel.slice(1))}`;
+function farmHtml(every) {
+  const lots = every.filter(l => scopeOf(l) !== 'montelimar'), away = every.filter(l => !lots.includes(l)), days = every.filter(l => !l.week?.week && l.week?.day).map(l => l.week.day).sort(), span = days.length ? date(days[0]) + (days.at(-1) !== days[0] ? ` al ${date(days.at(-1))}` : '') : '';
+  const s = sumCurrent(lots), dic = sumReference(lots, 'dic'), plan = sumReference(lots, 'oficial'), weeks = lots.map(l => l.week).filter(w => w?.week).sort((a, b) => a.week - b.week), list = every.slice().sort((a, b) => String(a.lot).localeCompare(String(b.lot), 'es', {numeric: true})), sum = v => v.lots ? `${t(v.tons)} t` : 'Sin dato';
+  return `<div class="casur-cosecha__head"><h3>Cosecha ${esc(program.zafra || '')}</h3><em class="casur-cosecha__tag"${s.lots && s.december === s.lots ? ' data-dic' : ''}>${lots.length ? `${s.december} de ${s.lots} lotes con diciembre` : 'Montelimar'}</em></div><div class="casur-cosecha__grid">${cell(dic.lots ? 'Área diciembre' : plan.lots ? 'Área oficial' : 'Área', lots.length ? `${t(dic.lots ? dic.area : plan.lots ? plan.area : lots.reduce((n, l) => n + (areaCell(l)[1] || 0), 0))} ha` : '—', '', 'area')}${cell('TCH diciembre', dic.lots ? t(dic.tch) : '—', sum(dic), 'tch')}${cell('TCH oficial', plan.lots ? t(plan.tch) : '—', sum(plan), 'plan')}${cell('Cosecha prevista', !weeks.length ? span || 'Sin programar' : weeks[0].week === weeks.at(-1).week ? `Semana ${weeks[0].week}` : `Semanas ${weeks[0].week} a ${weeks.at(-1).week}`, weeks.length && span ? `${away.length ? 'Montelimar' : 'Otros'}: ${span}` : '', 'week')}</div>
+  ${away.length ? `<p><b>Montelimar, aparte:</b> ${away.length} ${away.length === 1 ? 'lote' : 'lotes'} · ${t(away.reduce((n, l) => n + (l.montelimar?.area || 0), 0))} ha · ${t(away.reduce((n, l) => n + (l.montelimar?.tons || 0), 0))} t</p>` : ''}
+  <details open><summary>Lotes</summary><ul>${list.map(l => `<li><button type="button" data-lote="${esc(l.id)}"><b>Lote ${esc(l.lot || l.code)}</b><span>${t(areaCell(l)[1])} ha · ${l.withheld ? ruled(l) : `${t(l.estimate?.tch)} TCH · ${t(l.estimate?.tons)} t`}</span><span>${esc(weekText(l.week))}${l.aptitude === 'pendiente' ? ' · aptitud pendiente' : ''}${l.splitFrom ? ' · lote nuevo' : ''}${scopeOf(l) === 'montelimar' ? ' · Montelimar' : ''}</span>${tag(l.estimate)}</button></li>`).join('')}</ul></details><details><summary>Detalle</summary>${origin()}</details>${foot('')}`;
+}
+function paint() {
+  if (painting || !host) return; painting = true;
+  try {
+    const old = host.querySelector('.casur-cosecha'), kpis = host.querySelector('#cronoPrintPanel .kpis'), scope = host.dataset.geoScope, farm = String(document.getElementById('cronoProducerSelect')?.value || '');
+    const lot = program && scope === 'lot' ? program.lots.get(program.byCode.get(String(host.dataset.geoLotId).toUpperCase())) : null, known = l => l.plan || l.montelimar || l.inDecember, lots = program && scope === 'farm' ? [...program.lots.values()].filter(l => (l.farm || l.farmKey) === farm && (known(l) || l.current)) : [];
+    const html = !kpis ? '' : lot && known(lot) ? lotHtml(lot) : lots.some(known) ? farmHtml(lots) : '', key = `${stamp}|${scope}|${lot?.id || farm}`;
+    label(!!html); if (!html) { old?.remove(); return; }
+    if (old?.dataset.key === key && old.nextElementSibling === kpis) return;
+    old?.remove(); const box = document.createElement('section'); box.className = 'casur-cosecha no-print export-excluded'; box.dataset.exportExclude = 'true'; box.dataset.masterRuntimeOnly = 'true'; box.dataset.key = key; box.dataset.scope = scope;
+    if (lot) { box.toggleAttribute('data-estimate', lot.withheld || Number.isFinite(lot.estimate?.tons)); box.toggleAttribute('data-week', !!lot.week); }
+    box.innerHTML = html; kpis.before(box);
+  } finally { painting = false; }
+}
+host?.addEventListener('click', e => {
+  const b = e.target.closest('.casur-cosecha [data-lote],.casur-cosecha [data-cosecha]'); if (!b) return;
+  const l = program?.lots.get(b.dataset.lote || '');
+  if (l?.inMaestro) { window.CASUR_MAESTRO_UX?.activate('cronologico'); window.selectCronoSuerteSuggestion?.(l.farm, l.lot); return; }
+  const id = b.dataset.lote || b.dataset.cosecha; if (id) try { localStorage.setItem('casur-cosecha-abrir', id); } catch { /* abre en Hoy */ }
+  if (window.parent !== window) window.parent.location.hash = '#/modulo/cosecha'; else location.href = '../cosecha/index.html';
+});
+if (host) {
+  new MutationObserver(paint).observe(host, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-geo-scope', 'data-geo-lot-id', 'data-ready']});
+  document.addEventListener('casur-crono-effective-change', load); document.addEventListener('casur-master-overlay', load);
+  try { new BroadcastChannel(CHANNEL).onmessage = load; } catch { /* sin aviso entre ventanas */ }
+  if (window.CASUR_PRODUCTION_READY || window.CRONO_DATA?.meta) void load(); else window.addEventListener('load', load, {once: true});
+}

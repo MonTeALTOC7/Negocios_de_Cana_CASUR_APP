@@ -27,7 +27,7 @@ const results = [], check = async (name, fn) => { try { await fn(); results.push
     for (const [id] of MODULES) await check(`[${device}] Módulo ${id}: abre desde el shell`, async () => {
       await page.goto(base + '#/modulo/' + id); const f = await frame(id);
       if (id === 'produccion') { await f.waitForFunction(() => window.CASUR_PRODUCTION_READY, null, {timeout: 120000});
-        assert.equal(await f.evaluate(() => CRONO_DATA.meta.dataVersion), dataVersion); assert.match(await f.evaluate(() => document.body.innerText), /V1\.8\.3/);
+        assert.equal(await f.evaluate(() => CRONO_DATA.meta.dataVersion), dataVersion); assert.match(await f.evaluate(() => document.body.innerText), /V1\.9\.0/);
         assert.equal(await f.evaluate(() => !!window.CASUR_VISUAL_EXPORT), true, 'exportadores'); }
       await page.screenshot({path: path.join(out, device + '-' + id + '.png')});
     });

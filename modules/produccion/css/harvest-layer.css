@@ -1,0 +1,18 @@
+/* Capa privada de cosecha en la ficha del Maestro. Solo pantalla. */
+.casur-cosecha{border:1px solid #86a0aa;background:#f3f7f9;border-radius:12px;padding:12px;margin:0 0 12px;color:#1E293B;display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.casur-cosecha__head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.casur-cosecha h3{margin:0;font-size:15px;color:#143A46}
+.casur-cosecha__tag{font-style:normal;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:#FBF1DC;color:#8A5A0B}.casur-cosecha__tag[data-dic]{background:#E6F2EC;color:#1F5E43}
+.casur-cosecha__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.casur-cosecha__grid>div{background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px 10px;min-width:0}
+.casur-cosecha__grid span,.casur-cosecha__grid small{display:block;font-size:12.5px;color:#475569}.casur-cosecha__grid strong{display:block;font-size:20px;line-height:1.25;color:#143A46;overflow-wrap:anywhere}
+.casur-cosecha__grid [data-k=tch]{background:#143A46;border-color:#143A46}.casur-cosecha__grid [data-k=tch] :is(span,strong,small){color:#fff}
+.casur-cosecha p{margin:0;font-size:13.5px}.casur-cosecha summary{cursor:pointer;font-weight:700;font-size:13.5px;padding:12px 0}
+.casur-cosecha dl{margin:0}.casur-cosecha dl>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #CBD5E1;font-size:13.5px}.casur-cosecha dt{font-weight:700}.casur-cosecha dd{margin:0;text-align:right}.casur-cosecha dd small{display:block;color:#475569}
+.casur-cosecha ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.casur-cosecha li button{width:100%;min-height:44px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;text-align:left;background:#fff;border:1px solid #CBD5E1;border-radius:9px;padding:8px 10px;font:inherit;font-size:13.5px;color:inherit;cursor:pointer}
+.casur-cosecha li button b{grid-row:1/3;align-self:center;font-size:15px}.casur-cosecha li .casur-cosecha__tag{grid-column:2;justify-self:start}
+.casur-cosecha__foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.casur-cosecha__foot small{color:#475569;font-size:12.5px;flex:1 1 220px}
+.casur-cosecha__foot button{min-height:44px;border-radius:9px;border:1px solid #23647A;background:#23647A;color:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 14px;cursor:pointer}
+@media screen{ /* El dato publicado se conserva en la página para los informes; en pantalla lo reemplaza la capa vigente. */
+  #cronoContent:has(.casur-cosecha[data-scope=lot][data-estimate]) .kpis:not(.print-export *) :is([data-casur-estimate],[data-crono-tons],[data-ux09-kpi=area]),#cronoContent:has(.casur-cosecha[data-scope=lot][data-week]) .kpis:not(.print-export *) [data-crono-date]{display:none!important}}
+@media screen{#cronoContent [data-casur-published]::after{content:' · ' attr(data-casur-published);font-weight:400}}
+@media(min-width:900px){.casur-cosecha__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.casur-cosecha ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.casur-cosecha{display:none!important}}

@@ -158,10 +158,11 @@ const MODULE_LOGOS = {
   inventario: 'shared/assets/logos/inventario-512.png',
   labores:    'shared/assets/logos/labores-512.png',
   visitas:    'shared/assets/logos/visitas-512.png',
+  cosecha:    'shared/assets/logos/cosecha-512.png',
 };
 function logoFor(id) { return MODULE_LOGOS[id] || 'shared/assets/icons/emblem-192.png'; }
 // En el menú lateral se usan versiones simplificadas para mejorar la lectura.
-const RAIL_LOGOS = Object.fromEntries(['produccion','tch','visitas','riego','insumos','labores']
+const RAIL_LOGOS = Object.fromEntries(['produccion','tch','visitas','cosecha','riego','insumos','labores']
   .map(id => [id, `shared/assets/logos/${id}-rail.png`]));
 function railLogoFor(id) { return RAIL_LOGOS[id] || logoFor(id); }
 

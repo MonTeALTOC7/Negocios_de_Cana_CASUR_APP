@@ -31,7 +31,7 @@ import { MODULE_VERSIONS } from '../versions/versions.js';
    reemplaza el contenido de esa carpeta, no esta tabla. */
 const BASE_MODULES = [
   { moduleId: 'produccion', name: 'Maestro de Suertes', desc: 'Cronológico e Histórico de suertes CASUR',
-    version: 'V1.8.3', route: 'modules/produccion/index.html', icon: 'produccion',
+    version: 'V1.9.0', route: 'modules/produccion/index.html', icon: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: true, order: 1,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['cache:casur-suertes-vf54-*'], surface: 'campo', privacy: 'public' },
@@ -43,10 +43,16 @@ const BASE_MODULES = [
     storageNamespaces: ['idb:casur-estimador-tch'], surface: 'campo', privacy: 'public' },
 
   { moduleId: 'visitas', name: 'Visitas de Campo Productores de Caña', desc: 'Atención técnica al productor: visitas, hallazgos, evidencias y seguimiento',
-    version: '1.22.0', route: 'modules/visitas/index.html', icon: 'visitas',
+    version: '1.22.1', route: 'modules/visitas/index.html', icon: 'visitas',
     accent: 'var(--accent-tch)', enabled: true, visible: true, order: 2.5,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['idb:casur-visitas'], surface: 'campo', privacy: 'public' },
+
+  { moduleId: 'cosecha', name: 'Cosecha', desc: 'Programa, báscula y avance de la zafra por lote',
+    version: '1.0.0', route: 'modules/cosecha/index.html', icon: 'cosecha',
+    accent: 'var(--accent-produccion)', enabled: true, visible: true, order: 2.7,
+    requiresOnline: false, usesSupabase: false,
+    storageNamespaces: ['idb:casur-cosecha'], surface: 'campo', privacy: 'public' },
 
   { moduleId: 'riego', name: 'Riegos Ejecutados', desc: 'Seguimiento de riegos por productor',
     version: 'v6', route: 'modules/riego/index.html', icon: 'riego',

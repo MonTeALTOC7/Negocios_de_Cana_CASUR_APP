@@ -1261,3 +1261,34 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true}); else init();
 })();
+/* Capa privada de cosecha (diciembre, plan y semana). Se carga desde acá para no tocar el documento original; sin datos cargados no agrega nada. */
+(() => {
+  const at = path => new URL(path, document.currentScript.src).href, css = document.createElement('link'), layer = document.createElement('script');
+  css.rel = 'stylesheet'; css.href = at('../css/harvest-layer.css'); layer.type = 'module'; layer.src = at('harvest-layer.js');
+  css.dataset.masterRuntimeOnly = layer.dataset.masterRuntimeOnly = 'true'; document.head.append(css, layer);   // no viajan en el HTML que exporta el Módulo técnico
+})();
+/* Período de la estimación publicada (docs/ESTANDAR_EDITORIAL_INFORMES.md § 2): qué estimación usan las pantallas y los informes con
+   estimados. Sale de la fecha efectiva de los datos cargados; si no hay fecha, se dice. Va acá porque index.html no se modifica. */
+window.CASUR_ESTIMATE_PERIOD = (() => {
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  let december = false;
+  const parts = () => { const m = window.CRONO_DATA?.meta || {}, d = /^\d{4}-(\d{2})-\d{2}/.exec(m.tchEst2627EffectiveDate || ''); return {season: m.estimateSeason || '26/27', month: d ? MONTHS[d[1] - 1] : null, date: d ? window.CASUR_CRONO_PARTICIPATION?.formatDate(d[0]) || d[0] : null}; };
+  const text = () => { const p = parts(); return `Estimación Z${p.season}: ${p.month ? `${p.month} · ${p.date}` : 'fecha no registrada'}`; };
+  /** Este equipo ya cargó diciembre en Cosecha, y los informes todavía no lo usan. */
+  const pending = () => december && parts().month !== 'diciembre';
+  const uses = kind => ['cronologico', 'cronologico-multiple', 'zona'].includes(kind);
+  function strip(at, side) {
+    if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
+    if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
+    const t = text(); if (n.textContent !== t) n.textContent = t; n.toggleAttribute('data-pending', pending());
+  }
+  const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend'); };
+  for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
+  window.addEventListener('load', paint);
+  // Antes de generar: si hay diciembre cargado, la persona confirma que el informe sale con la estimación publicada.
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('.casur-visual-action'), kind = b?.closest('[data-casur-export-kind]')?.dataset.casurExportKind; if (!b || !uses(kind) || !pending()) return;
+    if (!window.confirm(`Este informe usa la ${text().replace(/^E/, 'e')}. Ya cargaste diciembre en Cosecha, pero todavía no entra en los informes del Maestro.\n\n¿Generarlo así?`)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  return Object.freeze({text, pending, uses, paint, setDecember: on => { december = !!on; paint(); }});
+})();

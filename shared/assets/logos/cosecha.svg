@@ -1,0 +1,21 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cosecha: jaula cargada de caña y avance">
+  <defs>
+    <linearGradient id="pC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2F7E97"/><stop offset="1" stop-color="#0F2A33"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pC)"/>
+  <path d="M2 30A16 16 0 0 1 18 2h28A16 16 0 0 0 2 30Z" fill="#fff" opacity=".08"/>
+  <rect x="2.6" y="2.6" width="58.8" height="58.8" rx="15.4" fill="none" stroke="#fff" stroke-opacity=".18"/>
+  <!-- Caña sobre la jaula -->
+  <path d="M15 24c3-6.500 8-9.500 13-10-1 5.500-5.500 10-13 10Z" fill="#2E7D5B"/>
+  <path d="M27 24c2.600-7.500 8-11 14.500-11.500C40 19 35 24 27 24Z" fill="#3E9A72"/>
+  <!-- Jaula -->
+  <path d="M10 25h37l-2.500 18H12.500Z" fill="#fff"/>
+  <path d="M19 25l1.200 18M28.500 25v18M38 25l-1.200 18" stroke="#1B4D5C" stroke-width="2"/>
+  <circle cx="18.500" cy="47.500" r="4" fill="#fff" stroke="#0F2A33" stroke-width="1.600"/>
+  <circle cx="28.500" cy="47.500" r="4" fill="#fff" stroke="#0F2A33" stroke-width="1.600"/>
+  <!-- Avance -->
+  <rect x="37" y="35" width="19" height="20" rx="3.200" fill="#F4C542" stroke="#0F2A33" stroke-width="1.600"/>
+  <path d="M42 50v-4M46.500 50v-7M51 50V40" stroke="#0F2A33" stroke-width="2.600" stroke-linecap="round" fill="none"/>
+</svg>

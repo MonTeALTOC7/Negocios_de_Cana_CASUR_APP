@@ -1,0 +1,37 @@
+/* Datos en memoria: lo guardado en este equipo + el Maestro publicado (solo lectura). */
+import * as db from '../../../core/harvest/db.js';
+import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
+import {zafraOf, civil} from '../../../core/harvest/format.js';
+import {SEASONAL} from '../../../core/harvest/program.js';
+import {compute} from './metrics.js';
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', week: null, showFilters: false, allGroups: false, limit: 60};
+export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+export async function start() {
+  S.device = await db.getMeta('device');
+  if (!S.device) { S.device = `${matchMedia('(pointer: coarse)').matches ? 'Teléfono' : 'Computadora'} ${uid().slice(0, 4).toUpperCase()}`; await db.setMeta('device', S.device); }
+  try { const m = await loadMaestroCentral({withGis: false}); S.maestro = m.reader.list(); S.aforo = {date: m.reader.view.aforoDate, season: m.reader.view.estimateSeason}; }
+  catch { S.maestroError = 'No se pudo leer el Maestro en este equipo. Abrí la app una vez con conexión para tenerlo disponible.'; }
+  S.zafra = await db.getMeta('zafra') || S.aforo.season || zafraOf(civil());
+  S.scope = await db.getMeta('ambito') || S.scope;
+  await reload();
+}
+export async function reload() { S.data = await db.read(); recompute(); }
+export const calculate = data => compute({...data, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
+export function recompute() { S.calc = calculate(S.data); }
+/** Hora de carga. Si el otro equipo tiene el reloj adelantado, lo que se carga ahora igual queda después de lo que ya estaba. */
+export const stamp = () => new Date(Math.max(Date.now(), ...[...S.data.sources, ...S.data.loads].map(r => (Date.parse(r.loadedAt) || 0) + 1))).toISOString();
+export const seasons = () => [...new Set([S.zafra, ...S.data.sources.map(s => s.zafra), ...S.data.loads.map(l => l.zafra)])].sort();
+/** Una decisión se agrega; nunca reemplaza a la anterior. */
+export const decide = async (type, target, value, data = null) => save({decisions: [decision(type, target, value, data)]});
+export function decision(type, target, value, data = null) {
+  // Si el reloj de un equipo está atrasado, la decisión nueva igual queda después de la que el usuario tenía a la vista.
+  const same = S.calc.program.canon, last = S.data.decisions.reduce((n, d) => d.type === type && same(d.target) === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
+  return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device};
+}
+export async function save(records) { const added = await db.add(records); await reload(); navigator.storage?.persist?.().catch(() => {}); return added; }
+export const count = () => S.data.sources.length + S.data.loads.length + S.data.decisions.length;
+const ids = d => ['sources', 'loads', 'decisions'].flatMap(k => d[k].map(x => x.id));
+/** Lo que ya está en otro lado: en un respaldo, enviado o recibido del otro equipo. */
+export async function markShared(data, at = null) { const old = await db.getMeta('backup'); await db.setMeta('backup', {at: at || old?.at || null, ids: [...new Set([...(old?.ids || []), ...ids(data)])]}); }
+export async function sharing() { const b = await db.getMeta('backup'), known = new Set(b?.ids || []); return {at: b?.at || null, pending: ids(S.data).filter(i => !known.has(i)).length}; }
+export {db};

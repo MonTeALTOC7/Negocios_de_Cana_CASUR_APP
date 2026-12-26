@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos 2026.12.26-aforo.1103 (propuesta: PR #107, sin publicar)
+## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos 2026.12.26-aforo.1103 (publicada: PR #107, `main` `a528f58`)
 
 - **Datos:** el Maestro incorpora el plan oficial de cosecha del 25-Dic-2026 y el reestimado de diciembre de productores, que no es oficial. Lo que ya
   publicaban Cronológico e Histórico no cambia. Ver `docs/COSECHA_2_2.md`.

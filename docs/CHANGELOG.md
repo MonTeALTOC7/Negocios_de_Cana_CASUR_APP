@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 (candidata, sin publicar)
+## App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 (publicada: PR #105, `main` `a9c8ed4`)
 
 - **Cosecha 2.1.0 (MINOR): el plan sale del Maestro.** Ver `docs/COSECHA_2_1.md`.
   - Lee de Cronológico área, TCH, toneladas, fecha y tipo de corte de cada lote. No pide cargar el plan ni diciembre; solo la báscula SIAGRI.

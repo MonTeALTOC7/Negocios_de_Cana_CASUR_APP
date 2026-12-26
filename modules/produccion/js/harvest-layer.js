@@ -1,27 +1,32 @@
-/* Capa privada de cosecha en las fichas del Maestro: TCH de diciembre, TCH oficial y cosecha prevista, con el antecedente en el detalle.
-   Solo lee lo que se cargó en el módulo Cosecha de este equipo. Sin esa carga no agrega nada, y nunca cambia los datos
-   publicados, las importaciones ni los informes: el bloque queda fuera de toda exportación. */
+/* Capa de cosecha en las fichas y los informes del Maestro: TCH de diciembre, TCH oficial y cosecha prevista, con el antecedente en el
+   detalle. Lee el plan y diciembre de la generación vigente del Maestro o, si este equipo los tiene cargados, de Cosecha. Sin
+   diciembre ni un plan de cosecha no agrega nada. Nunca cambia los datos publicados ni las importaciones. El bloque de la ficha queda
+   fuera de toda exportación; los informes piden diciembre por CASUR_DECEMBER y lo muestran aparte de octubre y del oficial. */
 import {readExisting, CHANNEL} from '../../../core/harvest/db.js';
-import {buildProgram, milling, sumCurrent, sumReference, scopeOf, weekText, weekRange} from '../../../core/harvest/program.js';
+import {buildProgram, milling, sumCurrent, sumReference, reference, scopeOf, weekText, weekRange, weekName} from '../../../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../../../core/shared-data/maestro-central.js';
+import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {esc, num, date, moment} from '../../../core/harvest/format.js';
 
 const host = document.getElementById('cronoContent'), t = v => num(v);
-let program = null, published = '', stamp = 0, painting = false;
+let program = null, applied = new Set(), published = '', stamp = 0, painting = false;
 async function load() {
-  const data = await readExisting().catch(() => null), parts = data?.sources?.length ? data : null; program = null; stamp++;
+  const data = await readExisting().catch(() => null), parts = data?.sources?.length ? data : window.CRONO_DATA?.harvest ? {sources: [], decisions: data?.decisions || []} : null; program = null; stamp++;
   if (parts && window.CRONO_DATA?.meta?.dataVersion) {
-    try { const view = buildMaestroView(window.CRONO_DATA), next = buildProgram({...parts, maestro: maestroReader(view).list(), aforo: {date: view.aforoDate}, zafra: view.estimateSeason || null}); if (Object.keys(next.parts).length) { program = next; published = view.aforoDate ? 'aforo ' + date(view.aforoDate) : 'dato publicado'; } }
+    try { const view = buildMaestroView(window.CRONO_DATA), next = buildProgram({...parts, base: maestroSources(view), maestro: maestroReader(view).list(), aforo: {date: view.aforoDate}, zafra: view.estimateSeason || null}); if (Object.values(next.parts).some(p => !p.source.derived)) { program = next; published = view.aforoDate ? 'aforo ' + date(view.aforoDate) : 'dato publicado'; } }
     catch (e) { console.warn('[Maestro] No se pudo leer la capa de cosecha', e); }
   }
-  window.CASUR_ESTIMATE_PERIOD?.setDecember(!!program && [...program.lots.values()].some(l => l.dicState === 'valido'));
+  // Lotes cuyo estimado publicado la app considera aplicado: la misma regla de los indicadores (una importación sin aforo autorizado dice N/D).
+  applied = new Set(); const C = window.CASUR_CRONO_PARTICIPATION, every = program ? (window.CRONO_DATA.producers || []).flatMap(p => p.details || []) : [];
+  if (every.length && C?.summary(every).estimateState === 'applied') for (const r of every) if (C.forecastForRow(r).usable) applied.add(String(r.codLote).toUpperCase());
+  window.CASUR_ESTIMATE_PERIOD?.paint();
   paint();
 }
 const cell = (label, value, note, key) => `<div data-k="${key}"><span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small></div>`;
 const tag = c => `<em class="casur-cosecha__tag"${c?.isDecember ? ' data-dic' : ''}>${!c ? 'Sin estimación' : c.isDecember ? 'Diciembre' : esc(c.monthLabel[0].toUpperCase() + c.monthLabel.slice(1))}</em>`;
 const row = (label, e, note = '') => e ? `<div><dt>${label}</dt><dd>${t(e.area)} ha · ${t(e.tch)} TCH${e.tons === null ? '' : ` · ${t(e.tons)} t`}${note ? `<small>${note}</small>` : ''}</dd></div>` : '';
 // A la vista solo cifras; de dónde salen y qué usan los informes queda dentro del detalle.
-const origin = () => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<p>Dato privado de este equipo${s ? `: ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}. Los informes del Maestro usan ${esc((window.CASUR_ESTIMATE_PERIOD?.text() || 'la estimación publicada').replace(/^E/, 'la e'))}.</p>`; };
+const origin = () => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<p>${s?.base ? 'Datos del Maestro de Suertes' : `Dato privado de este equipo${s ? `: ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}`}. Los informes del Maestro muestran ${esc((window.CASUR_ESTIMATE_PERIOD?.text() || 'la estimación publicada').replace(/^E/, 'la e'))} y diciembre por separado.</p>`; };
 const foot = l => `<div class="casur-cosecha__foot"><button type="button" data-cosecha="${esc(l || '')}">Ver en Cosecha</button></div>`;
 const tons = e => e ? `${t(e.tons)} t` : 'Sin dato';
 // El aviso de Programación va dentro de la tarjeta de fecha publicada, que esta capa reemplaza en pantalla: se repite acá.
@@ -44,15 +49,53 @@ const monthly = c => !c || c.isDecember ? 'TCH diciembre' : `TCH ${esc(c.monthLa
 function farmHtml(every) {
   const lots = every.filter(l => scopeOf(l) !== 'montelimar'), away = every.filter(l => !lots.includes(l)), days = every.filter(l => !l.week?.week && l.week?.day).map(l => l.week.day).sort(), span = days.length ? date(days[0]) + (days.at(-1) !== days[0] ? ` al ${date(days.at(-1))}` : '') : '';
   const s = sumCurrent(lots), dic = sumReference(lots, 'dic'), plan = sumReference(lots, 'oficial'), weeks = lots.map(l => l.week).filter(w => w?.week).sort((a, b) => a.week - b.week), list = every.slice().sort((a, b) => String(a.lot).localeCompare(String(b.lot), 'es', {numeric: true})), sum = v => v.lots ? `${t(v.tons)} t` : 'Sin dato';
-  return `<div class="casur-cosecha__head"><h3>Cosecha ${esc(program.zafra || '')}</h3><em class="casur-cosecha__tag"${s.lots && s.december === s.lots ? ' data-dic' : ''}>${lots.length ? `${s.december} de ${s.lots} lotes con diciembre` : 'Montelimar'}</em></div><div class="casur-cosecha__grid">${cell(dic.lots ? 'Área diciembre' : plan.lots ? 'Área oficial' : 'Área', lots.length ? `${t(dic.lots ? dic.area : plan.lots ? plan.area : lots.reduce((n, l) => n + (areaCell(l)[1] || 0), 0))} ha` : '—', '', 'area')}${cell('TCH diciembre', dic.lots ? t(dic.tch) : '—', sum(dic), 'tch')}${cell('TCH oficial', plan.lots ? t(plan.tch) : '—', sum(plan), 'plan')}${cell('Cosecha prevista', !weeks.length ? span || 'Sin programar' : weeks[0].week === weeks.at(-1).week ? `Semana ${weeks[0].week}` : `Semanas ${weeks[0].week} a ${weeks.at(-1).week}`, weeks.length && span ? `${away.length ? 'Montelimar' : 'Otros'}: ${span}` : '', 'week')}</div>
+  return `<div class="casur-cosecha__head"><h3>Cosecha ${esc(program.zafra || '')}</h3><em class="casur-cosecha__tag"${s.lots && s.december === s.lots ? ' data-dic' : ''}>${lots.length ? `${s.december} de ${s.lots} lotes con diciembre` : 'Montelimar'}</em></div><div class="casur-cosecha__grid">${cell(dic.lots ? 'Área diciembre' : plan.lots ? 'Área oficial' : 'Área', lots.length ? `${t(dic.lots ? dic.area : plan.lots ? plan.area : lots.reduce((n, l) => n + (areaCell(l)[1] || 0), 0))} ha` : '—', '', 'area')}${cell('TCH diciembre', dic.lots ? t(dic.tch) : '—', sum(dic), 'tch')}${cell('TCH oficial', plan.lots ? t(plan.tch) : '—', sum(plan), 'plan')}${cell('Cosecha prevista', !weeks.length ? span || 'Sin programar' : weeks[0].week === weeks.at(-1).week ? weekName(weeks[0]) : weeks[0].byDate ? `${date(weeks[0].from).slice(0, 6)} a ${date(weeks.at(-1).to).slice(0, 6)}` : `Semanas ${weeks[0].week} a ${weeks.at(-1).week}`, weeks.length && span ? `${away.length ? 'Montelimar' : 'Otros'}: ${span}` : '', 'week')}</div>
   ${away.length ? `<p><b>Montelimar, aparte:</b> ${away.length} ${away.length === 1 ? 'lote' : 'lotes'} · ${t(away.reduce((n, l) => n + (l.montelimar?.area || 0), 0))} ha · ${t(away.reduce((n, l) => n + (l.montelimar?.tons || 0), 0))} t</p>` : ''}
   <details open><summary>Lotes</summary><ul>${list.map(l => `<li><button type="button" data-lote="${esc(l.id)}"><b>Lote ${esc(l.lot || l.code)}</b><span>${t(areaCell(l)[1])} ha · ${l.withheld ? ruled(l) : `${t(l.estimate?.tch)} TCH · ${t(l.estimate?.tons)} t`}</span><span>${esc(weekText(l.week))}${l.aptitude === 'pendiente' ? ' · aptitud pendiente' : ''}${l.splitFrom ? ' · lote nuevo' : ''}${scopeOf(l) === 'montelimar' ? ' · Montelimar' : ''}</span>${tag(l.estimate)}</button></li>`).join('')}</ul></details><details><summary>Detalle</summary>${origin()}</details>${foot('')}`;
 }
+/* Diciembre para los informes. Cada cifra sale del mismo registro: nunca el TCH de un mes con el área de otro. */
+const known = l => l.plan || l.montelimar || l.inDecember, lotOf = code => program?.lots.get(program.byCode.get(String(code).toUpperCase())) || null, valid = l => ['valido', 'cero'].includes(l.dicState);
+const plain = l => ruled(l).replace(/&amp;/g, '&'), add = (list, f) => { const ok = list.map(f).filter(Boolean), area = ok.reduce((n, e) => n + (e.area || 0), 0), tons = ok.reduce((n, e) => n + (e.tons || 0), 0); return {lots: ok.length, area, tons, tch: area > 0 ? tons / area : null}; };
+// La estimación publicada es la de Cronológico (molienda con estimado utilizable: área por TCH). Las columnas de octubre del Excel no la reemplazan.
+const published1 = l => l.app && applied.has(l.code) ? {area: l.app.area, tons: (l.app.area || 0) * l.app.tch} : null, dicOf = l => valid(l) ? reference.dic(l) : null;
+const december = l => { if (!l?.inDecember) return null; const e = dicOf(l), split = l.splitTo.map(i => program.lots.get(i)).filter(x => x?.inDecember).map(x => ({lot: x.lot, ...(dicOf(x) || {area: x.dic?.area ?? null, tch: null, tons: null, status: plain(x)})})), more = {split, before: split.length ? l.splitArea ?? null : null};
+  if (!e) return {area: l.dic?.area ?? null, tch: null, tons: null, status: plain(l), ...more};
+  return {area: e.area, tch: e.tch, tons: e.area === null && !e.tons ? null : e.tons, ...(l.aptitudeConflict ? {conflict: plain(l)} : {}), ...more}; };
+/** Lotes de un informe, con los que diciembre trae y el catálogo del Maestro todavía no: los separados de otro y, en una finca completa, los nuevos. */
+const official = () => !!program?.parts.plan && !program.parts.plan.source.derived, zoneKey = z => String(z || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*\d+\s*-\s*/, '').trim(), farmCode = l => String(l.farm || l.farmKey || '');
+// Un lote nuevo sin zona en el archivo toma la de su finca; si tampoco se conoce, entra solo en el informe de todas las zonas.
+const zoneOf = l => zoneKey(l.zone || [...program.lots.values()].find(x => x.inMaestro && farmCode(x) === farmCode(l))?.zone);
+const fresh = zone => [...(program?.lots.values() || [])].filter(l => !l.inMaestro && !l.splitFrom && (l.inDecember || (l.plan && official())) && (!zone || (scopeOf(l) !== 'intercambio' && zoneOf(l) === zoneKey(zone))));
+const scopeLots = (codes, farms, zone) => { const own = codes.map(lotOf).filter(Boolean), ids = new Set(own.map(l => l.id)); return own.concat([...(program?.lots.values() || [])].filter(l => !ids.has(l.id) && l.splitFrom && ids.has(l.splitFrom)), fresh(zone).filter(l => !ids.has(l.id) && (farms === null || farms.map(String).includes(farmCode(l))))); };
+window.CASUR_DECEMBER = Object.freeze({
+  /** ¿El ámbito tiene diciembre? Un lote suyo evaluado, o uno nuevo con producción en sus fincas (null: todas) y su zona. Sin lista: ¿hay alguno en total? */
+  covers: (codes, {farms = [], zone = ''} = {}) => !!program && (codes ? codes.some(c => lotOf(c)?.inDecember) || fresh(zone).some(l => dicOf(l) && (farms === null || farms.map(String).includes(farmCode(l)))) : [...program.lots.values()].some(l => l.inDecember)),
+  /** Fincas con lotes que diciembre o el plan traen y el catálogo no, en una zona (vacía: todas). */
+  newFarms: zone => [...new Map(fresh(zone).filter(dicOf).map(l => [farmCode(l), l.name || farmCode(l)]))].map(([code, name]) => ({code, name})),
+  lot: code => december(lotOf(code)),
+  official: code => { const l = lotOf(code); return l?.plan && official() ? {...l.plan} : null; },
+  /**
+   * Referencias de la zafra, una por renglón y con su cantidad de lotes. `farms`: fincas que el informe muestra completas
+   * (null: todas); `zone`: limita los lotes nuevos a una zona.
+   * Para comparar diciembre con lo publicado se arma un solo conjunto: los lotes que tienen los dos datos, con un lote dividido y los que
+   * se separaron de él como una unidad. «mismos» y «comparable» son ese conjunto visto por cada estimación; `compare` los devuelve siempre.
+   */
+  references(codes, {farms = [], zone = ''} = {}) {
+    if (!program) return [];
+    const list = scopeLots(codes, farms, zone), ids = new Set(list.map(l => l.id)), units = new Map(); for (const l of list) { const k = l.splitFrom && ids.has(l.splitFrom) ? l.splitFrom : l.id; if (!units.has(k)) units.set(k, []); units.get(k).push(l); }
+    const both = [...units.values()].filter(u => u.some(dicOf) && u.some(published1)).flat(), alone = [...units.values()].filter(u => u.some(dicOf) && !u.some(published1)).flat().filter(dicOf);
+    const oct = add(list, published1), D = add(list, dicOf), O = sumReference(list, 'oficial'), same = add(both, published1), dSame = add(both, dicOf), rows = [];
+    if (oct.lots) rows.push({key: 'octubre', ...oct}); if (O.lots && official()) rows.push({key: 'oficial', ...O});
+    if (D.lots) { rows.push({key: 'diciembre', ...D}); if (alone.length && same.lots) rows.push({key: 'comparable', ...dSame}); if (same.lots && (same.lots !== oct.lots || alone.length)) rows.push({key: 'mismos', ...same}); }
+    const away = add(list.filter(l => l.montelimar), dicOf);
+    return Object.assign(rows, {compare: same.lots ? {published: same, december: dSame} : null, alone: alone.length, withheld: list.filter(l => l.withheld).length, conflicts: list.filter(l => dicOf(l) && l.aptitudeConflict && l.aptitude !== 'incluida').length, montelimar: away.lots ? away : null, fresh: list.filter(l => !l.inMaestro && l.inDecember).map(l => l.lot || l.code), planOnly: official() ? list.filter(l => !l.inMaestro && !l.inDecember && l.plan).map(l => l.lot || l.code) : []});
+  },
+});
 function paint() {
-  if (painting || !host) return; painting = true;
+  if (painting || !host) return; painting = true; window.CASUR_ESTIMATE_PERIOD?.paint();
   try {
     const old = host.querySelector('.casur-cosecha'), kpis = host.querySelector('#cronoPrintPanel .kpis'), scope = host.dataset.geoScope, farm = String(document.getElementById('cronoProducerSelect')?.value || '');
-    const lot = program && scope === 'lot' ? program.lots.get(program.byCode.get(String(host.dataset.geoLotId).toUpperCase())) : null, known = l => l.plan || l.montelimar || l.inDecember, lots = program && scope === 'farm' ? [...program.lots.values()].filter(l => (l.farm || l.farmKey) === farm && (known(l) || l.current)) : [];
+    const lot = program && scope === 'lot' ? program.lots.get(program.byCode.get(String(host.dataset.geoLotId).toUpperCase())) : null, lots = program && scope === 'farm' ? [...program.lots.values()].filter(l => (l.farm || l.farmKey) === farm && (known(l) || l.current)) : [];
     const html = !kpis ? '' : lot && known(lot) ? lotHtml(lot) : lots.some(known) ? farmHtml(lots) : '', key = `${stamp}|${scope}|${lot?.id || farm}`;
     label(!!html); if (!html) { old?.remove(); return; }
     if (old?.dataset.key === key && old.nextElementSibling === kpis) return;

@@ -71,8 +71,8 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
       await m.locator('[data-maestro-tab="cosecha"]').click(); c = await d.cosecha(); assert.equal(await m.evaluate(() => document.body.dataset.maestroView), 'cosecha'); assert.equal(await c.evaluate(() => document.documentElement.dataset.en), 'maestro'); await d.wide(m); await d.wide(c);
     }
   });
-  await check('un equipo nuevo no pide cargar archivos: ofrece iniciar sesión', async () => {
-    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para ver la cosecha/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
+  await check('un equipo nuevo ya tiene el plan del Maestro y no pide cargar archivos: ofrece iniciar sesión para la báscula', async () => {
+    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para recibir la báscula/); assert.match(text, /Oficial 89,104\.70 t/); assert.match(text, /Oficial: estimado del 12-Oct-2026 · programación del 22-Nov-2026/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
   });
   await check('la dirección anterior de Cosecha abre el Maestro en la vista Cosecha', async () => {
     await pc.p.goto(base + '#/inicio'); await pc.p.goto(base + '#/modulo/cosecha'); const m = await pc.maestro(); await pc.cosecha(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha');
@@ -90,17 +90,17 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     assert.equal(await c.locator('form[data-form=sesion]').count(), 1); assert.equal(await serverCount(), 0);
   });
   await check('la computadora inicia sesión y carga el plan, diciembre y la báscula una sola vez', async () => {
-    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Todavía no hay información de cosecha/); c = await pc.open('#/cargar');
+    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Falta el reporte de báscula/); assert.match(await c.innerText('#view'), /Oficial 89,104\.70 t/); c = await pc.open('#/cargar');
     await loadFiles(c, [xlsx('diciembre-inventado.xlsx', [{...book, rows: [...book.rows, ...dicRows]}]), xlsx('plan-inventado.xlsx', plan)], ['diciembre-inventado', 'plan-inventado']);
     c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada.xlsx', F.bascula(T1))], ['bascula']);
     await c.waitForFunction(() => document.documentElement.dataset.sync === 'ok'); const r = await pc.sync(); assert.equal(r.ok, true);
     assert.equal(await serverCount(), 3, 'dos archivos fuente y una carga de báscula'); c = await pc.open('#/hoy'); t = await received(c); assert.match(t, /\d/); await pc.wide(c); await pc.shot('pc-02-avance.png');
   });
   await check('el teléfono inicia sesión y recibe todo sin cargar ningún archivo', async () => {
-    c = await tel.signIn('operador'); await c.waitForSelector('#view .co-hero'); assert.equal(await received(c), t, 'mismas toneladas recibidas que en la computadora');
+    c = await tel.signIn('operador'); await c.waitForFunction(() => !/^0\.00/.test(document.querySelector('#view .co-hero__top strong')?.innerText || '0.00')); assert.equal(await received(c), t, 'mismas toneladas recibidas que en la computadora');
     const text = await c.innerText('#view'); assert.doesNotMatch(text, /\.xlsx|IndexedDB|Supabase|sha/i); await tel.wide(c); await tel.shot('tel-03-avance.png');
     c = await tel.open('#/programa'); assert.match(await c.innerText('#view'), /Semana/); await tel.shot('tel-04-programa.png');
-    c = await tel.open('#/cargar'); assert.equal(await c.locator('[data-files]').count(), 0, 'operación no publica archivos'); assert.match(await c.innerText('#view'), /llegan solos a este equipo/);
+    c = await tel.open('#/cargar'); assert.equal(await c.locator('[data-files]').count(), 0, 'operación no publica archivos'); assert.match(await c.innerText('#view'), /llega sola a este equipo/);
   });
   await check('una báscula nueva cargada en la computadora llega sola al teléfono', async () => {
     c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada-2.xlsx', F.bascula(T2))], ['bascula']); await pc.sync(); const now = await received(await pc.open('#/hoy')); assert.notEqual(now, t);
@@ -196,7 +196,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     c = await tel.open('#/datos'); await c.click('[data-act=salir]'); await c.waitForSelector('form[data-form=sesion]'); c = await tel.open('#/hoy'); assert.equal(await received(c), t); const r = await tel.sync(); assert.equal(r.ok, false); assert.equal(r.kind, 'sesion');
   });
   await check('consulta recibe todo y no puede cargar ni publicar', async () => {
-    c = await tel.signIn('consulta'); await c.waitForSelector('#view .co-hero'); assert.equal(await received(c), t); c = await tel.open('#/datos'); assert.match(await c.innerText('#sesion'), /Consulta/); assert.equal(await c.locator('a[href="#/cargar"]', {hasText: 'Cargar el plan'}).count(), 0); await tel.shot('tel-10-datos.png');
+    c = await tel.signIn('consulta'); await c.waitForFunction(() => !/^0\.00/.test(document.querySelector('#view .co-hero__top strong')?.innerText || '0.00')); assert.equal(await received(c), t); c = await tel.open('#/datos'); assert.match(await c.innerText('#sesion'), /Consulta/); assert.equal(await c.locator('a[href="#/cargar"]', {hasText: 'Cargar el plan'}).count(), 0); await tel.shot('tel-10-datos.png');
     c = await pc.open('#/datos'); assert.match(await c.innerText('#sesion'), /Administración/); assert.match(await c.innerText('#sesion'), /Al día/); await pc.shot('pc-09-datos.png');
   });
   await check('tema oscuro en teléfono y computadora', async () => {

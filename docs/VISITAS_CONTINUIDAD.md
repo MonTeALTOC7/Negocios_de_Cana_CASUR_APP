@@ -18,6 +18,9 @@ Verificado sobre el sitio real, con datos sintéticos: los 413 archivos publicad
 conserva los datos del equipo y abre los módulos con y sin conexión (35 de 35); la dirección anterior de Cosecha abre el Maestro. Los registros del
 servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `ebe5330d` (62 grupos, 1864 comprobaciones).
 
+**Candidata sin publicar: App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0** (`docs/COSECHA_2_1.md`). Cosecha toma el plan de Cronológico y solo
+pide la báscula; los informes del Maestro incorporan diciembre cuando está disponible. No cambia los datos publicados.
+
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
@@ -77,6 +80,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 ## 4. Mapa del código
 
 - **Cosecha: `modules/cosecha/` y `core/harvest/`**, dentro del Maestro desde 2.0.0. Mapa del código en `docs/COSECHA_2_0.md` § 2.
+  - `core/harvest/maestro-source.js`: arma el plan desde la generación vigente del Maestro. No guarda nada.
   - `modules/produccion/js/cosecha-panel.js`: monta Cosecha como vista del Maestro y conecta las fichas en los dos sentidos.
   - `core/harvest/sync.js` y `sync-config.js`: sincronización; vacía la configuración, no llama a ningún servidor.
   - `infra/cosecha/`: migración propuesta, alta de personas, emulador y pruebas. **Sin aplicar.**
@@ -222,8 +226,8 @@ bash tools/release-gate-local.sh origin/main
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
-| Totales de referencia de Cosecha contra los Excel reales | Los archivos no estuvieron disponibles al desarrollar 2.0.0. Comprobarlos al hacer la primera carga | No |
-| Diciembre en los informes impresos del Maestro | No desarrollado, tampoco en 2.0.0. Siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |
+| Publicar Cosecha 2.1.0 (App 1.18.0, Maestro V1.11.0) | Candidata: `docs/COSECHA_2_1.md`. Falta la autorización de la PR y de su commit | Sí |
+| Incorporar al Maestro el plan oficial del 25-Dic-2026 y diciembre | Herramienta lista: `tools/plan-z2627/incorporar-cosecha.mjs`. Faltan los dos Excel (`docs/COSECHA_2_1.md` § 3), contrastar los totales y actualizar los controles fijados en 1102 | Sí: publica datos por lote de los productores |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
 | De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |

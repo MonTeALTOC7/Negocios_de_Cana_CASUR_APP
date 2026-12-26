@@ -1,5 +1,8 @@
 # Cosecha: sincronización privada entre equipos (propuesta)
 
+> **Reemplazada el 26-Dic-2026 por `docs/COSECHA_2_0.md` § 4 e `infra/cosecha/README.md`**, que traen el código, la migración propuesta y sus
+> pruebas. Este documento queda como antecedente del diseño inicial.
+
 **Solo diseño. Nada de esto está creado ni activado.** Requiere autorización expresa del propietario antes de tocar Supabase.
 
 ## 1. Qué resuelve

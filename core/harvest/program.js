@@ -141,7 +141,7 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   for (const r of parts.plan?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
     if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; if (l.plan.area > 0) l.plan.tch = l.plan.tons / l.plan.area; continue; }
-    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age, ...(r.noEstimate ? {noEstimate: true} : {})};
+    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, day: r.day || null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age, ...(r.noEstimate ? {noEstimate: true} : {})};
     // Lo deducido de Cronológico es el respaldo: la semana, el corte y el frente de un archivo cargado prevalecen.
     if (byDate) l.cutType ||= r.cutType; else { l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition; }
   }
@@ -175,6 +175,10 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo, byDate ? weekOf : null);
+  // Con diciembre incorporado, los lotes de CASUR fuera de productores que no evaluó conservan su plan en el comparativo.
+  if ([...lots.values()].some(l => usable(l.dicState))) for (const l of lots.values()) l.keepsPlan = !!l.plan && !l.plan.noEstimate && !usable(l.dicState) && !l.withheld && scopeOf(l) !== 'productores';
+  // Un lote separado de otro no suma aparte si el original conserva el plan: ese renglón ya cubre la tierra de los dos. Si el original quedó sin reajuste, tampoco se compara solo.
+  for (const l of lots.values()) { const p = !l.plan && l.splitFrom ? lots.get(l.splitFrom) : null; l.covered = !!p?.keepsPlan; l.unpaired = !!p?.plan && !p.keepsPlan && !usable(p.dicState) && !p.withheld; }
   return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()], byDate), idOf, canon};
 }
 
@@ -241,7 +245,7 @@ export function totals(list, byDate = false) {
     group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
     group('tramos', byDate ? 'Diferencia entre la logística cargada y el Maestro' : 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
     group('contradiccion', 'Área del plan que no concuerda con sus toneladas', bad, sum(bad, xc), 0),
-    group('dic', 'Ajuste por la estimación de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),
+    group('dic', 'Ajuste por el reestimado de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),
     group('division', 'Lotes nuevos por división', split, sum(split, l => l.dic.area), sum(split, l => withTons(l.dic).tons), split.length, split.length),
   ];
   for (const l of split) l.inTarget = true;
@@ -260,6 +264,8 @@ export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.
 export const reference = {
   oficial: l => l.plan && !l.plan.noEstimate ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
   dic: l => usable(l.dicState) ? withTons(l.dic) : null,
+  /** Expectativa de diciembre: el reajuste donde lo hay; en CASUR, el plan oficial donde diciembre no trae uno. A un productor nunca se le completa. */
+  ajuste: l => l.covered ? null : usable(l.dicState) ? withTons(l.dic) : l.keepsPlan ? reference.oficial(l) : null,
 };
 /** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */
 export function scopeOf(l) {

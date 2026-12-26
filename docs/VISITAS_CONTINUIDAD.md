@@ -19,6 +19,9 @@ conserva los datos del equipo y abre los módulos con y sin conexión (35 de 35)
 computadora. Los registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `c1e3e4e6` (63 grupos, 1892
 comprobaciones).
 
+**Propuesta en la PR #107, sin publicar: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos `2026.12.26-aforo.1103`** (`docs/COSECHA_2_2.md`).
+Incorpora al Maestro el plan oficial de cosecha y el reestimado de diciembre, que no es oficial. Todo reporte sale con el oficial.
+
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
@@ -224,7 +227,7 @@ bash tools/release-gate-local.sh origin/main
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
-| Incorporar al Maestro el plan oficial del 25-Dic-2026 y diciembre | Herramienta lista: `tools/plan-z2627/incorporar-cosecha.mjs`. Faltan los dos Excel (`docs/COSECHA_2_1.md` § 3), contrastar los totales y actualizar los controles fijados en 1102 | Sí: publica datos por lote de los productores |
+| Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
 | De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |
 | **Activar F4** | Que el Equipo 2 envíe un cambio con Visitas 1.19.0 o posterior, o que el propietario lo declare retirado; la cantidad real de equipos; un inventario nuevo (vence a los 7 días). Pasos en `docs/VISITAS_UX05_1_19.md` § 6; límites en `docs/VISITAS_UX06_1_22.md` § 6 | Sí, para el inventario y para activar |

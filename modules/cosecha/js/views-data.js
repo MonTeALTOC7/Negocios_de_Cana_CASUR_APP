@@ -1,5 +1,5 @@
 /* Cargar archivos (con revisión previa), conciliar códigos, respaldo y transferencia entre equipos. */
-import {esc, num, signed, date, dateTime, moment, plural, civil} from '../../../core/harvest/format.js';
+import {esc, num, date, dateTime, moment, plural, civil} from '../../../core/harvest/format.js';
 import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm, sumReference, conflictsOf} from '../../../core/harvest/program.js';
 import {workbookSheets} from '../../../core/imports/workbook-reader.js';
 import {officialNote} from '../../../core/harvest/maestro-source.js';
@@ -10,7 +10,7 @@ import {S, uid, save, decision, markShared, sharing, recompute, calculate, stamp
 import {$, grid, facts, toast, busy, download, seg, THEMES, theme, ICON} from './ui.js';
 import {code, lotName, decisionText, seasonPicker} from './views.js';
 
-const PART = {maestro: 'Estimación de diciembre y octubre', logistica: 'Programación logística', plan: 'Plan oficial', montelimar: 'Programa de Montelimar'};
+const PART = {maestro: 'Reestimado Dic. y octubre', logistica: 'Programación logística', plan: 'Plan oficial', montelimar: 'Programa de Montelimar'};
 const t = v => num(v);
 let pending = null;      // lo revisado y todavía sin guardar
 export const hasPending = () => !!pending;
@@ -109,7 +109,7 @@ function reviewProgram(x, i) {
   const L = [...next.lots.values()], dec = L.filter(l => l.inDecember), split = L.filter(l => l.splitFrom), tr = L.filter(l => l.tramos.length), out = L.filter(l => !l.inMaestro && (l.plan || l.inDecember)), same = S.data.sources.find(s => s.sha256 === x.sha256 && !isUndone(now.decisions, s.id)), used = activeParts([...S.base, ...S.data.sources], now.decisions, x.zafra), inUse = !!same && Object.keys(x.parts).every(k => used[k]?.source.sha256 === x.sha256);
   return `<section class="co-card"><h1>Revisá antes de guardar</h1><p class="co-muted">${esc(x.file)} · zafra ${esc(x.zafra || 'sin identificar')}</p>${same ? `<p class="co-small"><b>Este mismo archivo ya se cargó el ${moment(same.loadedAt)}${inUse ? ' y está en uso: no agregaría nada.' : ', pero hoy manda otro más nuevo. Si lo guardás, vuelve a usarse este.'}</b></p>` : ''}
   ${facts([...Object.entries(x.parts).map(([k, r]) => [PART[k], plural(r.length, 'fila')]), x.parts.maestro ? ['Lotes con diciembre válido', `${num(dec.filter(l => l.dicState === 'valido').length, 0)} de ${num(dec.length, 0)}`] : null, x.parts.maestro ? ['Sin estimación de diciembre', num(dec.filter(l => l.dicState !== 'valido').length, 0)] : null,
-    ['Plan oficial', after.plan.lots ? `${num(after.plan.lots, 0)} lotes · ${t(after.plan.tons)} t` : 'Sin cargar'], ['Diciembre', x.parts.maestro || used.maestro ? `${t(sumReference([...next.lots.values()], 'dic').tons)} t` : 'Sin cargar'], ['Aptitud pendiente de confirmar', `${num(after.pending.lots, 0)} lotes · ${t(after.pending.tons)} t`],
+    [x.parts.plan || (used.plan && !used.plan.source.derived) ? 'Plan oficial' : 'Estimado del Maestro', after.plan.lots ? `${num(after.plan.lots, 0)} lotes · ${t(after.plan.tons)} t` : 'Sin cargar'], ['Reestimado Dic., no oficial', x.parts.maestro || used.maestro ? `${t(sumReference([...next.lots.values()], 'dic').tons)} t` : 'Sin cargar'], ['Aptitud pendiente de confirmar', `${num(after.pending.lots, 0)} lotes · ${t(after.pending.tons)} t`],
     split.length ? ['Lotes divididos', split.map(l => `${esc(code(l))} (${t(l.dic.area)} ha)`).join(', ')] : null, tr.length ? ['Lotes con dos tramos', tr.map(l => esc(code(l))).join(', ')] : null, ['Fuera del Maestro publicado', num(out.length, 0)]])}
   ${changed.length ? detail('Estimaciones que cambian', changed.length, grid(['Lote', '#Antes t', '#Ahora t'], changed, {caption: 'Estimaciones que cambian'}), true) : ''}${detail('Avisos del archivo', x.issues.length, `<ul>${x.issues.slice(0, 100).map(q => `<li class="co-small">${esc(q.sheet)}, fila ${q.line}: ${esc(q.text)}</li>`).join('')}</ul>`, true)}
   <form data-form="programa" data-i="${i}" class="co-row"><button class="co-btn co-btn--main"${inUse || !x.zafra ? ' disabled' : ''}>Guardar</button>${cancelar()}</form></section>`;

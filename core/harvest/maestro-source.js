@@ -32,8 +32,8 @@ export function maestroSources(view) {
 /** De dónde sale la referencia oficial y de qué fecha es: una línea, para pantallas y reportes. */
 export function officialNote(program) {
   const s = program?.parts.plan?.source; if (!s) return '';
-  if (s.derived) return [s.aforoDate ? `Oficial: estimado del ${date(s.aforoDate)}` : 'Oficial: Maestro de Suertes', s.planDate ? `programación del ${date(s.planDate)}` : ''].filter(Boolean).join(' · ');
-  return s.base ? `Oficial: plan de cosecha${s.planDate ? ` del ${date(s.planDate)}` : ''}` : '';
+  if (s.derived) return [s.aforoDate ? `Estimado del ${date(s.aforoDate)}` : 'Estimado del Maestro de Suertes', s.planDate ? `programación del ${date(s.planDate)}` : ''].filter(Boolean).join(' · ');
+  return s.base ? `Plan oficial de cosecha${s.planDate ? ` del ${date(s.planDate)}` : ''}` : '';
 }
 /** Fecha del programa que se está usando, para el pie de la programación. */
 export const planDateOf = program => { const s = program?.parts.plan?.source; return s?.base && s.planDate ? s.planDate : null; };

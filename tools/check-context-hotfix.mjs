@@ -9,11 +9,11 @@ const originalHotfix = APP_VERSION === '1.5.2' && MODULE_VERSIONS.produccion ===
 assert.equal(MODULE_VERSIONS.tch,'2.8.1');
 const manifest=JSON.parse(fs.readFileSync('tools/release-c4-manifest.json'));
 assert.equal(manifest.dataVersion,'2026.10.25-aforo.1101');
-// A later data generation must be declared in a reviewed manifest chained to C4 (Issue #67: 1102).
+// A later data generation must be declared in a reviewed manifest chained to C4 (Issue #67: 1102; 1103 adds the official harvest plan and the December re-estimate).
 const currentData=JSON.parse(fs.readFileSync('modules/produccion/data/version.json')).version;
 const dataManifest=currentData===manifest.dataVersion?manifest:JSON.parse(fs.readFileSync('tools/release-data-manifest.json'));
 assert.equal(dataManifest.dataVersion,currentData,'data generation declared in its manifest');
-if(dataManifest!==manifest){assert.equal(dataManifest.previousDataVersion,manifest.dataVersion,'chained to C4');assert.match(dataManifest.sources?.aforo?.sha256||'',/^[a-f0-9]{64}$/);assert.equal(Object.keys(dataManifest.files).length,7);}
+if(dataManifest!==manifest){const chain=dataManifest.chain||[dataManifest.previousDataVersion];assert.equal(chain[0],manifest.dataVersion,'chained to C4');assert.equal(chain.at(-1),dataManifest.previousDataVersion,'chain ends in the previous generation');assert.equal(new Set([...chain,currentData]).size,chain.length+1,'no generation repeated');assert.match(dataManifest.sources?.aforo?.sha256||'',/^[a-f0-9]{64}$/);assert.equal(Object.keys(dataManifest.files).length,7);}
 for(const [file,h]of Object.entries(dataManifest.files)){
  const p='modules/produccion/data/'+file;assert.equal(sha(fs.readFileSync(p)),h,p);
  if(dataManifest===manifest)assert.equal(git('rev-parse',base+':'+p),git('hash-object',p),p+' byte-identical to published main');

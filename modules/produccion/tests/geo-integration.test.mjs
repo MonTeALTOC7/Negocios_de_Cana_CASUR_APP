@@ -197,7 +197,7 @@ test("mapa cronológico 24201 identifica la unidad SIAGRI y muestra ficha sin in
   const context = { source: "cronologico", entityType: "lote", farmCode: "242", name: producer.name, currentRows: producer.details };
   const card = api.chronologicalCardMarkup(context, "24201", true);
   const exportCard = api.chronologicalCardMarkup(context, "24201", false);
-  const plan = officialCrono.meta.dataVersion === '2026.11.22-aforo.1102', aforo = plan || officialCrono.meta.dataVersion === '2026.10.25-aforo.1101';
+  const plan = ['2026.11.22-aforo.1102', '2026.12.26-aforo.1103'].includes(officialCrono.meta.dataVersion), aforo = plan || officialCrono.meta.dataVersion === '2026.10.25-aforo.1101';
   assert.equal(officialCrono.meta.source, plan ? "Productores _Servicios_Z2627.xlsx" : aforo ? "Estimados_para_APP_Z2627.xlsx" : "SIAGRI");
   assert.equal(producer.zone, "5-Productores");
   assert.equal(producer.name, "Agustin Boiorge Acevedo");
@@ -416,13 +416,13 @@ test("finca y suerte toleran geometrías faltantes sin aproximar otra suerte", (
   assert.doesNotMatch(enhancements, /nearest|aproximad/i);
 });
 
-test("Producción declara V1.11.0 en sus fuentes de versión activas", () => {
+test("Producción declara V1.12.0 en sus fuentes de versión activas", () => {
   const pkg = JSON.parse(read("../package.json"));
   const embedded = JSON.parse(index.match(/<script id="casurEmbeddedPwaAssets"[^>]*>(\{.*?\})<\/script>/s)?.[1] || "{}");
-  assert.equal(pkg.version, "1.11.0");
-  assert.match(read("../README_GITHUB.md"), /^# Producción Suertes CASUR · V1\.11\.0/m);
-  assert.match(read("../VERSION.txt"), /^V1\.11\.0 CASUR/m);
-  assert.match(index, /var VERSION='V1\.11\.0'/);
-  assert.match(Buffer.from(embedded["README_GITHUB.md"], "base64").toString("utf8"), /V1\.11\.0/);
-  assert.match(Buffer.from(embedded["VERSION.txt"], "base64").toString("utf8"), /^V1\.11\.0/);
+  assert.equal(pkg.version, "1.12.0");
+  assert.match(read("../README_GITHUB.md"), /^# Producción Suertes CASUR · V1\.12\.0/m);
+  assert.match(read("../VERSION.txt"), /^V1\.12\.0 CASUR/m);
+  assert.match(index, /var VERSION='V1\.12\.0'/);
+  assert.match(Buffer.from(embedded["README_GITHUB.md"], "base64").toString("utf8"), /V1\.12\.0/);
+  assert.match(Buffer.from(embedded["VERSION.txt"], "base64").toString("utf8"), /^V1\.12\.0/);
 });

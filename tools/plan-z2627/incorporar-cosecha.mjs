@@ -4,6 +4,7 @@
 //
 // Uso: node tools/plan-z2627/incorporar-cosecha.mjs PLAN.xlsx DICIEMBRE.xlsx --control CONTROL.json --salida CARPETA
 //        --version 2026.12.25-aforo.1103 --plan-fecha 2026-12-25 --diciembre-fecha 2026-12-21 [--datos CARPETA] [--write]
+//   Si el archivo de diciembre no trae el día, --diciembre-fecha lleva solo el mes (2026-12): no se inventa un día.
 //   Sin --write solo compara y deja todo en CARPETA (comparacion.json y data/). Con --write reemplaza modules/produccion/data y el manifiesto.
 //   CONTROL.json trae los totales esperados, como números, y vive fuera del repositorio: {"plan": {"lots", "area", "tons"}, "productores": {…},
 //   "diciembre": {…}, "evaluados": n}. Si falta uno o no coincide, no se escribe ningún dato.
@@ -25,10 +26,10 @@ import {recognize} from '../../modules/cosecha/js/excel.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), argv = process.argv.slice(2), files = [], opt = {};
 for (let i = 0; i < argv.length; i++) if (argv[i] === '--write') opt.write = true; else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i]; else files.push(argv[i]);
-const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, fail = m => { console.error(m); process.exit(1); };
-if (!files.length || !opt.control || !opt.salida || !opt.version || !iso(opt['plan-fecha']) || !iso(opt['diciembre-fecha'])) fail('Faltan datos. Uso en el encabezado de tools/plan-z2627/incorporar-cosecha.mjs');
+const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, month = v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v || ''), fail = m => { console.error(m); process.exit(1); };
+if (!files.length || !opt.control || !opt.salida || !opt.version || !iso(opt['plan-fecha']) || !(iso(opt['diciembre-fecha']) || month(opt['diciembre-fecha']))) fail('Faltan datos. Uso en el encabezado de tools/plan-z2627/incorporar-cosecha.mjs');
 const version = parseMaestroVersion(opt.version); if (!version) fail('Versión inválida: se espera AAAA.MM.DD-aforo.N.');
-for (const k of ['plan-fecha', 'diciembre-fecha']) if (Number(opt[k].replaceAll('-', '')) > version.date) fail(`--${k} (${opt[k]}) es posterior a la versión ${opt.version}.`);
+for (const k of ['plan-fecha', 'diciembre-fecha']) if (Number(opt[k].replaceAll('-', '').padEnd(8, '0')) > version.date) fail(`--${k} (${opt[k]}) es posterior a la versión ${opt.version}.`);
 if (opt.write && opt.datos) fail('--write solo se usa con los datos del repositorio: quitá --datos.');
 if (!path.relative(root, path.resolve(opt.salida)).startsWith('..')) fail('--salida tiene que estar fuera del repositorio.');
 const dataDir = path.resolve(opt.datos || path.join(root, 'modules/produccion/data')), sha = b => crypto.createHash('sha256').update(b).digest('hex'), read = f => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
@@ -59,7 +60,9 @@ for (const [f, z] of zafras) if (z !== season) fail(`«${f}» es de la zafra ${z
 if (compareMaestroVersions(opt.version, previous) !== 1) fail(`La versión debe ser posterior a ${previous}.`);
 const inCatalog = new Set(crono.producers.flatMap(p => p.details).map(r => String(r.codLote).toUpperCase()));
 // Lo que el catálogo ya publica (nombre, zona, variedad) no se repite; solo va en los lotes que el Maestro todavía no tiene.
-const slim = rows => rows.map(r => { const o = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)); if (inCatalog.has(r.code)) for (const k of ['name', 'zone', 'variety']) delete o[k]; return o; });
+const slim = rows => rows.map(r => {
+  const o = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)); if (o.variety && o.variety === o.zone) delete o.variety;   // la fila nueva trae la zona en la columna de variedad: no es un dato
+  if (inCatalog.has(r.code)) for (const k of ['name', 'zone', 'variety']) delete o[k]; return o; });
 crono.harvest = {schemaVersion: 1, season, generatedAt: new Date().toISOString().slice(0, 10), planDate: opt['plan-fecha'], decemberDate: opt['diciembre-fecha'], start: seasonStart, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, slim(rows)])), sources};
 crono.meta = {...crono.meta, dataVersion: opt.version, previousDataVersion: previous, generated: crono.harvest.generatedAt};
 
@@ -84,6 +87,6 @@ const release = {...read('version.json'), version: opt.version, generated: crono
 const target = opt.write ? dataDir : path.join(opt.salida, 'data'), outFiles = {'version.json': JSON.stringify(release) + '\n', 'version.js': 'window.CASUR_RELEASE=' + JSON.stringify(release) + ';\n', 'cronologico.json': JSON.stringify(crono) + '\n', 'cronologico.js': 'window.CASUR_REMOTE_CRONO=' + JSON.stringify(crono) + ';\n', 'historico.json': JSON.stringify(historico) + '\n', 'historico.js': 'window.CASUR_REMOTE_HISTORICO=' + JSON.stringify(historico) + ';\n'};
 for (const [n, c] of Object.entries(outFiles)) fs.writeFileSync(path.join(target, n), c);
 const integrity = {schemaVersion: 1, dataVersion: opt.version, files: Object.fromEntries(Object.entries(outFiles).map(([n, c]) => [n, sha(c)]))}; fs.writeFileSync(path.join(target, 'integrity.json'), JSON.stringify(integrity, null, 2) + '\n');
-const M = path.join(root, 'tools/release-data-manifest.json'), m = JSON.parse(fs.readFileSync(M, 'utf8')), manifest = {...m, dataVersion: opt.version, previousDataVersion: previous, sources: {...m.sources, cosecha: sources}, files: {...integrity.files, 'integrity.json': sha(fs.readFileSync(path.join(target, 'integrity.json')))}};
+const M = path.join(root, 'tools/release-data-manifest.json'), m = JSON.parse(fs.readFileSync(M, 'utf8')), manifest = {...m, dataVersion: opt.version, previousDataVersion: previous, chain: [...new Set([...(m.chain || [m.previousDataVersion]), previous])], sources: {...m.sources, cosecha: sources}, files: {...integrity.files, 'integrity.json': sha(fs.readFileSync(path.join(target, 'integrity.json')))}};
 fs.writeFileSync(opt.write ? M : path.join(opt.salida, 'release-data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`Generación ${opt.version} ${opt.write ? 'escrita en ' + dataDir : 'validada en ' + target}`);

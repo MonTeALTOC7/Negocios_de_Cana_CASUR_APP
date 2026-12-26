@@ -142,7 +142,7 @@ const lot = (page, code, suerte) => page.evaluate(([c, s]) => { CASUR_MAESTRO_UX
         const official = await page.locator('#cronoContent .ux09-forecast-stats').first().innerText();
         assert.match(official, /561,658\.27 t/); assert.doesNotMatch(official, /597,888/);
         await box.locator('summary').click();
-        const t = await box.innerText(); assert.match(t, /597,888\.40 t/); assert.match(t, /65\.69 t\/ha/); assert.match(t, /\+36,230\.13 t/); assert.match(t, /No sustituye el aforo oficial/);
+        const t = await box.innerText(); assert.match(t, /597,888\.40 t/); assert.match(t, /65\.69 t\/ha/); assert.match(t, /\+36,230\.13 t/); assert.match(t, /No sustituye el aforo de octubre/);
         await noHScroll('optimista');
       });
       await check(W + ' AIDOSA Estimados → Destino: Semilla «No aplica» incluye 09/10/15; molienda = motor', async () => {

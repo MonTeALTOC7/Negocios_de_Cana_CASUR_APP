@@ -106,7 +106,7 @@
     if(!planned.length){wrap.append(el('p','ux05-empty','Sin suertes con fecha de cosecha (BE) en este ámbito.'));return wrap;}
     const foot=el('tfoot'),total=line('TOTAL',all,null);total.className='ux06-area-total';foot.append(total);table.append(foot);wrap.append(table);
     const missing=usable.length-planned.length;
-    wrap.append(el('p','pilot-hint','Tocá un mes para ver sus suertes.'+(missing>0?' '+fmt(missing,0)+' suertes de molienda con estimado sin fecha BE no se incluyen.':'')+' El plan BE/BF no es aforo; las toneladas son el escenario oficial AD/AE.'));
+    wrap.append(el('p','pilot-hint','Tocá un mes para ver sus suertes.'+(missing>0?' '+fmt(missing,0)+' suertes de molienda con estimado sin fecha BE no se incluyen.':'')+' El plan BE/BF no es aforo; las toneladas son el estimado de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')+' (AD/AE).'));
     return wrap;
   }
   function rowsByCategory(rows,field){const map=new Map();rows.forEach(r=>{if(!(activeAreaOf(r)>0))return;const key=categoryOf(r,field);if(!map.has(key))map.set(key,[]);map.get(key).push(r);});return map;}
@@ -220,8 +220,8 @@
         if(optimistic.length){
           const tons=optimistic.reduce((n,r)=>n+r.forecastOptimistic.tons,0),area=optimistic.reduce((n,r)=>n+r.inventoryArea,0),official=optimistic.reduce((n,r)=>n+window.CASUR_OPERATIONAL_IMPORT.participation(r).estimatedTons,0);
           const box=presentation(el('details','ux13-optimistic'));box.append(el('summary','','Escenario optimista'));
-          const dl=el('dl','ux09-forecast-stats');[['Toneladas optimistas',fmt(tons)+' t'],['TCH optimista',fmt(area?tons/area:null)+' t/ha'],['Diferencia con el aforo oficial',(tons-official>=0?'+':'')+fmt(tons-official)+' t'],['Suertes',fmt(optimistic.length,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));dl.append(item);});
-          box.append(dl,el('p','ux13-optimistic-note','AF/AG del aforo. No sustituye el aforo oficial.'));overview.append(box);
+          const dl=el('dl','ux09-forecast-stats');[['Toneladas optimistas',fmt(tons)+' t'],['TCH optimista',fmt(area?tons/area:null)+' t/ha'],['Diferencia con el aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre'),(tons-official>=0?'+':'')+fmt(tons-official)+' t'],['Suertes',fmt(optimistic.length,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));dl.append(item);});
+          box.append(dl,el('p','ux13-optimistic-note','AF/AG del aforo. No sustituye el aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')+'.'));overview.append(box);
         }
         content.append(overview);
       }
@@ -230,7 +230,7 @@
         ? mode==='plan'?'Plan mensual de cosecha':mode==='general'?'TCH estimado por '+label:mode==='zones'?(field==='zona'?'TCH por variedad en zona':'TCH por zona · '+label):'Fincas · producción estimada'
         : mode==='general'?'Área activa por '+label:mode==='zones'?(field==='zona'?'Composición de la zona':'Área por zona · '+label):'10 fincas con mayor área';
       const hint=estimate
-        ? mode==='plan'?'Fecha para cosecha (BE) y tipo de corte (BF) del plan · toneladas del aforo oficial':mode==='farms'?'Orden: '+({tons:'toneladas estimadas',tch:'TCH estimado',area:'área con estimado',exe:'TCH ejecutado',delta:'Δ TCH'}[state.rankBy||'tons']||'toneladas estimadas')+' ↓ · solo molienda':field==='stage'&&mode==='general'?'Orden agronómico por número de cortes':'Orden: TCH estimado ↓'
+        ? mode==='plan'?'Fecha para cosecha (BE) y tipo de corte (BF) del plan · toneladas del aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre'):mode==='farms'?'Orden: '+({tons:'toneladas estimadas',tch:'TCH estimado',area:'área con estimado',exe:'TCH ejecutado',delta:'Δ TCH'}[state.rankBy||'tons']||'toneladas estimadas')+' ↓ · solo molienda':field==='stage'&&mode==='general'?'Orden agronómico por número de cortes':'Orden: TCH estimado ↓'
         : field==='stage'&&mode==='general'?'Orden agronómico · hectáreas y % del área activa':'Hectáreas y porcentaje del área activa del ámbito';
       head.append(el('h3','',heading),el('p','pilot-hint',hint));compact.append(head);
       if(mode==='zones'&&field==='zona'&&!state.category&&groupsAll.length)state.category=groupsAll[0].key;
@@ -759,15 +759,15 @@
       detailTitle.textContent=zone?'Composición agronómica · '+zone:'Indicadores del aforo por zona';
       // Legacy boxes whose facts are now in the zone table, the executed-vs-estimated chart or the tipo de riego composition.
       host.querySelectorAll('.crono-box > h3').forEach(h3=>h3.parentElement.classList.toggle('ux14-superseded',/^(Área por zona|TCH estimado .* por zona|Área por riego)$/.test(h3.textContent.trim())));
-      root.append(ux14ReportHeader('Análisis por Zona · Cronológico',zone?'Zona '+zone:'Todas las zonas',['Aforo '+date(m.tchEst2627EffectiveDate)+' · Consolidado '+date(m.generated),'Generación '+(m.dataVersion||'N/D')+' · Estimado '+est+' (AD/AE oficial) · Ejecutado '+exe+' (Histórico)']));
+      root.append(ux14ReportHeader('Análisis por Zona · Cronológico',zone?'Zona '+zone:'Todas las zonas',['Aforo '+date(m.tchEst2627EffectiveDate)+' · Consolidado '+date(m.generated),'Generación '+(m.dataVersion||'N/D')+' · Estimado '+est+' (AD/AE) · Ejecutado '+exe+' (Histórico)']));
       const head=el('div','ux14-head'),title=el('div','ux14-title');title.append(el('h3','',zone?'Zona '+zone:'Todas las zonas'));
       if(zone){const all=presentation(button('← Todas las zonas',()=>openZone('')));all.className='ux14-all';title.append(all);}
       head.append(title,ux14ExportSlot('zona',root));root.append(head);
       const kpis=ux14Break(el('div','ux14-kpis'));
       kpis.append(ux14Kpi('Área activa',fmt(c.inventoryArea),'ha',fmt(c.activeLots,0)+' suertes activas','Inventario vigente con caña del aforo. No es área cosechada ni área de molienda.'),
         ux14Kpi('TCH '+exe,fmt(h.tch),'t/ha','ejecutado · Histórico','TCH ejecutado = toneladas cosechadas ÷ área cosechada de la zafra '+exe+' (Histórico, sin Maquila) de los lotes que el Histórico ubica en esta zona. La pestaña Histórico usa la asignación oficial finca → zona, por eso puede diferir levemente. Por tipo de riego se usa el riego actual del lote. No es la columna «Tch.Ant» del aforo.','ux14-hist'),
-        ux14Kpi('TCH estimado '+est,fmt(c.estimateTch),'t/ha','Aforo '+date(m.tchEst2627EffectiveDate),'Toneladas estimadas ÷ área de molienda con estimado (AD/AE, escenario oficial). El escenario optimista AF/AG no se incluye.','ux14-est'),
-        ux14Kpi('Ton. estimadas '+est,fmt(c.estimateTons,0),'t','Molienda · '+fmt(c.estimateArea)+' ha con estimado','Toneladas oficiales (AE) de las suertes de Molienda con estimado.','ux14-est'));
+        ux14Kpi('TCH estimado '+est,fmt(c.estimateTch),'t/ha','Aforo '+date(m.tchEst2627EffectiveDate),'Toneladas estimadas ÷ área de molienda con estimado (AD/AE). El escenario optimista AF/AG no se incluye.','ux14-est'),
+        ux14Kpi('Ton. estimadas '+est,fmt(c.estimateTons,0),'t','Molienda · '+fmt(c.estimateArea)+' ha con estimado','Toneladas del aforo (AE) de las suertes de Molienda con estimado.','ux14-est'));
       root.append(kpis);
       const active=rows.filter(r=>activeAreaOf(r)>0),low=rows.filter(r=>r.millingEstimatedTons!=null&&Number(r.tchEst2627)<45).reduce((n,r)=>n+(window.CASUR_OPERATIONAL_IMPORT.participation(r).millingArea||0),0);
       root.append(ux14Strip([['Área de molienda',fmt(c.millingArea)+' ha','Base del estimado: excluye Semilla y suertes fuera de producción.'],['Haciendas activas',fmt(new Set(active.map(r=>String(r.code))).size,0)],['Edad actual',fmt(ux14Age(active.map(r=>({...r,area:activeAreaOf(r)}))))+' meses','Edad actual al día de consulta, ponderada por el área activa de las suertes activas del ámbito (misma población del KPI «Área activa»). Base: el más reciente entre último corte y siembra. No es comparable con la «Edad a cosecha» del Histórico, que mide la edad de las suertes cosechadas en la zafra.'],['TCH est. < 45',fmt(low)+' ha','Área de molienda con TCH estimado (AD) menor a 45. Alerta observada del aforo, no causa ni pérdida.']]));
@@ -1281,25 +1281,34 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const parts = () => { const m = window.CRONO_DATA?.meta || {}, d = /^\d{4}-(\d{2})-\d{2}/.exec(m.tchEst2627EffectiveDate || ''); return {season: m.estimateSeason || '26/27', month: d ? MONTHS[d[1] - 1] : null, date: d ? window.CASUR_CRONO_PARTICIPATION?.formatDate(d[0]) || d[0] : null}; };
   const text = () => { const p = parts(); return `Estimación Z${p.season}: ${p.month ? `${p.month} · ${p.date}` : 'fecha no registrada'}`; };
-  /** Para el encabezado de un informe: la estimación publicada y, si el ámbito tiene diciembre, que va aparte. */
-  const report = withDecember => text() + (withDecember && parts().month !== 'diciembre' ? ' · diciembre aparte' : '');
+  /** Para el encabezado de un informe: el plan oficial con su antecedente, o la estimación publicada; y el reestimado de diciembre si se eligió. */
+  const D = () => window.CASUR_DECEMBER, day = v => !v ? '' : ': ' + (window.CASUR_CRONO_PARTICIPATION?.formatDate(v) || v);
+  const report = (withDecember, codes = null) => { const off = !!D()?.hasOfficial?.(codes), at = off || withDecember ? D()?.dates?.() || {} : {}; return (off ? `Oficial Z${parts().season}${day(at.official)} · ${parts().month || 'publicado'}${parts().date ? ': ' + parts().date : ''}` : text()) + (withDecember ? ' · Reestimado Dic. no oficial' : ''); };
+  /** Los informes salen con el plan oficial. El reestimado de diciembre entra solo si se marca, y vale para lo que se está viendo: al cambiar de lote, finca o zona vuelve a quedar afuera. */
+  let chosen = ''; const keyOf = s => s?.codes ? `${s.zone || ''}|${s.codes.join()}` : '', scopeFor = kind => kind === 'zona' ? zoneScope() || {codes: rowsOf(() => true), farms: null, zone: ''} : cronoScope();
+  const forget = kind => { if (chosen.startsWith(kind) && chosen !== kind + keyOf(scopeFor(kind))) chosen = ''; };
+  const includes = kind => { const s = scopeFor(kind); return !!chosen && chosen === kind.replace(/-.*/, '') + keyOf(s) && covers(s); }, include = (kind, on) => { chosen = on ? kind.replace(/-.*/, '') + keyOf(scopeFor(kind)) : ''; paint(); };
   const uses = kind => ['cronologico', 'cronologico-multiple', 'zona'].includes(kind);
   /** Mes de la estimación publicada, para rotular columnas: «octubre», o «publicado» si los datos no traen fecha. */
   const month = () => parts().month || 'publicado';
-  // «diciembre aparte» sale solo si los lotes a la vista fueron evaluados: la misma regla del informe.
+  // La casilla aparece solo si los lotes a la vista fueron evaluados en diciembre.
   const covers = scope => !!window.CASUR_DECEMBER?.covers(scope?.codes, scope), rowsOf = f => (window.CRONO_DATA?.producers || []).flatMap(p => (p.details || []).filter(r => f(p, r))).map(r => String(r.codLote));
   const cronoScope = () => { const c = document.getElementById('cronoContent'), picked = c?.querySelector('.crono-multi-header') && !c.querySelector('#cronoPrintPanel') ? new Set(window.CASUR_CRONO_SELECTION?.capture().keys || []) : null; if (picked) return {codes: rowsOf((p, r) => picked.has(p.code + '::' + r.suerte)), farms: (window.CRONO_DATA?.producers || []).filter(p => p.details?.length && p.details.every(r => picked.has(p.code + '::' + r.suerte))).map(p => String(p.code))};
     const farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? {codes: [c.dataset.geoLotId]} : s === 'farm' && farm ? {codes: rowsOf(p => String(p.code) === farm), farms: [farm]} : undefined; };
   const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? {codes: rowsOf((p, r) => (r.zona || p.zone) === z), farms: null, zone: z} : undefined; };
-  function strip(at, side, scope) {
-    if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
+  function strip(at, side, scope, kind = '') {
+    if (!at) return; const can = !!kind && covers(scope || scopeFor(kind)), on = can && includes(kind), t = D()?.hasOfficial?.() ? `Estimados de esta vista: ${parts().month || 'publicados'}${parts().date ? ' · ' + parts().date : ''} · antecedente` : report(false), key = `${t}|${can}|${on}`;
+    let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
     if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    const t = report(covers(scope)); if (n.textContent !== t) n.textContent = t;
+    if (n.dataset.key === key) return; n.dataset.key = key;
+    n.innerHTML = '<span></span>' + (can ? '<label><input type="checkbox"> <span>Incluir Reestimado Dic. en el informe</span></label>' : ''); n.firstChild.textContent = t; const box = n.querySelector('input'); if (box) { box.checked = on; box.onchange = () => include(kind, box.checked); }
   }
-  const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope()); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope()); };
+  // Mientras el Maestro termina de cargar puede faltar el formato de fechas: no se deja un renglón vacío, se intenta de nuevo.
+  let waiting = 0; const ready = () => { try { parts(); return true; } catch { return false; } };
+  const paint = () => { if (!ready()) { clearTimeout(waiting); waiting = setTimeout(paint, 120); return; } forget('cronologico'); forget('zona'); strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope(), 'cronologico'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope(), 'zona'); };
   // A una zona se entra por el selector, la tabla, el Histórico o al recuperar la vista: el rótulo sigue al contenido.
   window.addEventListener('load', () => { const z = document.getElementById('cronoZoneContent'); if (z) new MutationObserver(() => paint()).observe(z, {childList: true}); });
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
   window.addEventListener('load', paint);
-  return Object.freeze({text, report, month, uses, paint});
+  return Object.freeze({text, report, month, uses, paint, includes, include});
 })();

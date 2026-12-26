@@ -80,7 +80,7 @@ test('el código de sincronización no contiene direcciones ni claves de ningún
 const row = (id, lot, extra = {}) => ({id, lot: {name: 'Finca', lot: id, code: '90' + id, week: null, front: null, cutType: null, plan: null, aptitude: 'apta', ...lot}, state: 'sin', tons: null, ...extra});
 test('capas del mapa: una entrada de leyenda por valor, con su cantidad de lotes', () => {
   const rows = [row('01', {week: {week: 1}, front: 'F1', cutType: 'Mecánico'}, {state: 'final', tons: 100}), row('02', {week: {week: 3}, front: 'F2', cutType: 'Manual'}, {state: 'cosecha', tons: 10}), row('03', {week: {week: 3}, front: 'F1'}), row('04', {})];
-  assert.deepEqual(LAYERS.map(l => l[0]), ['semana', 'estado', 'frente', 'corte', 'avance']);
+  assert.deepEqual(LAYERS.map(l => l[0]), ['avance', 'semana', 'estado', 'tch', 'variacion', 'frente', 'corte']);
   const w = paint(rows, 'semana'); assert.deepEqual(w.legend.map(e => [e.label, e.lots]), [['Semana 1', 1], ['Semana 3', 2], ['Sin semana', 1]]); assert.notEqual(w.colorOf(rows[0]), w.colorOf(rows[1])); assert.equal(w.colorOf(rows[1]), w.colorOf(rows[2])); assert.equal(w.colorOf(rows[3]), NONE);
   assert.deepEqual(paint(rows, 'estado').legend.map(e => [e.label, e.lots]), [['En cosecha', 1], ['Finalizado', 1], ['Sin ingresos', 2]]);
   assert.deepEqual(paint(rows, 'frente').legend.map(e => [e.label, e.lots]), [['F1', 2], ['F2', 1], ['Sin frente', 1]]);
@@ -105,9 +105,10 @@ test('programación para productores: por semana o por finca, con totales que ci
   const f = programModel(rows, {title: 'Productores', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(f.by, 'finca'); assert.deepEqual(f.groups.map(g => [g.label, g.items.map(x => x.lot)]), [['Finca 1', ['02', '01']], ['Finca 2', ['01']]]);
   const one = programModel(rows.slice(0, 2), {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(one.by, 'semana', 'una sola finca siempre va por semana'); assert.equal(one.many, false);
 });
-test('la programación usa diciembre donde es válido, no restaura el área oficial y no inventa toneladas para un lote no apto', () => {
-  const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'});
-  const m = programModel([dic, out], {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);
+test('la programación sale con el plan oficial; con diciembre elegido no restaura el área oficial ni inventa toneladas para un lote no apto', () => {
+  const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'}), o = {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'};
+  const off = programModel([dic, out], o); assert.equal(off.lots.length, 1); assert.equal(off.lots[0].area, 10); assert.equal(off.total.tons, 800);
+  const m = programModel([dic, out], {...o, withDic: true}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);
   assert.match(NOTE, /sujeta a cambios/);
 });
 test('Cosecha ya no es una tarjeta del menú: vive dentro del Maestro y conserva su registro y su dirección', () => {

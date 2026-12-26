@@ -1,7 +1,7 @@
 # Cosecha 2.0.0 · integrada al Maestro de Suertes
 
 **App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0.** Visitas, Riego, Inventario y los demás módulos no cambian.
-Candidata: **no está publicada**. Fecha: 26-Dic-2026.
+**Publicada el 26-Dic-2026** (PR #103, `main` `367e13f`). La sincronización sigue sin activar.
 
 ## 1. Qué cambia para quien la usa
 
@@ -178,5 +178,14 @@ En la segunda falló `qa-cosecha-maestro`, 23 de 24: «consulta recibe todo…»
 dibujarse tras iniciar sesión, y obtuvo un texto vacío. `qa-visitas-ux06` pasó. Era un defecto de la prueba: la comprobación gemela del rol operador
 ya esperaba la pantalla y esta no. Se agregó la misma espera; lo que se comprueba no cambió. Sola pasó 4 de 4 veces después del cambio.
 
-Este documento y esa prueba cambiaron después de esas corridas, así que el commit que se propone es posterior. La corrida sobre ese commit se
-informa en la PR, con su resultado tal como salga.
+| Tercera, 26-Dic-2026 | `ebe5330d` (autorizado) | 62 (1864 comprobaciones) | 0 | 0 | 0 |
+
+La tercera es la del commit que se fusionó: «BATERÍA COMPLETA APROBADA».
+
+## 10. Publicación
+
+- Fusionada en `main` `367e13f` con el commit autorizado `ebe5330d`; Release Gate de GitHub aprobado.
+- `tools/verificar-publicacion.py`: 413 archivos del sitio idénticos a `main`.
+- `tools/qa-modulos-actualizacion.cjs --sitio`: 35 de 35. Instalada 1.16.0, la 1.17.0 esperó permiso, se aceptó, se conservaron los datos del
+  equipo y abrieron todos los módulos con y sin conexión. Los pedidos fuera del sitio se bloquearon.
+- No se consultaron ni escribieron datos de producción: la huella de los registros del servidor no se comparó (no estaba autorizada).

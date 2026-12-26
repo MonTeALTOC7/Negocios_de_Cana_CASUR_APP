@@ -8,7 +8,7 @@ Sus datos (IndexedDB/localStorage) se conservan **sin migración** porque compar
 |---|---|---|---|---|---|
 | Maestro de Suertes | `modules/produccion/` · **integrado VF54.8** (monolito; iframe + visor geo compartido) | HTML monolítico | cache raíz + geometría por zona | no | pública |
 | Estimador TCH | `modules/tch/` · **integrado v2.7.2** | JS vanilla | IndexedDB `casur-estimador-tch` (v3) | no | pública |
-| Cosecha | `modules/cosecha/` · **v1.0.0** | JS vanilla | IndexedDB `casur-cosecha` (v1), solo se agrega | no | código público; datos solo en el equipo |
+| Cosecha | `modules/cosecha/` · **v2.0.0**, vista del Maestro de Suertes (sin tarjeta propia) | JS vanilla | IndexedDB `casur-cosecha` (v1), solo se agrega | preparada, sin activar (`infra/cosecha/`) | código público; datos solo en el equipo |
 | Riegos Ejecutados | `modules/riego/` · **integrado v6 (Fase 6)** | Vite/React | Supabase `fbatjsbdybliradxjhdm` + `data/bootstrap.json` | sí (publishable) | pública |
 | Insumos Entregados Productores | `modules/insumos/` · **integrado v1.0 (Fase 5)** | JS vanilla | IndexedDB `insumos_casur_db` (store `kv`) | no | pública |
 | Inventario Pansaco | `modules/inventario/` | JS + Supabase | IndexedDB `pansaco-inventory-outbox` | sí (publishable) | pública |

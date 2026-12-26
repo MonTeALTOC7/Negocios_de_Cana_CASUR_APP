@@ -2,6 +2,19 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 (candidata, sin publicar)
+
+- **Cosecha 2.0.0 (MAJOR): dentro del Maestro de Suertes.** Ver `docs/COSECHA_2_0.md`.
+  - Deja de ser una tarjeta del menú: es una vista del Maestro. La dirección anterior lleva sola al lugar nuevo.
+  - De la ficha del lote o de la finca a su cosecha, y de Cosecha a la ficha y al histórico.
+  - Mapa por semana, estado, frente, tipo de corte o avance, con los polígonos del Maestro.
+  - Programación para productores en imagen y PDF, con mapa por semana. Avance en imagen, PDF y Excel, con gráfico.
+  - Decisiones contradictorias entre equipos: no se aplica ninguna hasta que una persona elige.
+  - Sincronización automática entre equipos **preparada y sin activar**: requiere autorizar la migración de `infra/cosecha/`.
+- **Maestro V1.10.0 (MINOR):** vista Cosecha en su menú y en su resumen. Motores, datos e informes sin cambios.
+- **App Maestra 1.17.0 (MINOR):** registro y paquetes offline para la integración. Visitas no cambia (1.22.1).
+- Sin cambios en Supabase, Worker, R2 ni en el esquema de las bases locales.
+
 ## App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1 (publicada: PR #101, `main` `d18f04e`)
 
 - **Cosecha 1.0.0 (nuevo): seguimiento de la zafra.** Ver `docs/COSECHA_1_0.md`.

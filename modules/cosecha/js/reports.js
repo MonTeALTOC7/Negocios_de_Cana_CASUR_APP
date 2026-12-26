@@ -13,12 +13,20 @@ export function model(rows, {title, tickets = rows.flatMap(r => r.tickets), cut,
   const detail = (many ? [...farms].map(([, l]) => line(l[0].lot.name || '—', l)) : [...units.values()].map(l => part(l) ? {...line(nameOf(l), l), tons: null, state: 'En el bloque', part: true} : line(nameOf(l), l))).filter(x => rows.length <= 8 || x.tons !== null || x.part).sort((a, z) => (z.tons || 0) - (a.tons || 0));
   return {title, note, ranged, partial, partialDic: d.lots > 0 && [...zones].some(z => z !== 'productores'), zafra, cut, at, rows, tickets, many, official: o, dic: d, block: b, trips: tr, area: areaProgress(rows), tons, detail, first: tickets.reduce((m, q) => !m || q.ts < m ? q.ts : m, null), last: tickets.reduce((m, q) => !m || q.ts > m ? q.ts : m, null)};
 }
+/** Caña recibida por día (o por semana, si la zafra ya lleva más de dos semanas): la serie del gráfico del avance. */
+export function series(tickets) {
+  const days = new Map(); for (const q of tickets) { const d = String(q.ts || '').slice(0, 10); if (d.length === 10) days.set(d, (days.get(d) || 0) + q.tons); }
+  const keys = [...days.keys()].sort(); if (keys.length < 2) return null; const first = keys[0], span = daysBetween(first, keys.at(-1)) + 1, weekly = span > 16, out = [];
+  if (!weekly) for (let i = 0; i < span; i++) { const d = new Date(Date.parse(first + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10); out.push({from: d, to: d, tons: days.get(d) || 0}); }
+  else for (const d of keys) { const i = Math.floor(daysBetween(first, d) / 7); while (out.length <= i) { const f = new Date(Date.parse(first + 'T00:00:00Z') + out.length * 7 * 864e5).toISOString().slice(0, 10); out.push({from: f, to: new Date(Date.parse(f + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10), tons: 0}); } out[i].tons += days.get(d); }
+  return {weekly, points: out.slice(-16), max: Math.max(...out.slice(-16).map(p => p.tons))};
+}
 const C = {ink: '#1E293B', soft: '#475569', line: '#D5DEE4', petrol: '#143A46', real: '#23647A', dic: '#C98A12', bg: '#F6F8FA'};
 const image = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 /** Avance de una página para supervisión y gerencia: 1080 px de ancho, legible en el teléfono. */
 export async function advanceImage(m, max = 12) {
   await Promise.all(['400', '600', '700'].map(w => document.fonts.load(`${w} 30px Inter`))).catch(() => {});
-  const logo = await image(new URL('../../../shared/assets/brand/casur-logo.png', import.meta.url).href), W = 1080, P = 48, shown = m.detail.slice(0, max), rest = m.detail.length - shown.length, dic = m.dic.tons !== null, N = m.note ? 46 : 0, R = m.ranged ? 34 : 0, H = 620 + N + R + (dic ? 74 : 0) + (shown.length ? 74 + shown.length * 50 + (rest ? 44 : 0) : 0) + 80;
+  const logo = await image(new URL('../../../shared/assets/brand/casur-logo.png', import.meta.url).href), W = 1080, P = 48, shown = m.detail.slice(0, max), rest = m.detail.length - shown.length, dic = m.dic.tons !== null, N = m.note ? 46 : 0, R = m.ranged ? 34 : 0, ch = series(m.tickets), G = ch ? 330 : 0, H = 620 + N + R + G + (dic ? 74 : 0) + (shown.length ? 74 + shown.length * 50 + (rest ? 44 : 0) : 0) + 80;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.textBaseline = 'alphabetic';
   const fit = (s, w) => { let x = String(s); if (g.measureText(x).width <= w) return x; while (x.length > 1 && g.measureText(x + '…').width > w) x = x.slice(0, -1); return x + '…'; };
   const text = (s, x, y, size = 28, color = C.ink, weight = 400, align = 'left', w = 0) => { g.font = `${weight} ${size}px Inter, sans-serif`; g.fillStyle = color; g.textAlign = align; g.fillText(w ? fit(s, w) : s, x, y); };
@@ -34,6 +42,13 @@ export async function advanceImage(m, max = 12) {
   if (m.official.tons !== null) meter('Oficial', m.official, C.real); else y += 74; if (dic) meter(m.partialDic ? 'Dic. (prod.)' : 'Diciembre', m.dic, C.dic);
   const tch = m.block.tch, some = tch && Math.abs(m.block.harvested - m.area.harvested) > 0.005, cells = [['Área oficial', `${num(m.official.area)} ha`], ['Área cosechada', m.area.harvested === null ? '—' : `${num(m.area.harvested)} ha`], ['TCH oficial', num(m.official.tch)], ['TCH diciembre', num(m.dic.tch)], [some ? `TCH ${tch.confirmed ? 'final' : 'prov.'} · ${num(m.block.harvested, 1)} ha` : tch?.confirmed ? 'TCH final' : 'TCH provisional', tch ? num(tch.value) : '—'], ['Boletos', num(m.trips.tickets, 0)], ['t / boleto', num(m.trips.perTicket)], ['Jaulas', num(m.trips.cages, 0)]], cw = (W - 2 * P - 36) / 4;
   y -= 14; cells.forEach(([k, v], i) => { const x = P + (i % 4) * (cw + 12), top = y + Math.floor(i / 4) * 104; box(x, top, cw, 92, C.bg); text(k, x + 16, top + 34, some && i === 4 ? 19 : 22, C.soft, 600); text(v, x + 16, top + 72, 30, C.ink, 700, 'left', cw - 28); }); y += 222;
+  if (ch) {   // un solo gráfico: barras de caña recibida, con el día (o la semana) debajo y el valor encima
+    text(ch.weekly ? 'Caña recibida por semana (t)' : 'Caña recibida por día (t)', P, y + 8, 24, C.soft, 600); const top = y + 56, base = y + 256, n = ch.points.length, slot = (W - 2 * P) / n, bw = Math.min(72, slot - 10), labels = n <= 9;
+    g.fillStyle = C.line; g.fillRect(P, base, W - 2 * P, 2);
+    ch.points.forEach((p, i) => { const cx = P + slot * (i + .5), h = ch.max > 0 ? Math.round((base - top) * p.tons / ch.max) : 0; if (h > 0) { g.fillStyle = C.real; g.beginPath(); g.roundRect(cx - bw / 2, base - Math.max(4, h), bw, Math.max(4, h), [6, 6, 0, 0]); g.fill(); }
+      if (labels || p.tons === ch.max) text(p.tons > 0 ? num(p.tons, p.tons >= 1000 ? 0 : 1) : '', cx, base - Math.max(4, h) - 10, 20, C.ink, 700, 'center'); if (labels || i === 0 || i === n - 1 || i % Math.ceil(n / 6) === 0) text(date(p.from).slice(0, 6), cx, base + 30, 19, C.soft, 400, 'center'); });
+    y += G;
+  }
   if (shown.length) {
     box(P, y, W - 2 * P, 52, C.petrol, 10); const at = m.many ? [P + 16, 560, 745, 870, W - P - 16] : [P + 16, 500, 680, 810, W - P - 16], head = [m.many ? 'Productor o finca' : 'Lote', 'Oficial t', R ? 'Zafra t' : 'Recibido t', 'Cumpl.', m.many ? 'Lotes' : 'Estado']; head.forEach((h, i) => text(h, at[i], y + 34, 22, '#fff', 700, i ? 'right' : 'left')); y += 52;
     shown.forEach((r, i) => { if (i % 2) { g.fillStyle = C.bg; g.fillRect(P, y, W - 2 * P, 50); } [r.name, num(r.official), r.tons === null ? '—' : num(r.tons), pct(r.share), r.state].forEach((v, k) => text(v, at[k], y + 34, 24, C.ink, k === 0 || k === 2 ? 700 : 400, k ? 'right' : 'left', k ? 0 : m.many ? 370 : 310)); y += 50; });

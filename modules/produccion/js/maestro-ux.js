@@ -8,6 +8,8 @@
     ['historico', 'Histórico', 'fichaSection'],
     ['zonas', 'Zonas', 'zoneMainSection'],
     ['analisis', 'Análisis', 'executiveAnalysisSection'],
+    // Cosecha es una vista más del Maestro: su panel vive en cosecha-panel.js y no toca los motores ni los informes.
+    ['cosecha', 'Cosecha', 'cosechaSection'],
   ];
   const byId = id => document.getElementById(id);
   let active = 'resumen', cronoVisited = false, lastSummaryZone = null;
@@ -19,6 +21,7 @@
   const allowed = view => {
     const cfg = window.CASUR_EXPORT_MODULES;
     const key = {cronologico:'crono', historico:'historico', zonas:'zones', analisis:'executive'}[view];
+    if (view === 'cosecha') return !cfg;   // el HTML exportado no lleva Cosecha
     return !cfg || !key || !!cfg[key];
   };
 
@@ -355,6 +358,7 @@
     if (options.remember !== false && active !== view) positions.set(active, window.scrollY);
     const firstCrono = view === 'cronologico' && !cronoVisited;
     if(view!=='cronologico')ux09ReturnContext=null;
+    const previous = active;
     active = view;
     document.body.dataset.maestroView = view;
     document.querySelectorAll('[data-maestro-tab]').forEach(button => {
@@ -374,6 +378,7 @@
     if (options.scroll !== false) window.scrollTo({ top: positions.get(view) || 0, behavior: 'instant' });
     // Leaflet must measure the now-visible container; the geo engine owns maps.
     window.dispatchEvent(new Event('resize'));
+    document.dispatchEvent(new CustomEvent('casur-maestro-view', {detail: {view, previous}}));
     return true;
   }
 
@@ -1096,6 +1101,7 @@
     presentOperationalStatus();
     const home = byId('homeSection'), header = document.querySelector('header');
     if (!home || !header || byId('maestroTabs')) return;
+    if (!byId('cosechaSection')) { const panel = document.createElement('section'); panel.id = 'cosechaSection'; panel.className = 'no-print export-excluded'; panel.dataset.exportExclude = 'true'; panel.dataset.masterRuntimeOnly = 'true'; document.querySelector('main')?.append(panel); }
     const nav = document.createElement('div'); nav.id = 'maestroTabs'; nav.className = 'maestro-tabs no-print export-excluded';
     nav.dataset.exportExclude = 'true'; nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Vistas del Maestro de Suertes');
     views.forEach(([view, label, id]) => {
@@ -1137,7 +1143,7 @@
     document.addEventListener('keydown',e=>{if(menu.getAttribute('aria-expanded')!=='true')return;if(e.key==='Escape'){closeMenu();menu.focus();}else if(e.key==='Tab'){e.preventDefault();nav.querySelector('[aria-selected=true]')?.focus();}});
     const moduleTitle = header.querySelector('.brand-title h1'); if (moduleTitle) moduleTitle.textContent = 'Maestro de Suertes';
     const secondary=document.createElement('img');secondary.src='assets/negocios-de-cana.webp';secondary.alt='Negocios de Caña CASUR';secondary.width=512;secondary.height=512;secondary.className='maestro-secondary-logo';header.querySelector('.brand')?.prepend(secondary);
-    nav.querySelectorAll('button').forEach((button,i)=>button.insertAdjacentHTML('afterbegin',icon(['home','table','clock','map','chart'][i])));
+    nav.querySelectorAll('button').forEach((button,i)=>button.insertAdjacentHTML('afterbegin',icon(['home','table','clock','map','chart','truck'][i])));
     const title = home.querySelector('h2'); if (title) title.textContent = 'Resumen de producción';
     const subtitle = home.querySelector('.hero-copy p'); if (subtitle) { subtitle.id = 'maestroSummarySeason'; subtitle.textContent = 'Panorama de la zafra vigente'; }
     const summary = document.createElement('section'); summary.id = 'maestroSummary'; summary.setAttribute('aria-label', 'Indicadores del Cronológico vigente'); summary.setAttribute('aria-busy', 'true');
@@ -1165,6 +1171,7 @@
       // Third access: opens the existing Estimados objective of the Cronológico General (no new view or engine).
       hubCard('Estimados Z'+(window.CRONO_DATA?.meta?.estimateSeason||'26/27'),'Aforo, plan de cosecha y ranking','leaf',()=>openEstimatesShortcut()));
     hub.lastElementChild.dataset.hub='estimados';
+    hub.append(hubCard('Cosecha','Programa, avance y mapa de la zafra','truck',()=>activate('cosecha')));hub.lastElementChild.dataset.hub='cosecha';
     const analysis = document.createElement('button'); analysis.type = 'button'; analysis.className = 'hero-module-card module-analysis';
     analysis.innerHTML = '<span class="hero-module-icon">4</span><span class="hero-module-copy"><span class="hero-module-kicker">Lectura gerencial</span><strong>Análisis</strong><small>Tendencias, variedades, TCH × KATM, prioridades y maquila.</small></span>';
     analysis.hidden = !allowed('analisis'); analysis.addEventListener('click', () => activate('analisis')); byId('moduleAccess')?.append(analysis);
@@ -1265,7 +1272,8 @@
 (() => {
   const at = path => new URL(path, document.currentScript.src).href, css = document.createElement('link'), layer = document.createElement('script');
   css.rel = 'stylesheet'; css.href = at('../css/harvest-layer.css'); layer.type = 'module'; layer.src = at('harvest-layer.js');
-  css.dataset.masterRuntimeOnly = layer.dataset.masterRuntimeOnly = 'true'; document.head.append(css, layer);   // no viajan en el HTML que exporta el Módulo técnico
+  const panel = document.createElement('script'); panel.src = at('cosecha-panel.js'); panel.dataset.masterRuntimeOnly = 'true';
+  css.dataset.masterRuntimeOnly = layer.dataset.masterRuntimeOnly = 'true'; document.head.append(css, layer, panel);   // no viajan en el HTML que exporta el Módulo técnico
 })();
 /* Período de la estimación publicada (docs/ESTANDAR_EDITORIAL_INFORMES.md § 2): qué estimación usan las pantallas y los informes con
    estimados. Sale de la fecha efectiva de los datos cargados; si no hay fecha, se dice. Va acá porque index.html no se modifica. */

@@ -1,6 +1,6 @@
 /* Consulta: avance, lotes, ficha de lote, bloque, programa y conciliación de fuentes. */
 import {esc, num, signed, pct, date, dateTime, moment, daysBetween, civil, plural} from '../../../core/harvest/format.js';
-import {milling, weekText, weekRange, norm, decided, reference, reducedArea, scopeOf, sumReference} from '../../../core/harvest/program.js';
+import {milling, weekText, weekRange, norm, decided, reference, reducedArea, scopeOf, sumReference, conflictsOf} from '../../../core/harvest/program.js';
 import {STATES, blockStatus, measured as measuredOf, byDay, trips, versus, groupRows, areaProgress, landArea, farmOf} from './metrics.js';
 import {FIELDS} from './tickets.js';
 import {S, count, seasons, sharing} from './state.js';
@@ -18,7 +18,14 @@ const cutLabel = c => !c ? 'Sin báscula' : `Báscula al ${date(c.date)}${c.inco
 export const header = () => cutLabel(S.calc.cut);
 const empty = (title, text, action = '') => `<section class="co-card"><h2>${title}</h2><p class="co-muted">${text}</p>${action}</section>`;
 const loadBtn = '<a class="co-btn co-btn--main" href="#/cargar">Cargar archivos</a>';
-const exports = ctx => `<button class="co-btn co-btn--icon" data-act="imagen" data-ctx="${esc(ctx)}" aria-label="Compartir avance como imagen" title="Imagen del avance">${ICON.compartir}</button><button class="co-btn co-btn--icon" data-act="excel" data-ctx="${esc(ctx)}" aria-label="Descargar Excel" title="Excel">${ICON.excel}</button>`;
+const exports = ctx => `<button class="co-btn co-btn--icon" data-act="imagen" data-ctx="${esc(ctx)}" aria-label="Compartir avance como imagen" title="Imagen del avance">${ICON.compartir}</button><button class="co-btn co-btn--icon" data-act="excel" data-ctx="${esc(ctx)}" aria-label="Descargar Excel" title="Excel">${ICON.excel}</button><button class="co-btn co-btn--icon" data-act="pdf" data-ctx="${esc(ctx)}" aria-label="Descargar avance en PDF" title="PDF del avance">${ICON.pdf}</button>`;
+/* Integrada en el Maestro: de un lote o una finca de Cosecha a su ficha agronómica, su histórico y su mapa. */
+let HOST = null;
+export const setHost = h => { HOST = h; };
+const toMaestro = (kind, l, label) => `<button class="co-btn" data-act="maestro" data-kind="${kind}" data-farm="${esc(l.farm || '')}" data-lot="${esc(l.lot || '')}">${label}</button>`;
+const lotLinks = l => { if (!HOST || !l.farm) return ''; const a = [HOST.hasLot(l.farm, l.lot) ? toMaestro('ficha', l, 'Ficha del lote') : '', HOST.hasHistory(l.farm, l.lot) ? toMaestro('historico', l, 'Histórico') : '', !HOST.hasLot(l.farm, l.lot) && HOST.hasFarm(l.farm) ? toMaestro('finca', l, 'Ficha de la finca') : ''].join(''); return a ? `<div class="co-row co-links">${a}</div>` : ''; };
+/** Ámbito de una finca por su código del Maestro, si tiene lotes en Cosecha. */
+export const farmScope = code => { const r = [...S.calc.rows.values()].find(r => String(r.lot.farm || '') === String(code)); return r ? 'finca:' + farmOf(r.lot) : null; };
 const decideButtons = r => `<div class="co-row"><button class="co-btn" data-act="estado" data-id="${esc(r.id)}" data-value="final">Confirmar finalizado</button><button class="co-btn" data-act="estado" data-id="${esc(r.id)}" data-value="cosecha">Sigue en cosecha</button></div>`;
 
 /* ---------- Ámbito: productores, CASUR general, una zona o una finca ---------- */
@@ -31,6 +38,7 @@ const inScope = (r, s) => { const [kind, key] = s.split(/:(.*)/s), z = scopeOf(r
 export const scopeRows = (s = scope()) => [...S.calc.rows.values()].filter(r => inScope(r, s));
 export function scopeTitle(s = scope()) { const [kind, key] = s.split(/:(.*)/s); return kind === 'finca' ? scopeRows(s)[0]?.lot.name || 'Finca' : kind === 'zona' ? zoneName(key) : kind === 'productores' ? 'Productores' : 'CASUR general'; }
 const byName = (a, b) => a[1].localeCompare(b[1], 'es');
+export const scopeBarHtml = () => scopeBar();
 function scopeBar() {
   const s = scope(), rows = [...S.calc.rows.values()], z = new Map(), own = new Map(), rest = new Map(); for (const r of rows) { const k = scopeOf(r.lot); z.set(k, true); (k === 'productores' ? own : rest).set(farmOf(r.lot), r.lot.name || '—'); }
   const casur = s === 'casur' || s.startsWith('zona:') || (s.startsWith('finca:') && !own.has(s.slice(6))), opt = (v, x) => `<option value="${esc(v)}"${v === s ? ' selected' : ''}>${esc(x)}</option>`, farms = m => [...m].sort(byName).map(([k, n]) => opt('finca:' + k, n)).join('');
@@ -78,8 +86,15 @@ function breakdown(rows, s, loose = []) {
 }
 
 /* ---------- Avance ---------- */
+/** Equipo sin información todavía: con el servicio activo llega sola al iniciar sesión; nadie tiene que cargar archivos en su teléfono. */
+function welcome() {
+  const y = S.sync;
+  if (y.configured && !y.signedIn) return empty('Iniciá sesión para ver la cosecha', 'La programación, la estimación y los ingresos de báscula llegan solos a este equipo y se mantienen al día.', '<div class="co-row"><a class="co-btn co-btn--main" href="#/datos">Iniciar sesión</a></div>');
+  if (y.configured) return empty(y.busy ? 'Recibiendo la información de cosecha…' : 'Todavía no hay información de cosecha', y.role === 'administrador' ? 'Cargá el plan, la estimación y la báscula una sola vez: llegan solos a los demás equipos.' : 'Va a aparecer acá apenas se publique. No hace falta cargar nada en este equipo.', `<div class="co-row">${y.role === 'administrador' ? loadBtn : ''}<button class="co-btn" data-act="sincronizar">Actualizar ahora</button></div>`);
+  return empty('Todavía no hay información de cosecha en este equipo', 'Cargá el plan, la estimación y la báscula, o traé los datos de otro equipo.', `<div class="co-row">${loadBtn}<a class="co-btn" href="#/datos">Traer datos del otro equipo</a></div>`);
+}
 export async function home() {
-  const c = S.calc; if (!count()) return empty('Empezá cargando tus archivos', 'El plan de cosecha, la estimación de diciembre y el reporte de báscula. Todo queda en este equipo.', `<div class="co-row">${loadBtn}<a class="co-btn" href="#/datos">Traer datos del otro equipo</a></div>`) + note();
+  const c = S.calc; if (!count()) return welcome() + note();
   const s = scope(), rows = scopeRows(s), general = s === 'casur', loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : [], tickets = [...rows.flatMap(r => r.tickets), ...loose], x = trips(tickets), a = areaProgress(rows), measured = measuredOf(rows), o = versus(rows, 'oficial'), d = versus(rows, 'dic');
   const states = {}; for (const r of rows) if (active(r)) states[r.state] = (states[r.state] || 0) + 1; const order = ['cosecha', 'probable', 'final', 'revisar', 'sin', 'montelimar'].filter(k => states[k]);
   const total = sum(rows, r => r.tons) + sum(loose, q => q.tons), out = general ? zoneNotes() : '';
@@ -92,7 +107,7 @@ const zoneNotes = () => { const m = S.calc.program.totals.montelimar; return m.l
 const note = () => S.maestroError ? `<section class="co-card co-card--warn"><p>${esc(S.maestroError)}</p></section>` : '';
 async function todo(rows, general) {
   const c = S.calc, stale = c.cut ? daysBetween(c.cut.date, civil()) : 0, unsaved = (await sharing()).pending, un = [...c.unmatched.values()].flat(), P = c.program.totals, ids = new Set(rows.map(r => r.id)), here = l => l.filter(i => ids.has(i)).length;
-  const list = [[rows.filter(r => r.late.length).length, 'Finalizados con ingresos posteriores', '#/lotes?aviso=tarde'], [rows.filter(r => r.state === 'probable' || r.recheck).length, 'Cierres por confirmar', '#/lotes?aviso=cierre'], [rows.filter(r => r.state === 'revisar').length, 'Lotes por revisar', '#/lotes?estado=revisar'], [un.length, 'Boletos sin conciliar', '#/conciliar'], [here(P.pending.ids), 'Aptitud pendiente de confirmar', '#/lotes?aptitud=pendiente'], [here(P.review.ids), 'Áreas de tramo por revisar', P.plan.lots ? '#/fuentes' : url(P.review.ids.find(i => ids.has(i)) || '')], [stale > 2 ? stale : 0, 'Días desde el último corte', '#/cargar'], [unsaved, 'Cambios sin respaldo ni enviar', '#/datos']].filter(x => x[0] > 0);
+  const list = [[conflictsOf(c.program.decisions).length, 'Decisiones distintas entre equipos', '#/revisar'], [rows.filter(r => r.late.length).length, 'Finalizados con ingresos posteriores', '#/lotes?aviso=tarde'], [rows.filter(r => r.state === 'probable' || r.recheck).length, 'Cierres por confirmar', '#/lotes?aviso=cierre'], [rows.filter(r => r.state === 'revisar').length, 'Lotes por revisar', '#/lotes?estado=revisar'], [un.length, 'Boletos sin conciliar', '#/conciliar'], [here(P.pending.ids), 'Aptitud pendiente de confirmar', '#/lotes?aptitud=pendiente'], [here(P.review.ids), 'Áreas de tramo por revisar', P.plan.lots ? '#/fuentes' : url(P.review.ids.find(i => ids.has(i)) || '')], [stale > 2 ? stale : 0, 'Días desde el último corte', '#/cargar'], S.sync.configured && S.sync.signedIn ? [S.sync.pending, 'Cambios por enviar a los demás equipos', '#/datos'] : [unsaved, 'Cambios sin respaldo ni enviar', '#/datos']].filter(x => x[0] > 0);
   return list.length ? `<section class="co-card"><h2>Por revisar</h2><nav class="co-todo" aria-label="Por revisar">${list.map(([n, x, to]) => `<a href="${to}"><b>${num(n, 0)}</b><span>${x}</span>${ICON.ir}</a>`).join('')}</nav></section>` : '';
 }
 
@@ -142,7 +157,7 @@ export function results(limit = 60) {
   <div class="co-desk co-card">${grid(['', 'Lote', '#Sem.', 'Frente', 'Corte', '#Área ha', '#TCH of.', '#TCH dic.', '#Oficial t', '#Diciembre t', ...(ranged ? ['#En esas fechas t'] : []), '#Recibido t' + Z, '#Cumpl. of.' + Z, '#Cumpl. dic.' + Z, 'Estado'], shown.map(row), {caption: 'Lotes', foot: ['', 'Total', '', '', '', t(landArea(rows)), t(o.tch), t(d.tch), t(o.tons), t(d.tons), ...(ranged ? [t(real)] : []), t(realOf(rows) ?? 0), pct(o.share), pct(d.share), '']})}</div>
   <div class="co-row">${exports('filtro')}${rows.length > shown.length ? `<button class="co-btn" style="flex:1" data-act="mas" data-limit="${limit + 200}">Mostrar ${num(rows.length - shown.length, 0)} más</button>` : ''}</div><div data-selbar>${selbar()}</div>`;
 }
-export const selbar = () => S.selected.size ? `<div class="co-selbar"><b>${plural(S.selected.size, 'lote elegido', 'lotes elegidos')}</b><span class="co-row"><button class="co-btn" data-act="soltar">Quitar</button><a class="co-btn" href="#/bloque">Ver bloque</a></span></div>` : '';
+export const selbar = () => S.selected.size ? `<div class="co-selbar"><b>${plural(S.selected.size, 'lote elegido', 'lotes elegidos')}</b><span class="co-row"><button class="co-btn" data-act="soltar">Quitar</button><a class="co-btn" href="#/bloque">Ver bloque</a><a class="co-btn" href="#/mapa">Mapa</a><button class="co-btn" data-act="programacion" data-ctx="seleccion">Programación</button></span></div>` : '';
 
 /* ---------- Áreas de tramo por revisar ---------- */
 const needsReview = l => l.inferred.length > 0 || (!!l.plan && l.dicConflict);
@@ -158,7 +173,8 @@ export function lot(raw) {
   const P = S.calc.program, id = P.canon(raw), r = S.calc.rows.get(id); if (!r) { const l = P.lots.get(id); return empty(l ? lotName(l) : 'Lote no encontrado', l ? 'Está en el Maestro, sin programa ni ingresos de cosecha.' : 'Puede venir de un archivo que se deshizo.', '<div><a class="co-btn" href="#/lotes">Ver lotes</a></div>'); }
   const l = r.lot, x = r.trips, partner = r.joint ? P.lots.get(r.joint.with) : null, parent = l.splitFrom ? P.lots.get(l.splitFrom) : null, w = l.week, hist = S.data.decisions.filter(d => P.canon(d.target).split('#')[0] === id && (!d.zafra || d.zafra === S.zafra) && ['estado', 'area', 'aptitud', 'division', 'tramo'].includes(d.type)).sort((a, b) => a.at < b.at ? 1 : -1);
   const joint = r.joint?.pending ? [r, S.calc.rows.get(r.joint.with)].filter(Boolean) : null, press = v => `aria-pressed="${r.manual?.value === v}"`;
-  return `<section class="co-card"><div class="co-row co-row--between"><div><h1>${lotName(l)}</h1><p class="co-muted co-small">Código ${esc(code(l))}${l.zone ? ' · ' + esc(l.zone) : ''}${l.variety ? ' · ' + esc(l.variety) : ''}</p></div>${dot(r)}</div>${r.notes.map(n => `<p class="co-small">${esc(n)}</p>`).join('')}</section>
+  return `<section class="co-card"><div class="co-row co-row--between"><div><h1>${lotName(l)}</h1><p class="co-muted co-small">Código ${esc(code(l))}${l.zone ? ' · ' + esc(l.zone) : ''}${l.variety ? ' · ' + esc(l.variety) : ''}</p></div>${dot(r)}</div>${r.notes.map(n => `<p class="co-small">${esc(n)}</p>`).join('')}${lotLinks(l)}</section>
+  ${conflictsOf(P.decisions).some(d => P.canon(d.target).split('#')[0] === id) ? `<section class="co-card co-card--warn"><h2>Dos equipos decidieron distinto sobre este lote</h2><p>Hasta elegir cuál vale, ninguna de las dos se aplica.</p><div><a class="co-btn co-btn--main" href="#/revisar">Elegir</a></div></section>` : ''}
   ${r.late.length ? `<section class="co-card co-card--warn"><h2>Entró caña después de finalizado</h2><p>${plural(r.late.length, 'boleto')} · ${t(sum(r.late, q => q.tons))} t · último ${dateTime(r.late.at(-1).ts)}</p>${decideButtons(r).replace('Confirmar finalizado', 'Mantener finalizado').replace('Sigue en cosecha', 'Volver a «En cosecha»')}</section>` : ''}
   ${joint ? `<section class="co-card co-card--warn"><h2>Resultado conjunto, pendiente de conciliar</h2><p>Báscula identifica solo el lote ${esc(r.joint.hasTickets ? l.lot : partner.lot)}. Las toneladas son de los dos y no se reparten.</p>${hero(joint, {title: `Lotes ${esc([l.lot, partner.lot].sort().join(' y '))}`})}<div class="co-row"><a class="co-btn" href="${url(r.joint.with)}">Ver ${esc(partner.lot)}</a><button class="co-btn" data-act="separar" data-id="${esc(r.joint.parent)}">Báscula sí distingue los dos lotes</button></div></section>` : ''}
   <div class="co-board"><div class="co-stack">${r.mixed ? mixedBox(r) : hero([r], {side: `<div><span>Cosecha prevista</span><b>${esc(weekText(w))}</b></div>`})}${tripStrip(x)}
@@ -199,7 +215,7 @@ export function block(id) {
 /* ---------- Programa ---------- */
 export function programa() {
   const rows = scopeRows(); if (!rows.some(r => r.lot.week)) return scopeBar() + empty('Sin programa para mostrar', 'Cargá el Excel del plan de cosecha.', `<div>${loadBtn}</div>`);
-  const weeks = weekGroups(rows), names = weeks.map(w => w[0]), cut = S.calc.cut?.date, now = weeks.find(([, l]) => { const w = l.find(r => r.lot.week?.from)?.lot.week; return w && cut >= w.from && cut <= w.to; })?.[0], week = names.includes(S.week) ? S.week : now ?? names[0], all = S.program === 'zafra' || !weeks.length, head = `${scopeBar()}<h1 class="co-sr">Programa</h1>${weeks.length ? seg('programa', [['semana', 'Por semana'], ['zafra', 'Toda la zafra']], all ? 'zafra' : 'semana', 'Vista del programa') : ''}`;
+  const weeks = weekGroups(rows), names = weeks.map(w => w[0]), cut = S.calc.cut?.date, now = weeks.find(([, l]) => { const w = l.find(r => r.lot.week?.from)?.lot.week; return w && cut >= w.from && cut <= w.to; })?.[0], week = names.includes(S.week) ? S.week : now ?? names[0], all = S.program === 'zafra' || !weeks.length, head = `${scopeBar()}<h1 class="co-sr">Programa</h1>${weeks.length ? seg('programa', [['semana', 'Por semana'], ['zafra', 'Toda la zafra']], all ? 'zafra' : 'semana', 'Vista del programa') : ''}<div class="co-row"><button class="co-btn co-btn--main" data-act="programacion" data-ctx="programa">Compartir programación</button><a class="co-btn" href="#/mapa">Ver en el mapa</a></div>`;
   const line = (label, extra, l) => { const o = versus(l, 'oficial'), d = versus(l, 'dic'), base = key === 'dic' ? d : o, real = realOf(l); return [label, extra, num(base.lots, 0), t(base.area) + (o.conflict ? ' *' : ''), t(o.tch), t(o.tons), t(d.tons), real === null ? '—' : t(real), pct(o.share)]; }, key = refKey(rows), cols = (a, b) => [a, '+' + b, '+#Lotes', '+#Área ha', '+#TCH of.', ...(key === 'dic' ? ['+#Oficial t', '#Diciembre t'] : ['#Oficial t', '+#Diciembre t']), '#Recibido t', '#Cumpl.'];
   if (all) {
     const total = rows.filter(r => r.lot.week?.week || r.lot.plan || reference.dic(r.lot) || r.lot.splitFrom), rest = by => total.filter(r => !new Set(by.flatMap(x => x[1])).has(r)), extra = (by, name) => rest(by).length ? [line(name, '', rest(by))] : [], dated = rows.filter(r => !r.lot.week?.week && r.lot.week?.day).sort((a, b) => a.lot.week.day < b.lot.week.day ? -1 : 1), fronts = [...groupRows(rows, 'frente')].filter(([k, l]) => k !== '' && l.some(r => total.includes(r))).sort((a, b) => a[0].localeCompare(b[0], 'es', {numeric: true}));

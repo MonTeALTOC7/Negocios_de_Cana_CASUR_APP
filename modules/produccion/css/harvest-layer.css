@@ -16,3 +16,14 @@
 @media screen{#cronoContent [data-casur-published]::after{content:' · ' attr(data-casur-published);font-weight:400}}
 @media(min-width:900px){.casur-cosecha__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.casur-cosecha ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.casur-cosecha{display:none!important}}
+/* Cosecha como vista del Maestro: ocupa el alto disponible y desplaza su propio contenido. */
+@media screen {
+  .casur-maestro-premium:not(.print-export) main > #cosechaSection{display:none}
+  .casur-maestro-premium:not(.print-export)[data-maestro-view=cosecha] #cosechaSection{display:block;margin:0;padding:0}
+  .casur-maestro-premium:not(.print-export)[data-maestro-view=cosecha] main{max-width:none;padding:0}
+  .casur-maestro-premium:not(.print-export)[data-maestro-view=cosecha] main > :not(#cosechaSection){display:none!important}
+  .casur-maestro-premium:not(.print-export)[data-maestro-view=cosecha] :is(footer,.casur-release-strip){display:none!important}
+  html.casur-en-cosecha,html.casur-en-cosecha body{overflow:hidden}
+  #cosechaFrame{display:block;width:100%;height:calc(100vh - var(--cosecha-top,0px));height:calc(100dvh - var(--cosecha-top,0px));border:0;background:#F6F8FA}
+}
+@media print{#cosechaSection{display:none!important}}

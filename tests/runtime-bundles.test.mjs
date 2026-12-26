@@ -10,11 +10,11 @@ test('los conjuntos cubren todos los recursos una sola vez sin perder hashes',()
  assert.equal(members.length,new Set(members).size);
  assert.deepEqual([...members].sort(),Object.keys(manifest.assets).sort());
  for(const [name,files] of Object.entries(manifest.bundles))for(const file of files){assert.equal(bundleFor(file),name);assert.match(manifest.assets[file],/^[a-f0-9]{64}$/);}
- assert.match(manifest.releaseId,/^1\.16\.0-[a-f0-9]{16}$/);
+ assert.match(manifest.releaseId,/^1\.17\.0-[a-f0-9]{16}$/);
 });
 test('rutas compartidas permanecen en núcleo y módulos reciben conjuntos propios',()=>{
  for(const id of ['produccion','tch','riego','insumos','labores','inventario'])assert.equal(bundleFor(`modules/${id}/index.html`),id);
- assert.equal(bundleFor('master/convertidor/index.html'),'convertidor');assert.equal(bundleFor('private/conciliacion/index.html'),'conciliacion');assert.equal(bundleFor('shared/geo/geo-map.js'),'geo');assert.deepEqual(manifest.dependencies.produccion,['core','geo','agricultural']);assert.deepEqual(manifest.dependencies.tch,['core','geo','agricultural']);
+ assert.equal(bundleFor('master/convertidor/index.html'),'convertidor');assert.equal(bundleFor('private/conciliacion/index.html'),'conciliacion');assert.equal(bundleFor('shared/geo/geo-map.js'),'geo');assert.deepEqual(manifest.dependencies.produccion,['core','geo','agricultural','cosecha']);assert.deepEqual(manifest.dependencies.cosecha,['core','geo']);assert.deepEqual(manifest.dependencies.tch,['core','geo','agricultural']);
 });
 
 test('URLs CSS de Producción resuelven a conjuntos en su cierre',()=>{

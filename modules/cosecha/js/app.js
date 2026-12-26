@@ -13,7 +13,7 @@ import {$, $$, ICON, toast, busy, save, setTheme, sheet} from './ui.js';
 import {date, civil} from '../../../core/harvest/format.js';
 import {weekName} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
-import {compareBy, compareUnits, curve, REFS} from './compare.js';
+import {compareBy, compareUnits, curve, NAME, refs} from './compare.js';
 import {executivePages} from './exec-report.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
@@ -109,7 +109,7 @@ async function informe(b) {
   const m = report(b.dataset.ctx), P = S.calc.program, c = m.cmp, cv = curve(m.rows, {start: P.start, cut: S.calc.cut?.date, loose: m.loose}), loose = m.ranged ? 0 : m.loose.reduce((n, q) => n + q.tons, 0), zones = compareBy(m.rows, 'zona').length > 1; let map = null;
   const G = {finca: ['Productor', 'Por productor'], zona: ['Zona', 'Por zona'], semana: ['Semana', 'Por semana'], lote: ['Lote', 'Por lote']}, opts = [...(m.many ? ['finca'] : ['lote']), ...(zones ? ['zona'] : []), 'semana'];
   const groups = by => by === 'lote' ? compareUnits(m.rows.filter(V.active), i => !!S.calc.rows.get(i) && !V.active(S.calc.rows.get(i))).map(u => ({...u, note: u.rows.length === 1 && u.rows[0].lot.withheld ? V.ruledText(u.rows[0].lot) : ''})).sort((x, y) => x.name.localeCompare(y.name, 'es', {numeric: true})) : compareBy(m.rows, by).sort(by === 'semana' ? (x, y) => (x.key === '' ? 999 : x.key) - (y.key === '' ? 999 : y.key) : (x, y) => (y.plan.tons || 0) - (x.plan.tons || 0)).map(g => ({...g, name: by === 'finca' ? g.rows[0].lot.name || '—' : by === 'zona' ? V.zoneName(g.key) : g.week ? weekName(g.week) : 'Sin semana'}));
-  const build = async by => { if (!map) try { const x = await M.shapes(m.rows, 'avance', S.mapRef); map = {shapes: x.shapes, legend: x.tone.legend, title: `Mapa de avance · ${REFS.find(r => r[0] === S.mapRef)[1]}`}; } catch { map = {shapes: [], legend: []}; } return executivePages({title: m.title, zafra: m.zafra, at: m.at, cut: m.cut, note: m.note, inRange: m.ranged ? m.tons : null, c, curve: cv, loose, groups: groups(by), groupName: G[by][0], groupTitle: G[by][1], map}); };
+  const build = async by => { if (!map) try { const x = await M.shapes(m.rows, 'avance', S.mapRef); map = {shapes: x.shapes, legend: x.tone.legend, title: `Mapa de avance · ${refs().find(r => r[0] === S.mapRef)[1]}`}; } catch { map = {shapes: [], legend: []}; } return executivePages({title: m.title, zafra: m.zafra, at: m.at, cut: m.cut, note: m.note, inRange: m.ranged ? m.tons : null, c, curve: cv, loose, groups: groups(by), groupName: G[by][0], groupTitle: G[by][1], map}); };
   await preview({title: 'Avance de zafra · ' + m.title, name: R.fileName(m, 'Avance'), build, options: opts.map(o => [o, G[o][1]])}); return false;
 }
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
@@ -122,7 +122,7 @@ async function programacion(ctx) {
   await preview({title: 'Programación de cosecha · ' + title, name: `Programacion_${title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}_${date(at.slice(0, 10))}`, build, options: probe.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
 }
 async function excel(b) {
-  busy(true); try { const m = report(b.dataset.ctx), X = await D.loadXlsx(), P = S.calc.program.parts, names = {plan: 'Plan oficial', maestro: 'Estimación de diciembre', logistica: 'Programación logística'}, src = [...Object.entries(names).filter(([k]) => P[k]).map(([k, n]) => [n, P[k].source]), ...S.calc.active.map(l => [`Báscula al ${date(l.cut.date)}`, l])];
+  busy(true); try { const m = report(b.dataset.ctx), X = await D.loadXlsx(), P = S.calc.program.parts, names = {plan: NAME.plan, maestro: 'Estimación de diciembre', logistica: 'Programación logística'}, src = [...Object.entries(names).filter(([k]) => P[k]).map(([k, n]) => [n, P[k].source]), ...S.calc.active.map(l => [`Báscula al ${date(l.cut.date)}`, l])];
     save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.workbook(m, X, {sources: src, program: S.calc.program, ids: m.ids, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito', v); };

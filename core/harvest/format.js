@@ -27,3 +27,5 @@ export const moment = iso => { if (!iso) return '—'; const p = new Intl.DateTi
 /** Zafra de una fecha: de noviembre a octubre. */
 export const zafraOf = v => { const m = DAY.exec(String(v || '')); if (!m) return null; const y = +m[1] - (+m[2] >= 11 ? 0 : 1); return `${pad(y % 100)}/${pad((y + 1) % 100)}`; };
 export const plural = (n, one, many = one + 's') => `${num(n, 0)} ${n === 1 ? one : many}`;
+/** Una fecha con día, o solo su mes si el archivo no trae el día: «Diciembre 2026». */
+export const dayOrMonth = v => /^\d{4}-\d{2}$/.test(v || '') ? `${['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'][Number(v.slice(5)) - 1]} ${v.slice(0, 4)}` : date(v);

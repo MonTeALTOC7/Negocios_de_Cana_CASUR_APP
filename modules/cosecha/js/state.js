@@ -1,4 +1,5 @@
 /* Datos en memoria: lo guardado en este equipo + el Maestro publicado (solo lectura). */
+import {nameReference} from './compare.js';
 import * as db from '../../../core/harvest/db.js';
 import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {maestroSources} from '../../../core/harvest/maestro-source.js';
@@ -27,7 +28,7 @@ export async function start() {
 export async function reload() { S.data = await db.read(); recompute(); }
 export const calculate = data => compute({...data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
 export function recompute() {
-  const old = S.calc?.program; S.calc = calculate(S.data); const now = S.calc.program;
+  const old = S.calc?.program; S.calc = calculate(S.data); const now = S.calc.program; nameReference(now);
   // Las semanas por fecha se numeran desde la primera: si cambia el inicio, la semana elegida se traslada a la del mismo lunes.
   if (!old || (old.byDate === now.byDate && old.start === now.start)) return;
   const move = v => { if (v === null || v === undefined || v === '' || !old.start || !now.start) return null; const n = Number(v) + daysBetween(now.start, old.start) / 7; return Number.isInteger(n) && [...S.calc.rows.values()].some(r => r.lot.week?.week === n) ? n : null; };

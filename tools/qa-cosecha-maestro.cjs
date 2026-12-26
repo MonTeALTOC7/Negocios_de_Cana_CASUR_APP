@@ -72,7 +72,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     }
   });
   await check('un equipo nuevo ya tiene el plan del Maestro y no pide cargar archivos: ofrece iniciar sesión para la báscula', async () => {
-    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para recibir la báscula/); assert.match(text, /Plan oficial\s+89,104\.70 t/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); await c.click('.co-info'); assert.match(await c.innerText('dialog.co-sheet'), /Estimado del 12-Oct-2026, programación del 22-Nov-2026/); await c.click('dialog.co-sheet [data-close]'); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
+    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para recibir la báscula/); assert.match(text, /Octubre\s+89,104\.70 t/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); await c.click('.co-info'); assert.match(await c.innerText('dialog.co-sheet'), /Estimado del 12-Oct-2026, programación del 22-Nov-2026/); await c.click('dialog.co-sheet [data-close]'); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
   });
   await check('la dirección anterior de Cosecha abre el Maestro en la vista Cosecha', async () => {
     await pc.p.goto(base + '#/inicio'); await pc.p.goto(base + '#/modulo/cosecha'); const m = await pc.maestro(); await pc.cosecha(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha');
@@ -90,7 +90,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     assert.equal(await c.locator('form[data-form=sesion]').count(), 1); assert.equal(await serverCount(), 0);
   });
   await check('la computadora inicia sesión y carga el plan, diciembre y la báscula una sola vez', async () => {
-    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Falta el reporte de báscula/); assert.match(await c.innerText('#view'), /Plan oficial\s+89,104\.70 t/); c = await pc.open('#/cargar');
+    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Falta el reporte de báscula/); assert.match(await c.innerText('#view'), /Octubre\s+89,104\.70 t/); c = await pc.open('#/cargar');
     await loadFiles(c, [xlsx('diciembre-inventado.xlsx', [{...book, rows: [...book.rows, ...dicRows]}]), xlsx('plan-inventado.xlsx', plan)], ['diciembre-inventado', 'plan-inventado']);
     c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada.xlsx', F.bascula(T1))], ['bascula']);
     await c.waitForFunction(() => document.documentElement.dataset.sync === 'ok'); const r = await pc.sync(); assert.equal(r.ok, true);

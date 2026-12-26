@@ -4,7 +4,7 @@ import {weekText} from '../../../core/harvest/program.js';
 import {S} from './state.js';
 import {$, seg} from './ui.js';
 import {filtered, scopeBarHtml, lotName, code, pill, filterText, filterCount, scopeTitle} from './views.js';
-import {compare, unitsOf, REFS} from './compare.js';
+import {compare, unitsOf, NAME, refs} from './compare.js';
 import {LAYERS, BY_REF, paint, legendText, inkOn, shade} from './map-layers.js';
 const t = v => num(v);
 let geo = null, leaflet = null, map = null, shown = null, features = new Map(), tone = null, picked = '';
@@ -20,7 +20,7 @@ export function mapa() {
   const rows = mapRows(), only = S.selected.size && rows.length < filtered().length, n = filterCount();
   return `${scopeBarHtml()}<h1 class="co-sr">Mapa · ${esc(scopeTitle())}</h1>
   <section class="co-card co-mapcard">${seg('capa', LAYERS, S.layer, 'Colorear por')}
-  <div id="coMapRef"${BY_REF.has(S.layer) ? '' : ' hidden'}>${seg('referencia', REFS, S.mapRef, 'Referencia')}</div>
+  <div id="coMapRef"${BY_REF.has(S.layer) ? '' : ' hidden'}>${seg('referencia', refs(), S.mapRef, 'Referencia')}</div>
   <div id="coMap" class="co-map" data-state="cargando"><p class="co-muted" role="status">Cargando el mapa…</p></div>
   <div id="coLegend" class="co-maplegend" aria-label="Leyenda"></div>
   <p class="co-small co-muted" id="coMapNote">${only ? `Se muestran los ${plural(rows.length, 'lote elegido', 'lotes elegidos')}. ` : ''}${n ? `Filtros: ${esc(filterText())}. ` : ''}</p>
@@ -33,7 +33,7 @@ function card(id) {
   if (!r) { box.hidden = true; return; }
   const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), c = compare(kin), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} t<small>${s}</small>`;
   box.hidden = false; box.innerHTML = `<div class="co-row co-row--between"><div><h2>${lotName(l)}</h2><p class="co-muted co-small">${esc(weekText(l.week))}${l.front ? ' · Frente ' + esc(l.front) : ''}${l.cutType ? ' · ' + esc(l.cutType) : ''}</p></div>${pill(r)}</div>${joint ? `<p><span class="co-tag">${esc(joint)}: resultado conjunto</span></p>` : ''}
-  <dl class="co-strip"><div><dt>Plan oficial</dt><dd>${v(c.plan, `Avance ${pct(c.plan.share)}`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>Diciembre</dt><dd>${v(c.dic, `Avance ${pct(c.dic.share)}`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} t`}</dd></div></dl>
+  <dl class="co-strip"><div><dt>${NAME.plan}</dt><dd>${v(c.plan, `Avance ${pct(c.plan.share)}`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>Diciembre</dt><dd>${v(c.dic, `Avance ${pct(c.dic.share)}`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} t`}</dd></div></dl>
   <div class="co-row"><a class="co-btn co-btn--main" href="#/lote/${encodeURIComponent(r.id)}">Ver el lote</a></div>`;
 }
 const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: shade(c), weight: 1, opacity: 1, fillColor: c, fillOpacity: .9}; };

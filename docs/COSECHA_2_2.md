@@ -14,6 +14,9 @@ No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincroniz
 
 - Las dos referencias se miden siempre a la vez. Ninguna sustituye a la otra.
 - La caña real es una sola: se compara con cada referencia y no se suma dos veces.
+- **El avance usa toda la caña recibida**, también la de lotes que diciembre dejó sin producción. Esas entregas se muestran además por separado, por
+  motivo (No apta, Sin caña). Queda afuera solo la parte de un bloque mezclado o de una división cuando falta el otro lote.
+- **Octubre nunca se llama plan oficial.** Ese nombre se usa solo si el plan de cosecha está incorporado o cargado; si no, la columna dice «Octubre».
 - **Fuera de productores**, la columna Diciembre conserva el plan oficial donde no hubo reajuste. Un productor sin diciembre no lo hereda. Un lote
   que diciembre dejó sin producción (no apta, sin caña) queda en blanco y no recupera el plan.
 - Si el Maestro todavía no trae diciembre, esa columna no aparece.
@@ -42,10 +45,10 @@ Código nuevo: `modules/cosecha/js/compare.js` (cuentas), `charts.js` (gráficos
 ## 3. Datos
 
 **Los datos publicados no cambian con esta versión.** La generación vigente del Maestro trae el estimado de octubre y ningún diciembre: hasta
-incorporar los dos archivos, Cosecha muestra ese estimado como plan oficial y no muestra la columna Diciembre.
+incorporar los dos archivos, Cosecha muestra ese estimado con el nombre «Octubre» y no muestra la columna Diciembre.
 
 La incorporación usa `tools/plan-z2627/incorporar-cosecha.mjs`, con los totales de control del propietario y la salida fuera del repositorio.
-Requiere los dos archivos y autorización expresa, porque publica por lote: código, área, TCH, toneladas, semana, fecha, frente, secuencia, corte,
+Si el archivo de diciembre no trae el día, la fecha es solo «Diciembre 2026». Requiere los dos archivos y autorización expresa, porque publica por lote: código, área, TCH, toneladas, semana, fecha, frente, secuencia, corte,
 condición y edad del plan; área, TCH y toneladas de octubre a diciembre; y la clasificación de diciembre. El nombre del productor solo se agrega en
 los lotes que el catálogo no tiene.
 
@@ -55,7 +58,7 @@ Datos inventados y servidores locales. Se comprobó también con una generación
 
 | Suite | Comprobaciones | Qué se agrega |
 |---|---|---|
-| `tests/cosecha-comparativo.test.mjs` (en `unit`, 581; eran 566) | 15 | Las reglas del § 1, desgloses que suman el total, división 09 y 09A, curva, conciliación y mapa |
+| `tests/cosecha-comparativo.test.mjs` (en `unit`, 585; eran 566) | 19 | Las reglas del § 1, desgloses que suman el total, división 09 y 09A, curva, conciliación y mapa |
 | `qa-cosecha` | 66 (eran 63) | Informe por páginas, conciliación con su Excel y mapa por referencia. La suma de tablas recorre ahora todos los desgloses |
 | `qa-cosecha-app`, `qa-cosecha-generacion`, `qa-cosecha-maestro` | 19 y 19, 8, 24 | Sin cambio de total |
 

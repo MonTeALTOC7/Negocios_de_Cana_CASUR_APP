@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, makeLoad} from '../modules/cosecha/js/tickets.js';
 import {compute, versus, blockStatus} from '../modules/cosecha/js/metrics.js';
-import {compare, compareBy, compareUnits, curve, conciliation} from '../modules/cosecha/js/compare.js';
+import {compare, compareBy, compareUnits, curve, conciliation, against, unfit, nameReference, NAME} from '../modules/cosecha/js/compare.js';
 import {paint, advanceOf, changeOf} from '../modules/cosecha/js/map-layers.js';
 import {resolveLot, reference, scopeOf} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
+import {dayOrMonth} from '../core/harvest/format.js';
+import {maestroSources} from '../core/harvest/maestro-source.js';
+import {buildProgram} from '../core/harvest/program.js';
 import * as F from './cosecha-sinteticos.mjs';
 
 const list = c => maestroReader(buildMaestroView(c)).list(), maestro = list(F.cronologico()), zafra = '26/27', near = (a, b) => assert.ok(Math.abs(a - b) < 0.005, `${a} ≠ ${b}`);
@@ -79,3 +82,18 @@ test('en un bloque completo, el TCH del informe es el del bloque: sin todas las 
 test('sin diciembre, la conciliación no dice que un lote conserva el plan', () => {
   assert.deepEqual([...new Set(conciliation(state([], {sources: [plan]}).program).map(x => x.kind))], ['sin']);
 });
+test('el cumplimiento usa toda la caña recibida; la de lotes No apta cuenta y además se muestra aparte', () => {
+  const s = state([], {tickets: [...F.TICKETS, [5060, '2026-12-23', '09:00', '802', '02', 'JCPRU05', 120], [5061, '2026-12-23', '10:00', '802', '04', 'JCPRU06', 30]]}), rows = casur(s), c = compare(rows);
+  near(c.real.tons, 303.15); near(c.plan.share, 303.15 / 6226.9); near(c.dic.share, 303.15 / 4448.5); assert.deepEqual(c.unfit.map(x => [x.label, x.lots, x.tons]), [['No apta', 1, 120], ['Sin caña', 1, 30]]);
+  const loose = compare(rows, {loose: 12}); near(loose.real.tons, 315.15); near(loose.dic.share, 315.15 / 4448.5); near(loose.plan.share, 315.15 / 6226.9);
+  for (const by of ['finca', 'semana', 'zona']) near(compareBy(rows, by).flatMap(g => g.unfit).reduce((n, x) => n + x.tons, 0), 150);
+  const one = against([s.rows.get('802|02')], 'ajuste'); assert.equal(one.share, null, 'un lote sin producción en diciembre no tiene porcentaje propio'); assert.deepEqual(unfit([s.rows.get('801|01')]), []);
+});
+test('una parte de un bloque mezclado no se atribuye al avance de la selección', () => {
+  const s = state([dec('bloque', 'b1', {name: 'Mezcla', lots: ['801|01', '801|02'], mixed: true})]), v = against(['801|01', '803|02A'].map(i => s.rows.get(i)), 'oficial'); near(v.share, 56 / 684); near(v.real, 56); near(v.tons, 650 + 684);
+});
+test('octubre nunca se llama plan oficial', () => {
+  const view = buildMaestroView(F.cronologico()), P = buildProgram({base: maestroSources(view), maestro, zafra}); nameReference(P); assert.deepEqual({...NAME}, {plan: 'Octubre', short: 'Oct.', low: 'octubre', official: false});
+  nameReference(state().program); assert.deepEqual({...NAME}, {plan: 'Plan oficial', short: 'Plan', low: 'plan', official: true});
+});
+test('diciembre sin día en el archivo se dice solo con su mes', () => { assert.equal(dayOrMonth('2026-12'), 'Diciembre 2026'); assert.equal(dayOrMonth('2026-12-21'), '21-Dic-2026'); });

@@ -4,6 +4,7 @@
 //
 // Uso: node tools/plan-z2627/incorporar-cosecha.mjs PLAN.xlsx DICIEMBRE.xlsx --control CONTROL.json --salida CARPETA
 //        --version 2026.12.25-aforo.1103 --plan-fecha 2026-12-25 --diciembre-fecha 2026-12-21 [--datos CARPETA] [--write]
+//   Si el archivo de diciembre no trae el día, --diciembre-fecha lleva solo el mes (2026-12): no se inventa un día.
 //   Sin --write solo compara y deja todo en CARPETA (comparacion.json y data/). Con --write reemplaza modules/produccion/data y el manifiesto.
 //   CONTROL.json trae los totales esperados, como números, y vive fuera del repositorio: {"plan": {"lots", "area", "tons"}, "productores": {…},
 //   "diciembre": {…}, "evaluados": n}. Si falta uno o no coincide, no se escribe ningún dato.
@@ -25,10 +26,10 @@ import {recognize} from '../../modules/cosecha/js/excel.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), argv = process.argv.slice(2), files = [], opt = {};
 for (let i = 0; i < argv.length; i++) if (argv[i] === '--write') opt.write = true; else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i]; else files.push(argv[i]);
-const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, fail = m => { console.error(m); process.exit(1); };
-if (!files.length || !opt.control || !opt.salida || !opt.version || !iso(opt['plan-fecha']) || !iso(opt['diciembre-fecha'])) fail('Faltan datos. Uso en el encabezado de tools/plan-z2627/incorporar-cosecha.mjs');
+const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, month = v => /^\d{4}-(0[1-9]|1[0-2])$/.test(v || ''), fail = m => { console.error(m); process.exit(1); };
+if (!files.length || !opt.control || !opt.salida || !opt.version || !iso(opt['plan-fecha']) || !(iso(opt['diciembre-fecha']) || month(opt['diciembre-fecha']))) fail('Faltan datos. Uso en el encabezado de tools/plan-z2627/incorporar-cosecha.mjs');
 const version = parseMaestroVersion(opt.version); if (!version) fail('Versión inválida: se espera AAAA.MM.DD-aforo.N.');
-for (const k of ['plan-fecha', 'diciembre-fecha']) if (Number(opt[k].replaceAll('-', '')) > version.date) fail(`--${k} (${opt[k]}) es posterior a la versión ${opt.version}.`);
+for (const k of ['plan-fecha', 'diciembre-fecha']) if (Number(opt[k].replaceAll('-', '').padEnd(8, '0')) > version.date) fail(`--${k} (${opt[k]}) es posterior a la versión ${opt.version}.`);
 if (opt.write && opt.datos) fail('--write solo se usa con los datos del repositorio: quitá --datos.');
 if (!path.relative(root, path.resolve(opt.salida)).startsWith('..')) fail('--salida tiene que estar fuera del repositorio.');
 const dataDir = path.resolve(opt.datos || path.join(root, 'modules/produccion/data')), sha = b => crypto.createHash('sha256').update(b).digest('hex'), read = f => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));

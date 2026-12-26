@@ -20,7 +20,7 @@ import {workbookSheets} from '../../core/imports/workbook-reader.js';
 import {buildMaestroView, maestroReader} from '../../core/shared-data/maestro-central.js';
 import {compareMaestroVersions, parseMaestroVersion} from '../../master/adapters/master-to-riego-adapter.js';
 import {maestroSources} from '../../core/harvest/maestro-source.js';
-import {buildProgram, sumReference, scopeOf, deduceStart} from '../../core/harvest/program.js';
+import {buildProgram, sumReference, scopeOf, deduceStart, weekInfo} from '../../core/harvest/program.js';
 import {recognize} from '../../modules/cosecha/js/excel.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), argv = process.argv.slice(2), files = [], opt = {};
@@ -47,9 +47,11 @@ if (!parts.plan) fail('Falta el plan oficial de cosecha.'); if (!parts.maestro) 
 const control = JSON.parse(fs.readFileSync(opt.control, 'utf8')), size = rows => ({lots: rows.length, area: Math.round(rows.reduce((n, r) => n + (r.area || 0), 0) * 100) / 100, tons: Math.round(rows.reduce((n, r) => n + (r.tons || 0), 0) * 100) / 100});
 const extra = {}, omitted = {}; for (const k of Object.keys(parts)) if (!['plan', 'maestro'].includes(k)) { if (control.partes?.[k]) extra[k] = size(parts[k]); else { omitted[k] = size(parts[k]); delete parts[k]; } }
 
-// El inicio de zafra sale de las fechas del plan. El de la hoja de logística solo vale si esa hoja se incorpora, y no puede contradecirlo.
+// El inicio de zafra sale de las fechas del plan. Si alguna está corrida y no dan un único inicio, vale el de la hoja de logística siempre que
+// todas las fechas del plan caigan en su semana. Un inicio que contradiga al plan no se usa.
 const planStart = deduceStart(parts.plan); if (extra.logistica && planStart && start && planStart !== start) fail(`El inicio de zafra de la logística (${start}) no es el del plan (${planStart}).`);
-const seasonStart = extra.logistica ? start || planStart : planStart;
+const fits = start && parts.plan.every(r => { if (!r.week || !r.day) return true; const w = weekInfo(r.week, r.day, start); return w.from <= r.day && r.day <= w.to; });
+const seasonStart = planStart || (fits ? start : null); if (!seasonStart) issues.push({text: 'No se pudo establecer el inicio de zafra: Cosecha mostrará las semanas sin su período.'});
 
 /* ---------- Generación nueva ---------- */
 const crono = read('cronologico.json'), previous = crono.meta.dataVersion, season = crono.meta.estimateSeason || '26/27';

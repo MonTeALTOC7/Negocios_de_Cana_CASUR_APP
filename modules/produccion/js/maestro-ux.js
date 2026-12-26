@@ -1287,14 +1287,14 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   /** Mes de la estimación publicada, para rotular columnas: «octubre», o «publicado» si los datos no traen fecha. */
   const month = () => parts().month || 'publicado';
   // «diciembre aparte» sale solo si los lotes a la vista fueron evaluados: la misma regla del informe.
-  const covers = codes => !!window.CASUR_DECEMBER?.covers(codes), rowsOf = f => (window.CRONO_DATA?.producers || []).flatMap(p => (p.details || []).filter(r => f(p, r))).map(r => String(r.codLote));
-  const cronoScope = () => { const c = document.getElementById('cronoContent'), picked = c?.querySelector('.crono-multi-header') && !c.querySelector('#cronoPrintPanel') ? new Set(window.CASUR_CRONO_SELECTION?.capture().keys || []) : null; if (picked) return rowsOf((p, r) => picked.has(p.code + '::' + r.suerte));
-    const farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? [c.dataset.geoLotId] : s === 'farm' && farm ? rowsOf(p => String(p.code) === farm) : undefined; };
-  const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? rowsOf((p, r) => (r.zona || p.zone) === z) : undefined; };
-  function strip(at, side, codes) {
+  const covers = scope => !!window.CASUR_DECEMBER?.covers(scope?.codes, scope), rowsOf = f => (window.CRONO_DATA?.producers || []).flatMap(p => (p.details || []).filter(r => f(p, r))).map(r => String(r.codLote));
+  const cronoScope = () => { const c = document.getElementById('cronoContent'), picked = c?.querySelector('.crono-multi-header') && !c.querySelector('#cronoPrintPanel') ? new Set(window.CASUR_CRONO_SELECTION?.capture().keys || []) : null; if (picked) return {codes: rowsOf((p, r) => picked.has(p.code + '::' + r.suerte)), farms: (window.CRONO_DATA?.producers || []).filter(p => p.details?.length && p.details.every(r => picked.has(p.code + '::' + r.suerte))).map(p => String(p.code))};
+    const farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? {codes: [c.dataset.geoLotId]} : s === 'farm' && farm ? {codes: rowsOf(p => String(p.code) === farm), farms: [farm]} : undefined; };
+  const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? {codes: rowsOf((p, r) => (r.zona || p.zone) === z), farms: null, zone: z} : undefined; };
+  function strip(at, side, scope) {
     if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
     if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    const t = report(covers(codes)); if (n.textContent !== t) n.textContent = t;
+    const t = report(covers(scope)); if (n.textContent !== t) n.textContent = t;
   }
   const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope()); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope()); };
   // A una zona se entra por el selector, la tabla, el Histórico o al recuperar la vista: el rótulo sigue al contenido.

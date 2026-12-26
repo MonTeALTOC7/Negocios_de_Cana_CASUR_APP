@@ -65,13 +65,13 @@ const december = l => { if (!l?.inDecember) return null; const e = dicOf(l), spl
 const official = () => !!program?.parts.plan && !program.parts.plan.source.derived, zoneKey = z => String(z || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*\d+\s*-\s*/, '').trim(), farmCode = l => String(l.farm || l.farmKey || '');
 // Un lote nuevo sin zona en el archivo toma la de su finca; si tampoco se conoce, entra solo en el informe de todas las zonas.
 const zoneOf = l => zoneKey(l.zone || [...program.lots.values()].find(x => x.inMaestro && farmCode(x) === farmCode(l))?.zone);
-const fresh = zone => [...(program?.lots.values() || [])].filter(l => !l.inMaestro && !l.splitFrom && (l.inDecember || (l.plan && official())) && (!zone || zoneOf(l) === zoneKey(zone)));
+const fresh = zone => [...(program?.lots.values() || [])].filter(l => !l.inMaestro && !l.splitFrom && (l.inDecember || (l.plan && official())) && (!zone || (scopeOf(l) !== 'intercambio' && zoneOf(l) === zoneKey(zone))));
 const scopeLots = (codes, farms, zone) => { const own = codes.map(lotOf).filter(Boolean), ids = new Set(own.map(l => l.id)); return own.concat([...(program?.lots.values() || [])].filter(l => !ids.has(l.id) && l.splitFrom && ids.has(l.splitFrom)), fresh(zone).filter(l => !ids.has(l.id) && (farms === null || farms.map(String).includes(farmCode(l))))); };
 window.CASUR_DECEMBER = Object.freeze({
-  /** ¿Alguno de estos lotes fue evaluado en diciembre? Sin lista: ¿hay alguno en total? */
-  covers: codes => !!program && (codes ? codes.some(c => lotOf(c)?.inDecember) : [...program.lots.values()].some(l => l.inDecember)),
+  /** ¿El ámbito tiene diciembre? Un lote suyo evaluado, o uno nuevo con producción en sus fincas (null: todas) y su zona. Sin lista: ¿hay alguno en total? */
+  covers: (codes, {farms = [], zone = ''} = {}) => !!program && (codes ? codes.some(c => lotOf(c)?.inDecember) || fresh(zone).some(l => dicOf(l) && (farms === null || farms.map(String).includes(farmCode(l)))) : [...program.lots.values()].some(l => l.inDecember)),
   /** Fincas con lotes que diciembre o el plan traen y el catálogo no, en una zona (vacía: todas). */
-  newFarms: zone => [...new Map(fresh(zone).filter(l => l.inDecember).map(l => [farmCode(l), l.name || farmCode(l)]))].map(([code, name]) => ({code, name})),
+  newFarms: zone => [...new Map(fresh(zone).filter(dicOf).map(l => [farmCode(l), l.name || farmCode(l)]))].map(([code, name]) => ({code, name})),
   lot: code => december(lotOf(code)),
   official: code => { const l = lotOf(code); return l?.plan && official() ? {...l.plan} : null; },
   /**

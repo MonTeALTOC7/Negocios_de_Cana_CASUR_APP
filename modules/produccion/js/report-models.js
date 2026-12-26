@@ -35,15 +35,15 @@
   }
 
   // Mes y fecha de la estimación publicada: obligatorio en todo informe con estimados (docs/ESTANDAR_EDITORIAL_INFORMES.md § 2).
-  const estimate = codes => window.CASUR_ESTIMATE_PERIOD.report(!!codes && hasDec(codes));
+  const estimate = (codes, scope) => window.CASUR_ESTIMATE_PERIOD.report(!!codes && hasDec(codes, scope));
   // Diciembre (harvest-layer.js): estimación técnica de los productores. Va siempre aparte: no reemplaza a octubre, al plan oficial ni al histórico.
-  const DEC = () => window.CASUR_DECEMBER, hasDec = codes => !!DEC()?.covers(codes), codesOf = rows => rows.map(r => String(r.codLote));
+  const DEC = () => window.CASUR_DECEMBER, hasDec = (codes, scope) => !!DEC()?.covers(codes, scope), codesOf = rows => rows.map(r => String(r.codLote));
   const decTch = code => { const e = DEC().lot(code); return !e ? '—' : e.status || fmt(e.tch); };
   const REF = {octubre: () => window.CASUR_ESTIMATE_PERIOD.text().replace(/^Estimación Z\S+ /, 'Estimación '), oficial: () => 'Plan oficial de cosecha', diciembre: () => 'Estimación de diciembre', comparable: () => 'Diciembre, en los lotes con estimación de ' + monthName(), mismos: () => cap(monthName()) + ', en los mismos lotes de diciembre'};
   const monthName = () => window.CASUR_ESTIMATE_PERIOD.month(), cap = s => s[0].toUpperCase() + s.slice(1), many = (n, one, more) => fmt(n, 0) + ' ' + (n === 1 ? one : more);
   /** Octubre, plan oficial y diciembre en renglones separados, cada uno con sus lotes, su área y sus toneladas. */
   function references(rows, est, farms, zone) {
-    const codes = codesOf(rows), R = DEC()?.references(codes, {farms, zone}); if (!R?.length || !(hasDec(codes) || R.some(r => r.key === 'diciembre'))) return null;
+    const codes = codesOf(rows), scope = {farms, zone}, R = hasDec(codes, scope) ? DEC().references(codes, scope) : null; if (!R?.length) return null;
     const T = table({title: 'Referencias de la zafra ' + est, columns: [{label: 'Referencia', w: 2.6, bold: true}, {label: 'Suertes', w: 0.7, align: 'right'}, {label: 'Área (ha)', w: 0.9, align: 'right'}, {label: 'TCH', w: 0.8, align: 'right'}, {label: 'Toneladas', w: 1, align: 'right'}],
       rows: R.map(r => [REF[r.key](), fmt(r.lots, 0), fmt(r.area), fmt(r.tch), fmt(r.tons)])});
     const extra = [R.withheld ? many(R.withheld, 'suerte evaluada', 'suertes evaluadas') + ' en diciembre sin producción.' : '', R.alone ? many(R.alone, 'suerte de diciembre no tiene', 'suertes de diciembre no tienen') + ' estimación de ' + monthName() + ' y no entra' + (R.alone === 1 ? '' : 'n') + ' en la comparación.' : '',
@@ -65,7 +65,7 @@
     if (rows.some(r => !off.has(String(r.codLote)))) throw new Error('Una suerte del catálogo no aparece en la tabla oficial.');
     const ent = (window.mainEntities?.() || []).find(e => String(e.code) === String(code)), part = r => O().participation(r);
     const first = off.get(String(rows[0]?.codLote)) || [];
-    const d = new E.Doc(A, {title: 'Cronológico de Finca', subject: p.name + ' · Código ' + p.code, consulta: now(), estimate: estimate(codesOf(rows)),
+    const d = new E.Doc(A, {title: 'Cronológico de Finca', subject: p.name + ' · Código ' + p.code, consulta: now(), estimate: estimate(codesOf(rows), {farms: [String(p.code)]}),
       lines: ['Zona ' + (first[col['Zona']] || rows[0]?.zona || '—') + ' · Tenencia ' + (first[col['Tenencia']] || '—')]});
     d.newPage('portrait');
     const [aV, aU] = split(K['Área activa']?.value), [ageV] = split(K['Edad ponderada']?.value), [tV, tU] = split(K['Ton. Estim. Z' + est]?.value), [dV, dU] = split(K['Distancia ponderada (km)']?.value);
@@ -224,7 +224,7 @@
     const rows = list.map(x => x.r), S = P().summary(rows), part = r => O().participation(r), act = rows.filter(r => part(r).activeArea > 0);
     const farms = [...new Map(list.map(x => [String(x.p.code), x.p])).values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
     const age = wavg(act, ageOf, r => part(r).activeArea), dist = wavg(act, r => r.distancia, r => part(r).activeArea), tchAnt = histTchOf(rows.map(r => r.codLote));
-    const d = new E.Doc(A, {title: 'Cronológico · Selección múltiple', subject: fmt(farms.length, 0) + (farms.length === 1 ? ' finca' : ' fincas') + ' · ' + fmt(rows.length, 0) + (rows.length === 1 ? ' suerte' : ' suertes'), consulta: now(), estimate: estimate(codesOf(rows)),
+    const d = new E.Doc(A, {title: 'Cronológico · Selección múltiple', subject: fmt(farms.length, 0) + (farms.length === 1 ? ' finca' : ' fincas') + ' · ' + fmt(rows.length, 0) + (rows.length === 1 ? ' suerte' : ' suertes'), consulta: now(), estimate: estimate(codesOf(rows), {farms: farms.filter(p => list.filter(x => String(x.p.code) === String(p.code)).length === (p.details || []).length).map(p => String(p.code))}),
       lines: []});
     // Selección por finca: completa si se eligieron todas sus suertes; colores iguales en las fichas y en el mapa.
     const msel = farms.map(p => { const ids = list.filter(x => String(x.p.code) === String(p.code)).map(x => String(x.r.codLote)); return {farmCode: String(p.code), farmName: p.name, mode: ids.length === (p.details || []).length ? 'full' : 'partial', lotIds: ids, count: ids.length}; });
@@ -350,7 +350,7 @@
     try {
       const hist = kind === 'zona-historico', zone = root.dataset.zone || '', K = uxKpis(root), st = uxStrip(root), Cc = uxComps(root), cmp = uxCompare(root), T = uxTable(root), m = window.CRONO_DATA.meta || {}, est = m.estimateSeason || '26/27';
       const subject = zone ? (hist ? zone : 'Zona ' + zone) : 'Todas las zonas';
-      const zrows = hist ? [] : (window.CRONO_DATA.producers || []).flatMap(p => (p.details || []).map(r => ({...r, farm: p.name, farmCode: p.code}))).filter(r => !zone || r.zona === zone), dec = !hist && (hasDec(codesOf(zrows)) || !!DEC()?.newFarms(zone).length); let refs = null;
+      const zrows = hist ? [] : (window.CRONO_DATA.producers || []).flatMap(p => (p.details || []).map(r => ({...r, farm: p.name, farmCode: p.code}))).filter(r => !zone || r.zona === zone), dec = !hist && hasDec(codesOf(zrows), {farms: null, zone}); let refs = null;
       const H = hist ? api.histFigures(zone, 'Total') : null, ser = H?.official || [];
       const d = new E.Doc(A, {title: hist ? 'Histórico de Zona' : 'Cronológico de Zona', subject, consulta: now(), estimate: hist ? null : window.CASUR_ESTIMATE_PERIOD.report(dec), lines: hist && ser.length ? ['Zafras ' + zlabel(ser[0].zafra) + ' a ' + zlabel(ser[ser.length - 1].zafra)] : []});
       d.newPage('portrait');
@@ -388,7 +388,7 @@
         DEC().newFarms(zone).forEach(f => { if (![...by.keys()].some(k => String(k) === f.code)) by.set(f.code, {name: f.name, codes: []}); });   // fincas que el catálogo todavía no tiene
         const lines = [...by].map(([c, f]) => { const R = DEC().references(f.codes, {farms: [String(c)], zone}); return {name: f.name, D: R.find(r => r.key === 'diciembre'), C: R.compare}; }).filter(x => x.D).sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
         // La diferencia resta el mismo conjunto en las dos estimaciones; sin lotes comparables queda en blanco.
-        const D = refs.find(r => r.key === 'diciembre'), row = (name, D, C) => [name, fmt(D.lots, 0), fmt(D.area), fmt(D.tch), fmt(D.tons), fmt(C?.published.tch), fmt(C?.published.tons), C ? (C.december.tons - C.published.tons >= 0 ? '+' : '') + fmt(C.december.tons - C.published.tons) : '—'];
+        const D = refs?.find(r => r.key === 'diciembre'), row = (name, D, C) => [name, fmt(D.lots, 0), fmt(D.area), fmt(D.tch), fmt(D.tons), fmt(C?.published.tch), fmt(C?.published.tons), C ? (C.december.tons - C.published.tons >= 0 ? '+' : '') + fmt(C.december.tons - C.published.tons) : '—'];
         if (lines.length) d.add(table({title: 'Estimación de diciembre por finca', size: 7, columns: [{label: 'Finca', w: 1.9, bold: true}, {label: 'Suertes', w: 0.6, align: 'right'}, {label: 'Área diciembre (ha)', w: 0.85, align: 'right'}, {label: 'TCH diciembre', w: 0.8, align: 'right'}, {label: 'Toneladas diciembre', w: 0.95, align: 'right'}, {label: 'TCH ' + monthName(), w: 0.8, align: 'right'}, {label: 'Toneladas ' + monthName(), w: 0.95, align: 'right'}, {label: 'Diferencia, mismas suertes (t)', w: 0.95, align: 'right'}], rows: lines.map(x => row(x.name, x.D, x.C)), total: D ? row('Total', D, refs.compare) : null})); }
       return {doc: d, name: ext => E.fileName(hist ? 'Historico' : 'Cronologico', 'Zona ' + zoneShort(zone), null, ext), check: {december: refs, zone, kpis: K.map(k => [k.label, k.value]), rows: T?.rows.length || 0, zafras: ser.length, comps: Cc.map(c => c.items.length)}};
     } finally { api.exportDone?.(kind); }

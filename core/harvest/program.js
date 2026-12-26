@@ -175,6 +175,10 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo, byDate ? weekOf : null);
+  // Con diciembre incorporado, los lotes de CASUR fuera de productores que no evaluó conservan su plan en el comparativo.
+  if ([...lots.values()].some(l => usable(l.dicState))) for (const l of lots.values()) l.keepsPlan = !!l.plan && !l.plan.noEstimate && !usable(l.dicState) && !l.withheld && scopeOf(l) !== 'productores';
+  // Un lote separado de otro no suma aparte si el original conserva el plan: ese renglón ya cubre la tierra de los dos. Si el original quedó sin reajuste, tampoco se compara solo.
+  for (const l of lots.values()) { const p = !l.plan && l.splitFrom ? lots.get(l.splitFrom) : null; l.covered = !!p?.keepsPlan; l.unpaired = !!p?.plan && !p.keepsPlan && !usable(p.dicState) && !p.withheld; }
   return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()], byDate), idOf, canon};
 }
 
@@ -260,6 +264,8 @@ export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.
 export const reference = {
   oficial: l => l.plan && !l.plan.noEstimate ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
   dic: l => usable(l.dicState) ? withTons(l.dic) : null,
+  /** Expectativa de diciembre: el reajuste donde lo hay; en CASUR, el plan oficial donde diciembre no trae uno. A un productor nunca se le completa. */
+  ajuste: l => l.covered ? null : usable(l.dicState) ? withTons(l.dic) : l.keepsPlan ? reference.oficial(l) : null,
 };
 /** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */
 export function scopeOf(l) {

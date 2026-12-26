@@ -2,6 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 (propuesta, sin publicar)
+
+- **Cosecha 2.2.0 (MINOR): plan oficial, diciembre y real a la vez.** Ver `docs/COSECHA_2_2.md`.
+  - Comparativo, gráficos y desgloses con las tres referencias; mapa de avance según la referencia elegida.
+  - Informe por páginas en PDF e imagen, y Excel con conciliación lote por lote.
+  - Fuera de productores, diciembre conserva el plan oficial donde no hubo reajuste. La procedencia de los datos va detrás del botón ⓘ.
+- **Maestro V1.12.0 (MINOR):** el informe de zona suma diciembre con el plan oficial donde no hubo reajuste.
+- Datos publicados, Supabase, Worker, R2 y bases locales sin cambios. Visitas sigue en 1.22.1.
+
 ## App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 (publicada: PR #105, `main` `a9c8ed4`)
 
 - **Cosecha 2.1.0 (MINOR): el plan sale del Maestro.** Ver `docs/COSECHA_2_1.md`.

@@ -72,7 +72,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     }
   });
   await check('un equipo nuevo ya tiene el plan del Maestro y no pide cargar archivos: ofrece iniciar sesión para la báscula', async () => {
-    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para recibir la báscula/); assert.match(text, /Oficial 89,104\.70 t/); assert.match(text, /Oficial: estimado del 12-Oct-2026 · programación del 22-Nov-2026/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
+    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para recibir la báscula/); assert.match(text, /Plan oficial\s+89,104\.70 t/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); await c.click('.co-info'); assert.match(await c.innerText('dialog.co-sheet'), /Estimado del 12-Oct-2026, programación del 22-Nov-2026/); await c.click('dialog.co-sheet [data-close]'); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
   });
   await check('la dirección anterior de Cosecha abre el Maestro en la vista Cosecha', async () => {
     await pc.p.goto(base + '#/inicio'); await pc.p.goto(base + '#/modulo/cosecha'); const m = await pc.maestro(); await pc.cosecha(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha');
@@ -90,7 +90,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     assert.equal(await c.locator('form[data-form=sesion]').count(), 1); assert.equal(await serverCount(), 0);
   });
   await check('la computadora inicia sesión y carga el plan, diciembre y la báscula una sola vez', async () => {
-    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Falta el reporte de báscula/); assert.match(await c.innerText('#view'), /Oficial 89,104\.70 t/); c = await pc.open('#/cargar');
+    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Falta el reporte de báscula/); assert.match(await c.innerText('#view'), /Plan oficial\s+89,104\.70 t/); c = await pc.open('#/cargar');
     await loadFiles(c, [xlsx('diciembre-inventado.xlsx', [{...book, rows: [...book.rows, ...dicRows]}]), xlsx('plan-inventado.xlsx', plan)], ['diciembre-inventado', 'plan-inventado']);
     c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada.xlsx', F.bascula(T1))], ['bascula']);
     await c.waitForFunction(() => document.documentElement.dataset.sync === 'ok'); const r = await pc.sync(); assert.equal(r.ok, true);
@@ -133,7 +133,7 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
   await check('el mapa colorea los lotes por semana, estado, frente, corte y avance, y abre el lote tocado', async () => {
     for (const d of [pc, tel]) {
       c = await d.open('#/mapa'); await c.waitForSelector('#coMap[data-state=listo]'); assert.equal(Number(await c.getAttribute('#coMap', 'data-lots')), all.length); assert.equal(await c.locator('#coMap path.leaflet-interactive').count() >= all.length, true);
-      const legends = {}; for (const k of ['semana', 'estado', 'frente', 'corte', 'avance']) { await c.click(`[data-act=capa][data-value=${k}]`); await c.waitForFunction(v => document.querySelector(`[data-act=capa][data-value=${v}]`).getAttribute('aria-pressed') === 'true', k); legends[k] = await c.innerText('#coLegend'); }
+      const legends = {}; for (const k of ['semana', 'estado', 'frente', 'corte', 'tch', 'variacion', 'avance']) { await c.click(`[data-act=capa][data-value=${k}]`); await c.waitForFunction(v => document.querySelector(`[data-act=capa][data-value=${v}]`).getAttribute('aria-pressed') === 'true', k); legends[k] = await c.innerText('#coLegend'); }
       assert.match(legends.semana, /Semana 1 · /); assert.match(legends.estado, /Finalizado · 1/); assert.match(legends.frente, /F1 · /); assert.match(legends.corte, /Manual · 6/); assert.match(legends.avance, /Sin ingresos · 6/);
       const fills = async () => new Set(await c.$$eval('#coMap path.leaflet-interactive', l => l.map(n => n.getAttribute('fill')))); assert.ok((await fills()).size >= 2);
       await c.click('[data-act=capa][data-value=semana]'); assert.ok((await fills()).size >= 5, 'un color por semana');
@@ -171,8 +171,8 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
   });
   await check('avance ejecutivo en imagen, PDF y Excel', async () => {
     c = await pc.open('#/hoy'); const img = await grab(pc, () => c.click('[data-act=imagen][data-ctx=ambito]')); assert.equal(pngSize(img.bytes)[0], 1080); fs.renameSync(path.join(out, img.name), path.join(out, 'reporte-avance.png'));
-    const pdf = await grab(pc, () => c.click('[data-act=pdf][data-ctx=ambito]')); assert.equal(pdf.bytes.subarray(0, 5).toString(), '%PDF-'); assert.equal(pdfPages(pdf.bytes), 1); fs.renameSync(path.join(out, pdf.name), path.join(out, 'reporte-avance.pdf'));
-    const xl = await grab(pc, () => c.click('[data-act=excel][data-ctx=ambito]')); const wb = X.read(xl.bytes); assert.deepEqual(wb.SheetNames.slice(0, 3), ['Resumen', 'Lotes', 'Boletos']); fs.unlinkSync(path.join(out, xl.name));
+    await c.click('[data-act=informe][data-ctx=ambito]'); await c.waitForSelector('dialog.co-preview[data-state=listo]'); const n = Number(await c.getAttribute('dialog.co-preview', 'data-pages')), pdf = await grab(pc, () => c.click('dialog.co-preview [data-p=pdf]')); await c.click('dialog.co-preview [data-p=cerrar]'); await c.waitForSelector('dialog.co-preview', {state: 'detached'}); assert.equal(pdf.bytes.subarray(0, 5).toString(), '%PDF-'); assert.ok(n >= 2); assert.equal(pdfPages(pdf.bytes), n); fs.renameSync(path.join(out, pdf.name), path.join(out, 'reporte-avance.pdf'));
+    const xl = await grab(pc, () => c.click('[data-act=excel][data-ctx=ambito]')); const wb = X.read(xl.bytes); assert.deepEqual(wb.SheetNames, ['Resumen', 'Productores', 'Semanas', 'Zonas', 'Lotes', 'Boletos', 'Conciliación', 'Origen']); fs.unlinkSync(path.join(out, xl.name));
   });
   await check('de la ficha del lote en el Maestro a su cosecha, y de Cosecha a la ficha y al histórico', async () => {
     for (const d of [pc, tel]) {

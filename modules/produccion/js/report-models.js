@@ -39,7 +39,7 @@
   // Diciembre (harvest-layer.js): estimación técnica de los productores. Va siempre aparte: no reemplaza a octubre, al plan oficial ni al histórico.
   const DEC = () => window.CASUR_DECEMBER, hasDec = (codes, scope) => !!DEC()?.covers(codes, scope), codesOf = rows => rows.map(r => String(r.codLote));
   const decTch = code => { const e = DEC().lot(code); return !e ? '—' : e.status || fmt(e.tch); };
-  const REF = {octubre: () => window.CASUR_ESTIMATE_PERIOD.text().replace(/^Estimación Z\S+ /, 'Estimación '), oficial: () => 'Plan oficial de cosecha', diciembre: () => 'Estimación de diciembre', comparable: () => 'Diciembre, en los lotes con estimación de ' + monthName(), mismos: () => cap(monthName()) + ', en los mismos lotes de diciembre'};
+  const REF = {octubre: () => window.CASUR_ESTIMATE_PERIOD.text().replace(/^Estimación Z\S+ /, 'Estimación '), oficial: () => 'Plan oficial de cosecha', diciembre: () => 'Estimación de diciembre', consolidado: () => 'Diciembre y plan oficial donde no hubo reajuste', comparable: () => 'Diciembre, en los lotes con estimación de ' + monthName(), mismos: () => cap(monthName()) + ', en los mismos lotes de diciembre'};
   const monthName = () => window.CASUR_ESTIMATE_PERIOD.month(), cap = s => s[0].toUpperCase() + s.slice(1), many = (n, one, more) => fmt(n, 0) + ' ' + (n === 1 ? one : more);
   /** Octubre, plan oficial y diciembre en renglones separados, cada uno con sus lotes, su área y sus toneladas. */
   function references(rows, est, farms, zone) {

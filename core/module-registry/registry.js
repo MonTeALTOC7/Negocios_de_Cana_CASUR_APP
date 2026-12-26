@@ -32,7 +32,7 @@ import { MODULE_VERSIONS } from '../versions/versions.js';
    reemplaza el contenido de esa carpeta, no esta tabla. */
 const BASE_MODULES = [
   { moduleId: 'produccion', name: 'Maestro de Suertes', desc: 'Cronológico e Histórico de suertes CASUR',
-    version: 'V1.11.0', route: 'modules/produccion/index.html', icon: 'produccion',
+    version: 'V1.12.0', route: 'modules/produccion/index.html', icon: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: true, order: 1,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['cache:casur-suertes-vf54-*'], surface: 'campo', privacy: 'public' },
@@ -52,7 +52,7 @@ const BASE_MODULES = [
   /* Cosecha es una vista del Maestro de Suertes: no tiene tarjeta propia. La ruta anterior (#/modulo/cosecha) abre el Maestro en
      esa vista. Se conserva la entrada para su versión, su paquete sin conexión y su base local. */
   { moduleId: 'cosecha', name: 'Cosecha', desc: 'Programa, báscula y avance de la zafra por lote',
-    version: '2.1.0', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
+    version: '2.2.0', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: false, order: 2.7,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['idb:casur-cosecha'], surface: 'campo', privacy: 'public' },

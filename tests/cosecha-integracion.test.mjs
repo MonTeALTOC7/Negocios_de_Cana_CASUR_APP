@@ -80,7 +80,7 @@ test('el código de sincronización no contiene direcciones ni claves de ningún
 const row = (id, lot, extra = {}) => ({id, lot: {name: 'Finca', lot: id, code: '90' + id, week: null, front: null, cutType: null, plan: null, aptitude: 'apta', ...lot}, state: 'sin', tons: null, ...extra});
 test('capas del mapa: una entrada de leyenda por valor, con su cantidad de lotes', () => {
   const rows = [row('01', {week: {week: 1}, front: 'F1', cutType: 'Mecánico'}, {state: 'final', tons: 100}), row('02', {week: {week: 3}, front: 'F2', cutType: 'Manual'}, {state: 'cosecha', tons: 10}), row('03', {week: {week: 3}, front: 'F1'}), row('04', {})];
-  assert.deepEqual(LAYERS.map(l => l[0]), ['semana', 'estado', 'frente', 'corte', 'avance']);
+  assert.deepEqual(LAYERS.map(l => l[0]), ['avance', 'semana', 'estado', 'tch', 'variacion', 'frente', 'corte']);
   const w = paint(rows, 'semana'); assert.deepEqual(w.legend.map(e => [e.label, e.lots]), [['Semana 1', 1], ['Semana 3', 2], ['Sin semana', 1]]); assert.notEqual(w.colorOf(rows[0]), w.colorOf(rows[1])); assert.equal(w.colorOf(rows[1]), w.colorOf(rows[2])); assert.equal(w.colorOf(rows[3]), NONE);
   assert.deepEqual(paint(rows, 'estado').legend.map(e => [e.label, e.lots]), [['En cosecha', 1], ['Finalizado', 1], ['Sin ingresos', 2]]);
   assert.deepEqual(paint(rows, 'frente').legend.map(e => [e.label, e.lots]), [['F1', 2], ['F2', 1], ['Sin frente', 1]]);

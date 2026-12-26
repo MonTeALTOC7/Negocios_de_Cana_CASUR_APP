@@ -87,6 +87,8 @@ window.CASUR_DECEMBER = Object.freeze({
     const oct = add(list, published1), D = add(list, dicOf), O = sumReference(list, 'oficial'), same = add(both, published1), dSame = add(both, dicOf), rows = [];
     if (oct.lots) rows.push({key: 'octubre', ...oct}); if (O.lots && official()) rows.push({key: 'oficial', ...O});
     if (D.lots) { rows.push({key: 'diciembre', ...D}); if (alone.length && same.lots) rows.push({key: 'comparable', ...dSame}); if (same.lots && (same.lots !== oct.lots || alone.length)) rows.push({key: 'mismos', ...same}); }
+    // Diciembre con el plan oficial donde no hubo reajuste: la expectativa completa del ámbito.
+    if (D.lots && official() && list.some(l => l.keepsPlan)) rows.push({key: 'consolidado', ...sumReference(list, 'ajuste')});
     const away = add(list.filter(l => l.montelimar), dicOf);
     return Object.assign(rows, {compare: same.lots ? {published: same, december: dSame} : null, alone: alone.length, withheld: list.filter(l => l.withheld).length, conflicts: list.filter(l => dicOf(l) && l.aptitudeConflict && l.aptitude !== 'incluida').length, montelimar: away.lots ? away : null, fresh: list.filter(l => !l.inMaestro && l.inDecember).map(l => l.lot || l.code), planOnly: official() ? list.filter(l => !l.inMaestro && !l.inDecember && l.plan).map(l => l.lot || l.code) : []});
   },

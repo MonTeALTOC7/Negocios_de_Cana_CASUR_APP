@@ -1,10 +1,11 @@
 /* Mapa de cosecha: los polígonos y el visor son los del Maestro (shared/geo). Responde al ámbito, a los filtros y a la selección. */
-import {esc, num, plural} from '../../../core/harvest/format.js';
+import {esc, num, pct, plural} from '../../../core/harvest/format.js';
 import {weekText} from '../../../core/harvest/program.js';
 import {S} from './state.js';
 import {$, seg} from './ui.js';
 import {filtered, scopeBarHtml, lotName, code, pill, filterText, filterCount, scopeTitle} from './views.js';
-import {LAYERS, paint, legendText, inkOn} from './map-layers.js';
+import {compare, unitsOf, REFS} from './compare.js';
+import {LAYERS, BY_REF, paint, legendText, inkOn, shade} from './map-layers.js';
 const t = v => num(v);
 let geo = null, leaflet = null, map = null, shown = null, features = new Map(), tone = null, picked = '';
 const once = (tag, attrs) => new Promise((ok, no) => { const n = Object.assign(document.createElement(tag), attrs); n.onload = ok; n.onerror = () => no(Error('El mapa no está disponible sin conexión en este equipo. Abrí la app una vez con conexión.')); document.head.append(n); });
@@ -19,6 +20,7 @@ export function mapa() {
   const rows = mapRows(), only = S.selected.size && rows.length < filtered().length, n = filterCount();
   return `${scopeBarHtml()}<h1 class="co-sr">Mapa · ${esc(scopeTitle())}</h1>
   <section class="co-card co-mapcard">${seg('capa', LAYERS, S.layer, 'Colorear por')}
+  <div id="coMapRef"${BY_REF.has(S.layer) ? '' : ' hidden'}>${seg('referencia', REFS, S.mapRef, 'Referencia')}</div>
   <div id="coMap" class="co-map" data-state="cargando"><p class="co-muted" role="status">Cargando el mapa…</p></div>
   <div id="coLegend" class="co-maplegend" aria-label="Leyenda"></div>
   <p class="co-small co-muted" id="coMapNote">${only ? `Se muestran los ${plural(rows.length, 'lote elegido', 'lotes elegidos')}. ` : ''}${n ? `Filtros: ${esc(filterText())}. ` : ''}</p>
@@ -29,16 +31,16 @@ const legend = () => { const box = $('#coLegend'); if (box && tone) box.innerHTM
 function card(id) {
   const box = $('#coMapLot'), r = shown?.get(id); if (!box) return; picked = r ? id : '';
   if (!r) { box.hidden = true; return; }
-  const l = r.lot, ref = l.plan || l.dic;
-  box.hidden = false; box.innerHTML = `<div class="co-row co-row--between"><div><h2>${lotName(l)}</h2><p class="co-muted co-small">${esc(weekText(l.week))}${l.front ? ' · Frente ' + esc(l.front) : ''}${l.cutType ? ' · ' + esc(l.cutType) : ''}</p></div>${pill(r)}</div>
-  <dl class="co-strip"><div><dt>Área</dt><dd>${ref?.area ? t(ref.area) + ' ha' : '—'}</dd></div><div><dt>Programado</dt><dd>${ref?.tons ? t(ref.tons) + ' t' : '—'}</dd></div><div><dt>Recibido</dt><dd>${r.tons === null ? '—' : t(r.tons) + ' t'}</dd></div></dl>
+  const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), c = compare(kin), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} t<small>${s}</small>`;
+  box.hidden = false; box.innerHTML = `<div class="co-row co-row--between"><div><h2>${lotName(l)}</h2><p class="co-muted co-small">${esc(weekText(l.week))}${l.front ? ' · Frente ' + esc(l.front) : ''}${l.cutType ? ' · ' + esc(l.cutType) : ''}</p></div>${pill(r)}</div>${joint ? `<p><span class="co-tag">${esc(joint)}: resultado conjunto</span></p>` : ''}
+  <dl class="co-strip"><div><dt>Plan oficial</dt><dd>${v(c.plan, `Avance ${pct(c.plan.share)}`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>Diciembre</dt><dd>${v(c.dic, `Avance ${pct(c.dic.share)}`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} t`}</dd></div></dl>
   <div class="co-row"><a class="co-btn co-btn--main" href="#/lote/${encodeURIComponent(r.id)}">Ver el lote</a></div>`;
 }
-const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: '#12252D', weight: 1, opacity: .9, fillColor: c, fillOpacity: .82}; };
+const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: shade(c), weight: 1, opacity: 1, fillColor: c, fillOpacity: .9}; };
 /** Monta el mapa después de pintar la pantalla. */
 export async function mount() {
   const box = $('#coMap'); if (!box) return unmount();
-  const rows = mapRows(); shown = new Map(rows.map(r => [keyOf(r), r])); tone = paint(rows, S.layer); legend();
+  const rows = mapRows(); shown = new Map(rows.map(r => [keyOf(r), r])); tone = paint(rows, S.layer, S.mapRef); legend();
   try {
     const G = await tools(), list = await G.getLotGeometries([...shown.keys()]); if (!box.isConnected) return;
     features = new Map(list.map(f => [String(f.properties.lotId).toUpperCase(), f]));
@@ -53,6 +55,6 @@ export async function mount() {
 }
 export function unmount() { try { map?.destroy(); } catch { /* ya no estaba */ } map = null; }
 /** Cambia la capa sin volver a cargar: mismos polígonos, otros colores. */
-export function setLayer(layer) { S.layer = layer; if (!shown) return; tone = paint([...shown.values()], layer); legend(); if (map) map.setLots([...features.values()], picked); }
+export function setLayer(layer) { S.layer = layer; const box = $('#coMapRef'); if (box) box.hidden = !BY_REF.has(layer); if (!shown) return; tone = paint([...shown.values()], layer, S.mapRef); legend(); if (map) map.setLots([...features.values()], picked); }
 /** Para los reportes: polígonos y colores de lo que se está viendo. */
-export async function shapes(rows, layer) { const G = await tools(), tn = paint(rows, layer), out = []; for (const r of rows) { const f = await G.getLotGeometry(keyOf(r)); if (f) out.push({row: r, feature: f, color: tn.colorOf(r), ink: inkOn(tn.colorOf(r))}); } return {tone: tn, shapes: out, missing: rows.length - out.length}; }
+export async function shapes(rows, layer, key = '') { const G = await tools(), tn = paint(rows, layer, key), out = []; for (const r of rows) { const f = await G.getLotGeometry(keyOf(r)); if (f) out.push({row: r, feature: f, color: tn.colorOf(r), ink: inkOn(tn.colorOf(r))}); } return {tone: tn, shapes: out, missing: rows.length - out.length}; }

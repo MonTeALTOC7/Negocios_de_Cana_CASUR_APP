@@ -5,7 +5,7 @@ import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil, daysBetween} from '../../../core/harvest/format.js';
 import {SEASONAL, supersedes} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', layer: 'semana', sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', mapRef: 'oficial', recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 /** Lee la generación vigente del Maestro. Devuelve si cambió: el Módulo técnico puede importar otra con Cosecha abierta. */
 export async function loadMaestro() {

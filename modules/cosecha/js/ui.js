@@ -6,6 +6,12 @@ export const ICON = {hoy: svg('<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>'), 
 let timer = 0;
 export function toast(text, ms = 4500) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(timer); timer = setTimeout(() => { t.hidden = true; }, ms); }
 export const kpi = (label, value, note = '', main = false) => `<div class="co-kpi${main ? ' co-kpi--main' : ''}"><span>${esc(label)}</span><strong>${value}</strong>${note ? `<small>${note}</small>` : ''}</div>`;
+/** Botón de información: abre la trazabilidad en una ventana, sin ocupar la pantalla. */
+export const info = (key, label = 'Detalles') => `<button type="button" class="co-info" data-act="info" data-key="${esc(key)}" aria-label="${esc(label)}" title="${esc(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg></button>`;
+export function sheet(title, html) {
+  document.querySelector('dialog.co-sheet')?.remove(); const d = document.createElement('dialog'); d.className = 'co-sheet'; d.setAttribute('aria-label', title);
+  d.innerHTML = `<header><h2>${esc(title)}</h2><button type="button" class="co-btn" data-close>Cerrar</button></header><div class="co-sheet__body">${html}</div>`; d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close],a')) d.close(); }); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
+}
 export const facts = rows => `<dl class="co-facts">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 /** Franja de datos cortos en una sola línea. */
 export const strip = items => `<dl class="co-strip">${items.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;

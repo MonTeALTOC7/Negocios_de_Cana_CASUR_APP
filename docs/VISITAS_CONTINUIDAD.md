@@ -19,6 +19,9 @@ conserva los datos del equipo y abre los módulos con y sin conexión (35 de 35)
 computadora. Los registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `c1e3e4e6` (63 grupos, 1892
 comprobaciones).
 
+**Propuesta, sin publicar: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0** (`docs/COSECHA_2_2.md`): plan oficial, diciembre y real a la vez.
+No cambia los datos publicados. Falta incorporar el plan oficial y diciembre por lote: requiere los dos archivos y autorización expresa.
+
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que

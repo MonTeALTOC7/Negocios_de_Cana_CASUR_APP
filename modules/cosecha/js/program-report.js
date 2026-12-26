@@ -4,7 +4,7 @@
 import {num, date, moment, civil, plural} from '../../../core/harvest/format.js';
 import {reference, weekName} from '../../../core/harvest/program.js';
 import {farmOf} from './metrics.js';
-import {paint, inkOn, NONE} from './map-layers.js';
+import {paint, inkOn, shade, NONE} from './map-layers.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', band: '#EEF3F6', bg: '#F6F8FA', land: '#F1F4EE'};
 export const NOTE = 'Programación sujeta a cambios según clima y operación.';
@@ -38,7 +38,8 @@ export function drawMap(g, shapes, x, y, w, h, {label = s => s.row.lot.lot || ''
   for (const s of shapes) {
     let l = Infinity, t = Infinity, r = -Infinity, bt = -Infinity; g.beginPath();
     for (const poly of rings(s.feature.geometry)) for (const ring of poly) { ring.forEach(([lon, lat], i) => { const X = px(lon), Y = py(lat); if (i) g.lineTo(X, Y); else g.moveTo(X, Y); if (X < l) l = X; if (X > r) r = X; if (Y < t) t = Y; if (Y > bt) bt = Y; }); g.closePath(); }
-    g.fillStyle = s.color; g.fill('evenodd'); g.lineWidth = 1.5; g.strokeStyle = '#12252D'; g.stroke(); boxes.push([s, l, t, r, bt]);
+    g.fillStyle = s.color; g.fill('evenodd'); const tiny = shapes.length > 60; g.lineWidth = tiny ? 1.4 : 1.5; g.strokeStyle = tiny ? shade(s.color) : '#12252D'; g.stroke();   // con muchos lotes manda el color, no el contorno
+    boxes.push([s, l, t, r, bt]);
   }
   // Identificación del lote: solo donde el nombre cabe dentro de su polígono.
   g.textAlign = 'center'; g.textBaseline = 'middle';

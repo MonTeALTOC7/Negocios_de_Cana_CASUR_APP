@@ -9,13 +9,16 @@ import * as M from './views-map.js';
 import {officialNote, planDateOf} from '../../../core/harvest/maestro-source.js';
 import * as PR from './program-report.js';
 import {preview} from './preview.js';
-import {$, $$, ICON, toast, busy, save, setTheme} from './ui.js';
-import {date} from '../../../core/harvest/format.js';
+import {$, $$, ICON, toast, busy, save, setTheme, sheet} from './ui.js';
+import {date, civil} from '../../../core/harvest/format.js';
+import {weekName} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
+import {compareBy, compareUnits, curve, REFS} from './compare.js';
+import {executivePages} from './exec-report.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 
-export const COSECHA_VERSION = '2.1.0';
+export const COSECHA_VERSION = '2.2.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Suertes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -94,15 +97,22 @@ function report(ctx) {
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, rows = mixed ? all(mixed.lots) : joint ? all([one.id, one.joint.with]) : one ? [one] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active), names = [...new Set(rows.map(r => plainName(r.lot)))].join(', '), lots = rows.map(r => plainLot(r.lot)).sort();
   const title = mixed ? `Bloque ${mixed.name}` : joint ? `${names} · Lotes ${lots.join(' y ')}` : one ? `${names} · Lote ${lots[0]}` : b ? b.saved?.name || `${names} · Lotes ${lots.join(', ')}` : V.scopeTitle();
   const ranged = kind === 'filtro' && !!(f.desde || f.hasta), picked = kind === 'filtro' ? V.filterText() : '', note = mixed ? `Cargas mezcladas: lotes ${lots.join(', ')}` : joint ? `Resultado conjunto de ${lots.join(' y ')}: báscula no los distingue` : picked ? `Selección de ${rows.length} ${rows.length === 1 ? 'lote' : 'lotes'}: ${picked}` : '';
-  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, note, ranged, partial: !!picked, idle: i => !!c.rows.get(i) && !V.active(c.rows.get(i)), cut: c.cut, reference: officialNote(c.program), zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]});
+  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return Object.assign(R.model(rows, {title, note, ranged, partial: !!picked, idle: i => !!c.rows.get(i) && !V.active(c.rows.get(i)), cut: c.cut, reference: officialNote(c.program), zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]}), {loose, ids: (kind === 'ambito' ? V.scopeRows() : rows).map(r => r.id)});
 }
 async function imagen(b) {
   const m = report(b.dataset.ctx), cv = await R.advanceImage(m), blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), name = R.fileName(m, 'Avance') + '.png', file = stampFile(blob, name, 'image/png');
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files: [file]})) try { await navigator.share({files: [file], title: name}); return false; } catch (e) { if (e.name === 'AbortError') return false; }
   save(name, blob); toast('Imagen guardada.'); return false;
 }
-/** Avance en PDF: la misma página de la imagen. */
-async function pdf(b) { busy(true); try { const m = report(b.dataset.ctx); save(R.fileName(m, 'Avance') + '.pdf', await PR.pdfOf([await R.advanceImage(m)], {title: 'Avance de cosecha'})); toast('PDF guardado.'); } finally { busy(false); } return false; }
+/** Informe comparativo: plan oficial, diciembre y real, con gráficos, mapa y tabla. Se ve antes de compartirlo como imagen o PDF. */
+async function informe(b) {
+  const m = report(b.dataset.ctx), P = S.calc.program, c = m.cmp, cv = curve(m.rows, {start: P.start, cut: S.calc.cut?.date, loose: m.loose}), loose = m.ranged ? 0 : m.loose.reduce((n, q) => n + q.tons, 0), zones = compareBy(m.rows, 'zona').length > 1; let map = null;
+  const G = {finca: ['Productor', 'Por productor'], zona: ['Zona', 'Por zona'], semana: ['Semana', 'Por semana'], lote: ['Lote', 'Por lote']}, opts = [...(m.many ? ['finca'] : ['lote']), ...(zones ? ['zona'] : []), 'semana'];
+  const groups = by => by === 'lote' ? compareUnits(m.rows.filter(V.active), i => !!S.calc.rows.get(i) && !V.active(S.calc.rows.get(i))).map(u => ({...u, note: u.rows.length === 1 && u.rows[0].lot.withheld ? V.ruledText(u.rows[0].lot) : ''})).sort((x, y) => x.name.localeCompare(y.name, 'es', {numeric: true})) : compareBy(m.rows, by).sort(by === 'semana' ? (x, y) => (x.key === '' ? 999 : x.key) - (y.key === '' ? 999 : y.key) : (x, y) => (y.plan.tons || 0) - (x.plan.tons || 0)).map(g => ({...g, name: by === 'finca' ? g.rows[0].lot.name || '—' : by === 'zona' ? V.zoneName(g.key) : g.week ? weekName(g.week) : 'Sin semana'}));
+  const build = async by => { if (!map) try { const x = await M.shapes(m.rows, 'avance', S.mapRef); map = {shapes: x.shapes, legend: x.tone.legend, title: `Mapa de avance · ${REFS.find(r => r[0] === S.mapRef)[1]}`}; } catch { map = {shapes: [], legend: []}; } return executivePages({title: m.title, zafra: m.zafra, at: m.at, cut: m.cut, note: m.note, inRange: m.ranged ? m.tons : null, c, curve: cv, loose, groups: groups(by), groupName: G[by][0], groupTitle: G[by][1], map}); };
+  await preview({title: 'Avance de zafra · ' + m.title, name: R.fileName(m, 'Avance'), build, options: opts.map(o => [o, G[o][1]])}); return false;
+}
+async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
 async function programacion(ctx) {
   const sel = ctx === 'seleccion' || (ctx === 'mapa' && S.selected.size > 0), rows = ctx === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : ctx === 'mapa' ? M.mapRows() : V.scopeRows();
@@ -113,7 +123,7 @@ async function programacion(ctx) {
 }
 async function excel(b) {
   busy(true); try { const m = report(b.dataset.ctx), X = await D.loadXlsx(), P = S.calc.program.parts, names = {plan: 'Plan oficial', maestro: 'Estimación de diciembre', logistica: 'Programación logística'}, src = [...Object.entries(names).filter(([k]) => P[k]).map(([k, n]) => [n, P[k].source]), ...S.calc.active.map(l => [`Báscula al ${date(l.cut.date)}`, l])];
-    save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.workbook(m, X, {sources: src, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
+    save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.workbook(m, X, {sources: src, program: S.calc.program, ids: m.ids, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito', v); };
 const ACTIONS = {
@@ -137,9 +147,13 @@ const ACTIONS = {
   async programacion(b) { busy(true); try { await programacion(b.dataset.ctx); } finally { busy(false); } return false; },
   async cancelar() { D.dropPending(); }, async limpiar() { S.filters = {}; S.limit = 60; history.replaceState(history.state, '', '#/lotes'); },
   async ambito(b) { await setScope(b.dataset.value); }, async grupo(b) { S.group = b.dataset.value; S.allGroups = false; }, async grupos() { S.allGroups = true; }, async grafico(b) { S.chart = b.dataset.value; }, async programa(b) { S.program = b.dataset.value; },
+  async info(b) { const x = V.infoSheet(b.dataset.key); sheet(x.title, x.html); return false; },
+  async versemana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; location.hash = '#/programa'; return false; }, async verlote(b) { location.hash = '#/lote/' + encodeURIComponent(b.dataset.value); return false; },
+  async referencia(b) { S.mapRef = b.dataset.value; for (const x of $$('[data-act=referencia]')) x.setAttribute('aria-pressed', String(x === b)); M.setLayer(S.layer); return false; },
+  async recon(b) { S.recon = {...S.recon, kind: b.dataset.value, limit: 60}; }, async 'recon-ambito'(b) { S.recon = {scope: b.dataset.value, kind: '', limit: 60}; }, async 'recon-mas'() { S.recon = {...S.recon, limit: S.recon.limit + 300}; },
   async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
   filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
-  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, imagen, excel, pdf,
+  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, imagen, excel, informe, conciliacion,
   mas(b) { results(Number(b.dataset.limit)); return false; },
   soltar() { S.selected.clear(); $$('[data-select]').forEach(c => { c.checked = false; }); $('[data-selbar]').innerHTML = ''; return false; },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },

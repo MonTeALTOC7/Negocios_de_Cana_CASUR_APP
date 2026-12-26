@@ -1,7 +1,7 @@
 /* Cosecha · seguimiento de la zafra por lote. Datos privados de este equipo; el Maestro publicado es de solo lectura. */
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
-import {S, start, reload, loadMaestro, recompute, decide, uid, db, onSave} from './state.js';
+import {S, start, reload, loadMaestro, pickSeason, recompute, decide, uid, db, onSave} from './state.js';
 import {createSync} from '../../../core/harvest/sync.js';
 import {SYNC} from '../../../core/harvest/sync-config.js';
 import {valid} from './package.js';
@@ -180,9 +180,8 @@ const read = e => { const b = e.target.closest?.('[data-tip]'); if (!b) return; 
 for (const type of ['pointerover', 'focusin', 'click']) document.addEventListener(type, read);
 for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(type, async e => { const d = e.target.closest?.('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.toggle('is-over', type === 'dragover'); if (type === 'drop' && e.dataTransfer.files.length) { await D.openFiles([...e.dataTransfer.files]); await paint(); } });
 /* El Maestro avisa que cambió su generación (importar o recuperar en el Módulo técnico): Cosecha la vuelve a leer sin perder lo que se está escribiendo. */
-let stale = false; const fresh = async () => { if (!S.calc || !await loadMaestro()) return; if (!quiet()) { stale = true; return; } stale = false; recompute(); await paint(true); };
+const fresh = async () => { if (!S.calc || !await loadMaestro()) return; await pickSeason(); recompute(); if (quiet()) await paint(true); };
 window.CASUR_COSECHA_REFRESH = () => { void fresh().catch(() => {}); };
-window.addEventListener('hashchange', () => { if (stale && quiet()) { stale = false; recompute(); } }, {capture: true});
 try { new BroadcastChannel(CHANNEL).onmessage = async ({data}) => { if (data === WINDOW) return; await reload(); if (!D.hasPending() && !formOpen()) await paint(true); }; } catch { /* navegador sin aviso entre ventanas */ }
 
 try {

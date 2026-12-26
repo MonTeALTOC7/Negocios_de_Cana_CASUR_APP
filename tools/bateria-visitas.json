@@ -38,7 +38,7 @@
   {"nombre": "qa-visitas-ux05", "total": 51, "seg": 75, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux05.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-visitas-ux06", "total": 24, "seg": 60, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-ux06.cjs", "{SALIDA}", "422b000"], "necesita": ["node", "chromium", "git"], "commits": ["422b000"]},
   {"nombre": "qa-visitas", "total": 28, "seg": 115, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas.cjs", "{BASE}", "{SALIDA}"], "necesita": ["node", "chromium"]},
-  {"nombre": "qa-cosecha", "total": 62, "seg": 10, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},
+  {"nombre": "qa-cosecha", "total": 63, "seg": 10, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-app-390", "total": 19, "seg": 40, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-app.cjs", "{SALIDA}", "390"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-app-1280", "total": 19, "seg": 40, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-app.cjs", "{SALIDA}", "1280"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-generacion", "total": 8, "seg": 30, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-generacion.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},

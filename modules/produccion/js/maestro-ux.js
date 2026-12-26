@@ -1288,7 +1288,8 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   const month = () => parts().month || 'publicado';
   // «diciembre aparte» sale solo si los lotes a la vista fueron evaluados: la misma regla del informe.
   const covers = codes => !!window.CASUR_DECEMBER?.covers(codes), rowsOf = f => (window.CRONO_DATA?.producers || []).flatMap(p => (p.details || []).filter(r => f(p, r))).map(r => String(r.codLote));
-  const cronoScope = () => { const c = document.getElementById('cronoContent'), farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? [c.dataset.geoLotId] : s === 'farm' && farm ? rowsOf(p => String(p.code) === farm) : undefined; };
+  const cronoScope = () => { const c = document.getElementById('cronoContent'), picked = c?.querySelector('.crono-multi-header') && !c.querySelector('#cronoPrintPanel') ? new Set(window.CASUR_CRONO_SELECTION?.capture().keys || []) : null; if (picked) return rowsOf((p, r) => picked.has(p.code + '::' + r.suerte));
+    const farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? [c.dataset.geoLotId] : s === 'farm' && farm ? rowsOf(p => String(p.code) === farm) : undefined; };
   const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? rowsOf((p, r) => (r.zona || p.zone) === z) : undefined; };
   function strip(at, side, codes) {
     if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
@@ -1296,7 +1297,8 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
     const t = report(covers(codes)); if (n.textContent !== t) n.textContent = t;
   }
   const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope()); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope()); };
-  document.addEventListener('change', e => { if (e.target?.id === 'cronoZoneSelect') setTimeout(paint, 0); });
+  // A una zona se entra por el selector, la tabla, el Histórico o al recuperar la vista: el rótulo sigue al contenido.
+  window.addEventListener('load', () => { const z = document.getElementById('cronoZoneContent'); if (z) new MutationObserver(() => paint()).observe(z, {childList: true}); });
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
   window.addEventListener('load', paint);
   return Object.freeze({text, report, month, uses, paint});

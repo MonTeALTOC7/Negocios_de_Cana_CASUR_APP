@@ -75,7 +75,7 @@ Datos inventados y servidores locales.
 | `tests/cosecha-maestro-fuente.test.mjs` (en `unit`, 566) | 13 | Igualdad con Cronológico lote por lote, semanas, prioridades, archivos ya cargados, tramos revisados, generaciones incompletas |
 | `qa-cosecha-generacion` (nueva) | 8 | Herramienta de incorporación, con siete usos indebidos que rechaza, y equipo nuevo con plan y diciembre precargados, ficha e informes |
 | `qa-cosecha-app-390` y `-1280` | 19 y 19 (eran 17) | Informes con diciembre: totales y cada línea del informe anterior, que se conserva |
-| `qa-cosecha`, `qa-cosecha-maestro` | 62 (eran 60) y 24 | Se suman el ancho con diecinueve semanas y el cambio de generación con Cosecha abierta |
+| `qa-cosecha`, `qa-cosecha-maestro` | 63 (eran 60) y 24 | Se suman el ancho con diecinueve semanas, el cambio de generación con Cosecha abierta y un plan sin inicio de zafra |
 
 La comprobación «al generar un informe con diciembre cargado pregunta antes» se reemplazó: ese aviso ya no existe porque el informe lo incluye.
 

@@ -20,7 +20,7 @@ export function maestroSources(view) {
   const usable = r => r.estimate.status === 'usable';
   if (milling.some(usable)) out.push({...base, id: 'maestro:' + view.dataVersion, derived: true, loadedAt: at(view.generatedAt), start: null, aforoDate: view.aforoDate, planDate: milling.some(r => r.layers.plan?.date?.iso) ? view.generatedAt : null,
     parts: {plan: milling.map(r => ({code: r.identity.lotCode, name: r.farm.name, zone: r.farm.zone, variety: r.attributes.variety, category: 'CASUR', // La misma cuenta de Cronológico (participation): área de molienda por TCH.
-      area: r.areas.milling, tch: usable(r) ? r.estimate.tch : null, tons: usable(r) ? r.areas.milling * r.estimate.tch : null,
+      area: r.areas.milling, tch: usable(r) ? r.estimate.tch : null, tons: usable(r) ? r.areas.milling * r.estimate.tch : null, ...(usable(r) ? {} : {noEstimate: true}),   // programado, sin toneladas con que comparar
       week: null, day: r.layers.plan?.date?.iso || null, front: null, sequence: null, cutType: cut(r.layers.plan?.cut), condition: null, age: r.layers.plan?.calculatedAge ?? null}))}});
   if (h?.parts && h.season === view.estimateSeason) {
     // El bloque no repite los nombres que ya están en el catálogo: se completan con el Maestro.

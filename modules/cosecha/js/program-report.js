@@ -9,7 +9,7 @@ import {paint, inkOn, NONE} from './map-layers.js';
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', band: '#EEF3F6', bg: '#F6F8FA', land: '#F1F4EE'};
 export const NOTE = 'Programación sujeta a cambios según clima y operación.';
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0);
-const estimate = l => reference.dic(l) || reference.oficial(l) || (l.montelimar ? {area: l.montelimar.area, tch: null, tons: l.montelimar.tons} : null);
+const estimate = l => reference.dic(l) || reference.oficial(l) || (l.montelimar ? {area: l.montelimar.area, tch: null, tons: l.montelimar.tons} : l.plan ? {area: l.plan.area, tch: null, tons: null} : null);
 const natural = (a, b) => String(a).localeCompare(String(b), 'es', {numeric: true});
 
 /** Modelo del reporte: lotes programados, agrupados por semana o por finca. */

@@ -42,15 +42,15 @@
   const REF = {octubre: () => window.CASUR_ESTIMATE_PERIOD.text().replace(/^Estimación Z\S+ /, 'Estimación '), oficial: () => 'Plan oficial de cosecha', diciembre: () => 'Estimación de diciembre', comparable: () => 'Diciembre, en los lotes con estimación de ' + monthName(), mismos: () => cap(monthName()) + ', en los mismos lotes de diciembre'};
   const monthName = () => window.CASUR_ESTIMATE_PERIOD.month(), cap = s => s[0].toUpperCase() + s.slice(1), many = (n, one, more) => fmt(n, 0) + ' ' + (n === 1 ? one : more);
   /** Octubre, plan oficial y diciembre en renglones separados, cada uno con sus lotes, su área y sus toneladas. */
-  function references(rows, est, farms) {
-    const codes = codesOf(rows); if (!hasDec(codes)) return null; const R = DEC().references(codes, {farms});
+  function references(rows, est, farms, zone) {
+    const codes = codesOf(rows), R = DEC()?.references(codes, {farms, zone}); if (!R?.length || !(hasDec(codes) || R.some(r => r.key === 'diciembre'))) return null;
     const T = table({title: 'Referencias de la zafra ' + est, columns: [{label: 'Referencia', w: 2.6, bold: true}, {label: 'Suertes', w: 0.7, align: 'right'}, {label: 'Área (ha)', w: 0.9, align: 'right'}, {label: 'TCH', w: 0.8, align: 'right'}, {label: 'Toneladas', w: 1, align: 'right'}],
       rows: R.map(r => [REF[r.key](), fmt(r.lots, 0), fmt(r.area), fmt(r.tch), fmt(r.tons)])});
     const extra = [R.withheld ? many(R.withheld, 'suerte evaluada', 'suertes evaluadas') + ' en diciembre sin producción.' : '', R.alone ? many(R.alone, 'suerte de diciembre no tiene', 'suertes de diciembre no tienen') + ' estimación de ' + monthName() + ' y no entra' + (R.alone === 1 ? '' : 'n') + ' en la comparación.' : '',
-      R.conflicts ? many(R.conflicts, 'suerte clasificada como no apta trae', 'suertes clasificadas como no aptas traen') + ' producción en diciembre: por revisar.' : '', R.montelimar ? 'Diciembre incluye ' + many(R.montelimar.lots, 'suerte que cosecha', 'suertes que cosecha') + ' Montelimar: ' + fmt(R.montelimar.area) + ' ha · ' + fmt(R.montelimar.tons) + ' t.' : '', R.fresh.length ? 'Diciembre incluye ' + (R.fresh.length === 1 ? 'el lote nuevo ' : 'los lotes nuevos ') + R.fresh.join(', ') + '.' : ''].filter(Boolean).join(' ');
+      R.conflicts ? many(R.conflicts, 'suerte clasificada como no apta trae', 'suertes clasificadas como no aptas traen') + ' producción en diciembre: por revisar.' : '', R.montelimar ? 'Diciembre incluye ' + many(R.montelimar.lots, 'suerte que cosecha', 'suertes que cosecha') + ' Montelimar: ' + fmt(R.montelimar.area) + ' ha · ' + fmt(R.montelimar.tons) + ' t.' : '', R.fresh.length ? 'Diciembre incluye ' + (R.fresh.length === 1 ? 'el lote nuevo ' : 'los lotes nuevos ') + R.fresh.join(', ') + '.' : '', R.planOnly.length ? 'El plan oficial incluye ' + many(R.planOnly.length, 'suerte que el catálogo no tiene', 'suertes que el catálogo no tiene') + ': ' + R.planOnly.slice(0, 12).join(', ') + (R.planOnly.length > 12 ? '…' : '') + '.' : ''].filter(Boolean).join(' ');
     return {table: T, note: extra ? E.note(extra) : null, rows: R};
   }
-  const addRefs = (d, rows, est, farms = []) => { const R = references(rows, est, farms); if (R) { d.add(R.table); if (R.note) d.add(R.note); } return R ? Object.assign(R.rows.map(r => ({...r})), {compare: R.rows.compare}) : null; };
+  const addRefs = (d, rows, est, farms = [], zone = '') => { const R = references(rows, est, farms, zone); if (R) { d.add(R.table); if (R.note) d.add(R.note); } return R ? Object.assign(R.rows.map(r => ({...r})), {compare: R.rows.compare}) : null; };
   // Columna de diciembre junto a la del estimado publicado; solo si el ámbito del informe tiene lotes evaluados.
   const WIDE = {'Suerte': 0.5, 'Variedad': 0.95, '# de cortes': 0.48, 'Tipo de riego': 0.8, 'Fecha corte/siembra': 0.93, 'Fecha para cosecha': 0.93, 'Tipo de corte': 1.02};   // las fechas no se parten al sumar la columna
   const withDec = (list, i) => { const cols = list.map(c => ({...c, w: WIDE[c.label] || c.w})); return [...cols.slice(0, i), {label: 'TCH diciembre', w: 0.7, align: 'right'}, ...cols.slice(i)]; }, put = (r, i, v) => [...r.slice(0, i), v, ...r.slice(i)];
@@ -115,7 +115,7 @@
     const trend = lc ? window.CASUR_HISTORICAL_ENGINE.normalizeHistoricalRows([lc]).map(x => ({zafra: x.zafra, tch: x.tchStored})).filter(x => x.tch != null).sort((a, b) => a.zafra - b.zafra).slice(-8) : [];
     const avg = trend.length ? trend.reduce((n, x) => n + Number(x.tch), 0) / trend.length : null;
     d.add(chart({title: 'TCH por zafra', labels: trend.map(x => zlabel(x.zafra)), series: [{name: 'TCH', color: C.petrol, values: trend.map(x => Number(x.tch))}], ref: avg, refLabel: 'Promedio ' + fmt(avg), height: 160}));
-    const unit = (v, u) => v == null ? '—' : fmt(v) + ' ' + u, h = histTch(lot), opt = r.forecastOptimistic, dl = DEC()?.lot(lot) || null, po = DEC()?.official(lot) || null, surco = o[col['Surco']];
+    const unit = (v, u) => v == null ? '—' : fmt(v) + ' ' + u, h = histTch(lot), opt = r.forecastOptimistic, dl = DEC()?.lot(lot) || null, po = dl ? DEC().official(lot) : null, surco = o[col['Surco']];
     d.add(groups([
       [{title: 'Caracterización', items: [['# de cortes', o[col['# de Corte']]], ['Textura', o[col['Textura']]], ['Tipo de riego', o[col['Tipo de riego']]], ['Distancia entre surcos', surco && surco !== '—' ? surco + ' m' : '—'], ['Fecha de siembra', date(r.fSiembra)], ['Fecha de último corte', date(r.fUltCte)], ['Destino', o[col['Destino Cultivo']]]]},
         {title: 'Ubicación', items: [['Distancia', (o[col['Distancia (km)']] || '—') + (num(o[col['Distancia (km)']]) != null ? ' km' : '')]]}],
@@ -350,16 +350,15 @@
     try {
       const hist = kind === 'zona-historico', zone = root.dataset.zone || '', K = uxKpis(root), st = uxStrip(root), Cc = uxComps(root), cmp = uxCompare(root), T = uxTable(root), m = window.CRONO_DATA.meta || {}, est = m.estimateSeason || '26/27';
       const subject = zone ? (hist ? zone : 'Zona ' + zone) : 'Todas las zonas';
-      const zrows = hist ? [] : (window.CRONO_DATA.producers || []).flatMap(p => (p.details || []).map(r => ({...r, farm: p.name, farmCode: p.code}))).filter(r => !zone || r.zona === zone), dec = !hist && hasDec(codesOf(zrows)); let refs = null;
+      const zrows = hist ? [] : (window.CRONO_DATA.producers || []).flatMap(p => (p.details || []).map(r => ({...r, farm: p.name, farmCode: p.code}))).filter(r => !zone || r.zona === zone), dec = !hist && (hasDec(codesOf(zrows)) || !!DEC()?.newFarms(zone).length); let refs = null;
       const H = hist ? api.histFigures(zone, 'Total') : null, ser = H?.official || [];
-      const d = new E.Doc(A, {title: hist ? 'Histórico de Zona' : 'Cronológico de Zona', subject, consulta: now(), estimate: hist ? null : estimate(codesOf(zrows)), lines: hist && ser.length ? ['Zafras ' + zlabel(ser[0].zafra) + ' a ' + zlabel(ser[ser.length - 1].zafra)] : []});
+      const d = new E.Doc(A, {title: hist ? 'Histórico de Zona' : 'Cronológico de Zona', subject, consulta: now(), estimate: hist ? null : window.CASUR_ESTIMATE_PERIOD.report(dec), lines: hist && ser.length ? ['Zafras ' + zlabel(ser[0].zafra) + ' a ' + zlabel(ser[ser.length - 1].zafra)] : []});
       d.newPage('portrait');
       const acc = k => /hist/.test(k.cls) ? C.gold : /est/.test(k.cls) ? C.blue : C.petrol;
       d.add(kpis(K.map(k => ({label: k.label, value: k.value, unit: k.unit, accent: acc(k)})), 4));
       const comp = hist ? [['Edad a cosecha Z' + latestL(), st['Edad a cosecha Z' + latestL()]], ['TCH últimas 3', st['TCH últimas 3']]] : [['Área de molienda', st['Área de molienda']], ['Haciendas activas', st['Haciendas activas']], ['Edad actual', st['Edad actual']], ['TCH est. < 45', st['TCH est. < 45']]];
       d.add(kpis(comp.filter(([, v]) => v).map(([l, v]) => { const [a, u] = split(v); return {label: l, value: a, unit: u === 'TCH' ? 't/ha' : u}; }), 4, true));
-      const wholeFarms = (window.CRONO_DATA.producers || []).filter(p => p.details?.length && p.details.every(r => !zone || r.zona === zone)).map(p => String(p.code));
-      if (dec) refs = addRefs(d, zrows, est, wholeFarms);
+      if (dec) refs = addRefs(d, zrows, est, null, zone);
       if (hist) {
         d.add(chart({title: 'TCH por zafra', labels: ser.map(z => zlabel(z.zafra)), series: [{name: 'TCH', color: C.petrol, values: ser.map(z => z.tch)}], ref: H.hist, refLabel: 'TCH histórico ' + fmt(H.hist), height: 180}));
         // KATM histórico de la zona: serie oficial del motor de zonas (la misma población del «TCH histórico»), agregada
@@ -386,7 +385,8 @@
       if (T) d.add(tableFrom(T, hist ? 'Detalle por finca' : (zone ? 'Detalle por finca' : 'Detalle por zona')));
       // Diciembre por finca, siempre contra octubre de los mismos lotes.
       if (dec) { const by = new Map(); zrows.forEach(r => { if (!by.has(r.farmCode)) by.set(r.farmCode, {name: r.farm, codes: []}); by.get(r.farmCode).codes.push(String(r.codLote)); });
-        const lines = [...by].filter(([, f]) => hasDec(f.codes)).map(([c, f]) => { const R = DEC().references(f.codes, {farms: wholeFarms.includes(String(c)) ? [String(c)] : []}); return {name: f.name, D: R.find(r => r.key === 'diciembre'), C: R.compare}; }).filter(x => x.D).sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
+        DEC().newFarms(zone).forEach(f => { if (![...by.keys()].some(k => String(k) === f.code)) by.set(f.code, {name: f.name, codes: []}); });   // fincas que el catálogo todavía no tiene
+        const lines = [...by].map(([c, f]) => { const R = DEC().references(f.codes, {farms: [String(c)], zone}); return {name: f.name, D: R.find(r => r.key === 'diciembre'), C: R.compare}; }).filter(x => x.D).sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
         // La diferencia resta el mismo conjunto en las dos estimaciones; sin lotes comparables queda en blanco.
         const D = refs.find(r => r.key === 'diciembre'), row = (name, D, C) => [name, fmt(D.lots, 0), fmt(D.area), fmt(D.tch), fmt(D.tons), fmt(C?.published.tch), fmt(C?.published.tons), C ? (C.december.tons - C.published.tons >= 0 ? '+' : '') + fmt(C.december.tons - C.published.tons) : '—'];
         if (lines.length) d.add(table({title: 'Estimación de diciembre por finca', size: 7, columns: [{label: 'Finca', w: 1.9, bold: true}, {label: 'Suertes', w: 0.6, align: 'right'}, {label: 'Área diciembre (ha)', w: 0.85, align: 'right'}, {label: 'TCH diciembre', w: 0.8, align: 'right'}, {label: 'Toneladas diciembre', w: 0.95, align: 'right'}, {label: 'TCH ' + monthName(), w: 0.8, align: 'right'}, {label: 'Toneladas ' + monthName(), w: 0.95, align: 'right'}, {label: 'Diferencia, mismas suertes (t)', w: 0.95, align: 'right'}], rows: lines.map(x => row(x.name, x.D, x.C)), total: D ? row('Total', D, refs.compare) : null})); }

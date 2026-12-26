@@ -20,7 +20,7 @@ import {workbookSheets} from '../../core/imports/workbook-reader.js';
 import {buildMaestroView, maestroReader} from '../../core/shared-data/maestro-central.js';
 import {compareMaestroVersions, parseMaestroVersion} from '../../master/adapters/master-to-riego-adapter.js';
 import {maestroSources} from '../../core/harvest/maestro-source.js';
-import {buildProgram, sumReference, scopeOf} from '../../core/harvest/program.js';
+import {buildProgram, sumReference, scopeOf, deduceStart} from '../../core/harvest/program.js';
 import {recognize} from '../../modules/cosecha/js/excel.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), argv = process.argv.slice(2), files = [], opt = {};
@@ -47,6 +47,10 @@ if (!parts.plan) fail('Falta el plan oficial de cosecha.'); if (!parts.maestro) 
 const control = JSON.parse(fs.readFileSync(opt.control, 'utf8')), size = rows => ({lots: rows.length, area: Math.round(rows.reduce((n, r) => n + (r.area || 0), 0) * 100) / 100, tons: Math.round(rows.reduce((n, r) => n + (r.tons || 0), 0) * 100) / 100});
 const extra = {}, omitted = {}; for (const k of Object.keys(parts)) if (!['plan', 'maestro'].includes(k)) { if (control.partes?.[k]) extra[k] = size(parts[k]); else { omitted[k] = size(parts[k]); delete parts[k]; } }
 
+// El inicio de zafra sale de las fechas del plan. El de la hoja de logística solo vale si esa hoja se incorpora, y no puede contradecirlo.
+const planStart = deduceStart(parts.plan); if (extra.logistica && planStart && start && planStart !== start) fail(`El inicio de zafra de la logística (${start}) no es el del plan (${planStart}).`);
+const seasonStart = extra.logistica ? start || planStart : planStart;
+
 /* ---------- Generación nueva ---------- */
 const crono = read('cronologico.json'), previous = crono.meta.dataVersion, season = crono.meta.estimateSeason || '26/27';
 for (const [f, z] of zafras) if (z !== season) fail(`«${f}» es de la zafra ${z || 'sin identificar'}, no de ${season}.`);
@@ -54,7 +58,7 @@ if (compareMaestroVersions(opt.version, previous) !== 1) fail(`La versión debe 
 const inCatalog = new Set(crono.producers.flatMap(p => p.details).map(r => String(r.codLote).toUpperCase()));
 // Lo que el catálogo ya publica (nombre, zona, variedad) no se repite; solo va en los lotes que el Maestro todavía no tiene.
 const slim = rows => rows.map(r => { const o = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)); if (inCatalog.has(r.code)) for (const k of ['name', 'zone', 'variety']) delete o[k]; return o; });
-crono.harvest = {schemaVersion: 1, season, generatedAt: new Date().toISOString().slice(0, 10), planDate: opt['plan-fecha'], decemberDate: opt['diciembre-fecha'], start, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, slim(rows)])), sources};
+crono.harvest = {schemaVersion: 1, season, generatedAt: new Date().toISOString().slice(0, 10), planDate: opt['plan-fecha'], decemberDate: opt['diciembre-fecha'], start: seasonStart, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, slim(rows)])), sources};
 crono.meta = {...crono.meta, dataVersion: opt.version, previousDataVersion: previous, generated: crono.harvest.generatedAt};
 
 /* ---------- Comparación con lo publicado ---------- */
@@ -63,7 +67,7 @@ const old = build({...crono, harvest: undefined, meta: {...crono.meta, dataVersi
 const totals = l => { const s = sumReference(l, 'oficial'); return {lots: s.lots, area: r2(s.area), tons: r2(s.tons), tch: r2(s.tch)}; }, casur = l => l.filter(x => !['montelimar', 'intercambio'].includes(scopeOf(x))), prod = l => l.filter(x => scopeOf(x) === 'productores');
 const dic = sumReference(all, 'dic'), got = {plan: totals(all), planSinIntercambio: totals(casur(all)), productores: totals(prod(all)), diciembre: {lots: dic.lots, area: r2(dic.area), tons: r2(dic.tons)}, evaluados: all.filter(l => l.inDecember).length};
 const differ = []; for (const l of all) { const o = old.lots.get(l.id); if (!l.plan && !o?.plan) continue; const row = {lote: l.code, solo: !o?.plan ? 'plan nuevo' : !l.plan ? 'Maestro' : undefined}; for (const k of ['area', 'tch', 'tons']) { const a = o?.plan?.[k], b = l.plan?.[k]; if (Math.abs((a || 0) - (b || 0)) > 0.005) row[k] = [r2(a), r2(b)]; } const a = o?.week?.day, b = l.week?.day; if (a !== b) row.fecha = [a || null, b || null]; if (Object.keys(row).filter(k => row[k] !== undefined).length > 1) differ.push(row); }
-const summary = {version: opt.version, anterior: previous, maestroPublicado: {total: totals(before), productores: totals(prod(before))}, incorporado: got, partesAdicionales: extra, hojasQueQuedanAfuera: omitted, lotesQueCambian: differ.length, soloEnElPlan: differ.filter(d => d.solo === 'plan nuevo').length, soloEnElMaestro: differ.filter(d => d.solo === 'Maestro').length, conFechaDistinta: differ.filter(d => d.fecha).length, avisos: issues.length};
+const summary = {version: opt.version, anterior: previous, inicioDeZafra: seasonStart, maestroPublicado: {total: totals(before), productores: totals(prod(before))}, incorporado: got, partesAdicionales: extra, hojasQueQuedanAfuera: omitted, lotesQueCambian: differ.length, soloEnElPlan: differ.filter(d => d.solo === 'plan nuevo').length, soloEnElMaestro: differ.filter(d => d.solo === 'Maestro').length, conFechaDistinta: differ.filter(d => d.fecha).length, avisos: issues.length};
 
 /* ---------- Controles ---------- */
 const bad = [], want = (name, a, b) => { for (const f of ['lots', 'area', 'tons']) if (!Number.isFinite(a?.[f])) bad.push(`${name}.${f}: falta en el control o no es un número`); else if (!(Math.abs(a[f] - b[f]) <= 0.011)) bad.push(`${name}.${f}: ${b[f]} ≠ ${a[f]}`); };

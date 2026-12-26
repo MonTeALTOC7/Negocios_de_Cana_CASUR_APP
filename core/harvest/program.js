@@ -135,13 +135,13 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   }
   const idOf = code => { const c = cleanCode(code); if (!byCode.has(c)) byCode.set(c, '?|' + c); return byCode.get(c); };
   // Sin números de semana en el plan, las semanas salen de sus fechas; las de los demás archivos se llevan a la misma escala.
-  const byDate = !!parts.plan?.source.derived, season = parts.logistica?.source.start || null, dayOf = r => r.day || (isNum(r.week) && r.week > 0 && season ? addDays(season, (r.week - 1) * 7 + 3) : null);
+  const byDate = !!parts.plan?.source.derived, season = parts.logistica?.source.start || parts.maestro?.source.start || deduceStart([...(parts.logistica?.rows || []), ...(parts.maestro?.rows || [])]) || null, dayOf = r => r.day || (isNum(r.week) && r.week > 0 && season ? addDays(season, (r.week - 1) * 7 + 3) : null);
   const days = byDate ? Object.values(parts).flatMap(p => p.rows.map(dayOf)).filter(Boolean).sort() : [];
   const start = byDate ? (days.length ? mondayOf(days[0]) : null) : parts.logistica?.source.start || parts.plan?.source.start || deduceStart(parts.plan?.rows) || null, weekOf = (week, day) => byDate ? weekByDate(dayOf({week, day}), start) : weekInfo(week, day, start);
   for (const r of parts.plan?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
     if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; if (l.plan.area > 0) l.plan.tch = l.plan.tons / l.plan.area; continue; }
-    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age};
+    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age, ...(r.noEstimate ? {noEstimate: true} : {})};
     // Lo deducido de Cronológico es el respaldo: la semana, el corte y el frente de un archivo cargado prevalecen.
     if (byDate) l.cutType ||= r.cutType; else { l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition; }
   }
@@ -258,7 +258,7 @@ export function totals(list, byDate = false) {
 export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.area + sum(l.splitTo.map(i => lots.get(i)).filter(x => !x.plan), x => x.dic?.area) < l.plan.area - 0.005;
 /** Referencias con las que se compara la báscula. La oficial es el plan tal como vino; diciembre, solo donde trae un TCH válido. */
 export const reference = {
-  oficial: l => l.plan && (isNum(l.plan.tch) || isNum(l.plan.tons)) ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
+  oficial: l => l.plan && !l.plan.noEstimate ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
   dic: l => usable(l.dicState) ? withTons(l.dic) : null,
 };
 /** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */

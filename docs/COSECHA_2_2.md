@@ -1,6 +1,6 @@
 # Cosecha 2.2.0 · Oficial, Reestimado Dic. y Real
 
-**App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos `2026.12.26-aforo.1103`.** Propuesta en la PR #107, **sin publicar**.
+**App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos `2026.12.26-aforo.1103`.** **Publicada el 26-Dic-2026** (PR #107, `main` `a528f58`).
 Visitas, Riego, Inventario y los demás módulos no cambian. No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincronización
 sigue apagada.
 
@@ -84,3 +84,9 @@ Las comprobaciones que leían los rótulos anteriores pasaron a los nuevos con l
 - Un equipo con archivos propios de plan o diciembre cargados después del 26-Dic-2026 los sigue usando.
 - **Reversión:** `node tools/preparar-reversion.mjs a9c8ed4 CARPETA 1.20.0 1.22.2`. No hay datos que migrar. Un teléfono que ya recibió los datos nuevos
   los conserva, y el código anterior los sabe leer.
+
+## 6. Publicación
+
+Commit autorizado `25214ad3`: batería completa aprobada en un clon limpio (63 grupos, 1927 comprobaciones), actualización y reversión 35 de 35, Release Gate
+aprobado. En el sitio real: 417 archivos idénticos a `main`, actualización 1.18.0 → 1.19.0 en 35 de 35, y los totales de § 3 en un equipo nuevo a 390 y
+1280 px. No se consultaron ni escribieron datos de producción.

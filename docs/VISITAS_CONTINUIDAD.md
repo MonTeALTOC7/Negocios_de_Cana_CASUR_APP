@@ -10,17 +10,13 @@ Actualizado: 26-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 · Visitas 1.22.1** (PR #105, `main` `a9c8ed4`, 26-Dic-2026):
-`docs/COSECHA_2_1.md`. Cosecha toma el plan de Cronológico y solo pide la báscula; los informes del Maestro incorporan diciembre cuando está
-disponible. La sincronización sigue **sin activar**. Visitas y los datos publicados no cambiaron.
+**Publicado: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #107, `main` `a528f58`,
+26-Dic-2026): `docs/COSECHA_2_2.md`. El Maestro trae el plan oficial de cosecha 26/27 y el reestimado de diciembre, que no es oficial. Todo reporte sale con
+el oficial. La sincronización sigue **sin activar**. Visitas no cambió.
 
-Verificado sobre el sitio real, con datos sintéticos: los 414 archivos publicados son idénticos a `main`; la actualización desde 1.17.0 espera permiso,
-conserva los datos del equipo y abre los módulos con y sin conexión (35 de 35); en un equipo nuevo, Cosecha abre con el plan del Maestro en teléfono y
-computadora. Los registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `c1e3e4e6` (63 grupos, 1892
-comprobaciones).
-
-**Propuesta en la PR #107, sin publicar: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos `2026.12.26-aforo.1103`** (`docs/COSECHA_2_2.md`).
-Incorpora al Maestro el plan oficial de cosecha y el reestimado de diciembre, que no es oficial. Todo reporte sale con el oficial.
+Verificado sobre el sitio real: los 417 archivos publicados son idénticos a `main`; la actualización desde 1.18.0 espera permiso, conserva los datos del
+equipo y abre los módulos con y sin conexión (35 de 35); en un equipo nuevo, Cosecha muestra los totales de control en teléfono y computadora. Los
+registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `25214ad3` (63 grupos, 1927 comprobaciones).
 
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
@@ -42,7 +38,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `a9c8ed4`: App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
+| Producción (PWA) | `main` `a528f58`: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |

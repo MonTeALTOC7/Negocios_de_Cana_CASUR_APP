@@ -2,7 +2,7 @@
    Usa las mismas filas y la misma capa de colores que la pantalla. Los polígonos son los del Maestro: un lote sin polígono va en la
    tabla y no en el mapa. Las páginas se dibujan una sola vez y de ahí salen la imagen y el PDF. */
 import {num, date, moment, civil, plural} from '../../../core/harvest/format.js';
-import {reference} from '../../../core/harvest/program.js';
+import {reference, weekName} from '../../../core/harvest/program.js';
 import {farmOf} from './metrics.js';
 import {paint, inkOn, NONE} from './map-layers.js';
 
@@ -13,14 +13,14 @@ const estimate = l => reference.dic(l) || reference.oficial(l) || (l.montelimar 
 const natural = (a, b) => String(a).localeCompare(String(b), 'es', {numeric: true});
 
 /** Modelo del reporte: lotes programados, agrupados por semana o por finca. */
-export function programModel(rows, {title, zafra, at, group = 'semana', selection = false}) {
-  const list = rows.filter(r => (r.lot.week || r.lot.plan) && r.lot.aptitude !== 'excluida').map(r => { const l = r.lot, e = estimate(l); return {id: r.id, row: r, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
+export function programModel(rows, {title, zafra, at, group = 'semana', selection = false, planDate = null}) {
+  const list = rows.filter(r => (r.lot.week || r.lot.plan) && r.lot.aptitude !== 'excluida').map(r => { const l = r.lot, e = estimate(l); return {id: r.id, row: r, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, weekLabel: weekName(l.week), byDate: !!l.week?.byDate, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
   const order = (a, b) => (a.week ?? 999) - (b.week ?? 999) || natural(a.farm, b.farm) || natural(a.lot, b.lot);
   const farms = new Set(list.map(x => x.farmKey)), many = farms.size > 1, by = group === 'finca' && many ? 'finca' : 'semana', groups = new Map();
   for (const x of list.slice().sort(by === 'finca' ? (a, b) => natural(a.farm, b.farm) || order(a, b) : order)) { const k = by === 'finca' ? x.farmKey : x.week ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const weeks = [...new Set(list.map(x => x.week).filter(w => w !== null))].sort((a, b) => a - b), span = w => list.find(x => x.week === w && x.from);
   const total = l => { const area = sum(l, x => x.area), tons = sum(l, x => x.tons); return {lots: l.length, area, tons, tch: area > 0 && l.every(x => x.tons !== null) ? tons / area : null}; };
-  return {title, zafra, at, by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : 'Semana ' + key, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
+  return {title, zafra, at, planDate, by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : items[0].weekLabel, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
     total: total(list), weeks, first: weeks.length ? span(weeks[0])?.from || null : null, last: weeks.length ? span(weeks.at(-1))?.to || null : null, tone: paint(list.map(x => x.row), 'semana')};
 }
 const image = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
@@ -69,7 +69,7 @@ export async function programPages(m, shapes = []) {
   const nums = [['Área ha', W - 2 * P - 300], ['TCH', W - 2 * P - 160], ['Toneladas', W - 2 * P - 14]];
   const head = () => { box(P, y, W - 2 * P, 46, C.petrol, 8); cols.forEach(([h, x]) => text(h, P + 16 + x, y + 31, 20, '#fff', 700)); nums.forEach(([h, x]) => text(h, P + x, y + 31, 20, '#fff', 700, 'right')); y += 52; };
   const numbers = (v, yy, weight = 400, color = C.ink) => { text(v.area === null ? '—' : num(v.area), P + nums[0][1], yy, 21, color, weight, 'right'); text(v.tch === null ? '—' : num(v.tch), P + nums[1][1], yy, 21, color, weight, 'right'); text(v.tons === null ? '—' : num(v.tons), P + nums[2][1], yy, 21, color, 700, 'right'); };
-  const cells = x => m.by === 'finca' ? [x.week === null ? 'Sin semana' : 'Semana ' + x.week, x.from ? `${date(x.from)} al ${date(x.to)}` : x.day ? date(x.day) : '—', x.lot, x.front || '—', x.cut || '—'] : m.many ? [x.farm, x.lot, x.front || '—', x.cut || '—'] : ['Lote ' + x.lot, x.front ? 'Frente ' + x.front : '—', x.cut || '—'];
+  const cells = x => m.by === 'finca' ? [x.week === null ? 'Sin semana' : x.byDate ? date(x.from).slice(0, 6) : 'Semana ' + x.week, x.from ? `${date(x.from)} al ${date(x.to)}` : x.day ? date(x.day) : '—', x.lot, x.front || '—', x.cut || '—'] : m.many ? [x.farm, x.lot, x.front || '—', x.cut || '—'] : ['Lote ' + x.lot, x.front ? 'Frente ' + x.front : '—', x.cut || '—'];
   const start = first => {
     cv = document.createElement('canvas'); cv.width = W; cv.height = H; g = cv.getContext('2d'); g.textBaseline = 'alphabetic'; pages.push(cv);
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); const band = first ? 176 : 96; g.fillStyle = C.petrol; g.fillRect(0, 0, W, band);
@@ -89,7 +89,7 @@ export async function programPages(m, shapes = []) {
   // Mapa por semana y su leyenda
   if (shapes.length) {
     // Una sola página si la tabla cabe con un mapa legible; si no, el mapa conserva su tamaño y la tabla sigue en la página siguiente.
-    const names = m.tone.legend.map(e => { const sp = m.lots.find(x => (x.week ?? '') === e.key && x.from); return e.key === '' ? 'Sin semana' : `Sem. ${e.key}${sp ? ' · ' + date(sp.from).slice(0, 6) : ''}`; }); g.font = '600 19px Inter, sans-serif';
+    const names = m.tone.legend.map(e => { const sp = m.lots.find(x => (x.week ?? '') === e.key && x.from); return e.key === '' ? 'Sin semana' : sp?.byDate ? date(sp.from).slice(0, 6) : `Sem. ${e.key}${sp ? ' · ' + date(sp.from).slice(0, 6) : ''}`; }); g.font = '600 19px Inter, sans-serif';
     let legendRows = 1, run = P; for (const n of names) { const tw = g.measureText(n).width + 44; if (run + tw > W - P) { run = P; legendRows++; } run += tw + 14; }
     const table = 52 + sum(m.groups, gr => ROW + 10 + gr.items.length * ROW) + 58, room = bottom - y - (18 + legendRows * 34 + 46) - table, mh = room >= 300 ? Math.min(room, 760) : 520, mpp = drawMap(g, shapes, P, y, W - 2 * P, mh);
     g.strokeStyle = C.line; g.lineWidth = 2; g.beginPath(); g.roundRect(P, y, W - 2 * P, mh, 14); g.stroke();
@@ -114,7 +114,7 @@ export async function programPages(m, shapes = []) {
   }
   if (y + 60 > bottom) { start(false); }
   box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff');
-  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE, P, H - 36, 19, C.faint); text(`Negocios de Caña · CASUR${pages.length > 1 ? ` · Página ${i + 1} de ${pages.length}` : ''}`, W - P, H - 36, 19, C.soft, 600, 'right'); });
+  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE + (m.planDate ? ` Plan del ${date(m.planDate)}.` : ''), P, H - 36, 19, C.faint); text(`Negocios de Caña · CASUR${pages.length > 1 ? ` · Página ${i + 1} de ${pages.length}` : ''}`, W - P, H - 36, 19, C.soft, 600, 'right'); });
   return pages;
 }
 /** Varias páginas en una sola imagen, una debajo de otra. */

@@ -120,7 +120,7 @@ export function buildMaestroView(cronologico, {origin = 'official', gisManifest 
   const view = {
     contractVersion: MAESTRO_CENTRAL_CONTRACT, origin, dataVersion: meta.dataVersion, previousDataVersion: meta.previousDataVersion ?? null,
     generatedAt: meta.generated ?? null, aforoDate: meta.tchEst2627EffectiveDate ?? null, estimateSeason: season, executedSeason,
-    sourceProfiles: meta.sourceProfiles ?? [], source: meta.source ?? null, sourceSha256: meta.sourceSha256 ?? null,
+    sourceProfiles: meta.sourceProfiles ?? [], harvest: crono.harvest ?? null, source: meta.source ?? null, sourceSha256: meta.sourceSha256 ?? null,
     gisVersion: gisManifest?.dataVersion ?? null, reduced: meta.reduced === true, count: list.length, issues, records, list, farms,
   };
   return deepFreeze(view);

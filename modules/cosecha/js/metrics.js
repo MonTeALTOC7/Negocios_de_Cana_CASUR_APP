@@ -20,8 +20,8 @@ export function trips(tickets) {
 }
 
 /** Todo el estado calculado a partir de lo guardado. No modifica nada. */
-export function compute({sources = [], loads = [], decisions = [], maestro = [], aforo = {}, zafra}) {
-  const program = buildProgram({sources, decisions, maestro, aforo, zafra}), map = program.decisions, tickets = foldTickets(loads, map, zafra), active = activeLoads(loads, map, zafra);
+export function compute({sources = [], base = [], loads = [], decisions = [], maestro = [], aforo = {}, zafra}) {
+  const program = buildProgram({sources, base, decisions, maestro, aforo, zafra}), map = program.decisions, tickets = foldTickets(loads, map, zafra), active = activeLoads(loads, map, zafra);
   const byLot = new Map(), unmatched = new Map(), external = new Map(), shared = new Map();
   for (const t of tickets.values()) {
     if (t.excluded) continue;

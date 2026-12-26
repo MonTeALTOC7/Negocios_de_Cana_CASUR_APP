@@ -1,7 +1,7 @@
 /* Capas del mapa de cosecha: qué color lleva cada lote y qué dice la leyenda. Lo usan la pantalla y los reportes.
    Los colores salen de los datos del lote; un lote sin polígono en el Maestro no se dibuja (no se inventa geometría). */
 import {reference} from '../../../core/harvest/program.js';
-import {num} from '../../../core/harvest/format.js';
+import {num, date} from '../../../core/harvest/format.js';
 export const LAYERS = [['semana', 'Semana'], ['estado', 'Estado'], ['frente', 'Frente'], ['corte', 'Corte'], ['avance', 'Avance']];
 export const NONE = '#B9C7CF';
 const STATE = {cosecha: ['En cosecha', '#23809B'], probable: ['Cierre por confirmar', '#C98A12'], final: ['Finalizado', '#2E7D5B'], revisar: ['Por revisar', '#C2412F'], sin: ['Sin ingresos', NONE], montelimar: ['Montelimar', '#8A6FB0']};
@@ -32,8 +32,8 @@ export function paint(rows, layer) {
     if (count.has('')) entries.push({key: '', label: layer === 'frente' ? 'Sin frente' : 'Sin tipo de corte', color: NONE});
   } else {
     keyOf = r => r.lot.week?.week ?? ''; rows.forEach(r => add(keyOf(r)));
-    const weeks = [...count.keys()].filter(k => k !== '').sort((a, b) => a - b), lo = weeks[0], span = Math.max(1, weeks.at(-1) - lo);
-    entries = weeks.map(w => ({key: w, label: 'Semana ' + w, short: String(w), color: ramp((w - lo) / span)}));
+    const named = new Map(rows.filter(r => r.lot.week?.byDate).map(r => [r.lot.week.week, date(r.lot.week.from).slice(0, 6)])), weeks = [...count.keys()].filter(k => k !== '').sort((a, b) => a - b), lo = weeks[0], span = Math.max(1, weeks.at(-1) - lo);
+    entries = weeks.map(w => ({key: w, label: named.get(w) || 'Semana ' + w, short: named.get(w) || String(w), color: ramp((w - lo) / span)}));
     if (count.has('')) entries.push({key: '', label: 'Sin semana', short: '—', color: NONE});
   }
   const colors = new Map(entries.map(e => [e.key, e.color]));

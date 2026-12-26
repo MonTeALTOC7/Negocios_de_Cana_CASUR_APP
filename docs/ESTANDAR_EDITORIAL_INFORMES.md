@@ -20,6 +20,8 @@ impreso debe tener utilidad para decidir; lo demás se omite.
   «Consulta: DD-MMM-AAAA · hora». Todo informe con estimados lleva debajo, y en el
   encabezado de cada página siguiente, una sola línea con la estimación que usa: «Estimación Z26/27: octubre · 12-Oct-2026»
   (pedido del propietario del 25-Dic-2026: que no se comparta octubre creyendo que es diciembre). Los históricos no la llevan.
+  Si el informe incluye diciembre, la línea termina en «· diciembre aparte» y sus cifras van en su propia tabla, columna o ficha, nunca mezcladas
+  con octubre, el plan oficial o el histórico.
 - **Pie:** solo «Negocios de Caña · CASUR» y «Página X de Y».
 - **Fechas:** DD-MMM-AAAA (p. ej. 12-Oct-2026).
 - **Nombres de archivo:** `Cronologico_{Finca}_{DD-MMM-AAAA}`, `Cronologico_{Finca}_Suerte_{NN}_{DD-MMM-AAAA}`,

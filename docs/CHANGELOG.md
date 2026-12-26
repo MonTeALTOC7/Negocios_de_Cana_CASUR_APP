@@ -2,6 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 (candidata, sin publicar)
+
+- **Cosecha 2.1.0 (MINOR): el plan sale del Maestro.** Ver `docs/COSECHA_2_1.md`.
+  - Lee de Cronológico área, TCH, toneladas, fecha y tipo de corte de cada lote. No pide cargar el plan ni diciembre; solo la báscula SIAGRI.
+  - Las semanas se nombran por su lunes. Pantallas y reportes dicen de qué fecha es la referencia oficial.
+- **Maestro V1.11.0 (MINOR):** diciembre en los informes de finca, suerte, múltiple y zona, aparte de octubre, del plan oficial y del histórico.
+- **Herramienta** `tools/plan-z2627/incorporar-cosecha.mjs`: agrega el plan oficial y diciembre a una generación nueva del Maestro. Sin usar todavía.
+- Datos publicados, Supabase, Worker, R2 y bases locales sin cambios. Visitas sigue en 1.22.1.
+
 ## App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 (publicada: PR #103, `main` `367e13f`)
 
 - **Cosecha 2.0.0 (MAJOR): dentro del Maestro de Suertes.** Ver `docs/COSECHA_2_0.md`.

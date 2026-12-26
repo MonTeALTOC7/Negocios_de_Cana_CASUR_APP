@@ -6,6 +6,7 @@ import {createSync} from '../../../core/harvest/sync.js';
 import {SYNC} from '../../../core/harvest/sync-config.js';
 import {valid} from './package.js';
 import * as M from './views-map.js';
+import {officialNote, planDateOf} from '../../../core/harvest/maestro-source.js';
 import * as PR from './program-report.js';
 import {preview} from './preview.js';
 import {$, $$, ICON, toast, busy, save, setTheme} from './ui.js';
@@ -14,7 +15,7 @@ import * as R from './reports.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 
-export const COSECHA_VERSION = '2.0.0';
+export const COSECHA_VERSION = '2.1.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Suertes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -93,7 +94,7 @@ function report(ctx) {
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, rows = mixed ? all(mixed.lots) : joint ? all([one.id, one.joint.with]) : one ? [one] : b ? b.rows : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active), names = [...new Set(rows.map(r => plainName(r.lot)))].join(', '), lots = rows.map(r => plainLot(r.lot)).sort();
   const title = mixed ? `Bloque ${mixed.name}` : joint ? `${names} · Lotes ${lots.join(' y ')}` : one ? `${names} · Lote ${lots[0]}` : b ? b.saved?.name || `${names} · Lotes ${lots.join(', ')}` : V.scopeTitle();
   const ranged = kind === 'filtro' && !!(f.desde || f.hasta), picked = kind === 'filtro' ? V.filterText() : '', note = mixed ? `Cargas mezcladas: lotes ${lots.join(', ')}` : joint ? `Resultado conjunto de ${lots.join(' y ')}: báscula no los distingue` : picked ? `Selección de ${rows.length} ${rows.length === 1 ? 'lote' : 'lotes'}: ${picked}` : '';
-  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, note, ranged, partial: !!picked, idle: i => !!c.rows.get(i) && !V.active(c.rows.get(i)), cut: c.cut, zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]});
+  const loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : []; return R.model(rows, {title, note, ranged, partial: !!picked, idle: i => !!c.rows.get(i) && !V.active(c.rows.get(i)), cut: c.cut, reference: officialNote(c.program), zafra: S.zafra, whole: kind === 'lote' || kind === 'bloque', at: new Date().toISOString(), tickets: [...rows.flatMap(r => ranged ? V.inRange(r, f) : r.tickets), ...loose]});
 }
 async function imagen(b) {
   const m = report(b.dataset.ctx), cv = await R.advanceImage(m), blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), name = R.fileName(m, 'Avance') + '.png', file = stampFile(blob, name, 'image/png');
@@ -107,7 +108,7 @@ async function programacion(ctx) {
   const sel = ctx === 'seleccion' || (ctx === 'mapa' && S.selected.size > 0), rows = ctx === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : ctx === 'mapa' ? M.mapRows() : V.scopeRows();
   const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : V.scopeTitle(), at = new Date().toISOString();
   const probe = PR.programModel(rows, {title, zafra: S.zafra, at}); if (!probe.lots.length) { toast('No hay lotes programados en lo que estás viendo.'); return; }
-  let shapes = null; const build = async group => { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection: sel}); if (!shapes) try { shapes = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { shapes = []; } return PR.programPages(m, shapes); };
+  let shapes = null; const build = async group => { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection: sel, planDate: planDateOf(S.calc.program)}); if (!shapes) try { shapes = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { shapes = []; } return PR.programPages(m, shapes); };
   await preview({title: 'Programación de cosecha · ' + title, name: `Programacion_${title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}_${date(at.slice(0, 10))}`, build, options: probe.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
 }
 async function excel(b) {

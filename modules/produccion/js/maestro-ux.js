@@ -1282,21 +1282,16 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   let december = false;
   const parts = () => { const m = window.CRONO_DATA?.meta || {}, d = /^\d{4}-(\d{2})-\d{2}/.exec(m.tchEst2627EffectiveDate || ''); return {season: m.estimateSeason || '26/27', month: d ? MONTHS[d[1] - 1] : null, date: d ? window.CASUR_CRONO_PARTICIPATION?.formatDate(d[0]) || d[0] : null}; };
   const text = () => { const p = parts(); return `Estimación Z${p.season}: ${p.month ? `${p.month} · ${p.date}` : 'fecha no registrada'}`; };
-  /** Este equipo ya cargó diciembre en Cosecha, y los informes todavía no lo usan. */
-  const pending = () => december && parts().month !== 'diciembre';
+  /** Para el encabezado de un informe: la estimación publicada y, si el ámbito tiene diciembre, que va aparte. */
+  const report = withDecember => text() + (withDecember && parts().month !== 'diciembre' ? ' · diciembre aparte' : '');
   const uses = kind => ['cronologico', 'cronologico-multiple', 'zona'].includes(kind);
   function strip(at, side) {
     if (!at) return; let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
     if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    const t = text(); if (n.textContent !== t) n.textContent = t; n.toggleAttribute('data-pending', pending());
+    const t = report(december); if (n.textContent !== t) n.textContent = t;
   }
   const paint = () => { strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend'); };
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
   window.addEventListener('load', paint);
-  // Antes de generar: si hay diciembre cargado, la persona confirma que el informe sale con la estimación publicada.
-  document.addEventListener('click', e => {
-    const b = e.target.closest?.('.casur-visual-action'), kind = b?.closest('[data-casur-export-kind]')?.dataset.casurExportKind; if (!b || !uses(kind) || !pending()) return;
-    if (!window.confirm(`Este informe usa la ${text().replace(/^E/, 'e')}. Ya cargaste diciembre en Cosecha, pero todavía no entra en los informes del Maestro.\n\n¿Generarlo así?`)) { e.preventDefault(); e.stopImmediatePropagation(); }
-  }, true);
-  return Object.freeze({text, pending, uses, paint, setDecember: on => { december = !!on; paint(); }});
+  return Object.freeze({text, report, uses, paint, setDecember: on => { december = !!on; paint(); }});
 })();

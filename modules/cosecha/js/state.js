@@ -1,22 +1,23 @@
 /* Datos en memoria: lo guardado en este equipo + el Maestro publicado (solo lectura). */
 import * as db from '../../../core/harvest/db.js';
 import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
+import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil} from '../../../core/harvest/format.js';
 import {SEASONAL, supersedes} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', layer: 'semana', sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', layer: 'semana', sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 export async function start() {
   S.device = await db.getMeta('device');
   if (!S.device) { S.device = `${matchMedia('(pointer: coarse)').matches ? 'Teléfono' : 'Computadora'} ${uid().slice(0, 4).toUpperCase()}`; await db.setMeta('device', S.device); }
-  try { const m = await loadMaestroCentral({withGis: false}); S.maestro = m.reader.list(); S.aforo = {date: m.reader.view.aforoDate, season: m.reader.view.estimateSeason}; }
+  try { const m = await loadMaestroCentral({withGis: false}); S.maestro = m.reader.list(); S.base = maestroSources(m.reader.view); S.aforo = {date: m.reader.view.aforoDate, season: m.reader.view.estimateSeason}; }
   catch { S.maestroError = 'No se pudo leer el Maestro en este equipo. Abrí la app una vez con conexión para tenerlo disponible.'; }
   S.zafra = await db.getMeta('zafra') || S.aforo.season || zafraOf(civil());
   S.scope = await db.getMeta('ambito') || S.scope;
   await reload();
 }
 export async function reload() { S.data = await db.read(); recompute(); }
-export const calculate = data => compute({...data, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
+export const calculate = data => compute({...data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
 export function recompute() { S.calc = calculate(S.data); }
 /** Hora de carga. Si el otro equipo tiene el reloj adelantado, lo que se carga ahora igual queda después de lo que ya estaba. */
 export const stamp = () => new Date(Math.max(Date.now(), ...[...S.data.sources, ...S.data.loads].map(r => (Date.parse(r.loadedAt) || 0) + 1))).toISOString();

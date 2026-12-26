@@ -3,7 +3,7 @@
    Motor puro, sin pantalla ni almacenamiento: lo comparten el Maestro y el módulo Cosecha.
    Ninguna fuente se sobrescribe: los archivos se guardan tal como llegaron y las decisiones van aparte. */
 import {canonicalFarm, canonicalLot, identityKey} from '../shared-data/maestro-central.js';
-import {addDays, date} from './format.js';
+import {addDays, date, toDays, daysBetween} from './format.js';
 
 export const MONTH_LABEL = {oct: 'octubre', nov: 'noviembre', dic: 'diciembre'};
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -56,10 +56,10 @@ export const decided = (map, type, target) => { const d = map.get(type + '|' + t
 /** Una carga o archivo deshecho se conserva, pero no se usa. */
 export const isUndone = (map, id) => !!decided(map, 'deshacer', id);
 
-/** Archivo vigente de cada parte: el último cargado que no se haya deshecho. */
+/** Archivo vigente de cada parte: el último cargado que no se haya deshecho. Lo que se deduce de Cronológico vale mientras no haya un plan. */
 export function activeParts(sources = [], map = new Map(), zafra = null) {
   const out = {};
-  for (const s of [...sources].sort((a, b) => a.loadedAt < b.loadedAt ? -1 : a.loadedAt > b.loadedAt ? 1 : a.id < b.id ? -1 : 1)) {
+  for (const s of [...sources].sort((a, b) => !a.derived !== !b.derived ? (a.derived ? -1 : 1) : a.loadedAt < b.loadedAt ? -1 : a.loadedAt > b.loadedAt ? 1 : a.id < b.id ? -1 : 1)) {
     if (isUndone(map, s.id) || (zafra && s.zafra !== zafra)) continue;
     for (const [part, rows] of Object.entries(s.parts || {})) out[part] = {rows, source: s};
   }
@@ -93,7 +93,14 @@ export function deduceStart(rows) {
   for (const r of rows || []) if (r.week && r.day) { const s = addDays(r.day, -(r.week - 1) * 7 - 3); starts.set(s, (starts.get(s) || 0) + 1); }
   return starts.size === 1 ? [...starts.keys()][0] : null;
 }
-export const weekText = w => !w ? 'Sin semana programada' : w.week && (w.midpoint || !w.day) ? 'Semana ' + w.week : w.week ? `Semana ${w.week} · ${date(w.day)}` : date(w.day);
+/** Un plan que trae fechas y no números de semana (el de Cronológico): semanas de lunes a domingo, que se nombran por su lunes. El número
+    interno solo ordena; nunca se muestra, para no confundirlo con el de la programación oficial. */
+export const mondayOf = day => addDays(day, -((toDays(day) + 3) % 7 + 7) % 7);
+export const weekByDate = (day, start) => { if (!day || !start) return null; const n = Math.floor(daysBetween(start, day) / 7) + 1, from = addDays(start, (n - 1) * 7); return {week: n, from, to: addDays(from, 6), midpoint: day === addDays(from, 3), day, byDate: true}; };
+/** Nombre de una semana: «Semana 3» o «Semana del 21-Dic». */
+export const weekName = w => !w?.week ? 'Sin semana' : w.byDate ? 'Semana del ' + date(w.from).slice(0, 6) : 'Semana ' + w.week;
+export const weekShort = w => !w?.week ? '—' : w.byDate ? date(w.from).slice(0, 6) : String(w.week);
+export const weekText = w => w?.byDate ? (w.midpoint ? weekName(w) : date(w.day)) : !w ? 'Sin semana programada' : w.week && (w.midpoint || !w.day) ? 'Semana ' + w.week : w.week ? `Semana ${w.week} · ${date(w.day)}` : date(w.day);
 export const weekRange = w => w?.from ? `${date(w.from)} al ${date(w.to)}` : '';
 
 /* ---------- Tramos ---------- */
@@ -107,8 +114,8 @@ const nameTramos = l => { const seen = new Map(); for (const t of l.tramos) { co
  * @param sources archivos cargados en este equipo; @param decisions decisiones;
  * @param maestro registros del Maestro Central ({key, identity, farm, attributes, estimate}); @param aforo {date, season}
  */
-export function buildProgram({sources = [], decisions = [], maestro = [], aforo = {}, zafra = null} = {}) {
-  const parts = activeParts(sources, currentDecisions(decisions), zafra), lots = new Map(), byCode = new Map();
+export function buildProgram({sources = [], base = [], decisions = [], maestro = [], aforo = {}, zafra = null} = {}) {
+  const parts = activeParts([...base, ...sources], currentDecisions(decisions), zafra), lots = new Map(), byCode = new Map();
   const index = (code, id) => { const c = cleanCode(code); if (c && !byCode.has(c)) byCode.set(c, id); };
   const lotOf = (id, seed) => {
     if (!lots.has(id)) lots.set(id, {id, farm: null, lot: null, code: null, name: null, zone: null, variety: null, irrigation: null, inMaestro: false, maestroArea: null,
@@ -127,17 +134,19 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
     l.dic = l.estimates.dic || null; l.oct = l.estimates.oct || null; l.front = r.front || null; l.cutType = r.cutType || null; l.condition = r.condition || null; l.fileWeek = {week: r.week, day: r.day};
   }
   const idOf = code => { const c = cleanCode(code); if (!byCode.has(c)) byCode.set(c, '?|' + c); return byCode.get(c); };
-  const start = parts.logistica?.source.start || deduceStart(parts.plan?.rows) || null;
+  // Sin números de semana en el plan, las semanas salen de sus fechas; las de los demás archivos se llevan a la misma escala.
+  const byDate = !!parts.plan?.source.derived, days = byDate ? Object.entries(parts).filter(([k]) => k !== 'montelimar').flatMap(([, p]) => p.rows.map(r => r.day)).filter(Boolean).sort() : [];
+  const start = byDate ? (days.length ? mondayOf(days[0]) : null) : parts.logistica?.source.start || parts.plan?.source.start || deduceStart(parts.plan?.rows) || null, weekOf = (week, day) => byDate ? weekByDate(day, start) : weekInfo(week, day, start);
   for (const r of parts.plan?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
     if (l.plan) { l.plan.repeated = (l.plan.repeated || 1) + 1; l.plan.area += r.area || 0; l.plan.tons += r.tons || 0; if (l.plan.area > 0) l.plan.tch = l.plan.tons / l.plan.area; continue; }
-    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekInfo(r.week, r.day, start), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age};
+    l.plan = {category: r.category || 'CASUR', area: isNum(r.area) ? r.area : null, tch: isNum(r.tch) ? r.tch : null, tons: isNum(r.tons) ? r.tons : null, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, cutType: r.cutType, condition: r.condition, age: r.age};
     l.week = l.plan.week; l.front = r.front || l.front; l.cutType = r.cutType || l.cutType; l.condition = r.condition || l.condition;
   }
   for (const r of parts.logistica?.rows || []) {
     const id = idOf(r.code), l = lotOf(id, {code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
-    l.tramos.push({area: r.area, tch: r.tch, tons: r.tons, week: weekInfo(r.week, r.day, start), front: r.front, sequence: r.sequence, classification: r.classification});
-    if (!l.week) { l.week = weekInfo(r.week, r.day, start); l.front ||= r.front; }
+    l.tramos.push({area: r.area, tch: r.tch, tons: r.tons, week: weekOf(r.week, r.day), front: r.front, sequence: r.sequence, classification: r.classification});
+    if (!l.week) { l.week = weekOf(r.week, r.day); l.front ||= r.front; }
   }
   for (const r of parts.montelimar?.rows || []) {
     const l = lotOf(idOf(r.code), {code: cleanCode(r.code), name: r.name, zone: r.zone});
@@ -162,8 +171,8 @@ export function buildProgram({sources = [], decisions = [], maestro = [], aforo 
   const farms = new Map(); for (const l of lots.values()) if (l.farm && l.name) { const k = norm(l.name); if (!farms.has(k)) farms.set(k, new Set()); farms.get(k).add(l.farm); }
   for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
-  for (const l of lots.values()) finishLot(l, map, parts, aforo);
-  return {zafra, lots, byCode, parts, start, decisions: map, totals: totals([...lots.values()]), idOf, canon};
+  for (const l of lots.values()) finishLot(l, map, parts, aforo, byDate ? weekOf : null);
+  return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()]), idOf, canon};
 }
 
 /** División de un lote: «09» + «09A» en diciembre suman el área que octubre tenía en «09» solo. No se inventa: la suma debe cerrar. */
@@ -176,7 +185,7 @@ export function detectSplits(lots) {
   }
 }
 
-function finishLot(l, map, parts, aforo) {
+function finishLot(l, map, parts, aforo, weekOf) {
   const src = parts.maestro?.source; l.dicState = estimateState(l.dic, l.classification);
   const options = ['dic', 'nov', 'oct'].map(m => ({month: m, e: l.estimates[m], state: estimateState(l.estimates[m], l.classification)}))
     .filter(o => !l.splitFrom || o.month === 'dic' || o.e?.area > 0);   // antes de dividirse, el lote nuevo no existía: su 0 de octubre no es una estimación
@@ -191,7 +200,7 @@ function finishLot(l, map, parts, aforo) {
   // «current» conserva el último dato como antecedente; «estimate» es lo que se puede mostrar como vigente.
   const unfit = !!l.classification && !milling(l.classification);
   l.withheld = !!l.inDecember && !usable(l.dicState) && (unfit || (isNum(l.dic?.area) && l.dic.area <= 0)); l.estimate = l.withheld ? null : l.current;
-  if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
+  if (!l.week && l.splitFrom === null && (l.fileWeek?.week || l.fileWeek?.day)) l.week = weekOf ? weekOf(null, l.fileWeek.day) : weekInfo(l.fileWeek.week, l.fileWeek.day, parts.logistica?.source.start || null);
   l.category = l.plan ? l.plan.category : l.montelimar ? 'Montelimar' : 'Sin programar';
   // La decisión sobre un tramo reemplaza solo el área calculada: el archivo, sus toneladas y el valor inferido se conservan.
   for (const t of l.tramos) { const d = decided(map, 'tramo', t.id); t.areaDecision = d; if (d && t.areaDerived) { t.area = d.value; t.areaDerived = false; } }

@@ -1288,5 +1288,4 @@ body.casur-maestro-premium:not(.print-export) #cronoZoneSection.ux14-on #cronoZo
 .ux14-ranking :is(th,td):nth-child(2) { text-align:left; }
 /* Qué estimación publicada usan las cifras de esta vista y sus informes, con su mes y fecha. */
 .casur-estimate-period { margin:8px 0 10px; padding:8px 12px; border-left:4px solid #3491b7; border-radius:8px; background:#eef5f8; color:#173B46; font-size:13px; font-weight:650; line-height:1.4; }
-.casur-estimate-period[data-pending] { border-left-color:#c28b00; background:#fff8e6; }
 @media print { .casur-estimate-period { display:none!important; } }

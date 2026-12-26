@@ -11,15 +11,40 @@ const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
 export const cleanCode = v => String(v ?? '').trim().toUpperCase().replace(/\s+/g, '');
 export const norm = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-/* ---------- Decisiones: registro que solo crece; vale la más reciente por tipo y destino ---------- */
+/* ---------- Decisiones: registro que solo crece ---------- */
 export const newer = (a, b) => a.at === b.at ? a.id > b.id : a.at > b.at;
 /** Decisiones que valen para una sola zafra: el lote se cosecha de nuevo en la siguiente. */
 export const SEASONAL = new Set(['estado', 'area', 'aptitud', 'division', 'bloque', 'tramo']);
+/** Decisiones en las que dos equipos no pueden pisarse: si deciden distinto sin haberse visto, ninguna vale hasta que una persona elige. */
+export const STRICT = new Set(['estado', 'area', 'aptitud', 'division', 'tramo', 'boleto', 'alias', 'deshacer']);
+const same = (a, b) => JSON.stringify(a.value ?? null) === JSON.stringify(b.value ?? null) && JSON.stringify(a.data ?? null) === JSON.stringify(b.data ?? null);
+const prevOf = d => d.prev === null || d.prev === undefined ? [] : Array.isArray(d.prev) ? d.prev : [d.prev];
+/**
+ * Decisión vigente por tipo y destino. Cada decisión nueva dice a cuál reemplaza («prev»): así se sabe si quien decidió había visto
+ * la otra. Si dos equipos decidieron distinto sin verse, la decisión queda en conflicto. En los tipos de STRICT un conflicto no tiene
+ * efecto (valor nulo: vuelve la sugerencia de báscula, el área sin dato, la aptitud pendiente) hasta que se resuelve; nunca gana la que
+ * llegó última. Las decisiones anteriores a este registro no traen «prev» y entre ellas sigue valiendo la más reciente.
+ */
 export function currentDecisions(decisions = [], zafra = null) {
-  const map = new Map();
-  for (const d of decisions) { if (zafra && d.zafra && d.zafra !== zafra && SEASONAL.has(d.type)) continue; const k = d.type + '|' + d.target, old = map.get(k); if (!old || newer(d, old)) map.set(k, d); }
+  const groups = new Map(), map = new Map();
+  for (const d of decisions) { if (zafra && d.zafra && d.zafra !== zafra && SEASONAL.has(d.type)) continue; const k = d.type + '|' + d.target; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
+  for (const [k, list] of groups) {
+    const last = list.reduce((a, b) => newer(b, a) ? b : a);
+    if (list.length === 1 || !list.some(d => Object.hasOwn(d, 'prev'))) { map.set(k, last); continue; }
+    const byId = new Map(list.map(d => [d.id, d])), legacy = list.filter(d => !Object.hasOwn(d, 'prev')), gone = new Set();
+    const drop = id => { if (gone.has(id)) return; gone.add(id); const d = byId.get(id); if (!d) return; if (Object.hasOwn(d, 'prev')) prevOf(d).forEach(drop); else for (const x of legacy) if (newer(d, x)) drop(x.id); };
+    for (const d of list) if (Object.hasOwn(d, 'prev')) prevOf(d).forEach(drop);
+    for (const d of legacy) for (const x of legacy) if (newer(d, x)) gone.add(x.id);
+    const heads = list.filter(d => !gone.has(d.id)).sort((a, b) => newer(a, b) ? -1 : 1), top = heads[0] || last;
+    if (heads.length < 2 || heads.every(h => same(h, top))) { map.set(k, top); continue; }
+    map.set(k, STRICT.has(top.type) ? {...top, value: null, data: null, conflict: heads} : {...top, conflict: heads});
+  }
   return map;
 }
+/** Decisiones en conflicto, para mostrarlas y resolverlas. */
+export const conflictsOf = map => [...map.values()].filter(d => d.conflict);
+/** A cuál reemplaza una decisión nueva: la vigente de ese tipo y destino, o todas las que estaban en conflicto. */
+export function supersedes(map, type, target) { const d = map.get(type + '|' + target); return !d ? null : d.conflict ? d.conflict.map(x => x.id) : d.id; }
 /** Un lote guardado solo por su código («?|código») pasa a su identidad de hacienda y lote cuando el Maestro o diciembre lo traen. */
 function renamed(d, canon) {
   if (['estado', 'area', 'aptitud', 'division', 'tramo'].includes(d.type)) { const target = canon(d.target); return target === d.target ? d : {...d, target}; }

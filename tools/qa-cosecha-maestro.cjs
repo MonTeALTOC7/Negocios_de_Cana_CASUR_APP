@@ -1,0 +1,202 @@
+// Cosecha integrada en el Maestro, con sincronización entre una computadora y un teléfono.
+// Levanta una copia del sitio con el servicio de sincronización apuntando a un servidor LOCAL (PostgreSQL efímero con la migración
+// propuesta de Cosecha) y recorre, con service worker: menú, navegación, datos que llegan solos, decisiones, conflictos, uso sin
+// conexión, mapa y reportes. Los lotes se eligen del Maestro publicado (para tener polígono); todo valor de plan, diciembre y
+// báscula es inventado. No toca ningún servicio externo.
+// Uso: node tools/qa-cosecha-maestro.cjs SALIDA     (NODE_PATH con playwright; requiere PostgreSQL 16 y npm ci --prefix infra/visitas)
+const {chromium} = require('playwright'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert/strict'), vm = require('vm'), {execFileSync} = require('child_process');
+const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || '/tmp/qa-cosecha-maestro'); fs.mkdirSync(out, {recursive: true});
+const MIME = {html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', geojson: 'application/json', webmanifest: 'application/manifest+json'};
+let onFail = async () => {};
+const results = [], check = async (name, fn) => { try { await fn(); results.push(true); console.log(`PASS · ${name}`); } catch (e) { results.push(false); console.log(`FAIL · ${name} ·`, String(e.message).split('\n').slice(0, 5).join(' ')); await onFail(results.length).catch(() => {}); } };
+const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VISUAL_EXPORT && !document.documentElement.classList.contains('casur-booting') && !!window.CASUR_CANCEL_UPDATE_CONTEXT && !!window.CASUR_COSECHA && window.CASUR_MODULE_BRIDGE?.cosecha === true;
+(async () => {
+  const F = await import(path.join(root, 'tests/cosecha-sinteticos.mjs')), E = await import(path.join(root, 'infra/cosecha/dev/emulador.mjs'));
+  globalThis.window = globalThis; vm.runInThisContext(fs.readFileSync(path.join(root, 'modules/cosecha/vendor/xlsx.bundle.js'), 'utf8')); const X = globalThis.XLSX;
+  const xlsx = (name, sheets) => ({name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: F.toXlsx(sheets, X)});
+  const db = await E.startDatabase({port: 54381}), api = await E.startApi({dbUrl: db.url, port: 54382});
+  // Copia del sitio con el servicio activado: es exactamente el cambio que haría la activación (una línea de configuración).
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'casur-cosecha-sitio-'));
+  for (const n of ['index.html', 'app.js', 'sw.js', 'manifest.webmanifest', 'core', 'modules', 'shared', 'master', 'private']) if (fs.existsSync(path.join(root, n))) fs.cpSync(path.join(root, n), path.join(site, n), {recursive: true});
+  // Las tres fincas de la prueba llevan nombre inventado en toda la copia: las capturas no muestran nombres del Maestro junto a cifras inventadas.
+  const crono = JSON.parse(fs.readFileSync(path.join(root, 'modules/produccion/data/cronologico.json'), 'utf8')), geo = JSON.parse(fs.readFileSync(path.join(root, 'shared/geo/data/manifest.json'), 'utf8')), hasGeo = c => Object.hasOwn(geo.lotIndex, String(c).toUpperCase());
+  const count = new Map(); for (const q of crono.producers) count.set(q.name, (count.get(q.name) || 0) + 1);
+  const farms = crono.producers.filter(q => q.zone === '5-Productores' && count.get(q.name) === 1 && q.name.length >= 12 && !crono.producers.some(o => o !== q && o.name.includes(q.name))).map(q => ({code: String(q.code), real: q.name, lots: q.details.filter(d => d.forecast?.tch > 0 && d.area > 1 && /^\d\d$/.test(d.suerte) && hasGeo(d.codLote)).slice(0, 4).map(d => ({lot: d.suerte, code: String(d.codLote), area: d.area, tch: d.forecast.tch}))})).filter(q => q.lots.length === 4).slice(0, 3);
+  assert.equal(farms.length, 3, 'el Maestro publicado no tiene tres fincas de productores con cuatro lotes con polígono');
+  const NAMES = ['Finca Prueba Uno', 'Finca Prueba Dos', 'Finca Prueba Tres']; farms.forEach((q, i) => { q.name = NAMES[i]; F.FARMS[q.code] = NAMES[i]; });
+  const sha = b => require('crypto').createHash('sha256').update(b).digest('hex'), data = path.join(site, 'modules/produccion/data'), integrity = JSON.parse(fs.readFileSync(path.join(data, 'integrity.json'), 'utf8'));
+  for (const f of [...Object.keys(integrity.files).map(n => path.join(data, n)), path.join(site, 'modules/produccion/index.html')]) { let s = fs.readFileSync(f, 'utf8'); for (const q of farms) s = s.split(q.real).join(q.name); fs.writeFileSync(f, s); }
+  for (const n of Object.keys(integrity.files)) integrity.files[n] = sha(fs.readFileSync(path.join(data, n))); fs.writeFileSync(path.join(data, 'integrity.json'), JSON.stringify(integrity, null, 2) + '\n');
+  fs.mkdirSync(path.join(site, 'tools')); fs.copyFileSync(path.join(root, 'tools/runtime-assets.mjs'), path.join(site, 'tools/runtime-assets.mjs'));
+  fs.writeFileSync(path.join(site, 'core/harvest/sync-config.js'), `export const SYNC = {url: '${api.url}', key: '${api.key}'};\n`);
+  execFileSync('node', ['tools/runtime-assets.mjs', '--write'], {cwd: site, stdio: 'pipe'});
+  const server = http.createServer((q, r) => { let f = path.join(site, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, {'content-type': MIME[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-cache'}); r.end(b); }); });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const base = `http://127.0.0.1:${server.address().port}/`, browser = await chromium.launch(), errors = [];
+  const local = u => u.origin === new URL(base).origin || u.origin === api.url;
+  async function device(name, width, height) {
+    const ctx = await browser.newContext({viewport: {width, height}, deviceScaleFactor: 1, timezoneId: 'America/Managua', hasTouch: width < 700, acceptDownloads: true});
+    await ctx.route(u => !local(u), r => r.abort()); const p = await ctx.newPage(); p.setDefaultTimeout(30000); p.on('pageerror', e => errors.push(`${name}: ${e.message} ${String(e.stack || '').split('\n').slice(1, 3).join(' ').replace(/http:\/\/127\.0\.0\.1:\d+\//g, '')}`)); p.on('dialog', d => d.accept());
+    const frame = async (part, ready) => { for (let i = 0; i < 200; i++) { const f = p.frames().find(f => f.url().includes(part)); if (f) try { if (await f.evaluate(ready)) return f; } catch { /* todavía carga */ } await p.waitForTimeout(250); } throw Error(`${name}: no abrió ${part}`); };
+    const d = {name, width, ctx, p, frame,
+      maestro: () => frame('modules/produccion/', maestroReady), cosecha: () => frame('modules/cosecha/', () => !!document.documentElement.dataset.ready),
+      async start() { await p.goto(base); await p.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {timeout: 90000}); },
+      /** Abre Cosecha por el camino real: Maestro de Suertes → Cosecha. */
+      async open(route = '#/hoy') { if (!p.frames().some(f => f.url().includes('modules/produccion/'))) { await p.goto(base + '#/modulo/produccion'); } const m = await d.maestro(), old = p.frames().find(f => f.url().includes('modules/cosecha/')); if (old) await old.evaluate(() => { delete document.documentElement.dataset.ready; }).catch(() => {}); await m.evaluate(r => { CASUR_CANCEL_UPDATE_CONTEXT(); CASUR_COSECHA.open(r); }, route); const c = await d.cosecha(); await c.waitForFunction(r => location.hash === r && document.documentElement.dataset.ready === r.split(/[/?]/)[1], route); return c; },
+      async sync() { const c = await d.cosecha(); return c.evaluate(() => window.CASUR_COSECHA_SYNC()); },
+      async signIn(who) { const c = await d.open('#/datos'); await c.fill('form[data-form=sesion] [name=email]', E.USERS[who].email); await c.fill('form[data-form=sesion] [name=password]', db.passwords[who]); await c.click('form[data-form=sesion] .co-btn--main'); await c.waitForFunction(() => document.documentElement.dataset.sync === 'ok' && location.hash === '#/hoy'); return c; },
+      shot: file => p.screenshot({path: path.join(out, file)}),
+      wide: async f => { const [a, b] = await f.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(a <= b + 1, `${name}: desborda ${a} > ${b}`); }};
+    return d;
+  }
+  const pc = await device('computadora', 1280, 860), tel = await device('teléfono', 390, 844);
+  onFail = async n => { for (const d of [pc, tel]) await d.shot(`fallo-${n}-${d.width}.png`); };
+  const serverCount = async () => (await db.db.query('select count(*)::int n from cosecha.registros')).rows[0].n;
+
+  // Lotes con polígono, del Maestro publicado: tres fincas de productores con cuatro lotes cada una. Los nombres se reemplazan.
+  const all = farms.flatMap((q, i) => q.lots.map((l, k) => ({...l, farm: q.code, name: q.name, week: 1 + i + k, front: 'F' + (1 + (i + k) % 3), dic: Math.round(l.tch * (0.86 + 0.05 * k)), cut: k % 2 ? 'CORTE MANUAL' : 'CORTE MECANICO'}))), A = all[0], B = all[1];
+  const book = F.operativo([])[0], dicRows = all.map(l => { const r = F.operativo([[Number(l.farm), l.lot, l.code, l.area, l.tch, l.area, l.dic, 'Molienda', l.front, l.week]])[0].rows[3]; r[2] = l.name; r[7] = `${l.name} (CODIGO: ${l.farm})`; r[21] = l.cut; return r; });
+  const plan = F.plan(); plan.length = 1; const tpl = plan[0].rows[4]; plan[0].rows = [...plan[0].rows.slice(0, 4), ...all.map(l => { const r = tpl.slice(); Object.assign(r, {0: l.week, 2: l.front, 3: l.front + '.1', 4: l.code, 5: l.name, 7: 'Productores', 9: l.area, 10: Math.round(l.tch), 11: Math.round(l.area * Math.round(l.tch) * 100) / 100, 12: l.cut === 'CORTE MANUAL' ? 'Manual' : 'Mecánico'}); r[1] = tpl[1] + (l.week - tpl[0]) * 7; return r; })];
+  const tickets = (list, from) => list.flatMap((l, i) => [0, 1].map(k => [from + i * 2 + k, `2026-12-2${2 + i % 3}`, `0${7 + k}:${10 + i}`, l.farm, l.lot, 'JCPRU0' + (1 + k), 24 + i + k * 3.5]));
+  const T1 = tickets(all.slice(0, 4), 7001), T2 = [...T1, ...tickets(all.slice(4, 6), 7101)];
+  const loadFiles = async (c, files, kinds) => { await c.setInputFiles('[data-files]', files); for (const k of kinds) { if (k === 'bascula') { await c.waitForSelector('form[data-form=bascula]'); await c.check('[name=confirmed]'); await c.click('form[data-form=bascula] .co-btn--main'); } else { await c.waitForFunction(x => document.querySelector('form[data-form]') && document.querySelector('#view').innerText.includes(x), k); await c.click('form[data-form] .co-btn--main'); } await c.waitForFunction(() => !document.querySelector('form[data-form=bascula],form[data-form=fuente],form[data-form=programa]') || true); await pc.p.waitForTimeout(300); } await c.waitForSelector('#view .co-hero'); };
+  const received = c => c.evaluate(() => (document.querySelector('#view .co-hero__top strong')?.innerText || '').trim());
+  let c, t;
+
+  await pc.start(); await tel.start();
+  await check('el menú principal ya no tiene tarjeta de Cosecha y el Maestro la ofrece en su navegación', async () => {
+    for (const d of [pc, tel]) {
+      assert.equal(await d.p.locator('[data-offline-module="cosecha"]').count(), 0); assert.equal(await d.p.locator('[data-rail-path="/modulo/cosecha"]').count(), 0);
+      await d.p.locator('[data-offline-module="produccion"]').first().click(); const m = await d.maestro(); assert.equal(await m.locator('[data-maestro-tab="cosecha"]').count(), 1);
+      if (d.width < 700) { await m.click('#maestroMenu'); await d.p.waitForTimeout(400); await d.shot('tel-01-menu-maestro.png'); } else await d.shot('pc-01-maestro.png');
+      await m.locator('[data-maestro-tab="cosecha"]').click(); c = await d.cosecha(); assert.equal(await m.evaluate(() => document.body.dataset.maestroView), 'cosecha'); assert.equal(await c.evaluate(() => document.documentElement.dataset.en), 'maestro'); await d.wide(m); await d.wide(c);
+    }
+  });
+  await check('un equipo nuevo no pide cargar archivos: ofrece iniciar sesión', async () => {
+    c = await tel.cosecha(); const text = await c.innerText('#view'); assert.match(text, /Iniciá sesión para ver la cosecha/); assert.doesNotMatch(text, /Cargar archivos|Empezá cargando|\.xlsx/i); assert.deepEqual(await c.$$eval('#nav a', l => l.map(a => a.textContent.trim())), ['Avance', 'Lotes', 'Programa', 'Mapa', 'Datos']); await tel.shot('tel-02-sin-sesion.png');
+  });
+  await check('la dirección anterior de Cosecha abre el Maestro en la vista Cosecha', async () => {
+    await pc.p.goto(base + '#/inicio'); await pc.p.goto(base + '#/modulo/cosecha'); const m = await pc.maestro(); await pc.cosecha(); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha');
+    assert.equal(await pc.p.evaluate(() => location.hash), '#/modulo/produccion');
+  });
+  await check('una cuenta sin alta o con otra contraseña no entra y no deja sesión', async () => {
+    c = await tel.open('#/datos'); for (const [who, pass, re] of [['sinAlta', db.passwords.sinAlta, /no está autorizada/], ['admin', 'equivocada', /no coinciden/]]) { await c.fill('[name=email]', E.USERS[who].email); await c.fill('[name=password]', pass); await c.click('form[data-form=sesion] .co-btn--main'); await c.waitForFunction(r => new RegExp(r).test(document.querySelector('#toast').innerText), re.source); }
+    assert.equal(await c.locator('form[data-form=sesion]').count(), 1); assert.equal(await serverCount(), 0);
+  });
+  await check('la computadora inicia sesión y carga el plan, diciembre y la báscula una sola vez', async () => {
+    c = await pc.signIn('admin'); assert.match(await c.innerText('#view'), /Todavía no hay información de cosecha/); c = await pc.open('#/cargar');
+    await loadFiles(c, [xlsx('diciembre-inventado.xlsx', [{...book, rows: [...book.rows, ...dicRows]}]), xlsx('plan-inventado.xlsx', plan)], ['diciembre-inventado', 'plan-inventado']);
+    c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada.xlsx', F.bascula(T1))], ['bascula']);
+    await c.waitForFunction(() => document.documentElement.dataset.sync === 'ok'); const r = await pc.sync(); assert.equal(r.ok, true);
+    assert.equal(await serverCount(), 3, 'dos archivos fuente y una carga de báscula'); c = await pc.open('#/hoy'); t = await received(c); assert.match(t, /\d/); await pc.wide(c); await pc.shot('pc-02-avance.png');
+  });
+  await check('el teléfono inicia sesión y recibe todo sin cargar ningún archivo', async () => {
+    c = await tel.signIn('operador'); await c.waitForSelector('#view .co-hero'); assert.equal(await received(c), t, 'mismas toneladas recibidas que en la computadora');
+    const text = await c.innerText('#view'); assert.doesNotMatch(text, /\.xlsx|IndexedDB|Supabase|sha/i); await tel.wide(c); await tel.shot('tel-03-avance.png');
+    c = await tel.open('#/programa'); assert.match(await c.innerText('#view'), /Semana/); await tel.shot('tel-04-programa.png');
+    c = await tel.open('#/cargar'); assert.equal(await c.locator('[data-files]').count(), 0, 'operación no publica archivos'); assert.match(await c.innerText('#view'), /llegan solos a este equipo/);
+  });
+  await check('una báscula nueva cargada en la computadora llega sola al teléfono', async () => {
+    c = await pc.open('#/cargar'); await loadFiles(c, [xlsx('bascula-inventada-2.xlsx', F.bascula(T2))], ['bascula']); await pc.sync(); const now = await received(await pc.open('#/hoy')); assert.notEqual(now, t);
+    const r = await tel.sync(); assert.equal(r.ok, true); assert.ok(r.got >= 1); c = await tel.open('#/hoy'); assert.equal(await received(c), now); t = now;
+    assert.equal((await db.db.query(`select count(*)::int n from cosecha.registros where clase = 'loads'`)).rows[0].n, 2);
+  });
+  const lotId = `${A.farm}|${A.lot}`, lotB = `${B.farm}|${B.lot}`;
+  await check('una decisión tomada en el teléfono aparece en la computadora', async () => {
+    c = await tel.open('#/lote/' + encodeURIComponent(lotId)); await c.click('[data-act=estado][data-value=final]'); await c.waitForFunction(() => document.querySelector('[data-act=estado][data-value=final]')?.getAttribute('aria-pressed') === 'true'); await tel.sync();
+    await pc.sync(); c = await pc.open('#/lote/' + encodeURIComponent(lotId)); assert.equal(await c.getAttribute('[data-act=estado][data-value=final]', 'aria-pressed'), 'true'); assert.match(await c.innerText('#view'), /Finalizado/);
+  });
+  await check('sin conexión el teléfono sigue con lo último y lo decidido sale al volver la señal', async () => {
+    await tel.ctx.setOffline(true); api.state.down = true; await tel.p.goto(base + '#/inicio'); await tel.p.reload(); c = await tel.open('#/hoy'); assert.equal(await received(c), t);
+    c = await tel.open('#/lote/' + encodeURIComponent(lotB)); await c.fill('form[data-form=area] [name=ha]', '3.25'); await c.click('form[data-form=area] .co-btn--main'); await c.waitForFunction(() => /Área guardada/.test(document.querySelector('#toast').innerText));
+    const off = await tel.sync(); assert.equal(off.ok, false); assert.equal(off.kind, 'red'); c = await tel.open('#/datos'); const text = await c.innerText('#sesion'); assert.match(text, /Sin conexión/); assert.match(text, /Por enviar desde este equipo\s*1/); await tel.shot('tel-05-sin-conexion.png');
+    const before = await serverCount(); await tel.ctx.setOffline(false); api.state.down = false; const on = await tel.sync(); assert.equal(on.ok, true); assert.equal(on.sent, 1); assert.equal(await serverCount(), before + 1);
+    await pc.sync(); c = await pc.open('#/lote/' + encodeURIComponent(lotB)); assert.equal(await c.inputValue('form[data-form=area] [name=ha]'), '3.25');
+  });
+  await check('dos áreas distintas decididas a la vez no se pisan: quedan por resolver y una persona elige', async () => {
+    api.state.down = true;   // cada equipo decide sin ver al otro
+    for (const [d, v] of [[pc, '4.10'], [tel, '2.80']]) { c = await d.open('#/lote/' + encodeURIComponent(lotB)); await c.fill('form[data-form=area] [name=ha]', v); await c.click('form[data-form=area] .co-btn--main'); await c.waitForFunction(() => /Área guardada/.test(document.querySelector('#toast').innerText)); }
+    api.state.down = false; await pc.sync(); await tel.sync(); await pc.sync();
+    for (const d of [pc, tel]) { c = await d.open('#/lote/' + encodeURIComponent(lotB)); assert.match(await c.innerText('#view'), /Dos equipos decidieron distinto/); assert.equal(await c.inputValue('form[data-form=area] [name=ha]'), '', `${d.name}: ninguna de las dos áreas se aplica`); }
+    c = await tel.open('#/hoy'); assert.match(await c.innerText('#view'), /Decisiones distintas entre equipos/);
+    c = await pc.open('#/revisar'); const text = await c.innerText('#view'); assert.match(text, /4\.10 ha/); assert.match(text, /2\.80 ha/); await pc.shot('pc-03-decisiones-distintas.png');
+    await c.locator('[data-conflict] .co-item', {hasText: '2.80 ha'}).locator('[data-act=resolver]').click(); await c.waitForFunction(() => !document.querySelector('[data-conflict]')); await pc.sync(); await tel.sync();
+    for (const d of [pc, tel]) { c = await d.open('#/lote/' + encodeURIComponent(lotB)); assert.equal(await c.inputValue('form[data-form=area] [name=ha]'), '2.8'); assert.doesNotMatch(await c.innerText('#view'), /decidieron distinto/); }
+    assert.equal((await db.db.query(`select count(*)::int n from cosecha.registros where clase = 'decisions' and contenido like '%"type":"area"%'`)).rows[0].n, 4, 'las cuatro decisiones de área se conservan');
+  });
+  await check('el mapa colorea los lotes por semana, estado, frente, corte y avance, y abre el lote tocado', async () => {
+    for (const d of [pc, tel]) {
+      c = await d.open('#/mapa'); await c.waitForSelector('#coMap[data-state=listo]'); assert.equal(Number(await c.getAttribute('#coMap', 'data-lots')), all.length); assert.equal(await c.locator('#coMap path.leaflet-interactive').count() >= all.length, true);
+      const legends = {}; for (const k of ['semana', 'estado', 'frente', 'corte', 'avance']) { await c.click(`[data-act=capa][data-value=${k}]`); await c.waitForFunction(v => document.querySelector(`[data-act=capa][data-value=${v}]`).getAttribute('aria-pressed') === 'true', k); legends[k] = await c.innerText('#coLegend'); }
+      assert.match(legends.semana, /Semana 1 · /); assert.match(legends.estado, /Finalizado · 1/); assert.match(legends.frente, /F1 · /); assert.match(legends.corte, /Manual · 6/); assert.match(legends.avance, /Sin ingresos · 6/);
+      const fills = async () => new Set(await c.$$eval('#coMap path.leaflet-interactive', l => l.map(n => n.getAttribute('fill')))); assert.ok((await fills()).size >= 2);
+      await c.click('[data-act=capa][data-value=semana]'); assert.ok((await fills()).size >= 5, 'un color por semana');
+      await c.locator('#coMap path.leaflet-interactive').first().click({force: true}); await c.waitForSelector('#coMapLot:not([hidden])'); assert.match(await c.innerText('#coMapLot'), /Finca Prueba (Uno|Dos|Tres) · Lote \d\d/); assert.equal(await c.locator('#coMapLot a.co-btn--main').count(), 1);
+      await d.wide(c); await d.p.waitForTimeout(500); await d.shot(d.width < 700 ? 'tel-06-mapa.png' : 'pc-04-mapa.png');
+    }
+  });
+  await check('el mapa responde a la finca elegida y a los lotes seleccionados', async () => {
+    c = await pc.open('#/mapa'); await c.waitForSelector('#coMap[data-state=listo]'); const farm = await c.$eval('select[data-act-change=ambito]', s => [...s.options].find(o => o.textContent === 'Finca Prueba Dos').value); await c.selectOption('select[data-act-change=ambito]', farm);
+    await c.waitForFunction(() => document.querySelector('#coMap')?.dataset.lots === '4'); c = await pc.open('#/lotes'); const boxes = c.locator('[data-select]'); await boxes.nth(0).check(); await boxes.nth(1).check();
+    await c.click('.co-selbar a[href="#/mapa"]'); await c.waitForFunction(() => document.querySelector('#coMap')?.dataset.lots === '2'); assert.match(await c.innerText('#coMapNote'), /2 lotes elegidos/); await pc.shot('pc-05-mapa-seleccion.png');
+    await c.click('[data-act=soltar-mapa]'); await c.waitForFunction(() => document.querySelector('#coMap')?.dataset.lots === '4'); await c.selectOption('select[data-act-change=ambito]', 'productores'); await c.waitForFunction(() => document.querySelector('#coMap')?.dataset.lots === '12');
+  });
+  await check('sin conexión el mapa abre con los polígonos guardados', async () => {
+    await tel.ctx.setOffline(true); await tel.p.goto(base + '#/inicio'); await tel.p.reload(); c = await tel.open('#/mapa'); await c.waitForSelector('#coMap[data-state=listo]'); assert.equal(Number(await c.getAttribute('#coMap', 'data-lots')), all.length); await tel.ctx.setOffline(false);
+  });
+  const pdfPages = b => (b.toString('latin1').match(/\/Type \/Page\b/g) || []).length, pngSize = b => [b.readUInt32BE(16), b.readUInt32BE(20)];
+  const grab = async (d, click) => { const [dl] = await Promise.all([d.p.waitForEvent('download'), click()]); const file = path.join(out, dl.suggestedFilename()); await dl.saveAs(file); return {name: dl.suggestedFilename(), bytes: fs.readFileSync(file)}; };
+  await check('programación para productores: vista previa, imagen y PDF con el mapa por semana', async () => {
+    c = await pc.open('#/programa'); await c.click('[data-act=programacion][data-ctx=programa]'); await c.waitForSelector('dialog.co-preview[data-state=listo]'); assert.equal(await c.getAttribute('dialog.co-preview', 'data-pages'), '1');
+    assert.deepEqual(await c.$$eval('dialog.co-preview [data-p=orden]', l => l.map(b => b.textContent)), ['Por semana', 'Por finca']);
+    const png = await grab(pc, () => c.click('dialog.co-preview [data-p=png]')); assert.match(png.name, /^Programacion_Productores_\d\d-\w{3}-\d{4}\.png$/); assert.deepEqual(pngSize(png.bytes), [1240, 1754]); fs.renameSync(path.join(out, png.name), path.join(out, 'reporte-programacion-por-semana.png'));
+    const pdf = await grab(pc, () => c.click('dialog.co-preview [data-p=pdf]')); assert.equal(pdf.bytes.subarray(0, 8).toString(), '%PDF-1.4'); assert.equal(pdfPages(pdf.bytes), 1); assert.match(pdf.bytes.subarray(-8).toString(), /%%EOF/); fs.renameSync(path.join(out, pdf.name), path.join(out, 'reporte-programacion-por-semana.pdf'));
+    await c.click('dialog.co-preview [data-p=orden][data-value=finca]'); await c.waitForSelector('dialog.co-preview[data-state=listo]'); await pc.shot('pc-06-vista-previa-programacion.png');
+    const byFarm = await grab(pc, () => c.click('dialog.co-preview [data-p=png]')); fs.renameSync(path.join(out, byFarm.name), path.join(out, 'reporte-programacion-por-finca.png')); assert.notEqual(Buffer.compare(byFarm.bytes, png.bytes), 0);
+    await c.click('dialog.co-preview [data-p=cerrar]'); await c.waitForSelector('dialog.co-preview', {state: 'detached'});
+  });
+  await check('programación de una finca y de una selección de lotes, también en el teléfono', async () => {
+    c = await tel.open('#/programa'); const farm = await c.$eval('select[data-act-change=ambito]', s => [...s.options].find(o => o.textContent === 'Finca Prueba Uno').value); await c.selectOption('select[data-act-change=ambito]', farm); await c.waitForFunction(() => /Finca Prueba Uno/.test(document.querySelector('select[data-act-change=ambito]').selectedOptions[0].textContent));
+    await c.click('[data-act=programacion][data-ctx=programa]'); await c.waitForSelector('dialog.co-preview[data-state=listo]'); assert.equal(await c.locator('dialog.co-preview [data-p=orden]').count(), 0, 'una sola finca: sin opción de orden'); await tel.wide(c); await tel.shot('tel-07-vista-previa-programacion.png');
+    const one = await grab(tel, () => c.click('dialog.co-preview [data-p=png]')); assert.match(one.name, /^Programacion_Finca_Prueba_Uno_/); fs.renameSync(path.join(out, one.name), path.join(out, 'reporte-programacion-finca.png')); await c.click('dialog.co-preview [data-p=cerrar]');
+    c = await tel.open('#/lotes'); await c.locator('[data-select]').nth(0).check(); await c.locator('[data-select]').nth(2).check(); await c.click('.co-selbar [data-act=programacion]'); await c.waitForSelector('dialog.co-preview[data-state=listo]');
+    const sel = await grab(tel, () => c.click('dialog.co-preview [data-p=pdf]')); assert.match(sel.name, /_seleccion_/); assert.equal(pdfPages(sel.bytes), 1); fs.renameSync(path.join(out, sel.name), path.join(out, 'reporte-programacion-seleccion.pdf')); await c.click('dialog.co-preview [data-p=cerrar]'); await c.click('[data-act=soltar]');
+    await c.selectOption('select[data-act-change=ambito]', 'productores');
+  });
+  await check('avance ejecutivo en imagen, PDF y Excel', async () => {
+    c = await pc.open('#/hoy'); const img = await grab(pc, () => c.click('[data-act=imagen][data-ctx=ambito]')); assert.equal(pngSize(img.bytes)[0], 1080); fs.renameSync(path.join(out, img.name), path.join(out, 'reporte-avance.png'));
+    const pdf = await grab(pc, () => c.click('[data-act=pdf][data-ctx=ambito]')); assert.equal(pdf.bytes.subarray(0, 5).toString(), '%PDF-'); assert.equal(pdfPages(pdf.bytes), 1); fs.renameSync(path.join(out, pdf.name), path.join(out, 'reporte-avance.pdf'));
+    const xl = await grab(pc, () => c.click('[data-act=excel][data-ctx=ambito]')); const wb = X.read(xl.bytes); assert.deepEqual(wb.SheetNames.slice(0, 3), ['Resumen', 'Lotes', 'Boletos']); fs.unlinkSync(path.join(out, xl.name));
+  });
+  await check('de la ficha del lote en el Maestro a su cosecha, y de Cosecha a la ficha y al histórico', async () => {
+    for (const d of [pc, tel]) {
+      const m = await d.maestro(); await m.evaluate(([f, l]) => { CASUR_CANCEL_UPDATE_CONTEXT(); CASUR_MAESTRO_UX.activate('cronologico'); selectCronoSuerteSuggestion(f, l); }, [A.farm, A.lot]); const box = m.locator('.casur-cosecha[data-scope=lot]'); await box.waitFor();
+      const text = await box.innerText(); assert.match(text, /Cosecha prevista\s+Semana 1/); assert.match(text, new RegExp(`TCH diciembre\\s+${A.dic}\\.00`)); assert.doesNotMatch(text, /\.xlsx/); if (d.width < 700) await d.shot('tel-08-ficha-lote-maestro.png'); else await d.shot('pc-07-ficha-lote-maestro.png');
+      await box.locator('[data-cosecha]').click(); c = await d.cosecha(); await c.waitForFunction(id => decodeURIComponent(location.hash) === '#/lote/' + id, lotId); assert.equal(await m.evaluate(() => document.body.dataset.maestroView), 'cosecha'); assert.match(await c.innerText('#view h1'), /Finca Prueba Uno · Lote/);
+      assert.deepEqual(await c.$$eval('.co-links [data-act=maestro]', l => l.map(b => b.textContent)), ['Ficha del lote', 'Histórico']); if (d.width >= 700) await d.shot('pc-08-lote-en-cosecha.png'); else await d.shot('tel-09-lote-en-cosecha.png');
+      await c.click('.co-links [data-kind=ficha]'); await m.waitForFunction(() => document.body.dataset.maestroView === 'cronologico'); await m.waitForSelector('.ux13-lot-history svg'); assert.equal(await m.evaluate(() => document.querySelector('#cronoProducerSelect').value), A.farm);
+      await m.evaluate(r => CASUR_COSECHA.open(r), '#/lote/' + encodeURIComponent(lotId)); await m.waitForFunction(() => document.body.dataset.maestroView === 'cosecha'); c = await d.cosecha(); await c.click('.co-links [data-kind=historico]'); await m.waitForFunction(() => document.body.dataset.maestroView !== 'cosecha');
+    }
+  });
+  await check('las demás vistas del Maestro siguen iguales y Cosecha no entra en sus informes', async () => {
+    const m = await pc.maestro(); for (const v of ['overview', 'cronologico', 'historico', 'zonas', 'analisis']) if (await m.locator(`[data-maestro-tab="${v}"]`).count()) { await m.locator(`[data-maestro-tab="${v}"]`).click(); await m.waitForFunction(x => document.body.dataset.maestroView === x, v); assert.equal(await m.evaluate(() => getComputedStyle(document.getElementById('cosechaSection')).display), 'none'); }
+    assert.equal(await m.evaluate(() => document.getElementById('cosechaSection').hasAttribute('data-master-runtime-only') && document.getElementById('cosechaSection').hasAttribute('data-export-exclude')), true);
+  });
+  await check('con algo sin guardar en Cosecha, la app no deja salir ni actualizar sin avisar', async () => {
+    c = await pc.open('#/lote/' + encodeURIComponent(lotId)); await c.fill('form[data-form=area] [name=ha]', '9.99'); const m = await pc.maestro();
+    const r = await m.evaluate(() => CASUR_MODULE_BRIDGE.checkpoint('update')); assert.equal(r.ok, false); assert.equal(r.status, 'form-pending'); await c.fill('form[data-form=area] [name=ha]', ''); await c.evaluate(() => { location.hash = '#/hoy'; });
+  });
+  await check('cerrar sesión conserva los datos del equipo y deja de sincronizar', async () => {
+    c = await tel.open('#/datos'); await c.click('[data-act=salir]'); await c.waitForSelector('form[data-form=sesion]'); c = await tel.open('#/hoy'); assert.equal(await received(c), t); const r = await tel.sync(); assert.equal(r.ok, false); assert.equal(r.kind, 'sesion');
+  });
+  await check('consulta recibe todo y no puede cargar ni publicar', async () => {
+    c = await tel.signIn('consulta'); assert.equal(await received(c), t); c = await tel.open('#/datos'); assert.match(await c.innerText('#sesion'), /Consulta/); assert.equal(await c.locator('a[href="#/cargar"]', {hasText: 'Cargar el plan'}).count(), 0); await tel.shot('tel-10-datos.png');
+    c = await pc.open('#/datos'); assert.match(await c.innerText('#sesion'), /Administración/); assert.match(await c.innerText('#sesion'), /Al día/); await pc.shot('pc-09-datos.png');
+  });
+  await check('tema oscuro en teléfono y computadora', async () => {
+    for (const d of [pc, tel]) { c = await d.open('#/datos'); await c.click('[data-act=tema][data-value=oscuro]'); c = await d.open('#/hoy'); assert.equal(await c.evaluate(() => document.documentElement.dataset.tema), 'oscuro'); await d.wide(c); await d.shot(d.width < 700 ? 'tel-11-oscuro.png' : 'pc-10-oscuro.png'); c = await d.open('#/datos'); await c.click('[data-act=tema][data-value=claro]'); }
+  });
+  await check('ningún error de página y ningún pedido fuera del sitio y del servicio local', async () => { assert.deepEqual(errors, []); });
+
+  await browser.close(); server.close(); await api.stop(); await db.stop(); fs.rmSync(site, {recursive: true, force: true});
+  const ok = results.filter(Boolean).length; console.log(`\n${ok}/${results.length} ${ok === results.length ? 'PASS' : 'FAIL'}`); process.exit(ok === results.length ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

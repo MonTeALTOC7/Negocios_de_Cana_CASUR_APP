@@ -535,6 +535,14 @@ function viewModule(id) {
   // Guardas: privado requiere desbloqueo; desactivado no entra.
   if (m.privacy === 'private' && !gate.isUnlocked()) { router.go('/privado/' + id); return; }
   if (!m.enabled) { router.home(); return; }
+  // Un módulo que vive dentro de otro (Cosecha, dentro del Maestro) no se abre aparte: su ruta lleva a esa vista.
+  if (m.within && registry.byId(m.within)?.enabled) {
+    const context = { targetModuleId: m.within, context: { kind: 'view', view: id } }, path = '/modulo/' + m.within;
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#${path}`);
+    const frame = $('#mFrame');
+    if (frame && currentRenderedRoute === path) { pendingModuleContext = context; void consumePendingModuleContext(frame, m.within); return; }
+    pendingModuleContext = context; renderRoute({ name: 'modulo', param: m.within }); return;
+  }
 
   const host = el(`<div class="module-host view" data-module-id="${id}" data-rendered-route="/modulo/${id}">
       <div class="module-host__bar">

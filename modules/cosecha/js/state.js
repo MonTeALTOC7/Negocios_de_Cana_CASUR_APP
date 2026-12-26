@@ -2,9 +2,9 @@
 import * as db from '../../../core/harvest/db.js';
 import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {zafraOf, civil} from '../../../core/harvest/format.js';
-import {SEASONAL} from '../../../core/harvest/program.js';
+import {SEASONAL, supersedes} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), filters: {}, scope: 'productores', group: '', chart: 'dia', program: 'semana', layer: 'semana', sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 export async function start() {
   S.device = await db.getMeta('device');
@@ -26,9 +26,13 @@ export const decide = async (type, target, value, data = null) => save({decision
 export function decision(type, target, value, data = null) {
   // Si el reloj de un equipo está atrasado, la decisión nueva igual queda después de la que el usuario tenía a la vista.
   const same = S.calc.program.canon, last = S.data.decisions.reduce((n, d) => d.type === type && same(d.target) === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
-  return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device};
+  // «prev»: la decisión que la persona tenía a la vista. Con eso se distingue corregir una decisión de contradecirla sin haberla visto.
+  return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device, prev: supersedes(S.calc.program.decisions, type, target)};
 }
-export async function save(records) { const added = await db.add(records); await reload(); navigator.storage?.persist?.().catch(() => {}); return added; }
+let afterSave = null;
+/** Aviso de que hay algo nuevo en el equipo: la sincronización lo envía sola. */
+export const onSave = f => { afterSave = f; };
+export async function save(records) { const added = await db.add(records); await reload(); afterSave?.(); navigator.storage?.persist?.().catch(() => {}); return added; }
 export const count = () => S.data.sources.length + S.data.loads.length + S.data.decisions.length;
 const ids = d => ['sources', 'loads', 'decisions'].flatMap(k => d[k].map(x => x.id));
 /** Lo que ya está en otro lado: en un respaldo, enviado o recibido del otro equipo. */

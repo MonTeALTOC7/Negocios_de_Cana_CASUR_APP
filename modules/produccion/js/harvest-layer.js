@@ -65,8 +65,9 @@ host?.addEventListener('click', e => {
   const b = e.target.closest('.casur-cosecha [data-lote],.casur-cosecha [data-cosecha]'); if (!b) return;
   const l = program?.lots.get(b.dataset.lote || '');
   if (l?.inMaestro) { window.CASUR_MAESTRO_UX?.activate('cronologico'); window.selectCronoSuerteSuggestion?.(l.farm, l.lot); return; }
-  const id = b.dataset.lote || b.dataset.cosecha; if (id) try { localStorage.setItem('casur-cosecha-abrir', id); } catch { /* abre en Hoy */ }
-  if (window.parent !== window) window.parent.location.hash = '#/modulo/cosecha'; else location.href = '../cosecha/index.html';
+  // Cosecha es una vista del Maestro: se abre acá mismo, en el lote o en la finca que se estaba viendo.
+  const id = b.dataset.lote || b.dataset.cosecha, farm = String(document.getElementById('cronoProducerSelect')?.value || '');
+  window.CASUR_COSECHA?.open(id ? '#/lote/' + encodeURIComponent(id) : farm ? '#/hoy?finca=' + encodeURIComponent(farm) : '#/hoy');
 });
 if (host) {
   new MutationObserver(paint).observe(host, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-geo-scope', 'data-geo-lot-id', 'data-ready']});

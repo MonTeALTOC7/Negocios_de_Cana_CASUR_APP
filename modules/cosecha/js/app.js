@@ -1,16 +1,28 @@
 /* Cosecha · seguimiento de la zafra por lote. Datos privados de este equipo; el Maestro publicado es de solo lectura. */
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
-import {S, start, reload, decide, uid, db} from './state.js';
+import {S, start, reload, decide, uid, db, onSave} from './state.js';
+import {createSync} from '../../../core/harvest/sync.js';
+import {SYNC} from '../../../core/harvest/sync-config.js';
+import {valid} from './package.js';
+import * as M from './views-map.js';
+import * as PR from './program-report.js';
+import {preview} from './preview.js';
 import {$, $$, ICON, toast, busy, save, setTheme} from './ui.js';
 import {date} from '../../../core/harvest/format.js';
 import * as R from './reports.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 
-export const COSECHA_VERSION = '1.0.0';
+export const COSECHA_VERSION = '2.0.0';
 protectModuleActivity(window);
-const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['cargar', 'Cargar'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', fuentes: 'datos'};
+/* Cosecha es una vista del Maestro de Suertes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
+   en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
+const HOST = (() => { try { return new URLSearchParams(location.search).get('en') === 'maestro' && window.parent !== window ? window.parent.CASUR_COSECHA_HOST || null : null; } catch { return null; } })();
+if (HOST) document.documentElement.dataset.en = 'maestro';
+V.setHost(HOST);
+window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', fuentes: 'datos', cargar: 'datos', revisar: 'hoy'};
 let depth = history.state?.n || 0, listY = 0, paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
@@ -20,9 +32,10 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: () => V.home(), lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos()};
+const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), mapa: () => M.mapa(), revisar: () => D.revisar()};
 let turn = 0;
 async function paint(keep = false, top = 0) {
+  if (!S.calc) return;   // todavía abriendo: la primera pantalla se pinta al terminar
   const mine = ++turn, [path, q = ''] = (location.hash.replace(/^#\/?/, '') || 'hoy').split('?'), [name, id] = path.split('/'), route = ROUTES[name] ? name : 'hoy', y = window.scrollY; let html;
   try { html = await ROUTES[route](id ? decodeURIComponent(id) : null, new URLSearchParams(q)); }
   catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Avance</a></div></section>`; }
@@ -36,8 +49,30 @@ async function paint(keep = false, top = 0) {
   for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v] of values) if (typeof v === 'boolean') f.elements[n].checked = v; else f.elements[n].value = v; } }
   $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
   for (const a of $$('#nav a')) if (a.dataset.r === (PARENT[route] || route)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  window.scrollTo(0, keep ? y : top); document.documentElement.dataset.ready = route;
+  window.scrollTo(0, keep ? y : top);
+  if (route === 'mapa') { M.unmount(); await M.mount(); if (mine !== turn) return; } else M.unmount();
+  document.documentElement.dataset.ready = route;
 }
+/* Sincronización: sola al abrir, al volver la conexión, al volver a la app, cada pocos minutos y después de guardar algo. */
+const sync = createSync({config: SYNC, store: db, validate: valid, version: COSECHA_VERSION});
+const mark = () => JSON.stringify([S.sync.signedIn, S.sync.role, S.sync.pending, S.sync.rejected, S.sync.last?.ok, S.sync.last?.error]);
+const quiet = () => !D.hasPending() && !formOpen() && document.body.getAttribute('aria-busy') !== 'true';
+const onStatus = hash => ['', '#/hoy', '#/datos', '#/revisar'].includes(hash);
+async function cycle(manual = false) {
+  if (!sync.configured || !S.calc) return null;   // antes de terminar de abrir no hay nada que repintar
+  const before = mark(), r = await sync.run(); S.sync = await sync.status();
+  if (r.ok && r.got) await reload();
+  if (((r.ok && r.got) || manual || (before !== mark() && onStatus(location.hash))) && (manual || quiet())) await paint(true);
+  document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind;
+  return r;
+}
+let syncWait = 0;
+const soon = (ms = 1500) => { clearTimeout(syncWait); syncWait = setTimeout(() => void cycle().catch(() => {}), ms); };
+onSave(() => soon());
+window.addEventListener('online', () => soon(300));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(300); });
+setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) soon(0); }, 5 * 60 * 1000);
+window.CASUR_COSECHA_SYNC = () => cycle(true);
 $('#nav').innerHTML = NAV.map(([id, label]) => `<a href="#/${id}" data-r="${id}">${ICON[id]}${label}</a>`).join('');
 $('#back').addEventListener('click', () => { const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; if (depth > 0) history.back(); else location.hash = '#/' + (PARENT[r] || 'hoy'); });
 document.addEventListener('click', e => { if (/^#\/lotes/.test(location.hash) && e.target.closest('a')) listY = window.scrollY; });
@@ -65,6 +100,16 @@ async function imagen(b) {
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files: [file]})) try { await navigator.share({files: [file], title: name}); return false; } catch (e) { if (e.name === 'AbortError') return false; }
   save(name, blob); toast('Imagen guardada.'); return false;
 }
+/** Avance en PDF: la misma página de la imagen. */
+async function pdf(b) { busy(true); try { const m = report(b.dataset.ctx); save(R.fileName(m, 'Avance') + '.pdf', await PR.pdfOf([await R.advanceImage(m)], {title: 'Avance de cosecha'})); toast('PDF guardado.'); } finally { busy(false); } return false; }
+/** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
+async function programacion(ctx) {
+  const sel = ctx === 'seleccion' || (ctx === 'mapa' && S.selected.size > 0), rows = ctx === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : ctx === 'mapa' ? M.mapRows() : V.scopeRows();
+  const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : V.scopeTitle(), at = new Date().toISOString();
+  const probe = PR.programModel(rows, {title, zafra: S.zafra, at}); if (!probe.lots.length) { toast('No hay lotes programados en lo que estás viendo.'); return; }
+  let shapes = null; const build = async group => { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection: sel}); if (!shapes) try { shapes = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { shapes = []; } return PR.programPages(m, shapes); };
+  await preview({title: 'Programación de cosecha · ' + title, name: `Programacion_${title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}_${date(at.slice(0, 10))}`, build, options: probe.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
+}
 async function excel(b) {
   busy(true); try { const m = report(b.dataset.ctx), X = await D.loadXlsx(), P = S.calc.program.parts, names = {plan: 'Plan oficial', maestro: 'Estimación de diciembre', logistica: 'Programación logística'}, src = [...Object.entries(names).filter(([k]) => P[k]).map(([k, n]) => [n, P[k].source]), ...S.calc.active.map(l => [`Báscula al ${date(l.cut.date)}`, l])];
     save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.workbook(m, X, {sources: src, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
@@ -82,11 +127,18 @@ const ACTIONS = {
   async externo(b) { await decide('alias', b.dataset.id, '@externo'); toast('Marcado como externo.'); },
   async 'quitar-alias'(b) { await decide('alias', b.dataset.id, null); toast('Conciliación deshecha.'); },
   async 'borrar-bloque'(b) { if (!confirm('¿Quitar este bloque? Los lotes y sus boletos no cambian.')) return false; await decide('bloque', b.dataset.id, null); location.hash = '#/bloque'; },
+  maestro(b) { const {kind, farm, lot} = b.dataset, ok = kind === 'historico' ? HOST?.openHistory(farm, lot) : kind === 'finca' ? HOST?.openFarm(farm) : HOST?.openLot(farm, lot); if (!ok) toast('No está en el Maestro de Suertes.'); return false; },
+  async sincronizar() { const r = await cycle(true); toast(!r ? 'La sincronización no está activa.' : r.ok ? (r.got || r.sent ? `Listo: ${r.got} recibidos y ${r.sent} enviados.` : 'Todo está al día.') : r.message || 'Iniciá sesión para sincronizar.', 6000); return false; },
+  async salir() { if (!confirm('¿Cerrar la sesión en este equipo? Los datos guardados no se borran.')) return false; await sync.signOut(); S.sync = await sync.status(); toast('Sesión cerrada.'); },
+  async resolver(b) { const d = S.calc.program.decisions.get(b.dataset.type + '|' + b.dataset.target), h = d?.conflict?.[Number(b.dataset.pick)]; if (!h) return; await decide(h.type, d.target, h.value, h.data ?? null); toast('Decisión guardada.'); },
+  capa(b) { M.setLayer(b.dataset.value); for (const x of $$('[data-act=capa]')) x.setAttribute('aria-pressed', String(x === b)); return false; },
+  async 'soltar-mapa'() { S.selected.clear(); }, async 'limpiar-mapa'() { S.filters = {}; },
+  async programacion(b) { busy(true); try { await programacion(b.dataset.ctx); } finally { busy(false); } return false; },
   async cancelar() { D.dropPending(); }, async limpiar() { S.filters = {}; S.limit = 60; history.replaceState(history.state, '', '#/lotes'); },
   async ambito(b) { await setScope(b.dataset.value); }, async grupo(b) { S.group = b.dataset.value; S.allGroups = false; }, async grupos() { S.allGroups = true; }, async grafico(b) { S.chart = b.dataset.value; }, async programa(b) { S.program = b.dataset.value; },
   async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
   filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
-  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, imagen, excel,
+  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, imagen, excel, pdf,
   mas(b) { results(Number(b.dataset.limit)); return false; },
   soltar() { S.selected.clear(); $$('[data-select]').forEach(c => { c.checked = false; }); $('[data-selbar]').innerHTML = ''; return false; },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
@@ -107,6 +159,7 @@ document.addEventListener('submit', async e => {
     if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { savedForm = 'area|' + f.dataset.id; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); savedForm = 'area|' + f.dataset.id; toast('Área guardada.'); return void await paint(true); }
     if (kind === 'tramo') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área del tramo en hectáreas.'); return; } await tramo(f.dataset.id, ha, 'corregida', v.why.trim()); savedForm = 'tramo|' + f.dataset.id; toast('Área del tramo guardada.'); return void await paint(true); }
     if (kind === 'bloque') { if (!v.name.trim()) { toast('Escribí un nombre para el bloque.'); f.elements.name.focus(); return; } const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); savedForm = 'bloque|' + f.dataset.id; dirty = false; S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
+    if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; if (r.ok && r.got) await reload(); toast(r.ok ? 'Sesión iniciada. Este equipo queda al día solo.' : r.message || 'Sesión iniciada.', 6000); } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
   } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + (err.message || ''), 9000); } finally { busy(false); }
@@ -131,5 +184,6 @@ try {
   if (!Number.isInteger(history.state?.n)) history.replaceState({n: 0}, '');
   await start();
   const open = localStorage.getItem('casur-cosecha-abrir'); if (open) { localStorage.removeItem('casur-cosecha-abrir'); history.replaceState(history.state, '', '#/lote/' + encodeURIComponent(open)); }
-  await paint(); prime();
+  S.sync = await sync.status();
+  await paint(); prime(); void cycle().catch(() => {});
 } catch (e) { console.error('[Cosecha]', e); view.innerHTML = '<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir Cosecha</h2><p>El navegador no permitió leer los datos guardados. No se borró nada. Cerrá otras ventanas de la app y volvé a intentar.</p><div><button class="co-btn" onclick="location.reload()">Reintentar</button></div></section>'; }

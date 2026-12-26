@@ -1,6 +1,6 @@
 /* Cargar archivos (con revisión previa), conciliar códigos, respaldo y transferencia entre equipos. */
 import {esc, num, signed, date, dateTime, moment, plural, civil} from '../../../core/harvest/format.js';
-import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm, sumReference} from '../../../core/harvest/program.js';
+import {resolveLot, isUndone, buildProgram, activeParts, currentDecisions, norm, sumReference, conflictsOf} from '../../../core/harvest/program.js';
 import {workbookSheets} from '../../../core/imports/workbook-reader.js';
 import {recognize} from './excel.js';
 import {reviewFile, contrastPivot, makeLoad, foldTickets, changes, holds, FIELDS} from './tickets.js';
@@ -71,8 +71,10 @@ export function next() { pending.list.shift(); if (!pending.list.length) { pendi
 
 /* ---------- Cargar ---------- */
 const picker = (label = 'Elegir archivos', note = 'Excel del plan, de diciembre o de báscula, o un paquete del otro equipo. La app reconoce cada archivo.') => `<div class="co-drop" data-drop><label><input type="file" multiple accept=".xlsx,.xls,.xlsm,.txt,.json" data-files data-casur-query><span class="co-btn co-btn--main">${label}</span></label><p class="co-small co-muted">${note}</p></div>`;
+const publishes = () => !S.sync.configured || !S.sync.signedIn || S.sync.role === 'administrador';
 export function cargar() {
   if (pending) return review();
+  if (!publishes()) return `<section class="co-card"><h1>Archivos de cosecha</h1><p>El plan, la estimación y la báscula los actualiza la administración y llegan solos a este equipo.</p><div class="co-row"><button class="co-btn co-btn--main" data-act="sincronizar">Actualizar ahora</button></div></section>`;
   const map = S.calc.program.decisions, parts = activeParts(S.data.sources, map, S.zafra), used = new Set(Object.values(parts).map(p => p.source.id)), hist = [...S.data.sources.map(s => ({...s, k: 's'})), ...S.data.loads.map(l => ({...l, k: 'l'}))].sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1), lastLoad = S.data.loads.filter(l => !isUndone(map, l.id)).sort((a, b) => a.loadedAt < b.loadedAt ? 1 : -1)[0];
   return `<section class="co-card"><h1>Cargar archivos</h1>${picker()}<p class="co-small co-muted">Vas a ver qué cambia antes de guardar.</p></section>
   <section class="co-card"><h2>Archivos en uso</h2>${facts([...Object.entries(PART).map(([k, label]) => [label, parts[k] ? `${esc(parts[k].source.fileName)}<br><span class="co-small co-muted">${plural(parts[k].rows.length, 'fila')} · cargado el ${moment(parts[k].source.loadedAt)}</span>` : '<span class="co-muted">Sin cargar</span>']), ['Báscula', S.calc.cut ? `Al ${date(S.calc.cut.date)}<br><span class="co-small co-muted">${plural(S.calc.tickets.size, 'boleto')}</span>` : '<span class="co-muted">Sin cargar</span>']])}</section>
@@ -144,15 +146,34 @@ export function conciliar() {
 }
 
 /* ---------- Datos: respaldo y paso entre equipos ---------- */
+/* ---------- Sincronización: sesión, estado y decisiones distintas entre equipos ---------- */
+const ROLE = {administrador: 'Administración', operador: 'Operación', consulta: 'Consulta'};
+function syncCard() {
+  const y = S.sync; if (!y.configured) return '';
+  if (!y.signedIn) return `<section class="co-card" id="sesion"><h1>Sincronización automática</h1><p class="co-muted">Con tu cuenta, este equipo recibe solo la programación, la estimación y la báscula, y comparte tus decisiones con los demás.</p>
+  <form data-form="sesion" class="co-list"><label class="co-field">Correo<input name="email" type="email" autocomplete="username" required data-casur-query></label><label class="co-field">Contraseña<input name="password" type="password" autocomplete="current-password" required data-casur-query></label><div class="co-row"><button class="co-btn co-btn--main">Iniciar sesión</button></div></form></section>`;
+  const l = y.last, state = y.busy ? 'Sincronizando…' : l?.ok ? 'Al día' : l?.message || 'Pendiente';
+  return `<section class="co-card${l && !l.ok && l.error !== 'red' ? ' co-card--warn' : ''}" id="sesion"><div class="co-row co-row--between"><h1>Sincronización automática</h1><span class="co-tag" data-sync="${l?.ok ? 'ok' : l?.error || 'pendiente'}">${esc(state)}</span></div>
+  ${facts([['Cuenta', `${esc(y.name || '—')} · ${ROLE[y.role] || '—'}`], ['Última sincronización', l?.at ? moment(l.at) : 'Todavía no'], ['Por enviar desde este equipo', num(y.pending, 0)], y.rejected ? ['No aceptados por el servicio', num(y.rejected, 0)] : null])}
+  <div class="co-row"><button class="co-btn co-btn--main" data-act="sincronizar">Sincronizar ahora</button><button class="co-btn" data-act="salir">Cerrar sesión</button></div>
+  <p class="co-small co-muted">Sin conexión se trabaja con lo último recibido; lo tuyo sale solo al volver la señal. Cerrar sesión no borra nada de este equipo.</p></section>`;
+}
+const head = h => `${esc(decisionText(h))}<br><span class="co-small co-muted">${esc(h.device || 'Otro equipo')} · ${moment(h.at)}</span>`;
+export function revisar() {
+  const P = S.calc.program, list = conflictsOf(P.decisions);
+  return `<section class="co-card"><h1>Decisiones distintas entre equipos</h1><p class="co-muted">${list.length ? 'Dos equipos decidieron distinto sobre lo mismo sin haber visto la decisión del otro. Hasta que elijas, ninguna de las dos se aplica.' : 'No hay decisiones por resolver.'}</p></section>
+  ${list.map(d => { const id = P.canon(d.target).split('#')[0], l = P.lots.get(id); return `<section class="co-card" data-conflict="${esc(d.type)}|${esc(d.target)}"><h2>${l ? lotName(l) : esc(d.target.replace('|', '-'))}</h2><div class="co-list">${d.conflict.map((h, i) => `<article class="co-item"><p>${head(h)}</p><div><button class="co-btn${i ? '' : ' co-btn--main'}" data-act="resolver" data-type="${esc(d.type)}" data-target="${esc(d.target)}" data-pick="${i}">Usar esta</button></div></article>`).join('')}</div>${l ? `<div><a class="co-link" href="#/lote/${encodeURIComponent(id)}">Ver el lote</a></div>` : ''}</section>`; }).join('')}`;
+}
 export async function datos() {
   if (pending) return review();
   const backup = await sharing(), est = await navigator.storage?.estimate?.().catch(() => null), persisted = await navigator.storage?.persisted?.().catch(() => false), share = !!navigator.canShare?.({files: [new File(['x'], 'x.txt', {type: 'text/plain'})]});
-  return `<section class="co-card"><nav class="co-todo" aria-label="Datos"><a href="#/fuentes"><span>Conciliación de fuentes</span>${ICON.ir}</a><a href="#/conciliar"><span>Códigos de báscula</span>${ICON.ir}</a><a href="#/cargar"><span>Archivos e historial de cargas</span>${ICON.ir}</a></nav></section>
+  const auto = S.sync.configured && S.sync.signedIn, manual = auto ? ['<details class="co-det"><summary>Respaldo y paso manual entre equipos</summary>', '</details>'] : ['', ''];
+  return `${syncCard()}<section class="co-card"><nav class="co-todo" aria-label="Datos">${publishes() ? `<a href="#/cargar"><span>Cargar el plan, la estimación o la báscula</span>${ICON.ir}</a>` : ''}<a href="#/fuentes"><span>Conciliación de fuentes</span>${ICON.ir}</a><a href="#/conciliar"><span>Códigos de báscula</span>${ICON.ir}</a>${publishes() ? '' : `<a href="#/cargar"><span>Archivos de cosecha</span>${ICON.ir}</a>`}</nav></section>
   <section class="co-card"><h2>Pantalla</h2>${seg('tema', THEMES, theme(), 'Tema de la pantalla')}</section>
-  <section class="co-card"><h1>Pasar datos al otro equipo</h1><ol style="margin:0;padding-left:20px" class="co-list"><li>${share ? 'Tocá «Enviar al otro equipo» y mandate el archivo por WhatsApp, correo o Drive.' : 'Guardá el archivo y mandátelo por WhatsApp, correo o Drive.'}</li><li>En el otro equipo abrí Cosecha, entrá a «Datos» y elegí el archivo.</li><li>Revisá qué se agrega y tocá «Unir los datos».</li></ol>
+  ${manual[0]}<section class="co-card"><h${auto ? 2 : 1}>Pasar datos al otro equipo</h${auto ? 2 : 1}><ol style="margin:0;padding-left:20px" class="co-list"><li>${share ? 'Tocá «Enviar al otro equipo» y mandate el archivo por WhatsApp, correo o Drive.' : 'Guardá el archivo y mandátelo por WhatsApp, correo o Drive.'}</li><li>En el otro equipo abrí Cosecha, entrá a «Datos» y elegí el archivo.</li><li>Revisá qué se agrega y tocá «Unir los datos».</li></ol>
   <div class="co-row">${share ? '<button class="co-btn co-btn--main" data-act="enviar">Enviar al otro equipo</button>' : ''}<button class="co-btn${share ? '' : ' co-btn--main'}" data-act="respaldar">Guardar respaldo en este equipo</button></div>
   <p class="co-small co-muted">Unir nunca borra ni duplica. El archivo no va cifrado: mandátelo solo a vos.</p></section>
-  <section class="co-card"><h2>Recibir del otro equipo o recuperar un respaldo</h2>${picker('Elegir el paquete', 'El archivo termina en .txt')}</section>
+  <section class="co-card"><h2>Recibir del otro equipo o recuperar un respaldo</h2>${picker('Elegir el paquete', 'El archivo termina en .txt')}</section>${manual[1]}
   <section class="co-card"><h2>Este equipo</h2>${facts([['Nombre', esc(S.device)], ['Último respaldo o envío', backup.at ? moment(backup.at) : 'Nunca'], ['Cambios sin respaldo ni enviar', num(backup.pending, 0)], ['Archivos, cargas y decisiones', `${S.data.sources.length}, ${S.data.loads.length} y ${S.data.decisions.length}`], ['Espacio de la app', est?.usage ? `${num(est.usage / 1048576, 0)} MB` : '—'], ['Protección del navegador', persisted ? 'Activa' : 'El navegador podría borrar datos si falta espacio: guardá respaldos']])}${seasonPicker()}</section>`;
 }
 export async function makePackage() {

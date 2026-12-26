@@ -10,16 +10,13 @@ Actualizado: 26-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1** (PR #101, `main` `d18f04e`, 26-Dic-2026):
-`docs/COSECHA_1_0.md`. En Visitas solo cambian el rótulo del TCH estimado, que ahora lleva su fecha, y el espacio bajo la barra de selección.
+**Publicado: App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 · Visitas 1.22.1** (PR #103, `main` `367e13f`, 26-Dic-2026):
+`docs/COSECHA_2_0.md`. Cosecha es una vista del Maestro, con mapa, programación para productores y sincronización preparada y **sin activar**.
+Visitas no cambió.
 
-Verificado sobre el sitio real, con datos sintéticos: los 406 archivos publicados son idénticos a `main`; la actualización desde 1.15.0 espera permiso,
-conserva los datos del equipo y abre los diez módulos con y sin conexión; Cosecha carga los Excel y genera su imagen y su Excel. Los registros del
-servidor no se consultaron.
-
-**Candidata sin publicar: App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0** (`docs/COSECHA_2_0.md`). Cosecha pasa a ser una vista del
-Maestro, con mapa, programación para productores y sincronización preparada y sin activar. Visitas no cambia. Espera autorización para fusionar;
-la migración de Supabase y la activación de la sincronización se autorizan aparte (§ 6).
+Verificado sobre el sitio real, con datos sintéticos: los 413 archivos publicados son idénticos a `main`; la actualización desde 1.16.0 espera permiso,
+conserva los datos del equipo y abre los módulos con y sin conexión (35 de 35); la dirección anterior de Cosecha abre el Maestro. Los registros del
+servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `ebe5330d` (62 grupos, 1864 comprobaciones).
 
 **Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
 
@@ -41,7 +38,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `d18f04e`: App Maestra 1.16.0 · Maestro V1.9.0 · Cosecha 1.0.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
+| Producción (PWA) | `main` `367e13f`: App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -224,7 +221,6 @@ bash tools/release-gate-local.sh origin/main
 |---|---|---|
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
-| Publicar Cosecha 2.0.0 (App 1.17.0, Maestro V1.10.0) | Candidata lista: `docs/COSECHA_2_0.md`. Falta la autorización de la PR y de su commit | Sí |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
 | Totales de referencia de Cosecha contra los Excel reales | Los archivos no estuvieron disponibles al desarrollar 2.0.0. Comprobarlos al hacer la primera carga | No |
 | Diciembre en los informes impresos del Maestro | No desarrollado, tampoco en 2.0.0. Siguen con octubre y lo dicen en cada página. Alcance en `docs/COSECHA_1_0.md` § 6 | Sí |

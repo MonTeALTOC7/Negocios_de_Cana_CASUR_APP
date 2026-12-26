@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 (candidata, sin publicar)
+## App Maestra 1.17.0 · Maestro V1.10.0 · Cosecha 2.0.0 (publicada: PR #103, `main` `367e13f`)
 
 - **Cosecha 2.0.0 (MAJOR): dentro del Maestro de Suertes.** Ver `docs/COSECHA_2_0.md`.
   - Deja de ser una tarjeta del menú: es una vista del Maestro. La dirección anterior lleva sola al lugar nuevo.

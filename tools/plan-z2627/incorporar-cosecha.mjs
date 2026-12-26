@@ -60,7 +60,9 @@ for (const [f, z] of zafras) if (z !== season) fail(`«${f}» es de la zafra ${z
 if (compareMaestroVersions(opt.version, previous) !== 1) fail(`La versión debe ser posterior a ${previous}.`);
 const inCatalog = new Set(crono.producers.flatMap(p => p.details).map(r => String(r.codLote).toUpperCase()));
 // Lo que el catálogo ya publica (nombre, zona, variedad) no se repite; solo va en los lotes que el Maestro todavía no tiene.
-const slim = rows => rows.map(r => { const o = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)); if (inCatalog.has(r.code)) for (const k of ['name', 'zone', 'variety']) delete o[k]; return o; });
+const slim = rows => rows.map(r => {
+  const o = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)); if (o.variety && o.variety === o.zone) delete o.variety;   // la fila nueva trae la zona en la columna de variedad: no es un dato
+  if (inCatalog.has(r.code)) for (const k of ['name', 'zone', 'variety']) delete o[k]; return o; });
 crono.harvest = {schemaVersion: 1, season, generatedAt: new Date().toISOString().slice(0, 10), planDate: opt['plan-fecha'], decemberDate: opt['diciembre-fecha'], start: seasonStart, parts: Object.fromEntries(Object.entries(parts).map(([k, rows]) => [k, slim(rows)])), sources};
 crono.meta = {...crono.meta, dataVersion: opt.version, previousDataVersion: previous, generated: crono.harvest.generatedAt};
 
@@ -85,6 +87,6 @@ const release = {...read('version.json'), version: opt.version, generated: crono
 const target = opt.write ? dataDir : path.join(opt.salida, 'data'), outFiles = {'version.json': JSON.stringify(release) + '\n', 'version.js': 'window.CASUR_RELEASE=' + JSON.stringify(release) + ';\n', 'cronologico.json': JSON.stringify(crono) + '\n', 'cronologico.js': 'window.CASUR_REMOTE_CRONO=' + JSON.stringify(crono) + ';\n', 'historico.json': JSON.stringify(historico) + '\n', 'historico.js': 'window.CASUR_REMOTE_HISTORICO=' + JSON.stringify(historico) + ';\n'};
 for (const [n, c] of Object.entries(outFiles)) fs.writeFileSync(path.join(target, n), c);
 const integrity = {schemaVersion: 1, dataVersion: opt.version, files: Object.fromEntries(Object.entries(outFiles).map(([n, c]) => [n, sha(c)]))}; fs.writeFileSync(path.join(target, 'integrity.json'), JSON.stringify(integrity, null, 2) + '\n');
-const M = path.join(root, 'tools/release-data-manifest.json'), m = JSON.parse(fs.readFileSync(M, 'utf8')), manifest = {...m, dataVersion: opt.version, previousDataVersion: previous, sources: {...m.sources, cosecha: sources}, files: {...integrity.files, 'integrity.json': sha(fs.readFileSync(path.join(target, 'integrity.json')))}};
+const M = path.join(root, 'tools/release-data-manifest.json'), m = JSON.parse(fs.readFileSync(M, 'utf8')), manifest = {...m, dataVersion: opt.version, previousDataVersion: previous, chain: [...new Set([...(m.chain || [m.previousDataVersion]), previous])], sources: {...m.sources, cosecha: sources}, files: {...integrity.files, 'integrity.json': sha(fs.readFileSync(path.join(target, 'integrity.json')))}};
 fs.writeFileSync(opt.write ? M : path.join(opt.salida, 'release-data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`Generación ${opt.version} ${opt.write ? 'escrita en ' + dataDir : 'validada en ' + target}`);

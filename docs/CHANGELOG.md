@@ -2,16 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 (propuesta, sin publicar)
+## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos 2026.12.26-aforo.1103 (propuesta: PR #107, sin publicar)
 
-- **Cosecha 2.2.0 (MINOR): plan oficial, diciembre y real a la vez.** Ver `docs/COSECHA_2_2.md`.
-  - Comparativo, gráficos y desgloses con las tres referencias; mapa de avance según la referencia elegida.
-  - Informe por páginas en PDF e imagen, y Excel con conciliación lote por lote.
-  - El avance usa toda la caña recibida; la de lotes No apta en diciembre se muestra además por separado. El estimado de octubre se llama «Octubre»,
-    nunca plan oficial.
-  - Fuera de productores, diciembre conserva el plan oficial donde no hubo reajuste. La procedencia de los datos va detrás del botón ⓘ.
-- **Maestro V1.12.0 (MINOR):** el informe de zona suma diciembre con el plan oficial donde no hubo reajuste.
-- Datos publicados, Supabase, Worker, R2 y bases locales sin cambios. Visitas sigue en 1.22.1.
+- **Datos:** el Maestro incorpora el plan oficial de cosecha del 25-Dic-2026 y el reestimado de diciembre de productores, que no es oficial. Lo que ya
+  publicaban Cronológico e Histórico no cambia. Ver `docs/COSECHA_2_2.md`.
+- **Cosecha 2.2.0 (MINOR):** Oficial, Reestimado Dic. y Real a la vez, en comparativo, gráficos, desgloses, mapa y conciliación lote por lote.
+  - Todo reporte sale con el oficial; el reestimado entra solo si se elige.
+  - El avance usa toda la caña recibida. La de lotes No apta se muestra además por separado. Las entregas anteriores al inicio se pueden filtrar.
+- **Maestro V1.12.0 (MINOR):** ficha e informes con el plan oficial como referencia y octubre como antecedente. Casilla para incluir el reestimado.
+- Supabase, Worker, R2 y bases locales sin cambios. Visitas sigue en 1.22.1.
 
 ## App Maestra 1.18.0 · Maestro V1.11.0 · Cosecha 2.1.0 (publicada: PR #105, `main` `a9c8ed4`)
 

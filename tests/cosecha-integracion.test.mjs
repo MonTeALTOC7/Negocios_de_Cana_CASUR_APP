@@ -105,9 +105,10 @@ test('programación para productores: por semana o por finca, con totales que ci
   const f = programModel(rows, {title: 'Productores', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(f.by, 'finca'); assert.deepEqual(f.groups.map(g => [g.label, g.items.map(x => x.lot)]), [['Finca 1', ['02', '01']], ['Finca 2', ['01']]]);
   const one = programModel(rows.slice(0, 2), {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(one.by, 'semana', 'una sola finca siempre va por semana'); assert.equal(one.many, false);
 });
-test('la programación usa diciembre donde es válido, no restaura el área oficial y no inventa toneladas para un lote no apto', () => {
-  const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'});
-  const m = programModel([dic, out], {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);
+test('la programación sale con el plan oficial; con diciembre elegido no restaura el área oficial ni inventa toneladas para un lote no apto', () => {
+  const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'}), o = {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'};
+  const off = programModel([dic, out], o); assert.equal(off.lots.length, 1); assert.equal(off.lots[0].area, 10); assert.equal(off.total.tons, 800);
+  const m = programModel([dic, out], {...o, withDic: true}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);
   assert.match(NOTE, /sujeta a cambios/);
 });
 test('Cosecha ya no es una tarjeta del menú: vive dentro del Maestro y conserva su registro y su dirección', () => {

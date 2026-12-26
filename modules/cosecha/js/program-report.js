@@ -5,22 +5,30 @@ import {num, date, moment, civil, plural} from '../../../core/harvest/format.js'
 import {reference, weekName} from '../../../core/harvest/program.js';
 import {farmOf} from './metrics.js';
 import {paint, inkOn, shade, NONE} from './map-layers.js';
+import {NAME, DIC} from './compare.js';
+import {dayOrMonth} from '../../../core/harvest/format.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', band: '#EEF3F6', bg: '#F6F8FA', land: '#F1F4EE'};
 export const NOTE = 'Programación sujeta a cambios según clima y operación.';
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0);
-const estimate = l => reference.dic(l) || reference.oficial(l) || (l.montelimar ? {area: l.montelimar.area, tch: null, tons: l.montelimar.tons} : l.plan ? {area: l.plan.area, tch: null, tons: null} : null);
+/** Lo que se le dice a un productor es el plan oficial. El reestimado de diciembre, todavía no oficial, solo sale si se pide. */
+const aside = l => l.montelimar ? {area: l.montelimar.area, tch: null, tons: l.montelimar.tons} : l.plan ? {area: l.plan.area, tch: null, tons: null} : null;
+const estimate = (l, withDic) => withDic ? reference.ajuste(l) || (l.withheld ? {area: l.dic?.area ?? null, tch: null, tons: null} : aside(l)) : reference.oficial(l) || aside(l);
 const natural = (a, b) => String(a).localeCompare(String(b), 'es', {numeric: true});
 
 /** Modelo del reporte: lotes programados, agrupados por semana o por finca. */
-export function programModel(rows, {title, zafra, at, group = 'semana', selection = false, planDate = null}) {
-  const list = rows.filter(r => (r.lot.week || r.lot.plan) && r.lot.aptitude !== 'excluida').map(r => { const l = r.lot, e = estimate(l); return {id: r.id, row: r, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, weekLabel: weekName(l.week), byDate: !!l.week?.byDate, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
+export function programModel(rows, {title, zafra, at, group = 'semana', selection = false, planDate = null, withDic = false, dicDate = null}) {
+  // Un lote recién separado sigue la programación del que salió.
+  const dic = withDic, all = new Map(rows.map(r => [r.id, r.lot])), from = l => dic && !l.plan && !l.week && reference.dic(l) && all.get(l.splitFrom) || null;
+  const list = rows.filter(r => (r.lot.plan || r.lot.montelimar || (dic && (r.lot.week ? reference.dic(r.lot) : from(r.lot)))) && r.lot.aptitude !== 'excluida').map(r => { const l = from(r.lot) ? {...r.lot, week: from(r.lot).week, front: r.lot.front || from(r.lot).front, cutType: r.lot.cutType || from(r.lot).cutType} : r.lot, e = estimate(l, dic); return {id: r.id, row: l === r.lot ? r : {...r, lot: l}, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, weekLabel: weekName(l.week), byDate: !!l.week?.byDate, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
+  // Lo que se decidió no cosechar no se le programa a nadie; se dice cuánto es, para que cuadre con el plan.
+  const out = rows.filter(r => r.lot.plan && r.lot.aptitude === 'excluida'), left = {lots: out.length, tons: sum(out, r => estimate(r.lot, dic)?.tons)};
   const order = (a, b) => (a.week ?? 999) - (b.week ?? 999) || natural(a.farm, b.farm) || natural(a.lot, b.lot);
   const farms = new Set(list.map(x => x.farmKey)), many = farms.size > 1, by = group === 'finca' && many ? 'finca' : 'semana', groups = new Map();
   for (const x of list.slice().sort(by === 'finca' ? (a, b) => natural(a.farm, b.farm) || order(a, b) : order)) { const k = by === 'finca' ? x.farmKey : x.week ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const weeks = [...new Set(list.map(x => x.week).filter(w => w !== null))].sort((a, b) => a - b), span = w => list.find(x => x.week === w && x.from);
-  const total = l => { const area = sum(l, x => x.area), tons = sum(l, x => x.tons); return {lots: l.length, area, tons, tch: area > 0 && l.every(x => x.tons !== null) ? tons / area : null}; };
-  return {title, zafra, at, planDate, by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : items[0].weekLabel, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
+  const total = l => { const area = sum(l, x => x.area), tons = sum(l, x => x.tons); return {lots: l.length, area, tons, tch: area > 0 && l.every(x => x.tons !== null) ? tons / area : dic ? (a => a > 0 ? tons / a : null)(sum(l.filter(x => x.tons !== null), x => x.area)) : null}; };
+  return {title, zafra, at, planDate, left, dicDate, base: dic ? 'dic' : 'oficial', by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : items[0].weekLabel, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
     total: total(list), weeks, first: weeks.length ? span(weeks[0])?.from || null : null, last: weeks.length ? span(weeks.at(-1))?.to || null : null, tone: paint(list.map(x => x.row), 'semana')};
 }
 const image = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
@@ -77,7 +85,7 @@ export async function programPages(m, shapes = []) {
     if (first) {
       if (logo) { box(P, 46, 200, 86, '#fff'); g.drawImage(logo, P + 12, 55, 176, 176 * logo.height / logo.width); } const X = P + (logo ? 226 : 0);
       text('PROGRAMACIÓN DE COSECHA', X, 70, 24, '#BFD9E2', 700); let big = 44; while (big > 28 && (g.font = `700 ${big}px Inter, sans-serif`, g.measureText(m.title).width > 560)) big -= 2; text(m.title, X, 118, big, '#fff', 700, 'left', 560);
-      text(`Zafra 20${m.zafra.replace('/', '-20')}${m.selection ? ' · Selección de lotes' : ''}`, X, 152, 23, '#DCEAEF');
+      text(`Zafra 20${m.zafra.replace('/', '-20')}${m.selection ? ' · Selección de lotes' : ''}${m.base === 'dic' ? ` · ${DIC.plan} no oficial` : ''}`, X, 152, 23, '#DCEAEF');
       text('Negocios de Caña · CASUR', W - P, 70, 23, '#fff', 600, 'right'); text(`Emitida el ${date(civil(m.at))}`, W - P, 118, 25, '#fff', 700, 'right'); text(moment(m.at).slice(-5) + ' h', W - P, 152, 21, '#BFD9E2', 400, 'right');
     } else { text('PROGRAMACIÓN DE COSECHA', P, 42, 20, '#BFD9E2', 700); text(m.title, P, 76, 28, '#fff', 700, 'left', 760); text(`Emitida el ${date(civil(m.at))}`, W - P, 76, 22, '#fff', 600, 'right'); }
     y = band + 28;
@@ -85,7 +93,7 @@ export async function programPages(m, shapes = []) {
   const bottom = H - 96;
   start(true);
   // Resumen
-  const cw = (W - 2 * P - 36) / 4, kp = [['Lotes programados', num(m.total.lots, 0)], ['Área', `${num(m.total.area)} ha`], ['Toneladas estimadas', `${num(m.total.tons)} t`], ['Período', m.first ? `${date(m.first)} al ${date(m.last)}` : '—']];
+  const cw = (W - 2 * P - 36) / 4, kp = [['Lotes programados', num(m.total.lots, 0)], ['Área', `${num(m.total.area)} ha`], [m.base === 'dic' ? `${DIC.short} · no oficial` : `Toneladas · ${NAME.plan}`, `${num(m.total.tons)} t`], ['Período', m.first ? `${date(m.first)} al ${date(m.last)}` : '—']];
   kp.forEach(([k, v], i) => { const x = P + i * (cw + 12); box(x, y, cw, 94, C.bg); text(k, x + 16, y + 34, 20, C.soft, 600); let s = 30; while (s > 18 && (g.font = `700 ${s}px Inter, sans-serif`, g.measureText(v).width > cw - 28)) s -= 1; text(v, x + 16, y + 74, s, C.ink, 700); }); y += 118;
   // Mapa por semana y su leyenda
   if (shapes.length) {
@@ -113,9 +121,9 @@ export async function programPages(m, shapes = []) {
     }
     y += 8;
   }
-  if (y + 60 > bottom) { start(false); }
-  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff');
-  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE + (m.planDate ? ` Plan del ${date(m.planDate)}.` : ''), P, H - 36, 19, C.faint); text(pages.length > 1 ? `CASUR · Página ${i + 1} de ${pages.length}` : 'Negocios de Caña · CASUR', W - P, H - 36, 19, C.soft, 600, 'right'); });
+  if (y + (m.left.lots ? 90 : 60) > bottom) { start(false); }
+  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff'); if (m.left.lots) text(`No incluye ${plural(m.left.lots, 'lote')} marcado${m.left.lots === 1 ? '' : 's'} «No se cosecha»${m.left.tons ? `: ${num(m.left.tons)} t` : ''}.`, P, y + 76, 18, C.faint);
+  pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, H - 70, W - 2 * P, 2); text(NOTE + (m.base === 'dic' ? ` ${DIC.plan}${m.dicDate ? (m.dicDate.length > 7 ? ` del ${dayOrMonth(m.dicDate)}` : '') : ''}, no oficial.` : m.planDate ? ` Plan ${NAME.official ? 'oficial ' : ''}del ${date(m.planDate)}.` : ''), P, H - 36, 19, C.faint); text(pages.length > 1 ? `CASUR · Página ${i + 1} de ${pages.length}` : 'Negocios de Caña · CASUR', W - P, H - 36, 19, C.soft, 600, 'right'); });
   return pages;
 }
 /** Varias páginas en una sola imagen, una debajo de otra. */

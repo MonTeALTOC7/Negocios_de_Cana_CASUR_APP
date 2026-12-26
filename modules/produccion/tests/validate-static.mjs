@@ -13,7 +13,9 @@ const cronologico = JSON.parse(read("data/cronologico.json"));
 const historico = JSON.parse(read("data/historico.json"));
 const version = JSON.parse(read("data/version.json"));
 // Plan de Cosecha Z26/27 (Issue #67): generación 1102 desde AFORO_26-27 con ajustes autorizados.
-const plan = version.version === '2026.11.22-aforo.1102';
+// 1103 conserva cada campo de 1102 y agrega el plan oficial de cosecha y el reestimado de diciembre (bloque harvest).
+const cosecha = version.version === '2026.12.26-aforo.1103';
+const plan = cosecha || version.version === '2026.11.22-aforo.1102';
 const aforo = plan || version.version === '2026.10.25-aforo.1101';
 assert.ok(aforo || version.version === '2026.09.06-siagri.1415', 'Generación oficial conocida');
 const enhancement = read("js/casur-enhancements.js");
@@ -66,14 +68,27 @@ check("estimados 26/27 conservan nulos", () => {
   } else assert.equal(valued.some((row) => row.tchEst2627 === 0), false);
   assert.equal(version.tchEst2627EffectiveDate, aforo ? "2026-10-12" : "2026-07-17");
   if (plan) {
-    assert.equal(version.generated, "2026-11-22", "La fecha de generación del plan no reemplaza la fecha oficial del aforo");
+    assert.equal(version.generated, cosecha ? "2026-12-26" : "2026-11-22", "La fecha de generación del plan no reemplaza la fecha oficial del aforo");
     assert.equal(cronologico.meta.tchEst2627EffectiveDate, "2026-10-12");
-    assert.equal(cronologico.meta.generated, "2026-11-22");
+    assert.equal(cronologico.meta.generated, cosecha ? "2026-12-26" : "2026-11-22");
     records.filter(row => row.sourcePresence === "present").forEach(row => {
       assert.equal(row.source?.sourceDate, "2026-10-12", `${row.codLote}: fecha fuente del aforo`);
       if (row.forecast?.source?.sourceDate) assert.equal(row.forecast.source.sourceDate, "2026-10-12");
     });
   }
+});
+
+check("plan oficial de cosecha y reestimado de diciembre: totales de control y campos autorizados", () => {
+  if (!cosecha) { assert.equal(cronologico.harvest, undefined); return; }
+  const H = cronologico.harvest, sum = (rows, f) => Math.round(rows.reduce((n, r) => n + (f(r) || 0), 0) * 100) / 100, P = H.parts.plan, M = H.parts.maestro, own = P.filter(r => r.category === "CASUR"), swap = P.filter(r => r.category !== "CASUR");
+  const zone = new Map(records.map(r => [String(r.codLote).toUpperCase(), r.zona])), growers = own.filter(r => /productores/i.test(r.zone || zone.get(r.code) || "")), dic = M.filter(r => r.estimates.dic?.tons > 0);
+  assert.deepEqual([H.season, H.planDate, H.decemberDate, H.start], ["26/27", "2026-12-25", "2026-12-21", "2026-12-21"]);
+  assert.deepEqual([P.length, sum(P, r => r.area), sum(P, r => r.tons)], [936, 9002.58, 603499.02]); assert.deepEqual([own.length, sum(own, r => r.tons)], [886, 553809.94]); assert.deepEqual([swap.length, sum(swap, r => r.tons)], [50, 49689.08]);
+  assert.deepEqual([growers.length, sum(growers, r => r.area), sum(growers, r => r.tons)], [204, 1557.49, 92466.58]); assert.deepEqual([M.length, dic.length, sum(dic, r => r.estimates.dic.area), sum(dic, r => r.estimates.dic.tons)], [263, 193, 1450, 75014.63]);
+  assert.equal(new Set(P.map(r => r.code)).size, P.length); assert.equal(new Set(M.map(r => r.code)).size, M.length); const fresh = M.find(r => r.code === "609A"); assert.deepEqual([fresh.farm, fresh.lot, fresh.estimates.dic.area, fresh.estimates.dic.tons], ["6", "09A", 2.29, 114.5]); assert.ok(!P.some(r => r.code === "609A"));
+  // Solo los campos autorizados: ni guías, ni jaulas, ni choferes, ni nombres de archivo. El nombre va solo en lotes que el catálogo no tiene.
+  const allowed = new Set(["code", "category", "area", "tch", "tons", "week", "day", "front", "sequence", "cutType", "condition", "age", "name", "zone", "variety", "farm", "lot", "classification", "estimates"]);
+  for (const r of [...P, ...M]) { for (const k of Object.keys(r)) assert.ok(allowed.has(k), k); if (r.name) assert.ok(!zone.has(r.code), r.code); } assert.deepEqual(Object.keys(H.parts).sort(), ["maestro", "plan"]); assert.doesNotMatch(JSON.stringify(H), /\.xlsx|\.zip/i);
 });
 
 check("toneladas estimadas coherentes con contrato de generación", () => {

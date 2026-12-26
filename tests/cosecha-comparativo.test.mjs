@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, makeLoad} from '../modules/cosecha/js/tickets.js';
 import {compute, versus, blockStatus} from '../modules/cosecha/js/metrics.js';
-import {compare, compareBy, compareUnits, curve, conciliation, against, unfit, nameReference, NAME} from '../modules/cosecha/js/compare.js';
+import {compare, compareBy, compareUnits, curve, conciliation, against, unfit, nameReference, onlyOfficial, onlyDecember, NAME, DIC} from '../modules/cosecha/js/compare.js';
 import {paint, advanceOf, changeOf} from '../modules/cosecha/js/map-layers.js';
 import {resolveLot, reference, scopeOf} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import {dayOrMonth} from '../core/harvest/format.js';
 import {maestroSources} from '../core/harvest/maestro-source.js';
 import {buildProgram} from '../core/harvest/program.js';
+import {programModel} from '../modules/cosecha/js/program-report.js';
+import {model, fileName, workbook} from '../modules/cosecha/js/reports.js';
 import * as F from './cosecha-sinteticos.mjs';
 
 const list = c => maestroReader(buildMaestroView(c)).list(), maestro = list(F.cronologico()), zafra = '26/27', near = (a, b) => assert.ok(Math.abs(a - b) < 0.005, `${a} ≠ ${b}`);
@@ -94,6 +96,38 @@ test('una parte de un bloque mezclado no se atribuye al avance de la selección'
 });
 test('octubre nunca se llama plan oficial', () => {
   const view = buildMaestroView(F.cronologico()), P = buildProgram({base: maestroSources(view), maestro, zafra}); nameReference(P); assert.deepEqual({...NAME}, {plan: 'Octubre', short: 'Oct.', low: 'octubre', official: false});
-  nameReference(state().program); assert.deepEqual({...NAME}, {plan: 'Plan oficial', short: 'Plan', low: 'plan', official: true});
+  nameReference(state().program); assert.deepEqual({...NAME}, {plan: 'Oficial', short: 'Oficial', low: 'oficial', official: true}); assert.deepEqual({...DIC}, {plan: 'Reestimado Dic.', short: 'Reest. Dic.', low: 'reest. dic.', tag: 'No oficial'});
 });
 test('diciembre sin día en el archivo se dice solo con su mes', () => { assert.equal(dayOrMonth('2026-12'), 'Diciembre 2026'); assert.equal(dayOrMonth('2026-12-21'), '21-Dic-2026'); });
+test('los reportes salen con el oficial; el reestimado de diciembre solo si se pide, y dicho en el nombre del archivo', () => {
+  const rows = producers(state()), at = '2026-12-26T12:00:00Z', off = model(rows, {title: 'Productores', zafra, at, withDic: false}), both = model(rows, {title: 'Productores', zafra, at});
+  assert.deepEqual([off.dic.tons, off.cmp.dic.tons, off.cmp.change, off.cmp.unfit.length, off.hasDic], [null, null, null, 0, true]); near(off.official.tons, 5236.9); near(off.cmp.real.tons, both.cmp.real.tons); near(both.dic.tons, 3458.5);
+  assert.doesNotMatch(fileName(off, 'Informe'), /reestimado/); assert.match(fileName(both, 'Informe'), /_con_reestimado_/); assert.equal(onlyOfficial(both.cmp).plan.tons, both.cmp.plan.tons);
+  const sheets = m => { const X = {utils: {book_new: () => ({}), encode_cell: ({r, c}) => r + ':' + c, encode_range: () => 'A1', aoa_to_sheet: a => { a.forEach((r, i) => r.forEach((v, j) => { said.push(v); a[i + ':' + j] = {v}; })); return a; }, book_append_sheet: (_, __, n) => names.push(n)}, write: () => null}, said = [], names = []; workbook(m, X, {program: state().program}); return {names, text: said.join(' | ')}; };
+  const a = sheets(off), b = sheets(both); assert.ok(!a.names.includes('Conciliación') && b.names.includes('Conciliación')); assert.doesNotMatch(a.text, /reest|diciembre|no apta/i); assert.match(b.text, /Reestimado Dic\. \(no oficial\) t/);
+});
+test('la programación para productores usa el plan oficial; el reestimado reemplaza las cifras solo si se elige', () => {
+  const rows = producers(state()), o = {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}, off = programModel(rows, o), dic = programModel(rows, {...o, withDic: true}), find = (m, id) => m.lots.find(x => x.id === id);
+  assert.equal(off.base, 'oficial'); near(off.total.tons, 5236.9); near(find(off, '801|01').tons, 650); near(find(off, '802|02').tons, 252); assert.equal(find(off, '801|09A'), undefined, 'el lote nuevo no está en el plan oficial');
+  assert.equal(dic.base, 'dic'); near(dic.total.tons, 3458.5); near(find(dic, '801|01').tons, 500); assert.equal(find(dic, '802|02').tons, null, 'no apta: sin toneladas'); assert.equal(find(dic, '801|09A').week, 7, 'el lote separado sigue la semana del que salió');
+});
+test('las entregas anteriores al inicio se cuentan siempre y se pueden dejar afuera sin perderlas', () => {
+  const args = {sources: [op, plan], maestro, zafra, decisions: [dec('area', '801|01', 1.27), dec('estado', '801|01', 'final')], loads: state().active}, all = compute(args), late = compute({...args, since: '2026-12-21'}), tons = s => compare(casur(s)).real.tons;
+  assert.deepEqual([all.before.tickets, all.before.tons, all.before.from], [2, 35, '2026-12-20']); assert.deepEqual(late.before, all.before); near(tons(all), 153.15); near(tons(late), 118.15); assert.equal(late.tickets.size, all.tickets.size, 'ningún boleto se borra');
+  const a = all.rows.get('801|01'), b = late.rows.get('801|01'); assert.equal(a.state, b.state, 'el estado se decide con todas'); near(a.tch.value, 50); assert.equal(b.tch, null, 'con entregas afuera no hay TCH real'); assert.match(b.tchWhy, /filtro de fechas/); assert.equal(compare([b]).real.tch, null);
+});
+test('un reporte solo oficial no cuenta ni nombra el lote que existe nada más en el reestimado', () => {
+  const s = state([], {tickets: [...F.TICKETS, [5050, '2026-12-23', '09:00', '801', '09', 'JCPRU05', 300]]}), farm = producers(s).filter(r => r.lot.farm === '801'), fresh = s.rows.get('801|09A'), hide = r => onlyDecember(r); assert.equal(onlyDecember(fresh), true); assert.equal(onlyDecember(s.rows.get('801|09')), false);
+  const off = compareUnits(farm, () => false, hide), both = compareUnits(farm); assert.deepEqual(off.map(u => u.name), ['Lote 01', 'Lote 02', 'Lote 09']); assert.ok(both.some(u => u.name === 'Lotes 09 y 09A')); near(off.find(u => u.name === 'Lote 09').plan.share, 300 / 558);
+  assert.equal(onlyOfficial(compare(farm)).lots, 3); assert.equal(compare(farm).lots, 4);
+  const m = model(farm, {title: 'Finca', zafra, at: '2026-12-26T12:00:00Z', withDic: false}); assert.deepEqual(m.detail.map(x => x.name).sort(), ['Lote 01', 'Lote 02', 'Lote 09']); const sheets = {}; let last; const X = {utils: {book_new: () => ({}), encode_cell: ({r, c}) => r + ':' + c, encode_range: () => 'A1', aoa_to_sheet: a => { last = a.map(r => [...r]); return Object.assign([], Object.fromEntries(a.flatMap((r, i) => r.map((v, j) => [i + ':' + j, {v}])))); }, book_append_sheet: (_, __, n) => { sheets[n] = last; }}, write: () => null};
+  workbook(m, X, {}); assert.deepEqual(sheets.Lotes.slice(1).map(r => r[2]), ['01', '02', '09']); assert.equal(sheets.Productores[1][1], 3); assert.doesNotMatch(JSON.stringify(sheets), /09A|división/);
+});
+test('el filtro de entregas no cambia estados, pendientes ni cierres', () => {
+  const tickets = [...F.TICKETS, [5070, '2026-12-19', '09:00', '803', '77', 'JCPRU07', 9], [5071, '2026-12-20', '10:00', '803', '01', 'JCPRU08', 25]], final = dec('estado', '803|01', 'final'), loads = state([], {tickets}).active, run = since => compute({sources: [op, plan], maestro, zafra, decisions: [final], loads, since}), all = run(null), late = run('2026-12-21');
+  for (const [id, r] of all.rows) assert.equal(late.rows.get(id).state, r.state, id); assert.equal(late.rows.get('803|02A').suggestion.reason, all.rows.get('803|02A').suggestion.reason);
+  const one = s => compare([s.rows.get('803|01')]); near(one(all).plan.pending, 0); near(one(late).plan.pending, 0); assert.equal(one(all).closed.lots, 1); assert.equal(one(late).closed.lots, 0, 'con entregas afuera no se mide un cierre');
+});
+test('la programación dice cuánto dejó afuera por decisión, para que cuadre con el plan', () => {
+  const s = state([dec('aptitud', '802|02', 'excluir')]), m = programModel(producers(s), {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}); assert.deepEqual(m.left, {lots: 1, tons: 252}); near(m.total.tons + m.left.tons, 5236.9);
+});

@@ -108,7 +108,7 @@ const rows = page => page.$$eval(E + ' .ux05-table tbody tr', rs => rs.map(r => 
     await check('Escenario optimista AF/AG separado y cerrado; no altera los KPI oficiales', async () => {
       const box = E + ' details.ux13-optimistic'; assert.equal(await page.locator(box).getAttribute('open'), null);
       const before = await page.$$eval(E + ' .ux09-forecast-overview > .ux09-forecast-stats dd', d => d.map(x => x.textContent));
-      await page.locator(box + ' summary').click(); assert.match(await page.textContent(box), /No sustituye el aforo oficial/);
+      await page.locator(box + ' summary').click(); assert.match(await page.textContent(box), /No sustituye el aforo de octubre/);
       assert.deepEqual(await page.$$eval(E + ' .ux09-forecast-overview > .ux09-forecast-stats dd', d => d.map(x => x.textContent)), before);
       assert.equal(await page.locator(E + ' .ux13-optimistic .ux15-compare-stats').count(), 0, 'la comparación usa solo el oficial');
     });

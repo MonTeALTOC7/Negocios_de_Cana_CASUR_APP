@@ -1,70 +1,86 @@
-# Cosecha 2.2.0 · plan oficial, diciembre y real a la vez
+# Cosecha 2.2.0 · Oficial, Reestimado Dic. y Real
 
-**App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0.** Propuesta, **sin publicar**. Visitas, Riego, Inventario y los demás módulos no cambian.
-No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincronización sigue apagada.
+**App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos `2026.12.26-aforo.1103`.** Propuesta en la PR #107, **sin publicar**.
+Visitas, Riego, Inventario y los demás módulos no cambian. No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincronización
+sigue apagada.
 
 ## 1. La regla
 
-| Referencia | Qué es | De dónde sale |
+| Rótulo | Qué es | De dónde sale |
 |---|---|---|
-| **Plan oficial** | La meta de la zafra | Plan de cosecha incorporado al Maestro |
-| **Diciembre** | Reajuste agronómico | Columnas de diciembre de la hoja Cronologico |
-| **Real** | Toneladas recibidas | Báscula SIAGRI |
-| Octubre | Antecedente | Se conserva en la ficha y en los informes del Maestro |
+| **Oficial** | Plan oficial de cosecha: la meta vigente de la zafra 2026-2027 | Plan del 25-Dic-2026, incorporado al Maestro |
+| **Reestimado Dic.** | Reestimado técnico de productores, **no oficial** | Columnas de diciembre de la hoja Cronologico, 21-Dic-2026 |
+| **Real** | Toneladas recibidas | Báscula SIAGRI, cargada en cada equipo |
+| Octubre | Antecedente | Aforo del 12-Oct-2026, que ya publicaba Cronológico |
 
-- Las dos referencias se miden siempre a la vez. Ninguna sustituye a la otra.
-- La caña real es una sola: se compara con cada referencia y no se suma dos veces.
-- **El avance usa toda la caña recibida**, también la de lotes que diciembre dejó sin producción. Esas entregas se muestran además por separado, por
+- El reestimado nunca sustituye al oficial. En pantalla se ven los dos a la vez, y el reestimado lleva la marca «No oficial».
+- **Todo reporte sale con el Oficial.** El reestimado entra solo si se elige al generarlo, y el nombre del archivo lo dice.
+- **Octubre nunca se llama oficial.** Si el Maestro no trae el plan de cosecha, la columna dice «Octubre».
+- El avance usa toda la caña recibida, también la de lotes que el reestimado dejó sin producción. Esas entregas se muestran además por separado, por
   motivo (No apta, Sin caña). Queda afuera solo la parte de un bloque mezclado o de una división cuando falta el otro lote.
-- **Octubre nunca se llama plan oficial.** Ese nombre se usa solo si el plan de cosecha está incorporado o cargado; si no, la columna dice «Octubre».
-- **Fuera de productores**, la columna Diciembre conserva el plan oficial donde no hubo reajuste. Un productor sin diciembre no lo hereda. Un lote
-  que diciembre dejó sin producción (no apta, sin caña) queda en blanco y no recupera el plan.
-- Si el Maestro todavía no trae diciembre, esa columna no aparece.
+- Las entregas anteriores al inicio de la zafra se cuentan siempre. «Desde el 21-Dic» las deja afuera sin borrarlas: el estado de cada lote se sigue
+  decidiendo con todas, y un lote con entregas afuera no muestra TCH real.
+- Fuera de productores, la columna del reestimado conserva el oficial. Un productor sin reestimado no lo hereda. Un lote que el reestimado dejó sin
+  producción queda en blanco.
 - El TCH real no es definitivo hasta confirmar el área cosechada y finalizar el lote.
-- La variación cuenta los lotes que diciembre resolvió. Los planificados que no trae van aparte, como «Sin reajuste».
-- Lo que no se puede medir por separado va junto en tablas, mapa e informe: cargas mezcladas, y los dos lotes de una división sin distinguir. Si un
-  lote dividido conserva el plan, el lote nuevo no suma aparte: ese renglón ya cubre la tierra de los dos.
+- Lo que no se puede medir por separado va junto: cargas mezcladas, y los dos lotes de una división sin distinguir.
 - Pendiente se cuenta lote por lote. Lo que uno entregó de más no se descuenta de otro.
 
 ## 2. Qué cambia
 
-- **Avance:** anillos de avance, tarjetas de Plan oficial y Diciembre, comparativo (área, TCH, toneladas, avance, pendiente y variación), gráficos
-  Acumulado, Por semana y Por día, y desglose por productor, zona, frente, semana, corte, condición o lote.
-- **Mapa:** capas nuevas de TCH y Variación. Avance y TCH se ven contra la referencia elegida.
-- **Informe:** páginas con indicadores, gráficos, mapa de avance y tabla; vista previa, PDF, imagen y compartir. Reemplaza al PDF anterior.
-  Una selección, un resultado conjunto o un día incompleto se dicen arriba.
-- **Excel:** Resumen, Productores, Semanas, Zonas, Lotes, Boletos, Conciliación y Origen.
-- **Conciliación lote por lote** en Datos, con filtros y Excel: sin cambio, ajustado, área menor, no apta, sin caña, fuera de molienda, dividido, nuevo,
-  conserva plan o sin reajuste.
-- **La procedencia va detrás del botón ⓘ.** Las pantallas y los informes no llevan nombres de archivo ni explicaciones.
-- **Maestro:** el informe de zona suma el renglón de diciembre con el plan oficial donde no hubo reajuste.
+- **Cosecha:** comparativo de área, TCH, toneladas, avance, pendiente y variación; gráficos acumulado, por semana y por día; desglose por productor,
+  zona, frente, semana, corte, condición y lote; ámbito «CASUR sin intercambio»; mapa de avance y TCH contra la referencia elegida, y de variación.
+- **Reportes de Cosecha:** informe por páginas, imagen, Excel y programación, con vista previa y elección de referencia.
+- **Conciliación lote por lote** en Datos, con filtros y Excel. La procedencia de los datos va detrás del botón ⓘ.
+- **Maestro:** la ficha destaca el oficial. Los informes de finca, suerte, múltiple y zona usan TCH, toneladas, fecha y tipo de corte del plan oficial, con
+  octubre como antecedente. La casilla «Incluir Reestimado Dic. en el informe» vale solo para lo que se está viendo: al cambiar de lote, finca o zona
+  vuelve a quedar sin marcar.
+- La programación oficial dice cuánto dejó afuera por lotes marcados «No se cosecha», para que cuadre con el plan.
+- Los textos del Maestro que llamaban «oficial» al aforo de octubre dicen ahora de qué mes es.
+- **Corregido:** si el rótulo de la estimación se pintaba antes de cargar el formato de fechas, quedaba un renglón vacío y un error de página.
 
-Código nuevo: `modules/cosecha/js/compare.js` (cuentas), `charts.js` (gráficos) y `exec-report.js` (informe). La regla está en `reference.ajuste` y
-`keepsPlan`, en `core/harvest/program.js`.
+Código: `modules/cosecha/js/compare.js` (cuentas y rótulos), `charts.js`, `exec-report.js`; `reference.ajuste` y `keepsPlan` en `core/harvest/program.js`;
+`CASUR_ESTIMATE_PERIOD.include` en `modules/produccion/js/maestro-ux.js`.
 
 ## 3. Datos
 
-**Los datos publicados no cambian con esta versión.** La generación vigente del Maestro trae el estimado de octubre y ningún diciembre: hasta
-incorporar los dos archivos, Cosecha muestra ese estimado con el nombre «Octubre» y no muestra la columna Diciembre.
+Se agregó el bloque `harvest` a la generación del Maestro con `tools/plan-z2627/incorporar-cosecha.mjs`, con autorización del propietario. Cada campo que
+Cronológico e Histórico ya publicaban quedó idéntico.
 
-La incorporación usa `tools/plan-z2627/incorporar-cosecha.mjs`, con los totales de control del propietario y la salida fuera del repositorio.
-Si el archivo de diciembre no trae el día, la fecha es solo «Diciembre 2026». Requiere los dos archivos y autorización expresa, porque publica por lote: código, área, TCH, toneladas, semana, fecha, frente, secuencia, corte,
-condición y edad del plan; área, TCH y toneladas de octubre a diciembre; y la clasificación de diciembre. El nombre del productor solo se agrega en
-los lotes que el catálogo no tiene.
+| Control | Lotes | Área (ha) | Toneladas |
+|---|---:|---:|---:|
+| Oficial, CASUR sin intercambio | 886 | 8,451.14 | 553,809.94 |
+| Oficial, caña de intercambio | 50 | 551.44 | 49,689.08 |
+| **Oficial, total** | **936** | **9,002.58** | **603,499.02** |
+| Oficial, productores | 204 | 1,557.49 | 92,466.58 |
+| Reestimado Dic., productores | 193 | 1,450.00 | 75,014.63 |
+
+- De los 204 lotes de productores del plan, 192 tienen reestimado y 12 son No apta. El lote 609A es nuevo: sale de la división del 609 y está solo en el
+  reestimado. Diciembre evaluó 263 lotes.
+- **Se publica** por lote: código, categoría, área, TCH, toneladas, semana, fecha, frente, secuencia, corte, condición y edad; área, TCH y toneladas de
+  octubre y diciembre; y la clasificación. Nombre, zona y variedad van solo en los 51 lotes que el catálogo no tiene.
+- **No se publica:** los Excel, la báscula (guías, jaulas, contratistas, operadores), la programación logística ni la hoja de Montelimar.
+- **Por revisar en el plan oficial:** el lote 277 trae 2.90 ha y 1,809.12 t con 80 TCH; esas toneladas corresponden a unas 22.61 ha. Se conserva como vino.
+  La hoja de logística tiene además un segundo tramo en los lotes 277, 531, 2902 y 99207, por 977.78 t, que el plan oficial no incluye.
+- Las pantallas de Cronológico siguen mostrando sus estimados de octubre y la fecha de la programación anterior, rotulados como antecedente.
 
 ## 4. Pruebas
 
-Datos inventados y servidores locales. Se comprobó también con una generación inventada del tamaño real.
+Las suites usan boletos, planes y estimaciones inventados, y servidores locales. Dos de ellas prueban un Maestro sin plan incorporado (`tools/qa-sin-plan.cjs`),
+que sigue siendo posible al importar otra generación. La conciliación con la báscula real se hizo aparte, fuera del repositorio.
 
 | Suite | Comprobaciones | Qué se agrega |
 |---|---|---|
-| `tests/cosecha-comparativo.test.mjs` (en `unit`, 585; eran 566) | 19 | Las reglas del § 1, desgloses que suman el total, división 09 y 09A, curva, conciliación y mapa |
-| `qa-cosecha` | 66 (eran 63) | Informe por páginas, conciliación con su Excel y mapa por referencia. La suma de tablas recorre ahora todos los desgloses |
-| `qa-cosecha-app`, `qa-cosecha-generacion`, `qa-cosecha-maestro` | 19 y 19, 8, 24 | Sin cambio de total |
+| `tests/cosecha-comparativo.test.mjs` (en `unit`, 591; eran 566) | 25 | Las reglas del § 1, reportes con el oficial por defecto, filtro de entregas, división, curva, conciliación y mapa |
+| `qa-cosecha` | 69 (eran 63) | Informe por páginas con y sin reestimado, que el archivo sea lo que se ve, conciliación, mapa y filtro de entregas |
+| `qa-cosecha-app-390` y `-1280` | 20 y 20 (eran 19) | Informes del Maestro sin y con reestimado |
+| `qa-cosecha-generacion` | 10 (eran 8) | Los datos publicados de verdad, en pantalla y en el informe del productor |
+| `modules/produccion/tests/validate-static.mjs` | — | Totales de la tabla anterior y lista cerrada de campos publicados |
 
-Las comprobaciones que leían los rótulos anteriores pasaron a los nuevos con las mismas cifras. La fecha de cada referencia se comprueba en ⓘ.
+Las comprobaciones que leían los rótulos anteriores pasaron a los nuevos con las mismas cifras.
 
 ## 5. Riesgos y reversión
 
-- Un equipo con archivos propios cargados los sigue usando.
-- **Reversión:** `node tools/preparar-reversion.mjs a9c8ed4 CARPETA 1.20.0 1.22.2`. No hay datos que migrar.
+- Un equipo con archivos propios de plan o diciembre cargados después del 26-Dic-2026 los sigue usando.
+- **Reversión:** `node tools/preparar-reversion.mjs a9c8ed4 CARPETA 1.20.0 1.22.2`. No hay datos que migrar. Un teléfono que ya recibió los datos nuevos
+  los conserva, y el código anterior los sabe leer.

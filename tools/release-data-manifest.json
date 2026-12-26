@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "issue": "#67",
-  "dataVersion": "2026.11.22-aforo.1102",
-  "previousDataVersion": "2026.10.25-aforo.1101",
+  "dataVersion": "2026.12.26-aforo.1103",
+  "previousDataVersion": "2026.11.22-aforo.1102",
   "publishedAt": null,
   "sources": {
     "aforo": {
@@ -15,7 +15,23 @@
     "consolidado": {
       "file": "CASUR_Actualizacion_Oficial_Propuesta_Plan_Z2627_Plantilla.xlsx",
       "sha256": "3277b48696d426b7906ccb6a0fedc0cfe2ceb55570cef0147455633c75d013fe"
-    }
+    },
+    "cosecha": [
+      {
+        "parts": [
+          "plan",
+          "montelimar"
+        ],
+        "sha256": "cdce322f51fc4b031a36f5d606bb57f7eefed98d292bcadb05e110dd0862d794"
+      },
+      {
+        "parts": [
+          "maestro",
+          "logistica"
+        ],
+        "sha256": "34d178deb1f34970acee220914ee106e7224926cf0d6bd620035b311af77c53b"
+      }
+    ]
   },
   "builder": "tools/plan-z2627/build-aforo-z2627.cjs",
   "adjustments": "tools/plan-z2627/ajustes-autorizados.json",
@@ -36,12 +52,16 @@
   },
   "historico": "Registros idénticos a la generación anterior; solo meta.dataVersion",
   "files": {
-    "version.json": "411f020d21629b47ce1c18918e91892b08b83a15aaf99741e0ea727a7fcd1a80",
-    "version.js": "0a95755e53af155b2d11ad3d8dfadbeb33677a96178e1e4c7b1d0a2273734e2c",
-    "cronologico.json": "ed5e2cb2abe19d31e29632c6f581d0d0933a4feba0c19cc9b3757e616e16db5e",
-    "cronologico.js": "785417b3400e7cdd7904ddc724267f1d8db7306bdc489746d89f989a7c12ad84",
-    "historico.json": "231a72c5ccadcf3897191896d8198100752a3129c601792aabe9658aa940a472",
-    "historico.js": "e2687e721c648cb7b39341149b1d863fe7de3ece9851b0182da9690a6949ee08",
-    "integrity.json": "2ad3f6d057afe791b1901e0ecfd1dcb85e2059232dc1cb71213026f68deea619"
-  }
+    "version.json": "b6089ab3a074b477bd9cd0cd1778de1cd995471ca2bb0942e572b2c47d396b06",
+    "version.js": "e5c6624695cf66680e7d2d8ffc64a7907c3d2942bd064a5a468340e07980dfbb",
+    "cronologico.json": "f9661d8491dccf08889ae8d89e4ce25a6ba46f47f7d482d468b643e96e1b1ff9",
+    "cronologico.js": "665f87f5d7b8f9a51775f2dad4fb4f6fe9a0f3f2984a97599f76f24be46d6b82",
+    "historico.json": "b5ad9139a806fcae5b7cdc922e25137760900a76fcd2912cd701fc276619b2b8",
+    "historico.js": "efda00b6562740b5110b661ea862bd22a8db83bb2015bdbafc62bf1a3ae2e8b3",
+    "integrity.json": "99dcc55149c350a8a4b9b613f65c99b9db01767509959b8ef485614a77a24a7e"
+  },
+  "chain": [
+    "2026.10.25-aforo.1101",
+    "2026.11.22-aforo.1102"
+  ]
 }

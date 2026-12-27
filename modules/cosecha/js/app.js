@@ -19,8 +19,9 @@ import {results as summarize} from './results.js';
 import * as SR from './status-report.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
+import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.4.0';
+export const COSECHA_VERSION = '2.5.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -28,7 +29,7 @@ const HOST = (() => { try { return new URLSearchParams(location.search).get('en'
 if (HOST) document.documentElement.dataset.en = 'maestro';
 V.setHost(HOST);
 window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
-const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', fuentes: 'datos', cargar: 'datos', revisar: 'hoy'};
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', revisar: 'hoy'};
 let depth = history.state?.n || 0, listY = 0, paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
@@ -38,7 +39,7 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), mapa: () => M.mapa(), revisar: () => D.revisar()};
+const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), mapa: () => M.mapa(), revisar: () => D.revisar()};
 let turn = 0;
 async function paint(keep = false, top = 0) {
   if (!S.calc) return;   // todavía abriendo: la primera pantalla se pinta al terminar
@@ -178,6 +179,8 @@ const ACTIONS = {
   async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
   filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
   tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, excel, informe, reporte, conciliacion,
+  async auditar(b) { S.audit = {...S.audit, por: b.dataset.value}; },
+  async 'auditoria-excel'() { busy(true); try { const x = A.auditView(); save(`Auditoria_bascula_${S.zafra.replace('/', '-')}_${date(civil())}.xlsx`, new Blob([R.auditBook(x.rows, await D.loadXlsx(), {zafra: S.zafra, cut: S.calc.cut, filtered: Object.entries(x.f).some(([k, v]) => k !== 'por' && v)})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; },
   mas(b) { results(Number(b.dataset.limit)); return false; },
   soltar() { S.selected.clear(); $$('[data-select]').forEach(c => { c.checked = false; }); $('[data-selbar]').innerHTML = ''; return false; },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
@@ -214,7 +217,7 @@ document.addEventListener('submit', async e => {
     if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
   } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + (err.message || ''), 9000); } finally { busy(false); }
 });
-const filter = e => { const n = e.target; if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
+const filter = e => { const n = e.target; if (n.matches('[data-audit]')) { S.audit = {...S.audit, [n.name]: n.value}; $('#auditoria').innerHTML = A.auditResults(); return; } if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
 document.addEventListener('input', e => { const fin = e.target.closest?.('[data-fin]'); if (fin) return finalizePreview(fin); if (e.target.type === 'search') { clearTimeout(wait); wait = setTimeout(() => filter(e), 160); } else filter(e); });
 document.addEventListener('change', async e => {
   const n = e.target;
@@ -222,7 +225,7 @@ document.addEventListener('change', async e => {
   else if (n.closest('form[data-form=bascula]') && n.name !== 'confirmed') D.updateReview(n.form);
   else if (n.matches('[data-select]')) { S.selected[n.checked ? 'add' : 'delete'](n.dataset.select); $$(`[data-select="${CSS.escape(n.dataset.select)}"]`).forEach(c => { c.checked = n.checked; }); $('[data-selbar]').innerHTML = V.selbar(); }
   else if (n.matches('[data-act-change=ambito]')) { await setScope(n.value); await paint(); }
-  else if (n.matches('[data-act-change=zafra]')) { S.zafra = n.value; S.since = null; S.filters = {}; S.selected.clear(); S.week = null; S.allGroups = false; S.limit = 60; await db.setMeta('zafra', n.value); await reload(); await paint(); }
+  else if (n.matches('[data-act-change=zafra]')) { S.zafra = n.value; S.since = null; S.filters = {}; S.audit = {}; S.selected.clear(); S.week = null; S.allGroups = false; S.limit = 60; await db.setMeta('zafra', n.value); await reload(); await paint(); }
 });
 // Lectura del gráfico: la barra señalada dice sus cifras arriba, sin tapar las demás.
 const read = e => { const b = e.target.closest?.('[data-tip]'); if (!b) return; const box = b.closest('.co-chart'); for (const x of $$('[data-on]', box)) x.removeAttribute('data-on'); b.setAttribute('data-on', ''); $('output', box).innerHTML = b.dataset.tip; };

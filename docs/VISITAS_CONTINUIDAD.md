@@ -15,6 +15,8 @@ Actualizado: 27-Dic-2026.
 imagen y Excel; el período de recepción sale de la báscula y Finalizar ya no pide fecha. El Maestro se llama Maestro de Lotes y presenta el plan
 oficial por defecto. La sincronización sigue **sin activar**. Visitas, datos, Supabase, Worker y R2 no cambiaron.
 
+**En revisión, sin publicar: App Maestra 1.23.0 · Cosecha 2.5.0.** «Auditoría de báscula» en Cosecha → Datos. Ver `docs/CHANGELOG.md`.
+
 Publicación verificada: 419 archivos idénticos a `main`. En el sitio real la actualización desde 1.20.0 se aceptó, los módulos abren con y sin
 conexión y se conservaron los datos del equipo de prueba (6 bases, 1060 registros, 7 claves): 35 de 35 comprobaciones. La batería completa se aprobó
 sobre el commit autorizado `8dd6ddd9` (63 grupos, 1962 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.

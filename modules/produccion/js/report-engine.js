@@ -243,7 +243,7 @@
     measure() { return 18; },
     draw(d, x, y, w) { d.rect(x, y, w, 18, tint(color, 0.12), null, 3); d.rect(x, y, 3, 18, color, null, 0); d.text(x + 10, y + 5, title, 8.4, 'bold', C.ink); if (sub) d.text(x + 14 + d.m.width(title, 8.4, 'bold'), y + 5.6, sub, 7.6, 'normal', C.text); } });
   // Mapa vectorial: polígonos (Web Mercator local, misma escala en ambos ejes) con relleno tenue del color de la finca y
-  // contorno nítido; contexto en gris; rótulos solo con el número de suerte, sin caja, omitidos si chocarían con otro.
+  // contorno nítido; contexto en gris; rótulos solo con el número de lote, sin caja, omitidos si chocarían con otro.
   const map = (o) => ({
     measure(d, w) { const pts = o.shapes.flatMap(s => s.rings.flat()); if (!pts.length) return 0; const rad = Math.PI / 180, P = p => [p[0] * rad, Math.log(Math.tan(Math.PI / 4 + p[1] * rad / 2))];
       const xy = pts.map(P), xs = xy.map(p => p[0]), ys = xy.map(p => p[1]); this._b = {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys), P};
@@ -255,7 +255,7 @@
       const ox = x + 12 + (iw - (maxX - minX) * sc) / 2, oy = top + 12 + (ih - (maxY - minY) * sc) / 2, T = p => { const q = P(p); return [ox + (q[0] - minX) * sc, oy + (maxY - q[1]) * sc]; };
       if (o.title) d.text(x, y, o.title, 8.6, 'bold', C.petrol);
       d.rect(x, top, w, this._h - (o.title ? 18 : 0), '#F7F9FA', C.line, 4, 0.5);
-      // Contornos finos y tintados: las suertes vienen fragmentadas por surcos y un trazo oscuro saturaría el mapa.
+      // Contornos finos y tintados: los lotes vienen fragmentadas por surcos y un trazo oscuro saturaría el mapa.
       [...o.shapes].sort((a, b) => (a.context ? 0 : 1) - (b.context ? 0 : 1)).forEach(s => d.shape(s.rings.map(r => r.map(T)), s.context ? '#FFFFFF' : tint(s.color, s.strong ? 0.55 : 0.3), s.context ? '#C3CCD1' : s.strong ? s.color : tint(s.color, 0.62), s.context ? 0.3 : s.strong ? 0.6 : 0.35));
       const placed = [], fs = o.labelSize || 6.4, texts = []; let shown = 0;
       o.labels.forEach(l => { const [lx, ly] = T(l.at), tw = d.m.width(l.text, fs, 'semibold'), b = {x: lx - tw / 2 - 1, y: ly - fs / 2 - 1, w: tw + 2, h: fs + 2};
@@ -354,13 +354,15 @@
   const date = iso => iso ? window.CASUR_CRONO_PARTICIPATION.formatDate(iso) : '—';
   const now = () => { const n = new Date(); return date(n.toLocaleDateString('sv-SE')) + ' · ' + n.toLocaleTimeString('es-NI', {hour: '2-digit', minute: '2-digit'}); };
   const zlabel = z => String(z).padStart(4, '0').replace(/(..)(..)/, '$1/$2');
-  const cellText = c => (c?.innerText ?? c?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const kpiLabel = k => { const l = k.querySelector('.label') || k.querySelector('span'); if (!l) return ''; const own = [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(); return (own || cellText(l)).replace(/\s*\?$/, ''); };
+  // El panel original dice «Suerte»: los informes lo leen con la denominación visible, «Lote».
+  const lotWords = t => window.CASUR_LOT_WORDS ? window.CASUR_LOT_WORDS(t) : t;
+  const cellText = c => lotWords((c?.innerText ?? c?.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const kpiLabel = k => { const l = k.querySelector('.label') || k.querySelector('span'); if (!l) return ''; const own = [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(); return lotWords(own || cellText(l)).replace(/\s*\?$/, ''); };
   const panelKpis = root => Object.fromEntries([...root.querySelectorAll('.kpis .kpi')].map(k => [kpiLabel(k), {value: cellText(k.querySelector('strong')), note: cellText(k.querySelector('em,small'))}]));
   const officialTable = (root, sel = '.table-wrap table') => { const t = root.querySelector(sel); if (!t) return null; const heads = [...t.querySelectorAll('thead th')].map(cellText); return {heads, rows: [...t.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(cellText)), nodes: [...t.querySelectorAll('tbody tr')]}; };
-  // Nombre de archivo: Tipo_Finca[_Suerte_NN]_DD-MMM-AAAA (sin tildes ni espacios).
+  // Nombre de archivo: Tipo_Finca[_Lote_NN]_DD-MMM-AAAA (sin tildes ni espacios).
   const fileSafe = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
-  const fileName = (kind, farm, suerte, ext) => [kind, fileSafe(farm), suerte ? 'Suerte_' + fileSafe(suerte) : null, date(new Date().toLocaleDateString('sv-SE'))].filter(Boolean).join('_') + '.' + ext;
+  const fileName = (kind, farm, suerte, ext) => [kind, fileSafe(farm), suerte ? 'Lote_' + fileSafe(suerte) : null, date(new Date().toLocaleDateString('sv-SE'))].filter(Boolean).join('_') + '.' + ext;
   const ageOf = r => { // misma regla que ageMonths() del Cronológico (index.html): base = el más reciente entre último corte y siembra.
     if (r?.renovacion && !r.fSiembra) return 0; const iso = v => v ? new Date(String(v) + 'T00:00:00') : null, c = iso(r.fUltCte), s = iso(r.fSiembra), f = iso(r.fBase);
     const b = c && s ? (s > c ? s : c) : (s || c || f); if (!b) return null; const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate()); return Math.max(0, (t - b) / 86400000 / 30.4375); };

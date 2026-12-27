@@ -27,7 +27,7 @@ const app = $('#app');
 const viewEl = $('#view');
 const navEl = $('#nav');
 const MODULE_CHECKPOINT_ERROR = 'No se pudo proteger el trabajo pendiente. El cambio de módulo fue cancelado.';
-const MODULE_CONTEXT_ERROR = 'No se pudo abrir la suerte solicitada.';
+const MODULE_CONTEXT_ERROR = 'No se pudo abrir el lote solicitado.';
 const MODULE_CONTEXT_TIMEOUT_MS = 2000;
 let moduleNavigationPending = false;
 let approvedModuleRoute = '';
@@ -569,7 +569,7 @@ function viewModule(id) {
         <span class="module-host__spacer"></span>
         <button class="icon-btn" id="mReload" type="button" aria-label="Recargar módulo">${icon('refresh')}</button>
       </div>
-      ${id === 'produccion' ? '<div class="module-host__startup" id="productionStartup" role="status" aria-live="polite"><div class="module-host__startup-card"><img src="modules/produccion/assets/negocios-de-cana.webp" alt="" width="144" height="144"><div><strong>Maestro de Suertes</strong><span>Preparando datos seguros…</span><p hidden>No se pudo abrir Maestro. Revisá la conexión y volvé a intentarlo.</p><div id="startupRecovery" hidden><button type="button" id="startupRetry">Reintentar</button><button type="button" id="startupHome">Volver al Inicio</button></div></div></div><div class="module-host__startup-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>' : ''}
+      ${id === 'produccion' ? '<div class="module-host__startup" id="productionStartup" role="status" aria-live="polite"><div class="module-host__startup-card"><img src="modules/produccion/assets/negocios-de-cana.webp" alt="" width="144" height="144"><div><strong>Maestro de Lotes</strong><span>Preparando datos seguros…</span><p hidden>No se pudo abrir Maestro. Revisá la conexión y volvé a intentarlo.</p><div id="startupRecovery" hidden><button type="button" id="startupRetry">Reintentar</button><button type="button" id="startupHome">Volver al Inicio</button></div></div></div><div class="module-host__startup-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>' : ''}
       <iframe class="module-host__frame" id="mFrame"
               data-casur-src="${m.route}"
               title="${m.name}"
@@ -688,7 +688,7 @@ function viewModule(id) {
             <span class="module-switcher__mark" aria-hidden="true">${current ? '✓' : '›'}</span>
           </button>
           ${contextualLot ? `<button class="module-switcher__context" type="button" role="menuitem"
-            data-switch-context-lot="${contextualLot.lotId}" aria-label="Ver Suerte ${contextualLot.lotId} en Maestro de Suertes">↳ Ver Suerte ${contextualLot.lotId}</button>` : ''}
+            data-switch-context-lot="${contextualLot.lotId}" aria-label="Ver Lote ${contextualLot.lotId} en Maestro de Lotes">↳ Ver Lote ${contextualLot.lotId}</button>` : ''}
         </div>`);
       list.appendChild(entry);
     });
@@ -773,13 +773,13 @@ async function viewCentroMaestro() {
       </section>
 
       <section class="card">
-        <div class="card__head"><span class="card__title">Maestro de datos · SIAGRI → Suertes</span></div>
+        <div class="card__head"><span class="card__title">Maestro de datos · SIAGRI → Lotes</span></div>
         <p class="panel__note">Reutiliza el dataset ya validado en Administrador SIAGRI (sin volver a cargar el
-        Excel) para actualizar <strong>Maestro de Suertes</strong>. El adaptador mapea al formato REPORTE y valida
+        Excel) para actualizar <strong>Maestro de Lotes</strong>. El adaptador mapea al formato REPORTE y valida
         <strong>Sucuya = 0</strong>, llave Hac-Sue, duplicados e integridad antes de aplicar. El histórico no se destruye.</p>
         <div class="stat-grid" id="dataStatus" style="margin-top:10px"></div>
         <div style="margin-top:12px; display:flex; gap:12px; flex-wrap:wrap">
-          <button class="btn btn-green" id="updateProduccion" type="button">Actualizar Maestro de Suertes</button>
+          <button class="btn btn-green" id="updateProduccion" type="button">Actualizar Maestro de Lotes</button>
           <button class="btn" id="openOperational" type="button">Importar inventario / aforo por contenido</button>
           <button class="btn" id="restoreLocalProduction" type="button" hidden>Usar generación local guardada</button>
           <button class="btn" id="genPackage" type="button">Generar paquete datos GitHub</button>
@@ -847,7 +847,7 @@ async function viewCentroMaestro() {
   $('#openConv', view).addEventListener('click', () => router.go('/modulo/convertidor'));
   $('#openPriv', view).addEventListener('click', () => router.go('/privado'));
 
-  // --- Estado de datos maestros (SIAGRI → Suertes) ---
+  // --- Estado de datos maestros (SIAGRI → Lotes) ---
   renderDataStatus(view);
   void renderMaestroDiagnostics($('#maestroDiagnostics', view));
   $('#updateProduccion', view).addEventListener('click', () => updateProduccionFromSiagri());
@@ -993,7 +993,7 @@ function toast(msg, action) {
   if (!action) toastTimer = setTimeout(() => t.remove(), 2600);
 }
 
-/* ---------------- Datos maestros: SIAGRI → Suertes ---------------- */
+/* ---------------- Datos maestros: SIAGRI → Lotes ---------------- */
 /* Lee el último dataset procesado por el Convertidor (puente no invasivo:
    el Convertidor lo persiste en casur_master_data/datasets/siagri_last). */
 async function readSiagriBridge() {
@@ -1038,17 +1038,17 @@ async function renderDataStatus(view) {
   $('#restoreLocalProduction', view).hidden = !prod.present || !official;
   box.innerHTML = `
     <div class="stat"><div class="stat__label">Maestro SIAGRI (procesado)</div>
-      <div class="stat__value">${siagri ? (siagri.records ? siagri.records.length : '—') + ' suertes' : 'Sin procesar'}</div></div>
+      <div class="stat__value">${siagri ? (siagri.records ? siagri.records.length : '—') + ' lotes' : 'Sin procesar'}</div></div>
     <div class="stat"><div class="stat__label">SIAGRI · fuente</div>
       <div class="stat__value">${siagri && siagri.meta ? (siagri.meta.source || 'SIAGRI') : '—'}</div></div>
     <div class="stat"><div class="stat__label">Producción · fuente efectiva</div>
       <div class="stat__value">${official || !prod.present ? 'Oficial · ' + (shared || 'data/*') : 'Local · ' + (prod.dataVersion || 'guardada')}</div></div>
-    <div class="stat"><div class="stat__label">Maestro de Suertes · generación local guardada</div>
+    <div class="stat"><div class="stat__label">Maestro de Lotes · generación local guardada</div>
       <div class="stat__value">${prod.present ? (prod.dataVersion || 'aplicado') : 'Sin aplicar (usa data/*)'}</div></div>
     <div class="stat"><div class="stat__label">Aplicado</div>
       <div class="stat__value">${prod.present ? fmt(prod.savedAt) : '—'}</div></div>
     <div class="stat"><div class="stat__label">Maestro Central · Riego</div>
-      <div class="stat__value">${maestro.present ? `versión ${maestro.version} · ${maestro.rows} suertes` : 'Sin publicar aún'}</div></div>`;
+      <div class="stat__value">${maestro.present ? `versión ${maestro.version} · ${maestro.rows} lotes` : 'Sin publicar aún'}</div></div>`;
 }
 
 async function baselineReportRows() {
@@ -1097,11 +1097,11 @@ async function updateProduccionFromSiagri() {
   const desglose = Object.keys(s.fieldCounts || {}).sort((a, b) => s.fieldCounts[b] - s.fieldCounts[a])
     .map((k) => `   · ${k}: ${s.fieldCounts[k]}`).join('\n');
   const resumen =
-    `Actualizar Maestro de Suertes\n` +
+    `Actualizar Maestro de Lotes\n` +
     `--------------------------------\n` +
     `Registros anteriores: ${s.registrosAnteriores}\n` +
     `Registros nuevos: ${s.registrosNuevos}\n` +
-    `Nuevas suertes: ${s.nuevasSuertes}\n` +
+    `Lotes nuevos: ${s.nuevasSuertes}\n` +
     `Modificadas: ${s.modificadas}\n` +
     `Sin cambios: ${s.sinCambios}\n` +
     `Inactivadas/retiradas: ${s.inactivadas}\n` +
@@ -1135,7 +1135,7 @@ async function updateProduccionFromSiagri() {
     return;
   }
 
-  toast('Maestro de Suertes actualizado en este dispositivo. Genera el paquete para publicar.');
+  toast('Maestro de Lotes actualizado en este dispositivo. Genera el paquete para publicar.');
   const v = $('#view'); if (v) renderDataStatus(v);
 }
 

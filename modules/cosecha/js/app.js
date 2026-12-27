@@ -20,9 +20,9 @@ import * as SR from './status-report.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 
-export const COSECHA_VERSION = '2.3.0';
+export const COSECHA_VERSION = '2.4.0';
 protectModuleActivity(window);
-/* Cosecha es una vista del Maestro de Suertes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
+/* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
 const HOST = (() => { try { return new URLSearchParams(location.search).get('en') === 'maestro' && window.parent !== window ? window.parent.CASUR_COSECHA_HOST || null : null; } catch { return null; } })();
 if (HOST) document.documentElement.dataset.en = 'maestro';
@@ -162,7 +162,7 @@ const ACTIONS = {
   async externo(b) { await decide('alias', b.dataset.id, '@externo'); toast('Marcado como externo.'); },
   async 'quitar-alias'(b) { await decide('alias', b.dataset.id, null); toast('Conciliación deshecha.'); },
   async 'borrar-bloque'(b) { if (!confirm('¿Quitar este bloque? Los lotes y sus boletos no cambian.')) return false; await decide('bloque', b.dataset.id, null); location.hash = '#/bloque'; },
-  maestro(b) { const {kind, farm, lot} = b.dataset, ok = kind === 'historico' ? HOST?.openHistory(farm, lot) : kind === 'finca' ? HOST?.openFarm(farm) : HOST?.openLot(farm, lot); if (!ok) toast('No está en el Maestro de Suertes.'); return false; },
+  maestro(b) { const {kind, farm, lot} = b.dataset, ok = kind === 'historico' ? HOST?.openHistory(farm, lot) : kind === 'finca' ? HOST?.openFarm(farm) : HOST?.openLot(farm, lot); if (!ok) toast('No está en el Maestro de Lotes.'); return false; },
   async sincronizar() { const r = await cycle(true); toast(!r ? 'La sincronización no está activa.' : r.ok ? (r.got || r.sent ? `Listo: ${r.got} recibidos y ${r.sent} enviados.` : 'Todo está al día.') : r.message || 'Iniciá sesión para sincronizar.', 6000); return false; },
   async salir() { if (!confirm('¿Cerrar la sesión en este equipo? Los datos guardados no se borran.')) return false; await sync.signOut(); S.sync = await sync.status(); toast('Sesión cerrada.'); },
   async resolver(b) { const d = S.calc.program.decisions.get(b.dataset.type + '|' + b.dataset.target), h = d?.conflict?.[Number(b.dataset.pick)]; if (!h) return; await decide(h.type, d.target, h.value, h.data ?? null); toast('Decisión guardada.'); },

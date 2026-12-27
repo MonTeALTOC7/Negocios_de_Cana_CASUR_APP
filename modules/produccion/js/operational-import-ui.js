@@ -100,10 +100,10 @@ function reconcile(){
   document.getElementById('operationalResults').innerHTML=`<p><b>${t.inventoried} inventariadas · ${t.catalog} en catálogo · ${t.active} activas · ${t.absent} ausentes</b></p>
     <p>Área inventariada: <b>${fmt(t.inventoryArea)} ha</b> · Área activa: <b>${fmt(t.activeArea)} ha</b> · Molienda: <b>${fmt(t.millingArea)} ha</b></p>
     <p>Toneladas con estimado utilizable: <b>${t.usable?fmt(t.millingTons):'N/D'} t</b> · TCH: <b>${fmt(t.millingTch)}</b> · Cobertura área válida: <b>${fmt(t.millingCoverage==null?null:t.millingCoverage*100)}%</b></p>
-    <p>${t.usable}/${t.milling} suertes de molienda con estimado · ${fmt(t.validMillingArea)} ha utilizables · ${fmt(t.pendingMillingArea)} ha pendientes (${t.missing} sin estimado, ${t.zero} con cero explícito). Semilla operativa: ${t.seed} suertes · ${fmt(t.seedArea)} ha. ${t.pendingConflicts} contradicciones pendientes; ${t.decisions} decisiones operativas trazables.</p>
-    <p>${counts('new')} altas · ${counts('reactivated')} reincorporaciones · ${counts('change')} suertes modificadas (${proposal.differences.filter(d=>d.field==='inventoryArea').length} cambios de área). ${proposal.harvestLines.length} líneas de plan de referencia; no suman otra vez el inventario.</p>
+    <p>${t.usable}/${t.milling} lotes de molienda con estimado · ${fmt(t.validMillingArea)} ha utilizables · ${fmt(t.pendingMillingArea)} ha pendientes (${t.missing} sin estimado, ${t.zero} con cero explícito). Semilla operativa: ${t.seed} lotes · ${fmt(t.seedArea)} ha. ${t.pendingConflicts} contradicciones pendientes; ${t.decisions} decisiones operativas trazables.</p>
+    <p>${counts('new')} altas · ${counts('reactivated')} reincorporaciones · ${counts('change')} lotes modificados (${proposal.differences.filter(d=>d.field==='inventoryArea').length} cambios de área). ${proposal.harvestLines.length} líneas de plan de referencia; no suman otra vez el inventario.</p>
     <small>Deslice la tabla horizontalmente para ver todas las columnas.</small>
-    <div class="operational-scroll" tabindex="0" aria-label="Deslice para revisar la conciliación"><table><thead><tr><th>CodSuerte</th><th>Clase</th><th>Área origen ha</th><th>Área activa ha</th><th>Estado</th></tr></thead><tbody>${proposal.catalog.map(r=>`<tr><td>${esc(r.codLote)}</td><td>${esc(r.classification||'N/D')}</td><td>${fmt(r.inventoryArea)}</td><td>${fmt(r.area)}</td><td>${esc(r.operationalState)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="operational-scroll" tabindex="0" aria-label="Deslice para revisar la conciliación"><table><thead><tr><th>CodLote</th><th>Clase</th><th>Área origen ha</th><th>Área activa ha</th><th>Estado</th></tr></thead><tbody>${proposal.catalog.map(r=>`<tr><td>${esc(r.codLote)}</td><td>${esc(r.classification||'N/D')}</td><td>${fmt(r.inventoryArea)}</td><td>${fmt(r.area)}</td><td>${esc(r.operationalState)}</td></tr>`).join('')}</tbody></table></div>
     <details><summary>Calidad, diferencias y procedencia (${proposal.issues.length} avisos)</summary><div id="operationalIssues"></div><pre>${esc(JSON.stringify({source,decisions:proposal.catalog.filter(r=>r.operationalDecision).map(r=>r.operationalDecision),planAudit:proposal.planAudit,differences:proposal.differences},null,2))}</pre></details>`;
   renderIssues(proposal.issues);message('Conciliación lista. Revise clases, ausencias y advertencias antes de aprobar. Los totales calculados no son una publicación oficial.');
 }
@@ -134,7 +134,7 @@ async function restore(){
 }
 if(section){
   const panel=document.createElement('section');panel.className='operational-import no-print export-excluded';panel.dataset.exportExclude='true';
-  panel.innerHTML=`<h3>Actualización por contenido · Maestro y aforo</h3><p>El archivo permanece en este dispositivo. Elegirlo no cambia los datos. Las suertes ausentes continúan en el catálogo.</p>
+  panel.innerHTML=`<h3>Actualización por contenido · Maestro y aforo</h3><p>El archivo permanece en este dispositivo. Elegirlo no cambia los datos. Los lotes ausentes continúan en el catálogo.</p>
     <label>Archivo Excel <input id="operationalFile" type="file" accept=".xlsx,.xls,.xlsm"></label>
     <label>Esquema detectado <select id="operationalSheet"><option value="">Seleccione un archivo</option></select></label>
     <label>Líneas de plan opcionales <select id="operationalPlan"><option value="">Sin líneas adicionales de plan</option></select></label>

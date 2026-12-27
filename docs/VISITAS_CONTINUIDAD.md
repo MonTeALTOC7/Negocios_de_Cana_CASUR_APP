@@ -14,6 +14,10 @@ Actualizado: 27-Dic-2026.
 27-Dic-2026): `docs/COSECHA_2_3.md`. Cosecha separa estado, avance físico, cumplimiento y resultado productivo; trae el tablero por productor, el cierre
 de lotes con área y fecha y los reportes ejecutivos. Solo cambió Cosecha. La sincronización sigue **sin activar**. Visitas no cambió.
 
+**En revisión, sin publicar: App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0** (`docs/COSECHA_2_4.md`). Cosecha pasa a un solo informe
+comparativo (área, TCH y toneladas, estimado contra real) en pantalla, PDF, imagen y Excel; el período de recepción sale de la báscula y Finalizar ya
+no pide fecha. El Maestro se llama Maestro de Lotes y presenta el plan oficial por defecto. Visitas, datos, Supabase, Worker y R2 no cambian.
+
 Publicación verificada: 419 archivos idénticos a `main`. En el sitio real la actualización se aceptó y se conservaron los datos del equipo (7 bases,
 1061 registros); 34 de 35 comprobaciones. La que falló, «después · produccion abre igual», está en § 6. La huella del servidor no se comparó: no se
 pidió la lectura.
@@ -224,6 +228,16 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.21.0 (Cosecha 2.4.0 · Maestro V1.13.0), para después de publicarla:**
+
+- Los informes se diseñaron sin los Excel de referencia del propietario, que no llegaron a la sesión. Falta su comparación contra esos ejemplos.
+- En un lote con área cosechada distinta de la del plan, el renglón muestra el área cosechada junto a las toneladas estimadas del plan completo.
+- El Maestro sigue diciendo «Suerte» en los Excel y plantillas del motor original, en la etiqueta del mapa, en los mensajes de importación y en el
+  convertidor. Riego, TCH, Insumos, Labores y Visitas no se tocaron.
+- En Zonas, los recuadros de indicadores del motor original y el resumen productivo de la ficha de finca siguen con el aforo de octubre.
+- 62 lotes de molienda sin plan oficial y 52 lotes del plan fuera del catálogo activo: posible desajuste de códigos, sin investigar.
+- La imagen satelital de la ficha de lote sigue sin verificarse contra el servicio real: el contenedor de pruebas no llega a ese servidor.
 
 | Pendiente | Qué falta | Autorización |
 |---|---|---|

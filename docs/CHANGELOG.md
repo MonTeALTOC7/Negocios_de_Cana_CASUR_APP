@@ -2,6 +2,17 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 (en revisión)
+
+- **Cosecha 2.4.0 (MINOR):** informes comparativos y tablas simplificadas. Ver `docs/COSECHA_2_4.md`.
+  - Una sola tabla en pantalla, PDF, imagen y Excel: área, TCH estimado y real, toneladas estimadas y reales, diferencias y variación % de TCH.
+  - Informe comparativo con tres selecciones (en cosecha, finalizados, todos con entregas) y fila TOTAL ponderada por área.
+  - Ficha de lote de una página con mapa. Los textos largos se miden y pasan de renglón: nada se encima ni se recorta.
+  - El período de recepción va del primer al último ingreso de báscula. Finalizar ya no pide fecha.
+- **Maestro V1.13.0 (MINOR):** se llama Maestro de Lotes y dice «lote». Cronológico y Zonas muestran el plan oficial por defecto, con selector para
+  el Reestimado Dic. y octubre.
+- Visitas 1.22.1 y los datos no cambian. Supabase, Worker, R2 y bases locales sin cambios.
+
 ## App Maestra 1.20.0 · Cosecha 2.3.0 (27-Dic-2026, PR #109)
 
 - **Cosecha 2.3.0 (MINOR):** seguimiento operativo, resultado productivo y reportes ejecutivos. Ver `docs/COSECHA_2_3.md`.

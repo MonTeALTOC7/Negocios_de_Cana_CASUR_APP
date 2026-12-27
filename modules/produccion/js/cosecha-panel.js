@@ -1,4 +1,4 @@
-/* Cosecha dentro del Maestro de Suertes. El seguimiento de la zafra es una vista más del Maestro: comparte su navegación, sus lotes
+/* Cosecha dentro del Maestro de Lotes. El seguimiento de la zafra es una vista más del Maestro: comparte su navegación, sus lotes
    y sus mapas. El panel carga el motor de Cosecha en su propio documento (mismo origen) para no mezclar estilos ni estados, y lo
    conecta en los dos sentidos: de la ficha del lote a su cosecha y de la cosecha a la ficha, el histórico o el mapa del lote.
    No escribe datos del Maestro, no entra en informes ni en el HTML que exporta el Módulo técnico. */

@@ -1,3 +1,39 @@
+/* Denominación visible «Lote» (Maestro de Lotes). El documento y los motores originales siguen diciendo «Suerte» y no se modifican:
+   esta capa cambia solo el texto que se muestra (nodos de texto y rótulos accesibles). No toca identificadores, valores de campos,
+   claves, datos ni nada que se guarde o se lea de un archivo. Los informes usan la misma función al leer el panel. */
+window.CASUR_LOT_WORDS = (() => {
+  const L = 'A-Za-zÁÉÍÓÚÑáéíóúñ', B = `(?<![${L}0-9_])`, E = `(?![${L}0-9_])`;
+  const before = {'de la': 'del', 'a la': 'al', 'todas las': 'todos los', 'una o varias': 'uno o varios', la: 'el', las: 'los', una: 'un', esta: 'este', estas: 'estos', esa: 'ese', otra: 'otro', otras: 'otros',
+    nueva: 'nuevo', nuevas: 'nuevos', misma: 'mismo', mismas: 'mismos', varias: 'varios', algunas: 'algunos', ninguna: 'ningún', todas: 'todos', muchas: 'muchos'};
+  const cased = (from, to) => from[0] !== from[0].toLowerCase() ? to[0].toUpperCase() + to.slice(1) : to, male = a => a.replace(/a(s?)$/, 'o$1');
+  const PRE = new RegExp(`${B}(${Object.keys(before).join('|')}) (?=suertes?${E})`, 'gi');
+  const POST = new RegExp(`${B}(suertes?) (seleccionadas?|activas?|históricas?|específicas?|cronológicas?|marcadas?|encontradas?|evaluadas?|clasificadas?|modificadas?|analíticas?|identificadas?|válidas?|nuevas|eliminadas?|inválidas?|críticas?|cosechadas?|incluidas?|agregadas?)${E}( como no aptas?| destacadas)?`, 'gi');
+  const WORD = new RegExp(`${B}(suerte)(s?)${E}`, 'gi');
+  return text => { if (typeof text !== 'string' || !/suerte/i.test(text)) return text;
+    return text.replace(/(?<![A-Za-z_.])CodSuerte(?![A-Za-z_(])/g, 'CodLote')
+      .replace(new RegExp(`${B}(suerte) (fue agregada|no encontrada)${E}`, 'gi'), (m, w, tail) => w + ' ' + male(tail)).replace(/(cualquier suerte sin perder l)as( demás)/i, '$1os$2')
+      .replace(PRE, (m, a) => cased(a, before[a.toLowerCase()]) + ' ')
+      .replace(POST, (m, w, adj, tail = '') => w + ' ' + male(adj) + tail.replace(/a(s?)$/, 'o$1'))
+      .replace(WORD, (m, w, s) => (w === 'SUERTE' ? 'LOTE' : w[0] === 'S' ? 'Lote' : 'lote') + (s && w === 'SUERTE' ? 'S' : s));
+  };
+})();
+(() => {
+  const words = window.CASUR_LOT_WORDS, ATTRS = ['placeholder', 'aria-label', 'title', 'alt'], skip = n => !n || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName) || n.isContentEditable;
+  const attr = (n, a) => { const v = n.getAttribute(a); if (v && /suerte/i.test(v)) { const t = words(v); if (t !== v) n.setAttribute(a, t); } };
+  const textOf = n => { const v = n.nodeValue; if (v && v.length < 4000 && /suerte/i.test(v) && !skip(n.parentElement)) { const t = words(v); if (t !== v) n.nodeValue = t; } };
+  const fix = n => { if (n.nodeType === 3) return textOf(n); if (n.nodeType !== 1 || skip(n)) return;
+    ATTRS.forEach(a => { if (n.hasAttribute(a)) attr(n, a); }); n.querySelectorAll('[placeholder],[aria-label],[title],[alt]').forEach(x => ATTRS.forEach(a => { if (x.hasAttribute(a)) attr(x, a); }));
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); for (let t = w.nextNode(); t; t = w.nextNode()) textOf(t); };
+  // Los dos buscadores muestran el rótulo de lo elegido («… · Suerte 01»): es texto a la vista, puesto por el motor en el valor del campo.
+  const finder = id => { const n = document.getElementById(id), d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); if (!n || !d?.set) return;
+    Object.defineProperty(n, 'value', {configurable: true, enumerable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, words(v)); }}); if (/suerte/i.test(n.value)) n.value = n.value; };
+  const start = () => { fix(document.body); ['cronoQ', 'q'].forEach(finder); if (/suerte/i.test(document.title)) document.title = 'Maestro de Lotes · CASUR';
+    new MutationObserver(list => { for (const m of list) { if (m.type === 'characterData') textOf(m.target); else if (m.type === 'attributes') attr(m.target, m.attributeName); else m.addedNodes.forEach(fix); } })
+      .observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS}); };
+  // Los avisos del navegador (alert) también son texto visible.
+  const say = window.alert; window.alert = m => say.call(window, words(m));
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, {once: true});
+})();
 /* Fase 1: presentation adapter. Engines, report DOM and selections remain owned
    by the existing module. No dataset or storage writes belong here. */
 (function () {
@@ -29,27 +65,31 @@
     const data = window.CRONO_DATA, engine = window.CASUR_CRONO_PARTICIPATION;
     if (!data?.producers || !engine) return;
     const rows = data.producers.flatMap(p => p.details || []);
-    const summary = engine.summary(rows);
+    const ref = viewRef('resumen'), summary = refSummary(rows, ref, EVERY);
     text('maestroActiveArea', fmt(data.global?.area) + ' ha');
-    text('maestroActiveLots', fmt(summary.activeLots, 0) + ' suertes activas');
+    text('maestroActiveLots', fmt(summary.activeLots, 0) + ' lotes activos');
     text('maestroEstimateArea', fmt(summary.estimateArea) + ' ha');
-    text('maestroEstimateLots', fmt(summary.estimateLots, 0) + ' suertes con estimado autorizado');
+    text('maestroEstimateLots', fmt(summary.estimateLots, 0) + ' lotes con estimado autorizado');
     text('maestroEstimateTons', fmt(summary.estimateTons) + ' t');
     text('maestroEstimateTch', fmt(summary.estimateTch));
     text('maestroPreviousTch',fmt(data.global?.tch));
     text('maestroMillingArea',fmt(summary.millingArea)+' ha');
     text('maestroSeedArea',fmt(summary.seedArea)+' ha');
-    text('maestroPending',summary.pendingMillingArea>0 ? fmt(summary.pendingMillingArea)+' ha de molienda pendientes de estimado utilizable' : '');
+    text('maestroPending',summary.pendingMillingArea>0 ? fmt(summary.pendingMillingArea)+(ref==='octubre'?' ha de molienda pendientes de estimado utilizable':' ha activas de molienda '+REF_NONE[ref]) : '');
     text('maestroTonsLabel','Ton. estimadas Z'+(summary.estimateSeason||'N/D'));
     text('maestroTchLabel','TCH est. Z'+(summary.estimateSeason||'N/D'));
     const composition=byId('maestroComposition');if(composition)composition.style.setProperty('--milling-share',((summary.millingArea/(summary.millingArea+summary.seedArea)||0)*100)+'%');
-    text('maestroCoverage', fmt(summary.coberturaEstimadoAreaPct) + ' % del área de molienda');
+    text('maestroCoverage', fmt(summary.coberturaEstimadoAreaPct) + ' % del área de molienda' + (ref==='oficial'?' en el plan oficial':ref==='diciembre'?' con reestimado':''));
     text('maestroCatalog', fmt(summary.catalogLots ?? rows.length, 0));
     text('maestroMilling', fmt(summary.millingLots, 0));
     text('maestroSeed', fmt(summary.seedLots, 0));
     text('maestroSummarySeason', 'Panorama de la zafra ' + (data.meta?.estimateSeason || summary.estimateSeason || 'vigente'));
     const host = byId('maestroSummary');
-    if (host) { host.dataset.generation = data.meta?.dataVersion || ''; host.setAttribute('aria-busy', 'false'); }
+    const help = {oficial: ['Toneladas del plan oficial de zafra.', 'Toneladas del plan oficial divididas por su área programada para molienda. No usa el área activa del catálogo.'],
+      diciembre: ['Toneladas del reestimado de diciembre, interno y no oficial: solo los lotes reestimados.', 'Toneladas reestimadas divididas por el área reestimada. No oficial.'],
+      octubre: ['Aforo autorizado destinado a molienda, de la generación efectiva.', 'Toneladas autorizadas divididas por área válida de molienda. Semilla no participa en este denominador.']}[ref];
+    help.forEach((t, i) => { const n = document.querySelector('#maestro-help-' + (i + 1) + ' p'); if (n) n.textContent = t; });
+    if (host) { host.dataset.generation = data.meta?.dataVersion || ''; host.dataset.reference = ref; host.setAttribute('aria-busy', 'false'); }
     refreshDashboard(rows,engine);
   }
 
@@ -80,6 +120,24 @@
   const activeAreaOf=r=>r.sourcePresence?window.CASUR_OPERATIONAL_IMPORT.participation(r).activeArea:Number(r.area);
   const categoryOf=(r,field)=>field==='stage'?engine().cropStage(r):String(r[field]??'').trim()||'Sin clasificar';
   const agroGroups=(rows,field)=>engine().agronomicGroups(rows,field);
+  /* Referencia del estimado a la vista (CASUR_ESTIMATE_PERIOD.view): plan oficial por defecto, reestimado de diciembre u octubre.
+     Octubre es el motor de participación, sin cambios. El plan oficial y el reestimado salen de CASUR_DECEMBER.references, la misma
+     cuenta de los informes: traen su propia área (programada o reestimada), que nunca se suma con el área activa del catálogo. */
+  const viewRef=kind=>window.CASUR_ESTIMATE_PERIOD?.view?.(kind)||'octubre';
+  const REF_AREA={oficial:'Área programada',diciembre:'Área reestimada',octubre:'Área con estimado'},REF_NONE={oficial:'sin plan oficial',diciembre:'sin reestimado',octubre:'sin estimado'};
+  const partOf=r=>window.CASUR_OPERATIONAL_IMPORT.participation(r);
+  function refLot(r,ref){
+    if(ref==='octubre'){const p=partOf(r);return p.usable?{area:p.millingArea,tch:p.estimateTch,tons:p.estimatedTons}:null;}
+    const D=window.CASUR_DECEMBER;if(!D)return null;if(ref==='oficial')return D.official(String(r.codLote));
+    const d=D.lot(String(r.codLote));return d&&!d.status&&d.tch!=null?d:null;
+  }
+  const EVERY={farms:null,zone:''},OWN={farms:[],zone:''};
+  function refSummary(rows,ref,scope=OWN){
+    const base=engine().summary(rows);if(ref==='octubre'||!window.CASUR_DECEMBER)return base;
+    const x=window.CASUR_DECEMBER.references(rows.map(r=>String(r.codLote)),scope).find(r=>r.key===ref),milling=rows.filter(r=>partOf(r).milling),covered=milling.filter(r=>refLot(r,ref)),coveredArea=covered.reduce((n,r)=>n+partOf(r).millingArea,0);
+    return {...base,estimateState:'applied',estimateTch:x?.tch??null,estimateTons:x?x.tons:null,estimateArea:x?.area||0,estimateLots:x?.lots||0,
+      pendingMillingLots:milling.length-covered.length,pendingMillingArea:Math.max(0,(base.millingArea||0)-coveredArea),coberturaEstimadoAreaPct:base.millingArea?coveredArea/base.millingArea*100:null};
+  }
   // Executed Z25/26 of the SAME suertes (Histórico lotCompact by código de lote, Maquila excluded): the comparison
   // population of Estimados. It can differ slightly from Zonas, which follows the Histórico zone of each lot.
   let lotIndexCache=null;
@@ -90,23 +148,27 @@
   // Monthly harvest plan (BE date, BF cut type) over the scoped Molienda suertes with a usable official estimate.
   // Tons are the official AD/AE of each suerte; BE/BF are the harvest plan, not the aforo.
   const MONTHS=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  function harvestPlanTable(rows){
-    const P=r=>window.CASUR_OPERATIONAL_IMPORT.participation(r),usable=rows.filter(r=>P(r).usable),planned=usable.filter(r=>r.plan?.date?.iso),map=new Map();
-    planned.forEach(r=>{const k=r.plan.date.iso.slice(0,7);if(!map.has(k))map.set(k,[]);map.get(k).push(r);});
-    const fig=list=>{const area=list.reduce((n,r)=>n+(P(r).millingArea||0),0),tons=list.reduce((n,r)=>n+(P(r).estimatedTons||0),0),aged=list.filter(r=>Number.isFinite(r.plan?.calculatedAge)),aa=aged.reduce((n,r)=>n+(P(r).millingArea||0),0);
-      return {lots:list.length,area,tons,mech:list.filter(r=>/MEC/i.test(r.plan?.cut||'')).length,man:list.filter(r=>/MANUAL/i.test(r.plan?.cut||'')).length,age:aa?aged.reduce((n,r)=>n+r.plan.calculatedAge*(P(r).millingArea||0),0)/aa:null};};
+  function harvestPlanTable(rows,ref='octubre'){
+    const off=ref!=='octubre',D=window.CASUR_DECEMBER;
+    // Octubre: fecha (BE) y corte (BF) del aforo. Plan oficial: su fecha, corte, área y toneladas. Reestimado: sus toneladas con la fecha del plan.
+    const figOf=r=>{if(!off){const p=partOf(r);return p.usable?{iso:r.plan?.date?.iso,area:p.millingArea||0,tons:p.estimatedTons||0,cut:r.plan?.cut||'',age:r.plan?.calculatedAge}:null;}
+      const e=refLot(r,ref),o=D.official(String(r.codLote));return e?{iso:o?.day||r.plan?.date?.iso,area:e.area||0,tons:e.tons||0,cut:o?.cutType||r.plan?.cut||'',age:o?.age??r.plan?.calculatedAge}:null;};
+    const usable=rows.map(r=>({r,f:figOf(r)})).filter(x=>x.f),planned=usable.filter(x=>x.f.iso),map=new Map();
+    planned.forEach(x=>{const k=x.f.iso.slice(0,7);if(!map.has(k))map.set(k,[]);map.get(k).push(x);});
+    const fig=list=>{const area=list.reduce((n,x)=>n+x.f.area,0),tons=list.reduce((n,x)=>n+x.f.tons,0),aged=list.filter(x=>Number.isFinite(x.f.age)),aa=aged.reduce((n,x)=>n+x.f.area,0);
+      return {lots:list.length,area,tons,mech:list.filter(x=>/MEC/i.test(x.f.cut)).length,man:list.filter(x=>/MANUAL/i.test(x.f.cut)).length,age:aa?aged.reduce((n,x)=>n+x.f.age*x.f.area,0)/aa:null};};
     const all=fig(planned),label=k=>MONTHS[Number(k.slice(5,7))-1]+'-'+k.slice(0,4),share=t=>all.tons>0?fmt(t/all.tons*100,1)+' %':dash;
     const wrap=el('div','ux15-plan'),table=el('table','ux05-table ux13-table ux15-plan-table'),thead=el('thead'),hr=el('tr');
-    ['Mes (BE)','Suertes','Área (ha)','Ton. est. (t)','% t','Mec. / Man. (BF)','Edad BE (meses)'].forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+([2,4,5,6].includes(i)?' ux05-desktop':'');hr.append(th);});thead.append(hr);table.append(thead);
+    (off?['Mes','Lotes',ref==='oficial'?'Área prog. (ha)':'Área reest. (ha)','Ton. est. (t)','% t','Mec. / Man.','Edad (meses)']:['Mes (BE)','Lotes','Área (ha)','Ton. est. (t)','% t','Mec. / Man. (BF)','Edad BE (meses)']).forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+([2,4,5,6].includes(i)?' ux05-desktop':'');hr.append(th);});thead.append(hr);table.append(thead);
     const tbody=el('tbody');table.append(tbody);
     const line=(title,f,onOpen,tag='td')=>{const tr=el('tr','ux05-row'),key=el(tag==='th'?'th':'td','ux05-key');key.append(el('span','',title),el('small','ux05-mobile-metrics',[fmt(f.area)+' ha',share(f.tons),'Mec. '+fmt(f.mech,0)+' / Man. '+fmt(f.man,0),Number.isFinite(f.age)?fmt(f.age,1)+' meses':null].filter(Boolean).join(' · ')));
-      if(onOpen){tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',title+'. Ver suertes');tr.onclick=onOpen;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen();}};}
+      if(onOpen){tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',title+'. Ver lotes');tr.onclick=onOpen;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen();}};}
       tr.append(key,el('td','ux05-num',fmt(f.lots,0)),el('td','ux05-num ux05-desktop',fmt(f.area)),el('td','ux05-num ux05-value',fmt(f.tons,0)),el('td','ux05-num ux05-desktop',share(f.tons)),el('td','ux05-num ux05-desktop',fmt(f.mech,0)+' / '+fmt(f.man,0)),el('td','ux05-num ux05-desktop',Number.isFinite(f.age)?fmt(f.age,1):dash));return tr;};
-    [...map.keys()].sort().forEach(k=>{const list=map.get(k);tbody.append(line(label(k),fig(list),()=>openDrawer('Plan de cosecha · '+label(k),directory(list,true))));});
-    if(!planned.length){wrap.append(el('p','ux05-empty','Sin suertes con fecha de cosecha (BE) en este ámbito.'));return wrap;}
+    [...map.keys()].sort().forEach(k=>{const list=map.get(k);tbody.append(line(label(k),fig(list),()=>openDrawer('Plan de cosecha · '+label(k),directory(list.map(x=>x.r),true))));});
+    if(!planned.length){wrap.append(el('p','ux05-empty',off?'Sin lotes '+(ref==='oficial'?'del plan oficial':'reestimados')+' con fecha de cosecha en este ámbito.':'Sin lotes con fecha de cosecha (BE) en este ámbito.'));return wrap;}
     const foot=el('tfoot'),total=line('TOTAL',all,null);total.className='ux06-area-total';foot.append(total);table.append(foot);wrap.append(table);
     const missing=usable.length-planned.length;
-    wrap.append(el('p','pilot-hint','Tocá un mes para ver sus suertes.'+(missing>0?' '+fmt(missing,0)+' suertes de molienda con estimado sin fecha BE no se incluyen.':'')+' El plan BE/BF no es aforo; las toneladas son el estimado de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')+' (AD/AE).'));
+    wrap.append(el('p','pilot-hint','Tocá un mes para ver sus lotes.'+(off?(missing>0?' '+fmt(missing,0)+' lotes sin fecha no se incluyen.':'')+' Lotes del catálogo.'+(ref==='diciembre'?' Toneladas del reestimado de diciembre, no oficial.':''):(missing>0?' '+fmt(missing,0)+' lotes de molienda con estimado sin fecha BE no se incluyen.':'')+' El plan BE/BF no es aforo; las toneladas son el estimado de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')+' (AD/AE).')));
     return wrap;
   }
   function rowsByCategory(rows,field){const map=new Map();rows.forEach(r=>{if(!(activeAreaOf(r)>0))return;const key=categoryOf(r,field);if(!map.has(key))map.set(key,[]);map.get(key).push(r);});return map;}
@@ -122,16 +184,16 @@
   function chooseControl(label,options,value,onChange){const wrap=el('label','context-control',label),select=el('select');select.setAttribute('aria-label',label);options.forEach(([key,name])=>{const option=el('option','',name);option.value=key;select.append(option);});select.value=value;select.onchange=()=>onChange(select.value);wrap.append(select);return wrap;}
   let ux09ReturnContext=null;
   function directory(rows,farm=false,state=null,onLot=null){
-    const wrap=el('div','context-directory'),input=el('input');input.type='search';input.placeholder=farm?'Buscar suerte…':'Buscar finca o zona…';input.setAttribute('aria-label',input.placeholder);input.value=state?.directoryQuery||'';const list=el('div','context-results');let limit=8;
+    const wrap=el('div','context-directory'),input=el('input');input.type='search';input.placeholder=farm?'Buscar lote…':'Buscar finca o zona…';input.setAttribute('aria-label',input.placeholder);input.value=state?.directoryQuery||'';const list=el('div','context-results');let limit=8;
     const render=()=>{list.replaceChildren();const q=input.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const items=farm?rows:window.CRONO_DATA.producers.filter(p=>p.details.some(r=>rows.includes(r)));const matches=items.filter(r=>[r.codLote,r.name,r.code,r.zone,r.variedad].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(q));
-      matches.slice(0,limit).forEach(r=>{const b=button(farm?'Suerte '+r.codLote:r.name+' · '+r.code,()=>{wrap.closest('dialog')?.close();if(farm){onLot?.();window.selectCronoSuerteSuggestion(String(r.code),String(r.suerte));}else window.renderCronoProducer(String(r.code));});b.append(el('small','',farm?(r.variedad||'Sin variedad'):r.zone));list.append(b);});list.append(el('small','',Math.min(limit,matches.length)+' de '+matches.length+' resultados'));if(matches.length>limit)list.append(button('Mostrar más',()=>{limit+=8;render();}));};input.oninput=()=>{if(state)state.directoryQuery=input.value;limit=8;render();};if(farm){const summary=engine().summary(rows);wrap.append(el('p','context-hint',fmt(rows.length,0)+' en catálogo · '+fmt(summary.activeLots,0)+' activas'));}wrap.append(input,list);render();return wrap;
+      matches.slice(0,limit).forEach(r=>{const b=button(farm?'Lote '+r.codLote:r.name+' · '+r.code,()=>{wrap.closest('dialog')?.close();if(farm){onLot?.();window.selectCronoSuerteSuggestion(String(r.code),String(r.suerte));}else window.renderCronoProducer(String(r.code));});b.append(el('small','',farm?(r.variedad||'Sin variedad'):r.zone));list.append(b);});list.append(el('small','',Math.min(limit,matches.length)+' de '+matches.length+' resultados'));if(matches.length>limit)list.append(button('Mostrar más',()=>{limit+=8;render();}));};input.oninput=()=>{if(state)state.directoryQuery=input.value;limit=8;render();};if(farm){const summary=engine().summary(rows);wrap.append(el('p','context-hint',fmt(rows.length,0)+' en catálogo · '+fmt(summary.activeLots,0)+' activas'));}wrap.append(input,list);render();return wrap;
   }
   // Group only the rows that actually belong to the active scope; a producer can
   // appear in several categories without making counts additive across them.
-  function scopedFarms(rows) {
+  function scopedFarms(rows,sum=list=>engine().summary(list)) {
     const byCode=new Map();
     rows.forEach(r=>{const code=String(r.code??'');if(!code||!engine().agronomicGroups([r],'zona').length)return;if(!byCode.has(code))byCode.set(code,[]);byCode.get(code).push(r);});
-    return window.CRONO_DATA.producers.filter(p=>byCode.has(String(p.code))).map(p=>{const subset=byCode.get(String(p.code)),sum=engine().summary(subset);return {producer:p,rows:subset,summary:sum,area:engine().agronomicGroups(subset,'zona').reduce((n,g)=>n+g.area,0)};}).sort((a,b)=>a.producer.name.localeCompare(b.producer.name,'es'));
+    return window.CRONO_DATA.producers.filter(p=>byCode.has(String(p.code))).map(p=>{const subset=byCode.get(String(p.code));return {producer:p,rows:subset,summary:sum(subset,String(p.code)),area:engine().agronomicGroups(subset,'zona').reduce((n,g)=>n+g.area,0)};}).sort((a,b)=>a.producer.name.localeCompare(b.producer.name,'es'));
   }
   function scopedFarmDirectory(rows,estimate,state){
     const all=scopedFarms(rows),wrap=el('section','ux04-farm-directory'),search=el('input');search.type='search';search.placeholder='Buscar finca o código…';search.setAttribute('aria-label','Buscar finca en el ámbito');search.value=state.farmQuery||'';
@@ -142,11 +204,17 @@
   // the available variables and the drill target differ; groups, sums and TCH
   // come exclusively from the participation engine.
   let helpSequence=0;
-  function estimateHelp(summary){
+  function estimateHelp(summary,ref='octubre'){
     const id='ux13-help-'+(++helpSequence),trigger=el('button','ux13-help-trigger','¿Qué incluye el estimado?'),pop=presentation(el('div','maestro-help ux13-help'));
     trigger.type='button';trigger.setAttribute('popovertarget',id);pop.id=id;pop.setAttribute('popover','');
-    pop.append(el('b','','Estimado Z'+(summary.estimateSeason||'N/D')),el('p','','Toneladas y TCH proyectados por el aforo autorizado para las suertes de molienda. El TCH estimado divide las toneladas estimadas entre el área con estimado.'),el('p','','La semilla no recibe estimado de molienda: su área y sus suertes se informan aparte.'));
-    if(summary.pendingMillingLots>0)pop.append(el('p','',fmt(summary.pendingMillingArea)+' ha de molienda ('+fmt(summary.pendingMillingLots,0)+' suertes) siguen sin estimado utilizable y no entran en el cálculo.'));
+    if(ref!=='octubre'){
+      pop.append(el('b','',(ref==='oficial'?'Plan oficial':'Reestimado Dic. · No oficial')+' · Z'+(summary.estimateSeason||'N/D')),el('p','',window.CASUR_ESTIMATE_PERIOD.origin(ref)),el('p','','El TCH divide las toneladas entre '+(ref==='oficial'?'el área programada para molienda':'el área reestimada')+'. El área activa es la del catálogo y se informa aparte: no se suman.'));
+      if(summary.pendingMillingLots>0)pop.append(el('p','',fmt(summary.pendingMillingArea)+' ha activas de molienda ('+fmt(summary.pendingMillingLots,0)+' lotes) '+REF_NONE[ref]+': no entran en el cálculo.'));
+      const shut=button('Cerrar',()=>{});shut.onclick=null;shut.setAttribute('popovertarget',id);shut.setAttribute('popovertargetaction','hide');pop.append(shut);
+      const w=el('span','ux13-help-wrap');w.append(trigger,pop);return w;
+    }
+    pop.append(el('b','','Estimado Z'+(summary.estimateSeason||'N/D')),el('p','','Toneladas y TCH proyectados por el aforo autorizado para los lotes de molienda. El TCH estimado divide las toneladas estimadas entre el área con estimado.'),el('p','','La semilla no recibe estimado de molienda: su área y sus lotes se informan aparte.'));
+    if(summary.pendingMillingLots>0)pop.append(el('p','',fmt(summary.pendingMillingArea)+' ha de molienda ('+fmt(summary.pendingMillingLots,0)+' lotes) siguen sin estimado utilizable y no entran en el cálculo.'));
     pop.append(el('p','','Es una proyección; no corresponde a producción realizada.'));const close=button('Cerrar',()=>{});close.onclick=null;close.setAttribute('popovertarget',id);close.setAttribute('popovertargetaction','hide');pop.append(close);
     const wrap=el('span','ux13-help-wrap');wrap.append(trigger,pop);return wrap;
   }
@@ -154,7 +222,7 @@
     const general=!farm,season=()=>window.CRONO_DATA?.meta?.estimateSeason||'';
     const state=explorerStates.get(id)||{objective:'area',dimension:'zona',secondary:'zona',scope:[]};explorerStates.set(id,state);
     const board=presentation(el('section','context-explorer ux13-explorer'));board.dataset.context=id;const toolbar=el('div','context-toolbar'),tabUI=el('div','ux04-navigation'),crumbs=el('nav','context-crumbs'),content=el('div','context-content');crumbs.setAttribute('aria-label','Ámbito analítico');
-    const objectives=[['area','Distribución'],['estimate','Estimados Z'+season()],['directory',farm?'Suertes':'Consultar fincas'],...(mapPanel?[['map','Mapa GIS']]:[])];
+    const objectives=[['area','Distribución'],['estimate','Estimados Z'+season()],['directory',farm?'Lotes':'Consultar fincas'],...(mapPanel?[['map','Mapa GIS']]:[])];
     const objective=chooseControl('Consultar',objectives,state.objective,v=>{state.objective=v;render();});toolbar.append(objective);toolbar.hidden=true;
     // UX13-C (C7): data availability, not diversity. A farm variable with one real category (100 %)
     // stays available; one without any classified value is listed disabled («sin dato»), never as 0.
@@ -195,32 +263,41 @@
       if(mapPanel){mapPanel.classList.toggle('maestro-panel-inactive',state.objective!=='map');if(state.objective==='map'){requestAnimationFrame(()=>{window.dispatchEvent(new Event('resize'));mapPanel.dispatchEvent(new Event('casur:map-visible'));});done();return;}}
       if(state.objective==='directory'){if(general)content.append(scopedFarmDirectory(scoped,false,state));else{content.append(directory(scoped,true,state));if(table)content.append(button('Tabla técnica · 18 columnas',()=>showOriginalTable(table)));}done();return;}
       if(farm&&!usable.length){content.append(el('p','context-hint','Esta finca no tiene variables agronómicas clasificadas.'));done();return;}
-      const summary=engine().summary(scoped),applied=summary.estimateState==='applied';
-      board.dataset.groups=JSON.stringify(agroGroups(scoped,state.dimension));board.dataset.summary=JSON.stringify(summary);
       // UX 06 + UX13: same official grouping engine; mobile-first presentation only.
       const field=state.dimension,estimate=state.objective==='estimate',mode=general?state.mode||'general':'general';
+      // Estimados sigue la referencia elegida (oficial por defecto); Distribución es siempre el área activa del catálogo.
+      const ref=estimate?viewRef('cronologico'):'octubre',other=ref!=='octubre',zoneOnly=!farm&&state.scope.length===1&&state.scope[0].field==='zona'?state.scope[0].key:null;
+      const scopeOpts=farm?(state.scope.length?OWN:{farms:[String(rows[0]?.code??'')],zone:''}):!state.scope.length?EVERY:zoneOnly?{farms:null,zone:zoneOnly}:OWN;
+      const sumOf=(list,opts=OWN)=>other?refSummary(list,ref,opts):engine().summary(list),groupOpts=(key,value,opts)=>key==='zona'&&opts.farms===null&&!opts.zone?{farms:null,zone:value}:OWN;
+      const published=engine().summary(scoped),summary=other?refSummary(scoped,ref,scopeOpts):published,applied=summary.estimateState==='applied';
+      board.dataset.groups=JSON.stringify(agroGroups(scoped,state.dimension));board.dataset.summary=JSON.stringify(published);board.dataset.reference=ref;
+      const areaName=REF_AREA[ref],areaWord=ref==='oficial'?'programadas':ref==='diciembre'?'reestimadas':'con estimado';
       const label=dimensions.find(d=>d[0]===field)?.[1]||field;
       const byTch=(a,b)=>{const av=Number.isFinite(a.estimateTch)?a.estimateTch:-Infinity,bv=Number.isFinite(b.estimateTch)?b.estimateTch:-Infinity;return bv-av||b.area-a.area;};
-      const groupsFor=(items,key)=>agroGroups(items,key).slice().sort(key==='stage'?stageOrder:estimate?byTch:(a,b)=>b.area-a.area||String(a.key).localeCompare(String(b.key),'es'));
-      const groupsAll=groupsFor(scoped,field),compact=el('section','pilot-explorer ux05-explorer');
+      const enrich=(gs,items,key,opts)=>{if(!other)return gs;const m=rowsByCategory(items,key);return gs.map(g=>{const x=refSummary(m.get(g.key)||[],ref,groupOpts(key,g.key,opts));return {...g,estimateLots:x.estimateLots,estimateTch:x.estimateTch,estimateTons:x.estimateTons,estimateArea:x.estimateArea};});};
+      const groupsFor=(items,key,opts=OWN)=>enrich(agroGroups(items,key),items,key,opts).slice().sort(key==='stage'?stageOrder:estimate?byTch:(a,b)=>b.area-a.area||String(a.key).localeCompare(String(b.key),'es'));
+      const groupsAll=groupsFor(scoped,field,scopeOpts),compact=el('section','pilot-explorer ux05-explorer');
       if(estimate&&mode==='general'){
-        const overview=presentation(el('section','ux09-forecast-overview')),top=el('div','ux13-overview-head');top.append(el('h3','','Aforo y producción proyectada · Z'+(summary.estimateSeason||'N/D')),estimateHelp(summary));overview.append(top);
-        const stats=el('dl','ux09-forecast-stats');[['Área con estimado',fmt(summary.estimateArea)+' ha'],['Toneladas estimadas',fmt(summary.estimateTons)+' t'],['TCH estimado',fmt(summary.estimateTch)+' t/ha'],['Suertes con estimado',fmt(summary.estimateLots,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));stats.append(item);});overview.append(stats);
+        const overview=presentation(el('section','ux09-forecast-overview')),top=el('div','ux13-overview-head');top.append(el('h3','',(ref==='oficial'?'Plan oficial de zafra':ref==='diciembre'?'Reestimado Dic. · No oficial':'Aforo y producción proyectada')+' · Z'+(summary.estimateSeason||'N/D')),estimateHelp(summary,ref));overview.append(top);
+        const stats=el('dl','ux09-forecast-stats');[[areaName,fmt(summary.estimateArea)+' ha'],['Toneladas estimadas',fmt(summary.estimateTons)+' t'],['TCH estimado',fmt(summary.estimateTch)+' t/ha'],[ref==='oficial'?'Lotes en el plan':ref==='diciembre'?'Lotes reestimados':'Lotes con estimado',fmt(summary.estimateLots,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));stats.append(item);});overview.append(stats);
         // UX15-R: comparison with the executed zafra on the same active suertes of the scope (observed vs projected).
-        const ex=execFigures(scoped.filter(r=>activeAreaOf(r)>0)),exS=seasonLabel(ex.season),dTch=Number.isFinite(summary.estimateTch)&&Number.isFinite(ex.tch)?summary.estimateTch-ex.tch:null,dTon=Number.isFinite(summary.estimateTons)?summary.estimateTons-ex.ton:null,sg=(v,d=2)=>v==null?dash:(v>=0?'+':'')+fmt(v,d);
+        // Con el plan oficial o el reestimado la comparación se hace sobre los lotes del catálogo que tienen esa referencia: los mismos lotes de los dos lados.
+        const same=other?scoped.filter(r=>activeAreaOf(r)>0&&refLot(r,ref)):null,mine=same?same.reduce((t,r)=>{const x=refLot(r,ref);return{area:t.area+(x.area||0),tons:t.tons+(x.tons||0)};},{area:0,tons:0}):null,myTch=mine?(mine.area>0?mine.tons/mine.area:null):summary.estimateTch,myTons=mine?(same.length?mine.tons:null):summary.estimateTons;
+        const ex=execFigures(same||scoped.filter(r=>activeAreaOf(r)>0)),exS=seasonLabel(ex.season),dTch=Number.isFinite(myTch)&&Number.isFinite(ex.tch)?myTch-ex.tch:null,dTon=Number.isFinite(myTons)&&ex.lots?myTons-ex.ton:null,sg=(v,d=2)=>v==null?dash:(v>=0?'+':'')+fmt(v,d);
         const cmp=el('dl','ux09-forecast-stats ux15-compare-stats');cmp.setAttribute('aria-label','Comparación con '+exS+' ejecutado');
-        [['TCH '+exS+' · mismas suertes',fmt(ex.tch)+' t/ha'],['Toneladas '+exS+' · mismas suertes',fmt(ex.ton,0)+' t'],['Δ TCH estimado − ejecutado',sg(dTch)+' t/ha',dTch],['Δ toneladas',sg(dTon,0)+' t',dTon]].forEach(([k,v,d])=>{const item=el('div'),dd=el('dd','',v);if(d!=null)dd.dataset.sign=d>=0?'up':'down';item.append(el('dt','',k),dd);cmp.append(item);});
-        const cmpWrap=el('div','ux15-compare');cmpWrap.append(cmp,el('p','ux15-compare-note',exS+': Histórico de las mismas suertes activas del ámbito ('+fmt(ex.lots,0)+' suertes, '+fmt(ex.area)+' ha cosechadas). Diferencia entre aforo y ejecutado; no es una pérdida observada ni identifica causas.'));overview.append(cmpWrap);
+        [['TCH '+exS+' · mismos lotes',fmt(ex.tch)+' t/ha'],['Toneladas '+exS+' · mismos lotes',fmt(ex.ton,0)+' t'],['Δ TCH estimado − ejecutado',sg(dTch)+' t/ha',dTch],['Δ toneladas',sg(dTon,0)+' t',dTon]].forEach(([k,v,d])=>{const item=el('div'),dd=el('dd','',v);if(d!=null)dd.dataset.sign=d>=0?'up':'down';item.append(el('dt','',k),dd);cmp.append(item);});
+        const cmpWrap=el('div','ux15-compare');cmpWrap.append(cmp,el('p','ux15-compare-note',exS+': Histórico de los lotes activos del ámbito'+(other?(ref==='oficial'?' con plan oficial':' con reestimado'):'')+' ('+fmt(ex.lots,0)+' lotes, '+fmt(ex.area)+' ha cosechadas). Diferencia entre '+(other?'estimado':'aforo')+' y ejecutado'+(other?' de esos mismos lotes':'')+'; no es una pérdida observada ni identifica causas.'));overview.append(cmpWrap);
         const notes=[];// UX13 P2: with Destino the table already reports Semilla as «No aplica».
-        if(summary.seedLots>0&&field!=='destino')notes.push('Semilla: '+fmt(summary.seedArea)+' ha · '+fmt(summary.seedLots,0)+' suertes · no aplica estimado de molienda');if(applied&&summary.pendingMillingLots>0)notes.push('Molienda sin estimado: '+fmt(summary.pendingMillingArea)+' ha · '+fmt(summary.pendingMillingLots,0)+' suertes');
+        if(summary.seedLots>0&&field!=='destino')notes.push('Semilla: '+fmt(summary.seedArea)+' ha · '+fmt(summary.seedLots,0)+' lotes · no aplica estimado de molienda');if(applied&&summary.pendingMillingLots>0&&ref!=='diciembre')notes.push('Molienda '+REF_NONE[ref]+': '+fmt(summary.pendingMillingArea)+' ha'+(other?' activas':'')+' · '+fmt(summary.pendingMillingLots,0)+' lotes');
+        if(other&&!summary.estimateLots)overview.append(el('p','casur-ref-note',ref==='oficial'?'Sin plan oficial para este ámbito.':'Sin reestimado de diciembre para este ámbito.'));
         if(notes.length){const list=el('ul','ux13-overview-notes');notes.forEach(n=>list.append(el('li','',n)));overview.append(list);}
         // Plan Z26/27 (#67): AF/AG optimistic scenario, secondary and closed. Only usable Molienda rows in scope;
         // official KPIs (AD/AE) above are never mixed with it.
-        const optimistic=scoped.filter(r=>r.forecastOptimistic&&window.CASUR_OPERATIONAL_IMPORT.participation(r).usable);
+        const optimistic=other?[]:scoped.filter(r=>r.forecastOptimistic&&window.CASUR_OPERATIONAL_IMPORT.participation(r).usable);
         if(optimistic.length){
           const tons=optimistic.reduce((n,r)=>n+r.forecastOptimistic.tons,0),area=optimistic.reduce((n,r)=>n+r.inventoryArea,0),official=optimistic.reduce((n,r)=>n+window.CASUR_OPERATIONAL_IMPORT.participation(r).estimatedTons,0);
           const box=presentation(el('details','ux13-optimistic'));box.append(el('summary','','Escenario optimista'));
-          const dl=el('dl','ux09-forecast-stats');[['Toneladas optimistas',fmt(tons)+' t'],['TCH optimista',fmt(area?tons/area:null)+' t/ha'],['Diferencia con el aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre'),(tons-official>=0?'+':'')+fmt(tons-official)+' t'],['Suertes',fmt(optimistic.length,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));dl.append(item);});
+          const dl=el('dl','ux09-forecast-stats');[['Toneladas optimistas',fmt(tons)+' t'],['TCH optimista',fmt(area?tons/area:null)+' t/ha'],['Diferencia con el aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre'),(tons-official>=0?'+':'')+fmt(tons-official)+' t'],['Lotes',fmt(optimistic.length,0)]].forEach(([k,v])=>{const item=el('div');item.append(el('dt','',k),el('dd','',v));dl.append(item);});
           box.append(dl,el('p','ux13-optimistic-note','AF/AG del aforo. No sustituye el aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')+'.'));overview.append(box);
         }
         content.append(overview);
@@ -230,7 +307,7 @@
         ? mode==='plan'?'Plan mensual de cosecha':mode==='general'?'TCH estimado por '+label:mode==='zones'?(field==='zona'?'TCH por variedad en zona':'TCH por zona · '+label):'Fincas · producción estimada'
         : mode==='general'?'Área activa por '+label:mode==='zones'?(field==='zona'?'Composición de la zona':'Área por zona · '+label):'10 fincas con mayor área';
       const hint=estimate
-        ? mode==='plan'?'Fecha para cosecha (BE) y tipo de corte (BF) del plan · toneladas del aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre'):mode==='farms'?'Orden: '+({tons:'toneladas estimadas',tch:'TCH estimado',area:'área con estimado',exe:'TCH ejecutado',delta:'Δ TCH'}[state.rankBy||'tons']||'toneladas estimadas')+' ↓ · solo molienda':field==='stage'&&mode==='general'?'Orden agronómico por número de cortes':'Orden: TCH estimado ↓'
+        ? mode==='plan'?(ref==='oficial'?'Fecha, tipo de corte, área y toneladas del plan oficial':ref==='diciembre'?'Fechas del plan · toneladas del reestimado de diciembre':'Fecha para cosecha (BE) y tipo de corte (BF) del plan · toneladas del aforo de '+(window.CASUR_ESTIMATE_PERIOD?.month()||'octubre')):mode==='farms'?'Orden: '+({tons:'toneladas estimadas',tch:'TCH estimado',area:areaName.toLowerCase(),exe:'TCH ejecutado',delta:'Δ TCH'}[state.rankBy||'tons']||'toneladas estimadas')+' ↓ · solo molienda':field==='stage'&&mode==='general'?'Orden agronómico por número de cortes':'Orden: TCH estimado ↓'
         : field==='stage'&&mode==='general'?'Orden agronómico · hectáreas y % del área activa':'Hectáreas y porcentaje del área activa del ámbito';
       head.append(el('h3','',heading),el('p','pilot-hint',hint));compact.append(head);
       if(mode==='zones'&&field==='zona'&&!state.category&&groupsAll.length)state.category=groupsAll[0].key;
@@ -248,27 +325,28 @@
       if(mode==='farms'&&state.detailField&&state.detailValue)items=groupRows(items,state.detailField,state.detailValue);
       // Zona → Finca → Suerte: visible trail while the ranking is inside one category (e.g. a zone).
       if(estimate&&mode==='farms'&&state.category&&state.category!=='__all__'){const nav=el('nav','ux15-trail');nav.setAttribute('aria-label','Ruta del análisis');nav.append(button(label==='Zona'?'Zonas':label,()=>{state.mode='general';state.category=null;state.detailField=null;state.detailValue=null;render();}),el('span','','›'),el('b','',state.category),el('span','','›'),el('span','','Fincas'+(state.detailValue?' · '+state.detailValue:'')));compact.append(nav);}
-      if(estimate&&mode==='plan'){compact.append(harvestPlanTable(items));content.append(compact);done();return;}
+      const itemsOpts=items===scoped?scopeOpts:(!farm&&!state.scope.length&&field==='zona'&&state.category&&state.category!=='__all__'&&!(mode==='farms'&&state.detailValue)?{farms:null,zone:state.category}:OWN);
+      if(estimate&&mode==='plan'){compact.append(harvestPlanTable(items,ref));content.append(compact);done();return;}
       const activeAreaInScope=agroGroups(items,'zona').reduce((sum,group)=>sum+group.area,0);
       const pct=n=>activeAreaInScope>0?fmt(n/activeAreaInScope*100)+' %':'N/D';
       const tableNode=el('table','ux05-table ux13-table '+(estimate?'ux05-estimate':'ux05-area')),thead=el('thead'),hdr=el('tr');
-      const exSeason=seasonLabel(lotIndex().latest).slice(1),totalTons=estimate?engine().summary(items).estimateTons:null;
-      (estimate?['Grupo','Área est. (ha)','Ton. est. (t)','% t','TCH est.','TCH '+exSeason,'Δ TCH']:['Categoría','Área (ha)','Participación (%)']).forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+(estimate&&[1,2,3,5].includes(i)?' ux05-desktop':'');hdr.append(th);});
+      const exSeason=seasonLabel(lotIndex().latest).slice(1),totalTons=estimate?sumOf(items,itemsOpts).estimateTons:null;
+      (estimate?['Grupo',ref==='oficial'?'Área prog. (ha)':ref==='diciembre'?'Área reest. (ha)':'Área est. (ha)','Ton. est. (t)','% t','TCH est.','TCH '+exSeason,'Δ TCH']:['Categoría','Área (ha)','Participación (%)']).forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+(estimate&&[1,2,3,5].includes(i)?' ux05-desktop':'');hdr.append(th);});
       thead.append(hdr);tableNode.append(thead);const tbody=el('tbody');tableNode.append(tbody);
       let displayedArea=0;
       // status: 'na' = no participa en molienda (semilla); 'pending' = molienda sin estimado utilizable.
-      const suertes=n=>fmt(n,0)+(n===1?' suerte':' suertes');
+      const suertes=n=>fmt(n,0)+(n===1?' lote':' lotes');
       const tonShare=t=>Number.isFinite(t)&&totalTons>0?fmt(t/totalTons*100,1)+' %':null;
       const execOf=list=>execFigures((list||[]).filter(r=>activeAreaOf(r)>0)).tch;
       const row=({title,area,tons,tch,share,onOpen,tooltip,note,status,lots,activeArea,reasons,exec})=>{
         if(!estimate&&Number.isFinite(area))displayedArea+=area;
-        const tr=el('tr','ux05-row');tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',[title,tooltip,note,farm?'Ver suertes':'Abrir detalle'].filter(Boolean).join('. '));if(status)tr.dataset.status=status;
+        const tr=el('tr','ux05-row');tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',[title,tooltip,note,farm?'Ver lotes':'Abrir detalle'].filter(Boolean).join('. '));if(status)tr.dataset.status=status;
         tr.onclick=onOpen;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen();}};
         const key=el('td','ux05-key');key.append(el('span','',title));
         if(note)key.append(el('small','ux13-note',note));
         else if(!estimate&&lots!=null)key.append(el('small','ux13-note',suertes(lots)));
         if(estimate){
-          const na=status==='na'?'No aplica':status==='pending'?'Pendiente':null;
+          const na=status==='na'?'No aplica':status==='pending'?(ref==='oficial'?'Sin plan':ref==='diciembre'?'Sin reest.':'Pendiente'):null;
           // UX13-C (C8): each figure appears once. Area/t are columns on PC; on the phone a single line.
           // When the estimated area differs from the active area both are shown, never hidden.
           if(!na){
@@ -280,33 +358,33 @@
           const cell=(cls,value)=>{const td=el('td',cls,value);if(na)td.classList.add('ux13-muted');return td;};
           const d=!na&&Number.isFinite(tch)&&Number.isFinite(exec)?tch-exec:null,dc=cell('ux05-num ux15-delta',d==null?dash:(d>=0?'+':'')+fmt(d));if(d!=null)dc.dataset.sign=d>=0?'up':'down';
           tr.append(key,cell('ux05-num ux05-desktop',na?dash:fmt(area)),cell('ux05-num ux05-desktop',na?dash:fmt(tons)),cell('ux05-num ux05-desktop',na?dash:tonShare(tons)||dash),cell('ux05-num ux05-value',na||(Number.isFinite(tch)?fmt(tch):dash)),cell('ux05-num ux05-desktop',Number.isFinite(exec)?fmt(exec):dash),dc);
-          if(na)tr.lastChild.title=status==='na'?'La semilla no recibe estimado de molienda':'Molienda sin estimado utilizable';
+          if(na)tr.lastChild.title=status==='na'?'La semilla no recibe estimado de molienda':other?'Molienda '+REF_NONE[ref]:'Molienda sin estimado utilizable';
         }else tr.append(key,el('td','ux05-num ux05-value',fmt(area)),el('td','ux05-num ux07-share-col',share));
         tbody.append(tr);
       };
       let resultCount=0;
       if(mode==='farms'){
-        if(estimate){const ctl=el('div','ux15-rank-controls');ctl.append(chooseControl('Ordenar fincas por',[['tons','Toneladas estimadas'],['tch','TCH estimado'],['area','Área con estimado'],['exe','TCH '+exSeason+' ejecutado'],['delta','Δ TCH (est. − ejec.)']],state.rankBy||'tons',v=>{state.rankBy=v;render();}),chooseControl('Mostrar',[['10','10 fincas'],['20','20 fincas'],['all','Todas']],state.rankTop||'10',v=>{state.rankTop=v;render();}));compact.append(ctl);}
+        if(estimate){const ctl=el('div','ux15-rank-controls');ctl.append(chooseControl('Ordenar fincas por',[['tons','Toneladas estimadas'],['tch','TCH estimado'],['area',areaName],['exe','TCH '+exSeason+' ejecutado'],['delta','Δ TCH (est. − ejec.)']],state.rankBy||'tons',v=>{state.rankBy=v;render();}),chooseControl('Mostrar',[['10','10 fincas'],['20','20 fincas'],['all','Todas']],state.rankTop||'10',v=>{state.rankTop=v;render();}));compact.append(ctl);}
         const rankValue=x=>state.rankBy==='tch'?x.summary.estimateTch:state.rankBy==='area'?x.summary.estimateArea:state.rankBy==='exe'?x.exec:state.rankBy==='delta'?(Number.isFinite(x.exec)&&Number.isFinite(x.summary.estimateTch)?x.summary.estimateTch-x.exec:null):x.summary.estimateTons;
         const top=estimate&&state.rankTop==='all'?Infinity:estimate&&state.rankTop==='20'?20:10;
-        const farms=scopedFarms(items).filter(x=>!estimate||Number.isFinite(x.summary.estimateTch)).map(x=>estimate?{...x,exec:execOf(x.rows)}:x)
+        const farms=scopedFarms(items,estimate&&other?(list,code)=>refSummary(list,ref,itemsOpts.farms===null?{farms:[code],zone:itemsOpts.zone}:OWN):undefined).filter(x=>!estimate||Number.isFinite(x.summary.estimateTch)).map(x=>estimate?{...x,exec:execOf(x.rows)}:x)
           .sort((a,b)=>estimate?(rankValue(b)??-Infinity)-(rankValue(a)??-Infinity)||b.summary.estimateArea-a.summary.estimateArea:b.area-a.area||a.producer.name.localeCompare(b.producer.name,'es')).slice(0,top);
         resultCount=farms.length;
         farms.forEach(x=>row({title:x.producer.name+' · '+x.producer.code,area:estimate?x.summary.estimateArea:x.area,tons:x.summary.estimateTons,tch:x.summary.estimateTch,share:pct(x.area),exec:x.exec,
-          onOpen:()=>{if(!estimate){window.renderCronoProducer(String(x.producer.code));return;}const detail=el('section','ux09-scoped-lots');detail.append(el('p','','Ámbito: '+label+(state.category&&state.category!=='__all__'?' · '+state.category:'')+(state.detailValue?' · '+state.detailValue:'')+' · '+x.producer.name+' · '+fmt(x.summary.estimateArea)+' ha con estimado · '+fmt(x.summary.estimateTons)+' t · '+fmt(x.summary.estimateTch)+' TCH estimado'),button('Abrir ficha de finca',()=>{ux09ReturnContext={state:structuredClone(state),scroll:window.scrollY,producer:String(x.producer.code)};detail.closest('dialog')?.close();window.renderCronoProducer(String(x.producer.code));}),directory(x.rows,true,(()=>{state.lotQueries??={};const key=JSON.stringify([state.dimension,state.category,state.detailField,state.detailValue,x.producer.code]);return state.lotQueries[key]??=( {} );})(),()=>{ux09ReturnContext={state:structuredClone(state),scroll:window.scrollY};}));openDrawer('Suertes del ámbito · '+x.producer.name,detail);},tooltip:'Finca, '+fmt(x.area)+' ha'}));
+          onOpen:()=>{if(!estimate){window.renderCronoProducer(String(x.producer.code));return;}const detail=el('section','ux09-scoped-lots');detail.append(el('p','','Ámbito: '+label+(state.category&&state.category!=='__all__'?' · '+state.category:'')+(state.detailValue?' · '+state.detailValue:'')+' · '+x.producer.name+' · '+fmt(x.summary.estimateArea)+' ha '+areaWord+' · '+fmt(x.summary.estimateTons)+' t · '+fmt(x.summary.estimateTch)+' TCH estimado'),button('Abrir ficha de finca',()=>{ux09ReturnContext={state:structuredClone(state),scroll:window.scrollY,producer:String(x.producer.code)};detail.closest('dialog')?.close();window.renderCronoProducer(String(x.producer.code));}),directory(x.rows,true,(()=>{state.lotQueries??={};const key=JSON.stringify([state.dimension,state.category,state.detailField,state.detailValue,x.producer.code]);return state.lotQueries[key]??=( {} );})(),()=>{ux09ReturnContext={state:structuredClone(state),scroll:window.scrollY};}));openDrawer('Lotes del ámbito · '+x.producer.name,detail);},tooltip:'Finca, '+fmt(x.area)+' ha'}));
       }else{
         const key=mode==='zones'?(field==='zona'&&!estimate?'variedad':'zona'):field;
-        const gr=groupsFor(items,key),display=!estimate||state.expanded?gr:gr.slice(0,6);resultCount=gr.length;
+        const gr=groupsFor(items,key,itemsOpts),display=!estimate||state.expanded?gr:gr.slice(0,6);resultCount=gr.length;
         const members=estimate?rowsByCategory(items,key):null;
         display.forEach(g=>{
           let note=null,status=null,reasons=[];
           if(estimate){
             // Destination and composition per category from the same engine: active area,
             // seed (not applicable) and milling still pending of a usable estimate.
-            const s=engine().summary(members.get(g.key)||[]),seedOnly=s.millingLots===0&&s.seedLots>0;
+            const s=sumOf(members.get(g.key)||[],groupOpts(key,g.key,itemsOpts)),seedOnly=s.millingLots===0&&s.seedLots>0;
             if(seedOnly)status='na';else if(applied&&s.millingLots>0&&s.estimateLots===0)status='pending';
             if(seedOnly)note=fmt(g.area)+' ha activas · '+suertes(g.lots)+(/semilla/i.test(g.key)?'':' · semilla');
-            else{if(s.seedLots>0)reasons.push('incluye semilla '+fmt(s.seedArea)+' ha');if(applied&&s.pendingMillingLots>0&&status!=='pending')reasons.push(fmt(s.pendingMillingArea)+' ha sin estimado');if(status==='pending')note=fmt(g.area)+' ha activas · '+suertes(g.lots);}
+            else{if(s.seedLots>0)reasons.push('incluye semilla '+fmt(s.seedArea)+' ha');if(applied&&s.pendingMillingLots>0&&status!=='pending'&&ref!=='diciembre')reasons.push(fmt(s.pendingMillingArea)+(other?' ha activas ':' ha ')+REF_NONE[ref]);if(status==='pending')note=fmt(g.area)+' ha activas · '+suertes(g.lots);}
           }
           row({title:g.key,area:estimate?g.estimateArea:g.area,tons:g.estimateTons,tch:g.estimateTch,share:pct(g.area),lots:g.lots,exec:estimate?execOf(members.get(g.key)):null,note,status,reasons,activeArea:estimate?g.area:null,tooltip:'Área activa '+fmt(g.area)+' ha',onOpen:()=>{
             if(farm){drillToLots(g.key);return;}
@@ -315,6 +393,11 @@
             state.expanded=false;render();
           }});
         });
+        // Lotes del plan (o del reestimado) que el catálogo activo no tiene: van en un renglón propio para que el TOTAL cierre.
+        if(estimate&&other&&mode==='general'){const lots=summary.estimateLots-gr.reduce((n,g)=>n+(g.estimateLots||0),0);
+          if(lots>0){const area=summary.estimateArea-gr.reduce((n,g)=>n+(g.estimateArea||0),0),tons=summary.estimateTons-gr.reduce((n,g)=>n+(g.estimateTons||0),0),tr=el('tr','ux05-row casur-ref-outside'),key=el('td','ux05-key');
+            key.append(el('span','','Fuera del catálogo activo'),el('small','ux13-note ux13-desktop-note',suertes(lots)+(ref==='oficial'?' del plan':' reestimados')),el('small','ux05-mobile-metrics',[fmt(area)+' ha',suertes(lots),fmt(tons)+' t',tonShare(tons)].filter(Boolean).join(' · ')));
+            tr.append(key,el('td','ux05-num ux05-desktop',fmt(area)),el('td','ux05-num ux05-desktop',fmt(tons)),el('td','ux05-num ux05-desktop',tonShare(tons)||dash),el('td','ux05-num ux05-value',area>0?fmt(tons/area):dash),el('td','ux05-num ux05-desktop',dash),el('td','ux05-num ux15-delta',dash));tbody.append(tr);resultCount||=1;}}
       }
       if(!estimate){const foot=el('tfoot'),tr=el('tr','ux06-area-total'),name=el('th','','TOTAL');name.scope='row';tr.append(name,el('td','ux05-num',fmt(displayedArea)),el('td','ux05-num',pct(displayedArea)));foot.append(tr);tableNode.append(foot);if(!resultCount)compact.append(el('p','ux05-empty','Sin área activa para este ámbito; participación N/D.'));compact.append(tableNode);}
       else if(!resultCount)compact.append(el('p','ux05-empty','Sin resultados válidos para este ámbito.'));
@@ -326,27 +409,27 @@
       if(!estimate&&mode==='farms'&&resultCount)compact.append(el('p','pilot-hint','TOTAL de fincas mostradas; participación sobre el área activa del ámbito.'));
       if(estimate&&mode!=='farms'&&resultCount>6){const more=button(state.expanded?'Ver menos':'Ver todas ('+resultCount+')',()=>{state.expanded=!state.expanded;render();});more.className='ux05-more';compact.append(more);}
       if(estimate&&mode!=='farms'){
-        const k=mode==='zones'?(field==='zona'&&!estimate?'variedad':'zona'):field,valid=groupsFor(items,k).filter(g=>Number.isFinite(g.estimateTch)).sort(byTch);
+        const k=mode==='zones'?(field==='zona'&&!estimate?'variedad':'zona'):field,valid=groupsFor(items,k,itemsOpts).filter(g=>Number.isFinite(g.estimateTch)).sort(byTch);
         if(valid.length>1){const high=valid[0],low=valid[valid.length-1];const info=button('Interpretar TCH',()=>openDrawer('Lectura TCH · '+label,
-          el('p','pilot-hint','Mayor: '+high.key+' · '+fmt(high.estimateTch)+' TCH ('+fmt(high.estimateArea)+' ha con estimado). Menor: '+low.key+' · '+fmt(low.estimateTch)+' TCH ('+fmt(low.estimateArea)+' ha con estimado). Brecha: '+fmt(high.estimateTch-low.estimateTch)+' t/ha. Estas diferencias no demuestran causas.')));
+          el('p','pilot-hint','Mayor: '+high.key+' · '+fmt(high.estimateTch)+' TCH ('+fmt(high.estimateArea)+' ha '+areaWord+'). Menor: '+low.key+' · '+fmt(low.estimateTch)+' TCH ('+fmt(low.estimateArea)+' ha '+areaWord+'). Brecha: '+fmt(high.estimateTch-low.estimateTch)+' t/ha. Estas diferencias no demuestran causas.')));
           info.className='ux05-insight';compact.append(info);
         }
       }
       content.append(compact);done();
     };
-    board.setObjective=key=>{state.objective=key;if(farm){state.scope=[];if(key==='directory')state.directoryQuery='';}state.category=null;state.detailField=null;state.detailValue=null;state.expanded=false;objective.querySelector('select').value=key;render();};render();return board;
+    board.setObjective=key=>{state.objective=key;if(farm){state.scope=[];if(key==='directory')state.directoryQuery='';}state.category=null;state.detailField=null;state.detailValue=null;state.expanded=false;objective.querySelector('select').value=key;render();};board.refresh=render;render();return board;
   }
   function showOriginalTable(table){
     const marker=document.createComment('original report table');table.before(marker);const wasHidden=table.classList.contains('premium-original-analysis');table.classList.remove('premium-original-analysis');const content=el('div','context-technical');content.append(el('p','','Tabla original: desplazá horizontalmente para consultar todas las columnas.'),table);openDrawer('Detalle técnico · tabla completa',content,()=>{marker.replaceWith(table);if(wasHidden)table.classList.add('premium-original-analysis');});
   }
-  function showGroupLots(rows,title){openDrawer('Suertes · '+title,directory(rows,true));}
+  function showGroupLots(rows,title){openDrawer('Lotes · '+title,directory(rows,true));}
 
   function updateTrail() {
     const content = byId('cronoContent'), code = byId('cronoProducerSelect')?.value;
     const producer = window.CRONO_DATA?.producers?.find(p => String(p.code) === String(code));
     const lot = content?.dataset.geoLotId;const zone=byId('maestroZone');if(zone){zone.hidden=!producer||!['farm','lot'].includes(content?.dataset.geoScope);zone.textContent=producer?.zone||'Zona';zone.onclick=()=>{explorerStates.set('general',{objective:'area',dimension:'variedad',secondary:'tipoRiego',scope:[{field:'zona',key:producer.zone}]});window.renderCronoHome();};}
     text('maestroCronoLocation', content?.dataset.geoScope === 'lot' && lot
-      ? 'Suerte ' + lot
+      ? 'Lote ' + lot
       : content?.dataset.geoScope === 'farm' && producer ? producer.name
       : content?.querySelector('.crono-multi-result-table') ? 'Selección múltiple' : 'Cronológico');
     const back = byId('maestroBackFarm');
@@ -395,7 +478,7 @@
   }
   function installSearch(inputId, boxId) {
     const input = byId(inputId), box = byId(boxId); if (!input || !box) return;
-    input.setAttribute('aria-label', inputId === 'cronoQ' ? 'Buscar finca, productor o suerte en Cronológico' : 'Buscar finca, productor o suerte en Histórico');
+    input.setAttribute('aria-label', inputId === 'cronoQ' ? 'Buscar finca, productor o lote en Cronológico' : 'Buscar finca, productor o lote en Histórico');
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-haspopup', 'listbox');
     input.setAttribute('aria-controls', boxId); input.setAttribute('aria-expanded', 'false');
@@ -457,9 +540,9 @@
       const model=h.buildHistoricalChartModel(rows,h.resolvePeriod(seasons,period),metric);root.dataset.model=JSON.stringify(model);const points=model.points.filter(p=>p.selected);chart.replaceChildren();
       metrics.querySelectorAll('[data-metric]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.metric===metric)));
       chart.append(el('h3','',metric==='tch'?'Rendimiento histórico · TCH':'Azúcar por tonelada de caña · KATM'));
-      if(!model.points.length){chart.append(el('p','','Sin registros históricos para esta suerte.'));return;}
+      if(!model.points.length){chart.append(el('p','','Sin registros históricos para este lote.'));return;}
       if(!points.some(p=>p.zafra===selectedSeason))selectedSeason=([...points].reverse().find(p=>p.value!==null)||points[points.length-1])?.zafra??null;
-      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');const chartWidth=points.length>5?points.length*64+48:360;svg.setAttribute('viewBox','0 0 '+chartWidth+' 240');if(points.length>5)svg.style.minWidth=chartWidth+'px';svg.setAttribute('role','group');svg.setAttribute('aria-label','Histórico '+metric.toUpperCase()+' de la suerte '+lotId+'. Elegí una zafra para ver su detalle.');
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');const chartWidth=points.length>5?points.length*64+48:360;svg.setAttribute('viewBox','0 0 '+chartWidth+' 240');if(points.length>5)svg.style.minWidth=chartWidth+'px';svg.setAttribute('role','group');svg.setAttribute('aria-label','Histórico '+metric.toUpperCase()+' del lote '+lotId+'. Elegí una zafra para ver su detalle.');
       const node=(tag,attrs,text,parent=svg)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!=null)n.textContent=text;parent.append(n);return n;};
       const x=i=>34+i*(chartWidth-68)/Math.max(1,points.length-1),y=v=>190-(v-model.min)/(model.max-model.min||1)*140,color=metric==='katm'?'#2388b9':'#087d56';
       if(model.min!==null){[model.min,(model.min+model.max)/2,model.max].forEach(v=>{node('line',{x1:35,x2:chartWidth-20,y1:y(v),y2:y(v),stroke:'#dce8e6'});node('text',{x:0,y:y(v)+4,'font-size':12,fill:'#456975'},fmt(v,0));});}
@@ -506,16 +589,16 @@
       fields.filter(f=>/^(Zona|Tipo de riego|Variedad|Tenencia)$/.test(f.label)).forEach(f=>chips.append(el('span','',f.label+': '+f.value)));root.querySelector('.ficha-band > div')?.append(chips);const farm=window.CRONO_DATA.producers.find(p=>String(p.code)===String(byId('cronoProducerSelect').value));
       const lot=farm?.details.find(r=>String(r.codLote)===host.dataset.geoLotId);
       const heading=root.querySelector('.ficha-band h2');
-      heading.textContent='Suerte '+(lot?.suerte??host.dataset.geoLotId);
+      heading.textContent='Lote '+(lot?.suerte??host.dataset.geoLotId);
       heading.after(el('span','ux-lot-id',[farm?.name,'Finca '+farm?.code,'CodLote '+host.dataset.geoLotId].join(' · ')));
       root.querySelector('.ficha-band small')?.classList.add('premium-original-analysis');
       root.classList.add('premium-ficha-restored');
-      const tabs=presentation(el('div','context-lot-tabs'));tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Consulta de suerte');
+      const tabs=presentation(el('div','context-lot-tabs'));tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Consulta de lote');
       const history=historicalProjection(host.dataset.geoLotId),main=presentation(el('section','maestro-ficha-board premium-ficha-board'));history.classList.add('premium-ficha-history');
-      const mapPanel=presentation(el('section','maestro-lot-map')),canvas=el('div','maestro-inline-map');canvas.id='maestroInlineMap';mapPanel.append(el('h3','','Ubicación de la suerte'),canvas,el('small','','Geometría oficial CASUR; mosaicos según disponibilidad.'),button('Ampliar mapa',()=>root.querySelector('[data-casur-geo-action]')?.click()));
+      const mapPanel=presentation(el('section','maestro-lot-map')),canvas=el('div','maestro-inline-map');canvas.id='maestroInlineMap';mapPanel.append(el('h3','','Ubicación del lote'),canvas,el('small','','Geometría oficial CASUR; mosaicos según disponibilidad.'),button('Ampliar mapa',()=>root.querySelector('[data-casur-geo-action]')?.click()));
       const technical=presentation(el('section','context-lot-technical')),dl=el('dl','context-technical-facts');
-      fields.filter(f=>!/^(Suerte|Área|TCH|Zona|Tipo de riego|Variedad|Tenencia|Ton\.|Estado|Observaci)/i.test(f.label)).forEach(f=>{const pair=el('div');pair.append(el('dt','',f.label),el('dd','',f.value));dl.append(pair);});technical.append(el('h3','','Información de la suerte'),dl,button('Tabla cronológica · 18 columnas',()=>showOriginalTable(table)));
-      const production=presentation(el('section','context-production'));production.append(el('p','','Estimados y planificación de la suerte · fuente cronológica efectiva'),button('Consultar histórico TCH/KATM',()=>show('history')));
+      fields.filter(f=>!/^(Suerte|Lote|Área|TCH|Zona|Tipo de riego|Variedad|Tenencia|Ton\.|Estado|Observaci)/i.test(f.label)).forEach(f=>{const pair=el('div');pair.append(el('dt','',f.label),el('dd','',f.value));dl.append(pair);});technical.append(el('h3','','Información del lote'),dl,button('Tabla cronológica · 18 columnas',()=>showOriginalTable(table)));
+      const production=presentation(el('section','context-production'));production.append(el('p','','Estimados y planificación del lote · fuente cronológica efectiva'),button('Consultar histórico TCH/KATM',()=>show('history')));
       const panels={production,history,map:mapPanel,technical};technical.classList.add('premium-ficha-info');technical.append(production);
       const show=key=>{root.dataset.fichaPanel=key;Object.entries(panels).forEach(([k,p])=>{p.classList.remove('maestro-panel-inactive');});tabs.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.panel===key));b.tabIndex=b.dataset.panel===key?0:-1;});if(key==='map')requestAnimationFrame(()=>{window.dispatchEvent(new Event('resize'));map?.fitToData();});};
       [['history','Gráfico TCH/KATM'],['map','Ubicación'],['technical','Información']].forEach(([key,label])=>{const b=button(label,()=>show(key));b.dataset.panel=key;b.id='context-lot-tab-'+key;b.setAttribute('role','tab');b.setAttribute('aria-controls','context-lot-'+key);panels[key].id='context-lot-'+key;panels[key].setAttribute('role','tabpanel');panels[key].setAttribute('aria-labelledby',b.id);tabs.append(b);});
@@ -526,10 +609,10 @@
       let factSignature='';const updateFacts=()=>{
         const headers=[...table.querySelectorAll('thead th')].map(n=>n.textContent.trim()),values=[...table.querySelectorAll('tbody tr:first-child td')].map(n=>n.textContent.trim()),signature=JSON.stringify([headers,values]);if(signature===factSignature)return;factSignature=signature;
         const facts=headers.map((label,i)=>({label,value:values[i]||'N/D'}));chips.replaceChildren();facts.filter(f=>/^(Zona|Tipo de riego|Variedad|Tenencia)$/.test(f.label)).forEach(f=>chips.append(el('span','',f.label+': '+f.value)));
-        dl.replaceChildren();facts.filter(f=>!/^(Suerte|Área|TCH|Zona|Tipo de riego|Variedad|Tenencia|Ton\.|Estado|Observaci)/i.test(f.label)).forEach(f=>{const pair=el('div');pair.append(el('dt','',f.label),el('dd','',f.value));dl.append(pair);});
+        dl.replaceChildren();facts.filter(f=>!/^(Suerte|Lote|Área|TCH|Zona|Tipo de riego|Variedad|Tenencia|Ton\.|Estado|Observaci)/i.test(f.label)).forEach(f=>{const pair=el('div');pair.append(el('dt','',f.label),el('dd','',f.value));dl.append(pair);});
         const planning=el('dl','context-technical-facts');facts.filter(f=>/Ton\.|Estado|Observaci/i.test(f.label)).forEach(f=>{const pair=el('div');pair.append(el('dt','',f.label),el('dd','',f.value));planning.append(pair);});production.replaceChildren(planning);
       };new MutationObserver(updateFacts).observe(table,{childList:true,subtree:true,characterData:true});updateFacts();
-      (async()=>{try{const feature=await window.CASUR_GEO_DATA.getLotGeometry(host.dataset.geoLotId);if(!canvas.isConnected)return;if(!feature){canvas.textContent='Sin geometría oficial disponible.';return;}map=window.createCasurMap(canvas,{ariaLabel:'Suerte '+host.dataset.geoLotId});map.setLot(feature);}catch(e){if(canvas.isConnected)canvas.textContent='Mapa no disponible: '+e.message;}})();
+      (async()=>{try{const feature=await window.CASUR_GEO_DATA.getLotGeometry(host.dataset.geoLotId);if(!canvas.isConnected)return;if(!feature){canvas.textContent='Sin geometría oficial disponible.';return;}map=window.createCasurMap(canvas,{ariaLabel:'Lote '+host.dataset.geoLotId});map.setLot(feature);}catch(e){if(canvas.isConnected)canvas.textContent='Mapa no disponible: '+e.message;}})();
     };new MutationObserver(refresh).observe(host,{childList:true,subtree:true});refresh();
   }
 
@@ -562,7 +645,7 @@
     if(selector){selector.classList.add('ux13-internal-select');selector.tabIndex=-1;selector.setAttribute('aria-hidden','true');}
     const kpiKind=text=>/^Área/i.test(text)?'area':/^TCH ponderado/i.test(text)?'tch':/^KATM/i.test(text)?'katm':/^Edad/i.test(text)?'edad':'secondary';
     // Formula captions move to «¿Cómo se calculan?»; captions that qualify validity or scope stay visible.
-    const ornamental=/^(Toneladas ÷ área|Ponderado por toneladas|Ponderada por área válida|Suma de las suertes|lotId únicos|Cosechada en la zafra)$/i;
+    const ornamental=/^(Toneladas ÷ área|Ponderado por toneladas|Ponderada por área válida|Suma de l[ao]s (?:suertes|lotes)|lotId únicos|Cosechada en la zafra)$/i;
     // UX13-C: one discrete «i» only where the figure needs precision (no visible documentation links).
     const info=(label,lines)=>{const id='ux13-info-'+Math.random().toString(36).slice(2),wrap=presentation(el('span','ux13-info-wrap')),trigger=el('button','ux13-info'),pop=presentation(el('div','maestro-help ux13-help'));trigger.type='button';trigger.append(el('span','','i'));trigger.setAttribute('popovertarget',id);trigger.setAttribute('aria-label',label);pop.id=id;pop.setAttribute('popover','');pop.append(...lines.map(t=>el('p','',t)));const close=el('button','','Cerrar');close.type='button';close.setAttribute('popovertarget',id);close.setAttribute('popovertargetaction','hide');pop.append(close);wrap.append(trigger,pop);return wrap;};
     // Screen labels are a presentation layer: the original label/value/caption stay in the DOM for exports.
@@ -629,7 +712,7 @@
       const kpis=host.querySelector('.kpis');
       if(kpis&&!kpis.dataset.ux13){kpis.dataset.ux13='true';kpis.classList.add('ux13-zone-kpis');
         kpis.querySelectorAll(':scope > .kpi').forEach(k=>{const label=k.querySelector('.label')?.textContent.trim()||'',em=k.querySelector('em'),note=em?.textContent.trim()||'';
-          if(/^(Suertes activas|Suertes|Haciendas)$/i.test(label))k.dataset.ux13Secondary='true';
+          if(/^(Suertes activas|Suertes|Lotes activos|Lotes|Haciendas)$/i.test(label))k.dataset.ux13Secondary='true';
           if(em&&(ornamental.test(note)||complete(note)||note===select?.value))em.classList.add('ux13-ornamental');
           if(/^TCH estimado/i.test(label)&&em&&!complete(note))k.dataset.ux13Coverage='partial';});}
       host.querySelectorAll('.crono-box > small').forEach(n=>{if(/^(Participación sobre .+\.|El porcentaje indica la participación en el área total CASUR\.)$/.test(n.textContent.trim()))n.classList.add('ux13-ornamental');});
@@ -665,11 +748,11 @@
       const s=(l[11]||[]).find(x=>x[0]===data.latest);if(s&&s[1]>0){area+=s[1];tons+=s[2];lots++;}});
     return {area,tons,lots,tch:area?tons/area:null};
   }
-  function cronoFigures(rows){
+  function cronoFigures(rows,ref='octubre',scope=OWN){
     if(!rows.length)return {inventoryArea:0,activeLots:0,millingArea:0,estimateArea:0,estimateTons:null,estimateTch:null,lots:0};
     // Área activa uses the official participation rule (same as «Área activa por zona»), not inventoryArea,
     // which still counts the source area of non-participating rows such as Investigación.
-    const s=engine().summary(rows),active=rows.filter(r=>activeAreaOf(r)>0);
+    const s=ref==='octubre'?engine().summary(rows):refSummary(rows,ref,scope),active=rows.filter(r=>activeAreaOf(r)>0);
     return {...s,inventoryArea:active.reduce((n,r)=>n+activeAreaOf(r),0),activeLots:active.length,lots:rows.length};
   }
   const seasonLabel=z=>z?'Z'+String(z).padStart(4,'0').replace(/(..)(..)/,'$1/$2'):'Z—';
@@ -736,6 +819,8 @@
     const wrap=el('div','ux14-svg');wrap.append(svg);f.append(leg,wrap);return f;
   }
   const ux14Exports={};
+  // Cambió la referencia del estimado (o llegaron el plan y el reestimado): se vuelven a dibujar las vistas que la usan. No toca datos ni selección.
+  document.addEventListener('casur-estimate-view',()=>{refreshSummary();document.querySelectorAll('.context-explorer').forEach(b=>b.refresh?.());ux14Exports.zona?.schedule();});
   function installZonaUx14(){
     const section=byId('cronoZoneSection'),host=byId('cronoZoneContent'),select=byId('cronoZoneSelect');if(!section||!host||!select)return;
     const root=el('section','ux14-zone');root.dataset.ux14='true';host.before(root);let farmSort='area';
@@ -753,7 +838,9 @@
     const render=()=>{
       const data=zoneData();if(!data.rows.length){root.replaceChildren();return;}
       const zone=select.value||'',m=meta(),est=seasonLabel(String(m.estimateSeason||'').replace('/','')),exe=seasonLabel(data.latest);
-      const sys='Total',rows=cronoSubset(data,zone,sys),c=cronoFigures(rows),h=histFigures(data,zone,sys);
+      // En pantalla, la referencia elegida (oficial por defecto). El informe lee este panel con la estimación publicada y agrega él mismo el oficial y el reestimado.
+      const ref=root.dataset.ux14Export==='all'?'octubre':viewRef('zona'),other=ref!=='octubre',areaWord=ref==='oficial'?'programadas':'reestimadas';root.dataset.reference=ref;
+      const sys='Total',rows=cronoSubset(data,zone,sys),c=cronoFigures(rows,ref,{farms:null,zone}),h=histFigures(data,zone,sys);
       const types=byValueDesc(Object.fromEntries([...new Set(rows.map(r=>riegoOf(r.tipoRiego)))].map(t=>[t,cronoFigures(cronoSubset(data,zone,t)).inventoryArea])));
       zoneScope.zone=zone;root.dataset.zone=zone;root.replaceChildren();
       detailTitle.textContent=zone?'Composición agronómica · '+zone:'Indicadores del aforo por zona';
@@ -764,20 +851,20 @@
       if(zone){const all=presentation(button('← Todas las zonas',()=>openZone('')));all.className='ux14-all';title.append(all);}
       head.append(title,ux14ExportSlot('zona',root));root.append(head);
       const kpis=ux14Break(el('div','ux14-kpis'));
-      kpis.append(ux14Kpi('Área activa',fmt(c.inventoryArea),'ha',fmt(c.activeLots,0)+' suertes activas','Inventario vigente con caña del aforo. No es área cosechada ni área de molienda.'),
+      kpis.append(ux14Kpi('Área activa',fmt(c.inventoryArea),'ha',fmt(c.activeLots,0)+' lotes activos','Inventario vigente con caña del catálogo. No es área cosechada ni área programada para molienda.'),
         ux14Kpi('TCH '+exe,fmt(h.tch),'t/ha','ejecutado · Histórico','TCH ejecutado = toneladas cosechadas ÷ área cosechada de la zafra '+exe+' (Histórico, sin Maquila) de los lotes que el Histórico ubica en esta zona. La pestaña Histórico usa la asignación oficial finca → zona, por eso puede diferir levemente. Por tipo de riego se usa el riego actual del lote. No es la columna «Tch.Ant» del aforo.','ux14-hist'),
-        ux14Kpi('TCH estimado '+est,fmt(c.estimateTch),'t/ha','Aforo '+date(m.tchEst2627EffectiveDate),'Toneladas estimadas ÷ área de molienda con estimado (AD/AE). El escenario optimista AF/AG no se incluye.','ux14-est'),
-        ux14Kpi('Ton. estimadas '+est,fmt(c.estimateTons,0),'t','Molienda · '+fmt(c.estimateArea)+' ha con estimado','Toneladas del aforo (AE) de las suertes de Molienda con estimado.','ux14-est'));
+        ux14Kpi('TCH estimado '+est,fmt(c.estimateTch),'t/ha',other?(!c.estimateLots?(ref==='oficial'?'Sin plan oficial':'Sin reestimado'):ref==='oficial'?'Plan oficial':'Reestimado Dic. · No oficial'):'Aforo '+date(m.tchEst2627EffectiveDate),other?window.CASUR_ESTIMATE_PERIOD.origin(ref)+' TCH = toneladas ÷ área '+(ref==='oficial'?'programada':'reestimada')+'; no usa el área activa del catálogo.':'Toneladas estimadas ÷ área de molienda con estimado (AD/AE). El escenario optimista AF/AG no se incluye.','ux14-est'),
+        ux14Kpi('Ton. estimadas '+est,fmt(c.estimateTons,0),'t',other?fmt(c.estimateArea)+' ha '+areaWord+' · '+fmt(c.estimateLots,0)+' lotes':'Molienda · '+fmt(c.estimateArea)+' ha con estimado',other?(ref==='oficial'?'Toneladas del plan oficial de zafra, con su área programada para molienda.':'Toneladas del reestimado de diciembre (no oficial) de los lotes reestimados.'):'Toneladas del aforo (AE) de los lotes de Molienda con estimado.','ux14-est'));
       root.append(kpis);
-      const active=rows.filter(r=>activeAreaOf(r)>0),low=rows.filter(r=>r.millingEstimatedTons!=null&&Number(r.tchEst2627)<45).reduce((n,r)=>n+(window.CASUR_OPERATIONAL_IMPORT.participation(r).millingArea||0),0);
-      root.append(ux14Strip([['Área de molienda',fmt(c.millingArea)+' ha','Base del estimado: excluye Semilla y suertes fuera de producción.'],['Haciendas activas',fmt(new Set(active.map(r=>String(r.code))).size,0)],['Edad actual',fmt(ux14Age(active.map(r=>({...r,area:activeAreaOf(r)}))))+' meses','Edad actual al día de consulta, ponderada por el área activa de las suertes activas del ámbito (misma población del KPI «Área activa»). Base: el más reciente entre último corte y siembra. No es comparable con la «Edad a cosecha» del Histórico, que mide la edad de las suertes cosechadas en la zafra.'],['TCH est. < 45',fmt(low)+' ha','Área de molienda con TCH estimado (AD) menor a 45. Alerta observada del aforo, no causa ni pérdida.']]));
-      const byS=f=>Object.fromEntries(types.map(s=>[s,f(cronoFigures(cronoSubset(data,zone,s)))]));
-      const compRow=el('div','ux14-grid ux14-grid3');compRow.append(ux14Composition('Área activa por tipo de riego',byS(f=>f.inventoryArea),'ha',2),ux14Composition('Ton. estimadas '+est+' por tipo de riego',byS(f=>f.estimateTons||0),'t',0));root.append(compRow);
+      const active=rows.filter(r=>activeAreaOf(r)>0),low=other?rows.reduce((n,r)=>{const e=refLot(r,ref);return n+(e&&e.tch<45?e.area||0:0);},0):rows.filter(r=>r.millingEstimatedTons!=null&&Number(r.tchEst2627)<45).reduce((n,r)=>n+(window.CASUR_OPERATIONAL_IMPORT.participation(r).millingArea||0),0);
+      root.append(ux14Strip([['Área de molienda',fmt(c.millingArea)+' ha',other?'Área activa de molienda del catálogo: excluye Semilla y lotes fuera de producción. No es el área programada del plan.':'Base del estimado: excluye Semilla y lotes fuera de producción.'],['Haciendas activas',fmt(new Set(active.map(r=>String(r.code))).size,0)],['Edad actual',fmt(ux14Age(active.map(r=>({...r,area:activeAreaOf(r)}))))+' meses','Edad actual al día de consulta, ponderada por el área activa de los lotes activos del ámbito (misma población del KPI «Área activa»). Base: el más reciente entre último corte y siembra. No es comparable con la «Edad a cosecha» del Histórico, que mide la edad de los lotes cosechados en la zafra.'],['TCH est. < 45',fmt(low)+' ha',other?'Área '+(ref==='oficial'?'programada':'reestimada')+' con TCH estimado menor a 45. Alerta, no causa ni pérdida.':'Área de molienda con TCH estimado (AD) menor a 45. Alerta observada del aforo, no causa ni pérdida.']]));
+      const byS=f=>Object.fromEntries(types.map(s=>[s,f(cronoFigures(cronoSubset(data,zone,s),ref))])),tonsBy=byS(f=>f.estimateTons||0),outside=other?(c.estimateTons||0)-Object.values(tonsBy).reduce((n,v)=>n+v,0):0;if(outside>0.5)tonsBy['Fuera del catálogo']=outside;
+      const compRow=el('div','ux14-grid ux14-grid3');compRow.append(ux14Composition('Área activa por tipo de riego',byS(f=>f.inventoryArea),'ha',2),ux14Composition('Ton. estimadas '+est+' por tipo de riego',tonsBy,'t',0));root.append(compRow);
       const pairS=[['exe',exe+' ejecutado',UX_EXE],['est',est+' estimado',UX_EST]];
       const signCell=(td,d)=>{if(d!=null)td.dataset.sign=d>=0?'up':'down';return td;},dtxt=d=>d==null?dash:(d>=0?'+':'')+fmt(d);
       if(!zone){
         const zones=[...new Set(data.rows.map(r=>r.zona).filter(Boolean))].sort((a,b)=>Number(zoneNumber(a))-Number(zoneNumber(b)));
-        const figs=zones.map(z=>{const zc=cronoFigures(cronoSubset(data,z,sys)),zh=histFigures(data,z,sys);return {z,zc,zh,d:zh.tch!=null&&zc.estimateTch!=null?zc.estimateTch-zh.tch:null};});
+        const figs=zones.map(z=>{const zc=cronoFigures(cronoSubset(data,z,sys),ref,{farms:null,zone:z}),zh=histFigures(data,z,sys);return {z,zc,zh,d:zh.tch!=null&&zc.estimateTch!=null?zc.estimateTch-zh.tch:null};});
         compRow.append(ux14Compare('TCH '+exe.slice(1)+' vs estimado '+est.slice(1),'por zona',figs.map(x=>[x.z,{exe:x.zh.tch,est:x.zc.estimateTch}]),pairS));
         const list=ux14Break(el('section','ux14-card ux14-farms ux14-zone-list'));list.append(el('h4','','Zonas'));
         const headers=['Zona','Área activa ha','TCH '+exe.slice(1),'TCH est. '+est.slice(1),'Δ TCH','Ton. est. t'],short=['','Área ha','TCH '+exe.slice(1),'Est. '+est.slice(1),'Δ TCH','Ton. est.'];
@@ -789,14 +876,14 @@
           const note=el('td','ux14-only-note','solo Histórico');note.colSpan=5;tr.append(name,note);tb.append(tr);});
         const w=el('div','ux14-table');w.append(t);list.append(w);root.append(list);
       }else{
-        compRow.append(ux14Compare('TCH '+exe.slice(1)+' vs estimado '+est.slice(1),'por tipo de riego',['Total',...types].map(s=>[s,{exe:histFigures(data,zone,s).tch,est:cronoFigures(cronoSubset(data,zone,s)).estimateTch}]),pairS));
-        const farms=[...new Map(rows.map(r=>[String(r.code),r])).keys()].map(code=>{const fr=rows.filter(r=>String(r.code)===code),f=cronoFigures(fr),p=window.CRONO_DATA.producers.find(x=>String(x.code)===code),act=fr.filter(r=>activeAreaOf(r)>0),aa=act.reduce((n,r)=>n+activeAreaOf(r),0),dist=aa?act.reduce((n,r)=>n+(Number(r.distancia)||0)*activeAreaOf(r),0)/aa:null,hh=histFigures(data,zone,sys,code);return {code,name:p?.name||code,f,dist,h:hh,d:hh.tch!=null&&f.estimateTch!=null?f.estimateTch-hh.tch:null};});
+        compRow.append(ux14Compare('TCH '+exe.slice(1)+' vs estimado '+est.slice(1),'por tipo de riego',['Total',...types].map(s=>[s,{exe:histFigures(data,zone,s).tch,est:(s==='Total'?c:cronoFigures(cronoSubset(data,zone,s),ref)).estimateTch}]),pairS));
+        const farms=[...new Map(rows.map(r=>[String(r.code),r])).keys()].map(code=>{const fr=rows.filter(r=>String(r.code)===code),f=cronoFigures(fr,ref,{farms:[code],zone}),p=window.CRONO_DATA.producers.find(x=>String(x.code)===code),act=fr.filter(r=>activeAreaOf(r)>0),aa=act.reduce((n,r)=>n+activeAreaOf(r),0),dist=aa?act.reduce((n,r)=>n+(Number(r.distancia)||0)*activeAreaOf(r),0)/aa:null,hh=histFigures(data,zone,sys,code);return {code,name:p?.name||code,f,dist,h:hh,d:hh.tch!=null&&f.estimateTch!=null?f.estimateTch-hh.tch:null};});
         const keyOf={area:x=>x.f.inventoryArea,tons:x=>x.f.estimateTons??-1e9,est:x=>x.f.estimateTch??-1e9,exe:x=>x.h.tch??-1e9,delta:x=>x.d??-1e9}[farmSort]||(x=>x.f.inventoryArea);farms.sort((a,b)=>keyOf(b)-keyOf(a)||b.f.inventoryArea-a.f.inventoryArea);
         const card=el('section','ux14-card ux14-farms'),cap=el('h4','','Haciendas de '+zone);card.append(cap);
         // Report: a long table starts on its own page so it keeps its header (rows never split).
         if(root.dataset.ux14Export==='all'&&farms.length>8)card.dataset.pdfNewPage='';
         const sort=presentation(el('label','ux14-sort','Ordenar por '));const ss=el('select');[['area','Área activa'],['tons','Ton. estimadas'],['est','TCH estimado '+est.slice(1)],['exe','TCH '+exe.slice(1)],['delta','Δ TCH (est. − ejec.)']].forEach(([k,l])=>{const o=el('option','',l);o.value=k;ss.append(o);});ss.value=farmSort;ss.onchange=()=>{farmSort=ss.value;render();};sort.append(ss);card.append(sort);
-        const headers=['Hacienda','Área activa ha','Suertes','Dist. pond. km','TCH '+exe.slice(1),'TCH est. '+est.slice(1),'Δ TCH','Ton. est. t'],short=['','Área ha','Suertes','Dist. km','TCH '+exe.slice(1),'Est. '+est.slice(1),'Δ TCH','Ton. est.'];
+        const headers=['Hacienda','Área activa ha','Lotes','Dist. pond. km','TCH '+exe.slice(1),'TCH est. '+est.slice(1),'Δ TCH','Ton. est. t'],short=['','Área ha','Lotes','Dist. km','TCH '+exe.slice(1),'Est. '+est.slice(1),'Δ TCH','Ton. est.'];
         const table=el('table',''),thead=el('thead'),tr=el('tr');headers.forEach(t=>tr.append(el('th','',t)));thead.append(tr);table.append(thead);const tbody=el('tbody');table.append(tbody);
         // Export hook: data-ux14-export="all" draws every row (full report table).
         let limit=root.dataset.ux14Export==='all'?farms.length:10;const fill=()=>{tbody.replaceChildren();farms.slice(0,limit).forEach(x=>{const row=el('tr'),name=el('td'),link=presentation(button(x.code+' · '+x.name,()=>openFarm(x.code)));link.className='ux14-farm-link';name.append(link,el('span','ux14-print-name',x.code+' · '+x.name));const cell=(i,v)=>{const td=el('td','',v);td.dataset.label=short[i];return td;};row.append(name,cell(1,fmt(x.f.inventoryArea)),cell(2,fmt(x.f.activeLots,0)),cell(3,fmt(x.dist)),cell(4,fmt(x.h.tch)),cell(5,fmt(x.f.estimateTch)),signCell(cell(6,dtxt(x.d)),x.d),cell(7,fmt(x.f.estimateTons,0)));tbody.append(row);});more.hidden=farms.length<=limit;};
@@ -876,11 +963,11 @@
       if(noLatest)root.append(el('p','ux14-note','Zona solo histórica: última zafra registrada '+exe+'. Sin desglose por tipo de riego en el motor oficial; se muestra el Total.'));
       const kpis=ux14Break(el('div','ux14-kpis'));
       kpis.append(ux14Kpi('TCH '+exe,fmt(L.tch),'t/ha','ejecutado','Toneladas ÷ área cosechada de la última zafra de cada finca (motor oficial de zonas).','ux14-hist'),
-        ux14Kpi('Área cosechada '+exe,fmt(L.area),'ha',fmt(L.lots,0)+' suertes','Área cosechada histórica. No es área activa ni área de molienda del aforo.','ux14-hist'),
+        ux14Kpi('Área cosechada '+exe,fmt(L.area),'ha',fmt(L.lots,0)+' lotes','Área cosechada histórica. No es área activa ni área de molienda del aforo.','ux14-hist'),
         ux14Kpi('Toneladas '+exe,fmt(L.ton,0),'t','producción propia','Toneladas cosechadas, sin Maquila.','ux14-hist'),
         ux14Kpi('KATM '+exe,fmt(L.katm),'kg/t','ponderado por toneladas','Kilogramos de azúcar por tonelada, ponderados por toneladas.','ux14-hist'));
       root.append(kpis);
-      root.append(ux14Strip([['TCH histórico',fmt(F.hist),'Toneladas ÷ área de todas las zafras disponibles (motor oficial).'],['TCH últimas 3',fmt(F.last3),F.last3Seasons.map(z=>seasonLabel(z).slice(1)).join(' · ')],['Edad a cosecha '+exe,fmt(L.edad)+' meses','Edad de las suertes al cosecharse en '+exe+', ponderada por área cosechada (motor oficial de zonas). No es la edad actual del Cronológico.'],F.potential!=null?['Potencial',fmt(F.potential,0)+' t','Motor oficial: toneladas adicionales si las fincas por debajo alcanzaran el promedio de la zona. Es una estimación técnica, no una pérdida observada.']:null]));
+      root.append(ux14Strip([['TCH histórico',fmt(F.hist),'Toneladas ÷ área de todas las zafras disponibles (motor oficial).'],['TCH últimas 3',fmt(F.last3),F.last3Seasons.map(z=>seasonLabel(z).slice(1)).join(' · ')],['Edad a cosecha '+exe,fmt(L.edad)+' meses','Edad de los lotes al cosecharse en '+exe+', ponderada por área cosechada (motor oficial de zonas). No es la edad actual del Cronológico.'],F.potential!=null?['Potencial',fmt(F.potential,0)+' t','Motor oficial: toneladas adicionales si las fincas por debajo alcanzaran el promedio de la zona. Es una estimación técnica, no una pérdida observada.']:null]));
       const compRow=el('div','ux14-grid'+(zone&&!noLatest?' ux14-grid3':''));if(!noLatest)compRow.append(ux14Composition('Área cosechada '+exe+' por tipo de riego',Object.fromEntries(types.map(s=>[s,presentTotal.latestByRiego[s].area])),'ha',2),ux14Composition('Toneladas '+exe+' por tipo de riego',Object.fromEntries(types.map(s=>[s,presentTotal.latestByRiego[s].ton])),'t',0));root.append(compRow);
       const metrics=[['tch','TCH','t/ha'],['area','Área cosechada','ha'],['ton','Toneladas','t'],['katm','KATM','kg/t']],mt=metrics.find(x=>x[0]===metric);
       const trendCard=el('div','ux14-trend'),mseg=presentation(el('div','ux14-seg ux14-metric'));mseg.setAttribute('role','group');mseg.setAttribute('aria-label','Métrica de la tendencia');
@@ -890,7 +977,7 @@
       const pick=list=>list.map(x=>x[metric==='ton'?'ton':metric]);
       const series=seriesNames.map(n=>({name:n,values:pick(n==='Total'?presentTotal.official:presentTotal.byRiego(n))}));
       const covs=presentTotal.coverage.filter(Number.isFinite),minCov=covs.length?Math.min(...covs):0;
-      trendCard.append(mseg,ux14Lines('Tendencia por zafra · '+mt[1]+(zone?' · '+zone:' · CASUR'),F.seasons,series,mt[2],'Total: motor oficial de zonas. Por tipo de riego (≥ 5 % del área '+exe+'): suertes de la última zafra seguidas en el Histórico según su riego actual; en zafras anteriores cubren al menos '+fmt(minCov*100,0)+' % del área oficial.'));root.append(trendCard);
+      trendCard.append(mseg,ux14Lines('Tendencia por zafra · '+mt[1]+(zone?' · '+zone:' · CASUR'),F.seasons,series,mt[2],'Total: motor oficial de zonas. Por tipo de riego (≥ 5 % del área '+exe+'): lotes de la última zafra seguidos en el Histórico según su riego actual; en zafras anteriores cubren al menos '+fmt(minCov*100,0)+' % del área oficial.'));root.append(trendCard);
       if(!zone){
         const list=ux14Break(el('section','ux14-card ux14-farms ux14-zone-list'));list.append(el('h4','','Zonas'));
         const headers=['Zona','Área '+exe.slice(1)+' ha','TCH '+exe.slice(1),'KATM','TCH histórico','Δ vs hist.'],short=['','Área ha','TCH','KATM','Histórico','Δ hist.'];
@@ -965,14 +1052,14 @@
       // ---- Resumen ----
       const R=mount('summaryAcc','ux15-resumen');if(R){R.replaceChildren();
         R.append(el('p','ux14-note','Histórico '+exe+' ejecutado · producción propia, Maquila excluida.'));
-        const k=ux14Break(el('div','ux14-kpis'));k.append(ux14Kpi('TCH '+exe,fmt(L.tch),'t/ha','ejecutado · producción propia','Toneladas ÷ área cosechada de la última zafra (motor oficial de zonas, sin Maquila).','ux14-hist'),ux14Kpi('Área cosechada '+exe,fmt(L.area),'ha',fmt(L.lots,0)+' suertes','Área cosechada histórica; no es área activa del aforo.','ux14-hist'),ux14Kpi('Toneladas '+exe,fmt(L.ton,0),'t','producción propia','Toneladas cosechadas sin Maquila.','ux14-hist'),ux14Kpi('KATM '+exe,fmt(L.katm),'kg/t','ponderado por toneladas','Kilogramos de azúcar por tonelada.','ux14-hist'));R.append(k);
+        const k=ux14Break(el('div','ux14-kpis'));k.append(ux14Kpi('TCH '+exe,fmt(L.tch),'t/ha','ejecutado · producción propia','Toneladas ÷ área cosechada de la última zafra (motor oficial de zonas, sin Maquila).','ux14-hist'),ux14Kpi('Área cosechada '+exe,fmt(L.area),'ha',fmt(L.lots,0)+' lotes','Área cosechada histórica; no es área activa del aforo.','ux14-hist'),ux14Kpi('Toneladas '+exe,fmt(L.ton,0),'t','producción propia','Toneladas cosechadas sin Maquila.','ux14-hist'),ux14Kpi('KATM '+exe,fmt(L.katm),'kg/t','ponderado por toneladas','Kilogramos de azúcar por tonelada.','ux14-hist'));R.append(k);
         const delta=L.tch!=null&&F.hist!=null?L.tch-F.hist:null,pot=legacyKpi(/potencial/i);
         R.append(ux14Strip([['TCH histórico',fmt(F.hist),'Toneladas ÷ área de todas las zafras '+seasonLabel(F.seasons[0]).slice(1)+'–'+exe.slice(1)+'.'],['TCH últimas 3',fmt(F.last3),F.last3Seasons.map(z=>seasonLabel(z).slice(1)).join(' · ')],['Δ vs histórico',(delta!=null&&delta>=0?'+':'')+fmt(delta)+' t/ha','TCH '+exe+' menos TCH histórico del mismo ámbito. Diferencia observada; no identifica causas.'],['Edad a cosecha '+exe,fmt(L.edad)+' meses'],pot?['Potencial vs zona',pot,'Motor ejecutivo oficial: estimación técnica, no pérdida observada.']:null]));
         const comp=el('div','ux14-grid');comp.append(ux14Composition('Área cosechada '+exe+' por tipo de riego',Object.fromEntries(types.map(s=>[s,T.latestByRiego[s].area])),'ha',2),ux14Composition('Toneladas '+exe+' por tipo de riego',Object.fromEntries(types.map(s=>[s,T.latestByRiego[s].ton])),'t',0));R.append(comp);
         const metrics=[['tch','TCH','t/ha'],['area','Área cosechada','ha'],['ton','Toneladas','t'],['katm','KATM','kg/t']],mt=metrics.find(x=>x[0]===metric),mseg=presentation(el('div','ux14-seg ux14-metric'));mseg.setAttribute('aria-label','Métrica de la tendencia');
         metrics.forEach(([key,l])=>{const b=button(l,()=>{metric=key;render();});b.setAttribute('aria-pressed',String(metric===key));mseg.append(b);});
         const names=['Total',...types.filter(t=>T.latestByRiego[t].area>=0.05*T.latest.area)],covs=T.coverage.filter(Number.isFinite);
-        const tr=el('div','ux14-trend');tr.append(mseg,ux14Lines('Tendencia CASUR por zafra · '+mt[1],T.seasons,names.map(n=>({name:n,values:(n==='Total'?T.official:T.byRiego(n)).map(x=>x[metric])})),mt[2],'Total: motor oficial de zonas. Por tipo de riego (≥ 5 % del área '+exe+'): suertes de la última zafra seguidas en el Histórico según su riego actual; cubren al menos '+fmt((covs.length?Math.min(...covs):0)*100,0)+' % del área oficial en zafras anteriores.'));R.append(tr);
+        const tr=el('div','ux14-trend');tr.append(mseg,ux14Lines('Tendencia CASUR por zafra · '+mt[1],T.seasons,names.map(n=>({name:n,values:(n==='Total'?T.official:T.byRiego(n)).map(x=>x[metric])})),mt[2],'Total: motor oficial de zonas. Por tipo de riego (≥ 5 % del área '+exe+'): lotes de la última zafra seguidos en el Histórico según su riego actual; cubren al menos '+fmt((covs.length?Math.min(...covs):0)*100,0)+' % del área oficial en zafras anteriores.'));R.append(tr);
         const c=cronoFigures(cronoSubset(zoneData(),'',sys)),m=window.CRONO_DATA?.meta||{},fd=window.CASUR_CRONO_PARTICIPATION?.formatDate||(x=>x);
         const ref=ux14Break(el('div','ux15-estimate-ref'));ref.append(el('span','','Referencia '+seasonLabel(String(m.estimateSeason||'').replace('/',''))+' · Aforo '+fd(m.tchEst2627EffectiveDate)),el('b','','TCH est. '+fmt(c.estimateTch)+' t/ha · '+fmt(c.estimateTons,0)+' t'),presentation(button('Ver Estimados',()=>openEstimates())));R.append(ref);
       }
@@ -1003,20 +1090,20 @@
     const search=byId('cronoQ').closest('.searchbox'),options=presentation(el('details','context-search-options'));options.append(el('summary','','Selección múltiple'));
     // UX13: #cronoQ is the single visible finder. The farm SELECT stays in the DOM as the
     // internal state control (renderers and multi-selection read it) but is not shown twice.
-    const selector=byId('cronoProducerSelect'),actions=byId('cronoMultiToggle')?.closest('.crono-actions');if(selector){selector.classList.add('ux13-internal-select');selector.tabIndex=-1;selector.setAttribute('aria-hidden','true');options.append(selector);}if(actions)options.append(actions);search.after(options);input.placeholder='Buscar finca o suerte…';
+    const selector=byId('cronoProducerSelect'),actions=byId('cronoMultiToggle')?.closest('.crono-actions');if(selector){selector.classList.add('ux13-internal-select');selector.tabIndex=-1;selector.setAttribute('aria-hidden','true');options.append(selector);}if(actions)options.append(actions);search.after(options);input.placeholder='Buscar finca o lote…';
 
     const tray=document.createElement('div');tray.id='maestroSelectionTray';tray.className='no-print export-excluded';tray.dataset.exportExclude='true';byId('cronoMultiBar')?.after(tray);
     const selection=()=>window.CASUR_CRONO_SELECTION.capture();
-    const updateTray=()=>{tray.replaceChildren();const state=selection();tray.hidden=!state.mode&&!state.keys.length;const title=document.createElement('b');title.textContent=state.keys.length+' suertes seleccionadas';tray.append(title);state.keys.forEach(key=>{const [code,lot]=key.split('::');const p=window.CRONO_DATA.producers.find(p=>String(p.code)===code),r=p?.details.find(r=>String(r.suerte)===lot);const b=document.createElement('button');b.type='button';b.textContent=(r?.codLote||key)+' ×';b.setAttribute('aria-label','Quitar '+(r?.codLote||key));b.onclick=()=>{window.toggleCronoSuerteSelection(key,false);updateTray();};tray.append(b);});for(const[label,fn]of[['Limpiar selección',()=>window.clearCronoMultiSelection()],['Aplicar selección',()=>window.renderCronoMultiSummary()]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{fn();updateTray();};tray.append(b);}};
+    const updateTray=()=>{tray.replaceChildren();const state=selection();tray.hidden=!state.mode&&!state.keys.length;const title=document.createElement('b');title.textContent=state.keys.length+' lotes seleccionados';tray.append(title);state.keys.forEach(key=>{const [code,lot]=key.split('::');const p=window.CRONO_DATA.producers.find(p=>String(p.code)===code),r=p?.details.find(r=>String(r.suerte)===lot);const b=document.createElement('button');b.type='button';b.textContent=(r?.codLote||key)+' ×';b.setAttribute('aria-label','Quitar '+(r?.codLote||key));b.onclick=()=>{window.toggleCronoSuerteSelection(key,false);updateTray();};tray.append(b);});for(const[label,fn]of[['Limpiar selección',()=>window.clearCronoMultiSelection()],['Aplicar selección',()=>window.renderCronoMultiSummary()]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{fn();updateTray();};tray.append(b);}};
     new MutationObserver(updateTray).observe(byId('cronoMultiCount'),{childList:true});updateTray();
     const clearSearch=presentation(button('🧹',()=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});}));clearSearch.setAttribute('aria-label','Limpiar búsqueda');clearSearch.title='Limpiar búsqueda';clearSearch.classList.add('ux04-clear-search');search.append(clearSearch);
     guardSuggestionBlur(input,box,'hideCronoSuggestions');
     input.addEventListener('focus',()=>{if(!selection().mode&&input.value){input.select();window.showCronoSuggestions();}});
-    const reopen=()=>{input.value='';input.focus({preventScroll:true});box.replaceChildren(el('div','ux04-search-prompt','Escribí un código o nombre para agregar otra suerte.'));box.style.display='block';updateTray();};
+    const reopen=()=>{input.value='';input.focus({preventScroll:true});box.replaceChildren(el('div','ux04-search-prompt','Escribí un código o nombre para agregar otro lote.'));box.style.display='block';updateTray();};
     let priorKeys='';box.addEventListener('pointerdown',e=>{if(selection().mode){priorKeys=JSON.stringify(selection().keys);e.preventDefault();}});
     box.addEventListener('click',()=>{if(selection().mode)queueMicrotask(()=>{if(JSON.stringify(selection().keys)!==priorKeys)reopen();});});
     input.addEventListener('keydown',e=>{if(e.key!=='Enter'||!selection().mode)return;e.preventDefault();e.stopImmediatePropagation();const raw=input.value.trim();const rows=window.CRONO_DATA.producers.flatMap(p=>p.details);const row=rows.find(r=>String(r.codLote)===raw);if(row){window.toggleCronoSuerteSelection(String(row.code)+'::'+String(row.suerte),true);reopen();}else{window.showCronoSuggestions();}},true);
-    const sumStrip=rows=>{const s=window.CASUR_CRONO_PARTICIPATION.summary(rows);const n=document.createElement('div');n.className='maestro-scope-strip no-print export-excluded';n.dataset.exportExclude='true';n.textContent='Molienda '+fmt(s.millingArea)+' ha · '+fmt(s.millingLots,0)+' suertes   |   Semilla '+fmt(s.seedArea)+' ha · '+fmt(s.seedLots,0)+' suertes   |   Cobertura '+fmt(s.coberturaEstimadoAreaPct)+' %   |   Catálogo '+fmt(s.catalogLots,0);return n;};
+    const sumStrip=rows=>{const s=window.CASUR_CRONO_PARTICIPATION.summary(rows);const n=document.createElement('div');n.className='maestro-scope-strip no-print export-excluded';n.dataset.exportExclude='true';n.textContent='Molienda '+fmt(s.millingArea)+' ha · '+fmt(s.millingLots,0)+' lotes   |   Semilla '+fmt(s.seedArea)+' ha · '+fmt(s.seedLots,0)+' lotes   |   Cobertura '+fmt(s.coberturaEstimadoAreaPct)+' %   |   Catálogo '+fmt(s.catalogLots,0);return n;};
     let farmMap=null,mapRoot=null;
     const refresh=()=>{
       if(mapRoot&&!mapRoot.isConnected){farmMap?.destroy();farmMap=null;mapRoot=null;}
@@ -1038,9 +1125,9 @@
         // UX13: concise farm composition instead of «Detalle complementario» paragraphs.
         const composition=el('section','ux13-composition');composition.setAttribute('aria-label','Composición de la finca');composition.append(el('h4','','Composición de la finca'));
         const compositionTotal=(scopeSummary.millingArea||0)+(scopeSummary.seedArea||0),shareOf=a=>compositionTotal>0?fmt(a/compositionTotal*100,1)+' %':'N/D',track=el('div','ux13-composition-bar'),legend=el('ul','ux13-composition-legend');track.setAttribute('aria-hidden','true');
-        [['milling','Molienda',scopeSummary.millingArea,scopeSummary.millingLots],['seed','Semilla',scopeSummary.seedArea,scopeSummary.seedLots]].forEach(([kind,name,area,lots])=>{if(!(lots>0))return;const seg=el('i','ux13-seg-'+kind);seg.style.width=(compositionTotal>0?area/compositionTotal*100:0)+'%';track.append(seg);const item=el('li','ux13-'+kind);item.append(el('b','',name),el('span','',fmt(area)+' ha · '+fmt(lots,0)+(lots===1?' suerte':' suertes')),el('small','',shareOf(area)));legend.append(item);});
+        [['milling','Molienda',scopeSummary.millingArea,scopeSummary.millingLots],['seed','Semilla',scopeSummary.seedArea,scopeSummary.seedLots]].forEach(([kind,name,area,lots])=>{if(!(lots>0))return;const seg=el('i','ux13-seg-'+kind);seg.style.width=(compositionTotal>0?area/compositionTotal*100:0)+'%';track.append(seg);const item=el('li','ux13-'+kind);item.append(el('b','',name),el('span','',fmt(area)+' ha · '+fmt(lots,0)+(lots===1?' lote':' lotes')),el('small','',shareOf(area)));legend.append(item);});
         if(compositionTotal>0)composition.append(track);composition.append(legend);
-        const extra=[];if(scopeSummary.estimateState==='applied'&&scopeSummary.pendingMillingLots>0)extra.push('Molienda sin estimado: '+fmt(scopeSummary.pendingMillingArea)+' ha · '+fmt(scopeSummary.pendingMillingLots,0)+' suertes');if(scopeSummary.inactiveLots>0)extra.push(fmt(scopeSummary.inactiveLots,0)+' suertes del catálogo sin área activa');const distance=sourceKpi(/Distancia/i);if(distance)extra.push('Distancia ponderada: '+readKpi(/Distancia/i));
+        const extra=[];if(scopeSummary.estimateState==='applied'&&scopeSummary.pendingMillingLots>0)extra.push('Molienda sin estimado: '+fmt(scopeSummary.pendingMillingArea)+' ha · '+fmt(scopeSummary.pendingMillingLots,0)+' lotes');if(scopeSummary.inactiveLots>0)extra.push(fmt(scopeSummary.inactiveLots,0)+' lotes del catálogo sin área activa');const distance=sourceKpi(/Distancia/i);if(distance)extra.push('Distancia ponderada: '+readKpi(/Distancia/i));
         overview.append(composition);
         // UX13 P2: farm facts that are not Molienda/Semilla composition live in a secondary disclosure.
         if(extra.length){const more=el('details','ux13-farm-more'),list=el('ul','ux13-farm-more-list');more.append(el('summary','','Otros datos de finca'));extra.forEach(t=>list.append(el('li','',t)));more.append(list);overview.append(more);}original.classList.add('ux09-farm-original');original.after(overview);
@@ -1068,7 +1155,7 @@
         const previous=root.querySelector('[data-ux09-kpi="previous"]'),technical=root.querySelector('.premium-ficha-info');if(previous&&technical&&!technical.querySelector('.ux09-previous')){const entry=presentation(el('p','ux09-previous'));entry.append(el('span','',previous.querySelector('.label')?.textContent.trim()||'TCH anterior'),el('strong','',previous.querySelector('strong')?.textContent.trim()||'N/D'));technical.append(entry);}
       }
       host.querySelectorAll('.crono-general-kpis .kpi,.kpis .kpi,.ficha-actions .ico').forEach((n,i)=>{if(n.dataset.premiumIcon)return;n.dataset.premiumIcon='1';if(n.classList.contains('ico'))n.innerHTML=icon(n.closest('.pdf')?'pdf':n.closest('.image')?'image':n.closest('[data-casur-geo-action]')?'map':'table');else {const label=n.querySelector('.label');if(label)label.insertAdjacentHTML('afterbegin',icon(/TON\./i.test(label.textContent)?'truck':/TCH/.test(label.textContent)?'chart':/\bEDAD\b|FECHA/i.test(label.textContent)?'clock':/DISTANCIA/i.test(label.textContent)?'map':'leaf'));}});
-      host.querySelectorAll('.maestro-ficha-tabs button').forEach(b=>{if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',icon(/Mapa/.test(b.textContent)?'map':/Estimados/.test(b.textContent)?'chart':/finca|Suertes|tabla/i.test(b.textContent)?'table':/gráfico/i.test(b.textContent)?'chart':'leaf'));});
+      host.querySelectorAll('.maestro-ficha-tabs button').forEach(b=>{if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',icon(/Mapa/.test(b.textContent)?'map':/Estimados/.test(b.textContent)?'chart':/finca|Suertes|Lotes|tabla/i.test(b.textContent)?'table':/gráfico/i.test(b.textContent)?'chart':'leaf'));});
       const label=byId('maestro-general-tab-tch');if(label&&label.textContent!=='Estimados Z'+season())label.textContent='Estimados Z'+season();
 
       host.querySelectorAll('.hrow').forEach(row=>{if(row.dataset.premiumTooltip)return;row.dataset.premiumTooltip='1';row.tabIndex=0;row.title=row.getAttribute('aria-label')||row.textContent.trim();});
@@ -1103,7 +1190,7 @@
     if (!home || !header || byId('maestroTabs')) return;
     if (!byId('cosechaSection')) { const panel = document.createElement('section'); panel.id = 'cosechaSection'; panel.className = 'no-print export-excluded'; panel.dataset.exportExclude = 'true'; panel.dataset.masterRuntimeOnly = 'true'; document.querySelector('main')?.append(panel); }
     const nav = document.createElement('div'); nav.id = 'maestroTabs'; nav.className = 'maestro-tabs no-print export-excluded';
-    nav.dataset.exportExclude = 'true'; nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Vistas del Maestro de Suertes');
+    nav.dataset.exportExclude = 'true'; nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', 'Vistas del Maestro de Lotes');
     views.forEach(([view, label, id]) => {
       const button = document.createElement('button'); button.type = 'button'; button.id = 'maestro-tab-' + view;
       button.dataset.maestroTab = view; button.setAttribute('role', 'tab'); button.setAttribute('aria-controls', id);
@@ -1141,7 +1228,7 @@
     shade.addEventListener('click',()=>{closeMenu();menu.focus();});
     nav.addEventListener('click',closeMenu);
     document.addEventListener('keydown',e=>{if(menu.getAttribute('aria-expanded')!=='true')return;if(e.key==='Escape'){closeMenu();menu.focus();}else if(e.key==='Tab'){e.preventDefault();nav.querySelector('[aria-selected=true]')?.focus();}});
-    const moduleTitle = header.querySelector('.brand-title h1'); if (moduleTitle) moduleTitle.textContent = 'Maestro de Suertes';
+    const moduleTitle = header.querySelector('.brand-title h1'); if (moduleTitle) moduleTitle.textContent = 'Maestro de Lotes';
     const secondary=document.createElement('img');secondary.src='assets/negocios-de-cana.webp';secondary.alt='Negocios de Caña CASUR';secondary.width=512;secondary.height=512;secondary.className='maestro-secondary-logo';header.querySelector('.brand')?.prepend(secondary);
     nav.querySelectorAll('button').forEach((button,i)=>button.insertAdjacentHTML('afterbegin',icon(['home','table','clock','map','chart','truck'][i])));
     const title = home.querySelector('h2'); if (title) title.textContent = 'Resumen de producción';
@@ -1162,12 +1249,12 @@
       ['chart','TCH estimado','maestroEstimateTch','','Toneladas autorizadas divididas por área válida de molienda. Semilla no participa en este denominador.',''],
       ['clock','TCH anterior Z25/26','maestroPreviousTch','','Referencia canónica del Cronológico General: CRONO_DATA.global.tch, zafra anterior 25/26.','']
     ].map(([symbol,label,id,smallId,help,caption],i)=>`<article class="maestro-kpi ${i===0?'maestro-kpi-primary':''}"><div class="maestro-kpi-icon">${icon(symbol)}</div><div class="maestro-kpi-copy"><span ${i===1?'id="maestroTonsLabel"':i===2?'id="maestroTchLabel"':''}>${label}</span> <button type="button" class="maestro-info" popovertarget="maestro-help-${i}" aria-label="Definición de ${label}">${icon('info')}</button><strong id="${id}">—</strong>${smallId||caption?'<small '+(smallId?'id="'+smallId+'"':'')+'>'+caption+'</small>':''}</div><div id="maestro-help-${i}" popover class="maestro-help"><b>${label}</b><p>${help}</p><button type="button" popovertarget="maestro-help-${i}" popovertargetaction="hide">Cerrar</button></div></article>`).join('');
-    summary.querySelector('.maestro-population').innerHTML='<summary>Composición de área, molienda y semilla</summary><div class="maestro-population-detail"><span>Molienda <b id="maestroMillingArea"></b> · <b id="maestroMilling"></b> suertes</span><span>Semilla <b id="maestroSeedArea"></b> · <b id="maestroSeed"></b> suertes</span><span>Catálogo <b id="maestroCatalog"></b></span><span id="maestroCoverage"></span><span id="maestroPending"></span><div id="maestroComposition" aria-label="Composición del área activa: molienda y semilla"></div></div>';
+    summary.querySelector('.maestro-population').innerHTML='<summary>Composición de área, molienda y semilla</summary><div class="maestro-population-detail"><span>Molienda <b id="maestroMillingArea"></b> · <b id="maestroMilling"></b> lotes</span><span>Semilla <b id="maestroSeedArea"></b> · <b id="maestroSeed"></b> lotes</span><span>Catálogo <b id="maestroCatalog"></b></span><span id="maestroCoverage"></span><span id="maestroPending"></span><div id="maestroComposition" aria-label="Composición del área activa: molienda y semilla"></div></div>';
     const dashboard=document.createElement('section');dashboard.id='maestroDashboard';dashboard.dataset.panel='area';dashboard.innerHTML='<div class="maestro-dashboard-heading"><div><h2>Consultas</h2><p>Accesos a los análisis y fincas</p></div></div><nav class="ux09-hub-actions" aria-label="Accesos de consulta"></nav><div id="maestroDashboardContent" role="tabpanel"></div>';
     summary.after(dashboard);
     const hub=dashboard.querySelector('.ux09-hub-actions');
     const hubCard=(title,description,iconName,action)=>{const card=button('',action),glyph=el('span','ux09-hub-icon'),copy=el('span','ux09-hub-copy');glyph.innerHTML=icon(iconName);copy.append(el('strong','',title),el('small','',description));card.append(glyph,copy,el('span','ux09-hub-arrow','→'));return card;};
-    hub.append(hubCard('Cronológico','Fincas, suertes y aforo vigente','table',()=>{explorerStates.set('general',{objective:'area',dimension:'zona',secondary:'zona',scope:[]});activate('cronologico');window.renderCronoHome();}),hubCard('Histórico','Zafras, TCH y KATM','clock',()=>activate('historico')),
+    hub.append(hubCard('Cronológico','Fincas, lotes y aforo vigente','table',()=>{explorerStates.set('general',{objective:'area',dimension:'zona',secondary:'zona',scope:[]});activate('cronologico');window.renderCronoHome();}),hubCard('Histórico','Zafras, TCH y KATM','clock',()=>activate('historico')),
       // Third access: opens the existing Estimados objective of the Cronológico General (no new view or engine).
       hubCard('Estimados Z'+(window.CRONO_DATA?.meta?.estimateSeason||'26/27'),'Aforo, plan de cosecha y ranking','leaf',()=>openEstimatesShortcut()));
     hub.lastElementChild.dataset.hub='estimados';
@@ -1219,7 +1306,7 @@
         const report=host.firstElementChild;
         if(report===rendered) return; rendered=report;
         if(host.querySelector('#cronoPrintPanel, #printPanel, .hist-multi-summary-root')) {
-          query.setAttribute('aria-label','Cambiar consulta de finca o suerte');
+          query.setAttribute('aria-label','Cambiar consulta de finca o lote');
         }
       };
       new MutationObserver(compactQuery).observe(host,{childList:true});
@@ -1296,19 +1383,43 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
   const cronoScope = () => { const c = document.getElementById('cronoContent'), picked = c?.querySelector('.crono-multi-header') && !c.querySelector('#cronoPrintPanel') ? new Set(window.CASUR_CRONO_SELECTION?.capture().keys || []) : null; if (picked) return {codes: rowsOf((p, r) => picked.has(p.code + '::' + r.suerte)), farms: (window.CRONO_DATA?.producers || []).filter(p => p.details?.length && p.details.every(r => picked.has(p.code + '::' + r.suerte))).map(p => String(p.code))};
     const farm = String(document.getElementById('cronoProducerSelect')?.value || ''), s = c?.dataset.geoScope; return s === 'lot' && c.dataset.geoLotId ? {codes: [c.dataset.geoLotId]} : s === 'farm' && farm ? {codes: rowsOf(p => String(p.code) === farm), farms: [farm]} : undefined; };
   const zoneScope = () => { const z = document.getElementById('cronoZoneSelect')?.value; return z ? {codes: rowsOf((p, r) => (r.zona || p.zone) === z), farms: null, zone: z} : undefined; };
-  function strip(at, side, scope, kind = '') {
-    if (!at) return; const can = !!kind && covers(scope || scopeFor(kind)), on = can && includes(kind), t = D()?.hasOfficial?.() ? `Estimados de esta vista: ${parts().month || 'publicados'}${parts().date ? ' · ' + parts().date : ''} · antecedente` : report(false), key = `${t}|${can}|${on}`;
+  /* Referencia que muestran las pantallas con estimados: el plan oficial por defecto; el reestimado de diciembre y octubre, a pedido.
+     Es solo la vista: no se guarda, no cambia los datos y no decide qué lleva un informe (eso lo hace la casilla). */
+  let shown = ''; const NAMES = {oficial: 'Oficial', diciembre: 'Reestimado Dic.'}, nameOf = r => NAMES[r] || (parts().month ? parts().month[0].toUpperCase() + parts().month.slice(1) : 'Publicado');
+  const options = scope => [D()?.hasOfficial?.() ? 'oficial' : null, covers(scope) ? 'diciembre' : null, 'octubre'].filter(Boolean);
+  const surface = kind => kind === 'zona' ? zoneScope() : kind === 'cronologico' ? cronoScope() : undefined;
+  const view = (kind = '') => { const o = options(surface(kind)); return o.includes(shown) ? shown : o[0]; };
+  const setView = ref => { shown = ref; paint(); document.dispatchEvent(new CustomEvent('casur-estimate-view', {detail: {reference: ref}})); };
+  /** Procedencia de la referencia a la vista: va detrás del icono de información, no en un rótulo. */
+  const origin = ref => { const at = D()?.dates?.() || {}, off = !!D()?.hasOfficial?.(), p = parts();
+    return (ref === 'oficial' ? `Plan oficial de zafra Z${p.season}${day(at.official).replace(': ', ' · ')}. Área programada para molienda, toneladas y TCH del plan.`
+      : ref === 'diciembre' ? `Reestimado de diciembre${day(at.december).replace(': ', ' · ')}. Interno, no oficial; solo los lotes reestimados.`
+      : `Estimación de ${p.month || 'la generación publicada'}${p.date ? ' · ' + p.date : ''}.${off ? ' Antecedente: no es el plan oficial.' : ''} Usa el área activa de molienda del catálogo.`)
+      + ` Los informes salen con ${off ? 'el plan oficial' : 'la estimación publicada'}; el reestimado de diciembre, solo si se marca.`; };
+  let tips = 0;
+  function strip(at, side, scope, kind = '', surfaceKind = kind) {
+    if (!at) return; const can = !!kind && covers(scope || scopeFor(kind)), on = can && includes(kind), s = surfaceKind === 'zona' ? zoneScope() : surfaceKind === 'cronologico' ? scope : undefined;
+    // El selector acompaña a las vistas que agregan estimados (general, zona, finca); la ficha de un lote y la selección múltiple traen sus referencias en la ficha.
+    const pick = surfaceKind !== 'cronologico' || !scope || !!scope.farms && !scope.zone && scope.farms.length === 1 && document.getElementById('cronoContent')?.dataset.geoScope === 'farm', opts = options(s), ref = pick ? view(surfaceKind) : opts[0], key = `${ref}|${pick ? opts : ''}|${can}|${on}|${origin(ref)}`;
     let n = side === 'beforebegin' ? at.previousElementSibling : at.nextElementSibling;
-    if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('p'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
-    if (n.dataset.key === key) return; n.dataset.key = key;
-    n.innerHTML = '<span></span>' + (can ? '<label><input type="checkbox"> <span>Incluir Reestimado Dic. en el informe</span></label>' : ''); n.firstChild.textContent = t; const box = n.querySelector('input'); if (box) { box.checked = on; box.onchange = () => include(kind, box.checked); }
+    if (!n?.hasAttribute('data-estimate-period')) { n = document.createElement('div'); n.className = 'casur-estimate-period no-print export-excluded'; n.setAttribute('data-estimate-period', ''); at.insertAdjacentElement(side, n); }
+    if (n.dataset.key === key) return; n.dataset.key = key; n.dataset.reference = ref;
+    const id = 'casur-ref-tip-' + (++tips), plain = !D()?.hasOfficial?.() && opts.length === 1;
+    // Sin plan oficial ni reestimado no hay nada que elegir: se dice, en un renglón, de qué fecha es la estimación.
+    n.innerHTML = (plain ? '<span class="casur-ref-plain"></span>' : '<span class="casur-ref-name">Estimado</span>' + (pick && opts.length > 1 ? '<span class="casur-ref-seg" role="group" aria-label="Referencia del estimado">' + opts.map(o => `<button type="button" data-ref="${o}" aria-pressed="${o === ref}"></button>`).join('') + '</span>' : '<b class="casur-ref-one"></b>'))
+      + (plain ? '' : `<span class="ux14-info-wrap"><button type="button" class="ux14-info" aria-label="Procedencia del estimado" popovertarget="${id}">i</button><div id="${id}" popover class="maestro-help ux14-tip"><p></p></div></span>`)
+      + (can ? '<label><input type="checkbox"> <span>Incluir Reestimado Dic. en el informe</span></label>' : '');
+    if (plain) n.querySelector('.casur-ref-plain').textContent = report(false); else if (n.querySelector('.casur-ref-one')) n.querySelector('.casur-ref-one').textContent = nameOf(ref) + (ref === 'diciembre' ? ' · No oficial' : '');
+    n.querySelectorAll('[data-ref]').forEach(b => { b.textContent = nameOf(b.dataset.ref); if (b.dataset.ref === 'diciembre') { const e = document.createElement('em'); e.textContent = 'No oficial'; b.append(' ', e); } b.onclick = () => setView(b.dataset.ref); });
+    if (!plain) n.querySelector('.ux14-tip p').textContent = origin(ref);
+    const box = n.querySelector('input'); if (box) { box.checked = on; box.onchange = () => include(kind, box.checked); }
   }
   // Mientras el Maestro termina de cargar puede faltar el formato de fechas: no se deja un renglón vacío, se intenta de nuevo.
   let waiting = 0; const ready = () => { try { parts(); return true; } catch { return false; } };
-  const paint = () => { if (!ready()) { clearTimeout(waiting); waiting = setTimeout(paint, 120); return; } forget('cronologico'); forget('zona'); strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope(), 'cronologico'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope(), 'zona'); };
+  const paint = () => { if (!ready()) { clearTimeout(waiting); waiting = setTimeout(paint, 120); return; } forget('cronologico'); forget('zona'); strip(document.querySelector('#maestroSummary .maestro-kpis'), 'afterend', undefined, '', 'resumen'); strip(document.getElementById('cronoContent'), 'beforebegin', cronoScope(), 'cronologico'); strip(document.querySelector('#cronoZoneSection .zone-searchbox'), 'afterend', zoneScope(), 'zona'); };
   // A una zona se entra por el selector, la tabla, el Histórico o al recuperar la vista: el rótulo sigue al contenido.
   window.addEventListener('load', () => { const z = document.getElementById('cronoZoneContent'); if (z) new MutationObserver(() => paint()).observe(z, {childList: true}); });
   for (const e of ['casur-production-ready', 'casur-crono-effective-change', 'casur-master-overlay']) document.addEventListener(e, () => setTimeout(paint, 0));
   window.addEventListener('load', paint);
-  return Object.freeze({text, report, month, uses, paint, includes, include});
+  return Object.freeze({text, report, month, uses, paint, includes, include, view, setView, options: kind => options(surface(kind)), name: nameOf, origin});
 })();

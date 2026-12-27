@@ -1,6 +1,6 @@
 /* Excel de Cosecha: el comparativo y la conciliación lote por lote. Los informes por páginas están en status-report.js y la programación en program-report.js. */
 import {date, daysBetween, civil} from '../../../core/harvest/format.js';
-import {conciliation, NAME, DIC, KINDS} from './compare.js';
+import {conciliation, NAME, DIC, KINDS, totalNotes, MIXED} from './compare.js';
 import {byFarm, comparative, delivered} from './results.js';
 
 /** `withDic`: agrega el reestimado de diciembre, que no es oficial. En la app se elige al generar; sin elegirlo sale solo el oficial. */
@@ -35,16 +35,19 @@ export function executiveBook(R, m, X, {tickets = [], resolve = () => ''} = {}) 
   const line2 = `CASUR · Negocios de Caña · Zafra 20${m.zafra.replace('/', '-20')} · Corte de báscula: ${m.cut ? date(m.cut.date) + (m.cut.incomplete ? ' (día incompleto)' : '') : 'sin báscula'} · Estimado: ${m.withDic ? `${DIC.plan} (${DIC.tag.toLowerCase()})` : 'plan oficial'}`;
   /** Una hoja: encabezado, indicadores del total y tabla. `lead`: columnas de texto antes de las cifras · `tail`: columnas después. */
   function sheetOf(name, heading, units, lead, tail, rowsOf) {
-    const tot = comparative({units}, k), live = units.length > 0 && units.every(u => u.state !== 'final'), n = lead.length, A = [], merges = [], wide = n + 8 + tail.length;
-    const nums = (c, style = BODY) => { const sg = c.final ? 'final' : 'live'; return [cell(c.area, N, {style}), cell(c.tchEst, N, {style}), cell(c.tchReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dTch, N, {sign: sg, style}), cell(c.tEst, N, {style}), cell(c.tReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dT, N, {sign: sg, style}), cell(c.varTch, N, {sign: sg, pct: true, style})]; };
+    const tot = comparative({units}, k), live = units.length > 0 && units.every(u => u.state !== 'final'), mixed = !live && units.some(u => u.state !== 'final'), n = lead.length, A = [], merges = [], wide = n + 8 + tail.length;
+    const nums = (c, style = BODY) => { const sg = c.final ? 'final' : 'live', st = c.finalTch ? 'final' : 'live'; return [   // las diferencias de TCH solo llevan color y flecha si el TCH es definitivo
+      cell(c.area, N, {style}), cell(c.tchEst, N, {style}), cell(c.tchReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dTch, N, {sign: st, style}), cell(c.tEst, N, {style}), cell(c.tReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dT, N, {sign: sg, style}), cell(c.varTch, N, {sign: st, pct: true, style})]; };
     A.push([S(`${heading} · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)]);
-    A.push([...Array(n).fill(S('')), ...['Área (ha)', 'TCH estimado', live ? 'TCH a la fecha' : 'TCH real', 'Diferencia TCH', 'Toneladas estimadas', 'Toneladas reales', 'Diferencia toneladas', 'Variación % TCH'].map(l => S(l, small))]);
+    A.push([...Array(n).fill(S('')), ...['Área (ha)', 'TCH estimado', live || mixed ? 'TCH a la fecha' : 'TCH real', 'Diferencia TCH', 'Toneladas estimadas', 'Toneladas reales', 'Diferencia toneladas', 'Variación % TCH'].map(l => S(l, small))]);
     A.push([S('Consolidado', big), ...Array(n - 1).fill(S('')), ...nums(tot, {font: {bold: true, sz: 12}})], []);
     const h = A.length; A.push([...lead.map(c => S(c[0], HEAD)), S('Área (ha)', HEAD), S('TCH', GROUP), S('', GROUP), S('', GROUP), S('TONELADAS', GROUP), S('', GROUP), S('', GROUP), S('Variación % TCH', HEAD), ...tail.map(c => S(c[0], HEAD))]);
-    A.push([...lead.map(() => S('', HEAD)), S('', HEAD), ...['Estimado', live ? 'A la fecha' : 'Real', 'Diferencia', 'Estimadas', 'Reales', 'Diferencia'].map(l => S(l, HEAD)), S('', HEAD), ...tail.map(() => S('', HEAD))]);
+    A.push([...lead.map(() => S('', HEAD)), S('', HEAD), ...['Estimado', live ? 'A la fecha' : mixed ? 'Real / a la fecha' : 'Real', 'Diferencia', 'Estimadas', 'Reales', 'Diferencia'].map(l => S(l, HEAD)), S('', HEAD), ...tail.map(() => S('', HEAD))]);
     for (let c = 0; c < wide; c++) if (c < n + 1 || c >= n + 7) merges.push({s: {r: h, c}, e: {r: h + 1, c}}); merges.push({s: {r: h, c: n + 1}, e: {r: h, c: n + 3}}, {s: {r: h, c: n + 4}, e: {r: h, c: n + 6}}, ...[0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: wide - 1}})));
     const body = rowsOf(); for (const r of body) A.push([...r.lead.map(v => S(v, BODY)), ...nums(r.c), ...r.tail.map((v, i) => cell(v, tail[i][2]))]);
     if (body.length) A.push([S('TOTAL', TOTAL), ...Array(n - 1).fill(S('', TOTAL)), ...nums(tot, TOTAL), ...tail.map(() => S('', TOTAL))]);
+    // Avisos del total, debajo de la fila TOTAL: los mismos del informe.
+    for (const note of [...(mixed ? [MIXED] : []), ...totalNotes(tot, k)]) { merges.push({s: {r: A.length, c: 0}, e: {r: A.length, c: wide - 1}}); A.push([S(note, sub)]); }
     const ws = X.utils.aoa_to_sheet(A); ws['!cols'] = [...lead.map(c => ({wch: c[1]})), {wch: 11}, {wch: 11}, {wch: 11}, {wch: 13}, {wch: 14}, {wch: 14}, {wch: 15}, {wch: 14}, ...tail.map(c => ({wch: c[1]}))]; ws['!merges'] = merges; ws['!rows'] = []; ws['!rows'][h] = {hpt: 20}; ws['!rows'][h + 1] = {hpt: 20};
     if (body.length) ws['!autofilter'] = {ref: X.utils.encode_range({s: {r: h + 1, c: 0}, e: {r: h + 1 + body.length, c: wide - 1}})}; X.utils.book_append_sheet(wb, ws, name); frozen.push(h + 2);
   }

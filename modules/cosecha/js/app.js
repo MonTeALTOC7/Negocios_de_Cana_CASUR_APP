@@ -139,7 +139,7 @@ async function programacion(ctx) {
 }
 async function excel(b) {
   const ctx = b.dataset.ctx, base = subject(ctx), pick = b.dataset.ref;
-  if (pick === undefined && base.hasDic) { sheet('Excel ejecutivo', `<div class="co-row">${REFERENCE().map(([v, x], i) => `<button class="co-btn${i ? '' : ' co-btn--main'}" data-act="excel" data-ctx="${esc(ctx)}" data-ref="${v}">${x}</button>`).join('')}</div>`); return false; }
+  if (pick === undefined && base.hasDic) { sheet('Excel', `<div class="co-row">${REFERENCE().map(([v, x], i) => `<button class="co-btn${i ? '' : ' co-btn--main'}" data-act="excel" data-ctx="${esc(ctx)}" data-ref="${v}">${x}</button>`).join('')}</div>`); return false; }
   document.querySelector('dialog.co-sheet')?.close();
   busy(true); try { const m = subject(ctx, pick === 'dic'), X = await D.loadXlsx();
     save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;

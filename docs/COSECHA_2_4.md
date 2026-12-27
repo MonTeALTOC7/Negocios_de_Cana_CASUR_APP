@@ -10,7 +10,7 @@ La pantalla, el PDF, la imagen y el Excel usan el mismo renglón, calculado en `
 
 | Columna | Qué es |
 |---|---|
-| Área (ha) | Una sola cifra: el área cosechada si está registrada; si no, el área del lote |
+| Área (ha) | Una sola cifra: el área cosechada si está registrada; si no, el área del lote, que es la del plan oficial también cuando se compara contra el reestimado |
 | TCH estimado | El del plan oficial. Con el reestimado de diciembre, solo si se elige |
 | TCH real | Toneladas ÷ área. En un lote en cosecha se llama **TCH a la fecha** y no es definitivo |
 | Diferencia TCH | Real − estimado |
@@ -18,9 +18,20 @@ La pantalla, el PDF, la imagen y el Excel usan el mismo renglón, calculado en `
 | Variación % TCH | TCH real ÷ TCH estimado − 1. No es la variación de toneladas: difieren cuando el área cosechada no es la del plan |
 
 - La fila **TOTAL** pondera por área: toneladas ÷ hectáreas de los mismos lotes. Nunca promedia los TCH.
+- El área y las toneladas del TOTAL son las de los lotes que tienen estimación. La caña de un lote sin estimación no entra y se dice debajo
+  del total: «Sin estimación oficial: X t recibidas, que no entran en este comparativo» (con el reestimado, «Sin estimación del reestimado»).
+  Si ningún lote del conjunto tiene estimación, el renglón muestra el área y las toneladas recibidas de todos, sin comparación.
+- Si a un lote finalizado le falta el área cosechada, el TOTAL conserva el área y las toneladas de todos, y su TCH es solo el de los lotes
+  con área. Ese TCH parcial no se presenta como definitivo: la diferencia y la variación de TCH salen en gris y sin flecha, con el aviso
+  «Hay lotes sin área registrada: su TCH no entra en el total». La diferencia de toneladas sigue siendo definitiva.
+- Un TOTAL que mezcla lotes finalizados y en cosecha rotula su TCH como **TCH a la fecha**, con asterisco en el informe y, en el Excel, el
+  encabezado «Real / a la fecha» y el aviso «Lotes en cosecha: TCH a la fecha, no definitivo».
+- Los avisos del total son los mismos en el tablero, el PDF, la imagen y el Excel (`totalNotes` en `compare.js`).
 - Un lote **finalizado** da un resultado definitivo: verde si superó el estimado, rojo si quedó debajo, con signo y flecha.
 - Un lote **en cosecha** muestra cifras a la fecha, en gris y sin flecha. Sin área cortada registrada, su TCH a la fecha es toneladas ÷ área del
-  lote. Con área cortada registrada conserva el cálculo provisional sobre esa área.
+  lote (la del plan oficial; la de la referencia elegida solo si el lote no está en el plan): la cifra real no cambia con el estimado contra
+  el que se compara. Con área cortada registrada conserva el cálculo provisional sobre esa área.
+- Un lote finalizado sin entregas produjo cero: su área es la cosechada si se registró; si no, la del lote.
 - Solo aparecen lotes con entregas o finalizados. No hay renglones vacíos.
 - Ya no se muestran en la presentación principal: avance físico, área oficial, superficie sin cosechar, fórmulas ni cumplimientos repetidos. Los
   datos se conservan en el modelo y siguen sirviendo para los cálculos.
@@ -46,6 +57,11 @@ La pantalla, el PDF, la imagen y el Excel usan el mismo renglón, calculado en `
 - El estimado es siempre el plan oficial. El Reestimado Dic. se elige al generar y sale rotulado «no oficial».
 - Todo texto se mide antes de dibujarse: se achica o pasa a otro renglón. Un nombre largo ya no se encima con la fecha ni se recorta.
 - Una página única mide lo que ocupa su contenido, sin media hoja en blanco.
+  En el PDF conserva el ancho A4 vertical; solo la ficha de lote es apaisada.
+- Cada cifra de las tablas se ajusta al ancho de su columna, con su flecha: una cifra de siete u ocho dígitos se achica y no invade la vecina.
+- En un informe de varias páginas, el encabezado de las páginas siguientes trae el título completo; la franja del productor se repite con
+  «(continúa)» cuando sus lotes siguen en otra página, no queda sola al pie, y la fila TOTAL pasa de página acompañada del último lote.
+- La ficha de lote crece con sus notas: una nota larga no se corta.
 - Programación de cosecha no cambia.
 
 ## 4. Pantallas

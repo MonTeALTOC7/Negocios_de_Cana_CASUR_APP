@@ -29,7 +29,7 @@ const empty = (title, text, action = '') => `<section class="co-card"><h2>${titl
 const loadBtn = '<a class="co-btn co-btn--main" href="#/cargar">Cargar báscula</a>';
 /** La semana de un grupo de lotes: el mismo rótulo en gráficos, filtros y tablas. */
 const weekIn = l => l.find(r => r.lot.week?.week)?.lot.week || null;
-const exports = ctx => `<button class="co-btn co-btn--main" data-act="informe" data-ctx="${esc(ctx)}">${ICON.pdf}Reportes</button><button class="co-btn co-btn--icon" data-act="excel" data-ctx="${esc(ctx)}" aria-label="Descargar Excel ejecutivo" title="Excel ejecutivo">${ICON.excel}</button>`;
+const exports = ctx => `<button class="co-btn co-btn--main" data-act="informe" data-ctx="${esc(ctx)}">${ICON.pdf}Reportes</button><button class="co-btn co-btn--icon" data-act="excel" data-ctx="${esc(ctx)}" aria-label="Descargar Excel" title="Excel">${ICON.excel}</button>`;
 /* Integrada en el Maestro: de un lote o una finca de Cosecha a su ficha agronómica, su histórico y su mapa. */
 let HOST = null;
 export const setHost = h => { HOST = h; };

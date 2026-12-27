@@ -233,6 +233,87 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
       assert.equal(await stored(), kept, 'elegir la referencia no guarda nada'); assert.deepEqual(await m.evaluate(() => [CASUR_ESTIMATE_PERIOD.includes('cronologico'), CASUR_ESTIMATE_PERIOD.includes('zona')]), report, 'ni cambia lo que llevan los informes');
     }
   });
+  // Cifras de Estimados y de Zonas leídas de la página, en las tres referencias. Las cifras son las del equipo de prueba: se comprueban
+  // las relaciones entre lo que se ve (restas, sumas e igualdad entre pestañas), no valores fijos.
+  const num = x => { const t = String(x ?? '').replace(/,/g, '').match(/[-+]?\d+(?:\.\d+)?/); return t ? Number(t[0]) : null; };
+  const figures = async (d, m, ref) => {
+    await m.evaluate(() => { window.CASUR_CANCEL_UPDATE_CONTEXT?.(); CASUR_MAESTRO_UX.activate('cronologico'); document.getElementById('maestroGeneral').click(); }); await m.waitForFunction(() => !document.querySelector('#cronoProducerSelect').value); await m.locator('#cronoContent button[data-objective=estimate]').first().click(); await d.p.waitForTimeout(400);
+    await m.locator(`[data-estimate-period]:visible [data-ref=${ref}]`).click(); await d.p.waitForTimeout(400);
+    await m.evaluate(() => { for (const s of document.querySelectorAll('#cronoContent select')) if ([...s.options].some(x => x.value === 'zona') && s.value !== 'zona') { s.value = 'zona'; s.dispatchEvent(new Event('change', {bubbles: true})); } }); await d.p.waitForTimeout(400);
+    const crono = await m.evaluate(() => { const own = td => { const x = td.cloneNode(true); x.querySelectorAll('small').forEach(n => n.remove()); return x.textContent.trim(); }, line = tr => ({name: own(tr.children[0]), outside: tr.classList.contains('casur-ref-outside'), cells: [...tr.children].slice(1).map(own), same: tr.querySelector('.casur-same-lots')?.textContent || null});
+      return {head: document.querySelector('.ux09-forecast-overview h3').textContent, stats: [...document.querySelectorAll('.ux09-forecast-overview dl.ux09-forecast-stats:not(.ux15-compare-stats) > div')].map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]), cmp: [...document.querySelectorAll('.ux15-compare-stats > div')].map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]),
+        rows: [...document.querySelectorAll('#cronoContent table.ux05-estimate tbody tr')].map(line), total: line(document.querySelector('#cronoContent table.ux05-estimate tfoot tr'))}; });
+    await m.evaluate(() => CASUR_MAESTRO_UX.activate('zonas')); await d.p.waitForTimeout(600);
+    const zonas = await m.evaluate(() => { const root = document.querySelector('#cronoZoneSection .ux14-zone'), cells = tr => [...tr.children].slice(1).map(td => td.textContent.trim());
+      return {ref: document.querySelector('#cronoZoneSection [data-reference]:not([data-estimate-period])')?.dataset.reference, kpi: [...root.querySelectorAll('.ux14-kpi')].map(k => k.innerText.replace(/\s+/g, ' ').trim()),
+        rows: [...root.querySelectorAll('.ux14-zone-list tbody tr[data-zone]:not(.ux14-hist-only)')].map(tr => ({name: tr.dataset.zone, cells: cells(tr)})), outside: [...root.querySelectorAll('.ux14-zone-list tr.casur-ref-outside')].map(cells), total: [...root.querySelectorAll('.ux14-zone-list tr.ux14-zone-total')].map(cells)}; });
+    return {crono, zonas};
+  };
+  const near = (a, b, tol, what) => assert.ok(a != null && b != null && Math.abs(a - b) <= tol + 1e-9, `${what}: ${a} y ${b}`);
+  await check('en Estimados, con plan oficial o reestimado, el ejecutado y el Δ son de los mismos lotes, el Δ es la resta de cifras a la vista y el TOTAL coincide con el encabezado', async () => {
+    for (const d of [pc, tel]) { const m = await d.maestro(); let compared = 0;
+      for (const ref of ['oficial', 'diciembre', 'octubre']) { const {crono: f} = await figures(d, m, ref), other = ref !== 'octubre', w = `${d.name} · ${ref}`, get = k => { const e = f.cmp.find(x => k.test(x[0])); return e ? num(e[1]) : null; };
+        assert.deepEqual(f.cmp.map(x => x[0].replace(/Z\d\d\/\d\d/, 'Z')), [...(other ? ['TCH estimado · mismos lotes', 'Toneladas estimadas · mismos lotes'] : []), 'TCH Z · mismos lotes', 'Toneladas Z · mismos lotes', 'Δ TCH estimado − ejecutado', 'Δ toneladas'], `${w}: cifras de la comparación`);
+        const est = other ? get(/^TCH estimado · mismos lotes/) : num(new Map(f.stats).get('TCH estimado')), tons = other ? get(/^Toneladas estimadas · mismos lotes/) : num(new Map(f.stats).get('Toneladas estimadas')), exe = get(/^TCH Z/), exeTons = get(/^Toneladas Z/), dTch = get(/^Δ TCH/), dTon = get(/^Δ toneladas/);
+        if (dTch != null) { near(dTch, est - exe, 0.011, `${w}: Δ TCH del encabezado = estimado − ejecutado a la vista`); near(dTon, tons - exeTons, 1.01, `${w}: Δ toneladas del encabezado`); compared++; } else assert.ok(est == null || exe == null, `${w}: sin Δ solo si falta una de las dos cifras`);
+        // TOTAL: el mismo ejecutado y el mismo Δ del encabezado; si el estimado de esos lotes no es el del ámbito, se muestra debajo.
+        const tot = f.total.cells, totBase = f.total.same ? num(f.total.same) : num(tot[3]); if (!other) assert.equal(f.total.same, null, `${w}: octubre no cambia`);
+        assert.equal(num(tot[4]), exe, `${w}: el TOTAL usa el ejecutado del encabezado`); assert.equal(num(tot[5]), dTch, `${w}: el TOTAL lleva el Δ del encabezado`); if (dTch != null) { assert.equal(totBase, est, `${w}: el TOTAL parte del estimado de los mismos lotes`); near(dTch, totBase - num(tot[4]), 0.011, `${w}: Δ del TOTAL = cifras a la vista`); }
+        for (const r of f.rows) { const delta = num(r.cells[5]), base = r.same ? num(r.same) : num(r.cells[3]), ex = num(r.cells[4]); if (!other) assert.equal(r.same, null, `${w}: octubre no cambia`);
+          if (delta != null) near(delta, base - ex, 0.011, `${w}: Δ de ${r.name} = cifras a la vista`); else assert.ok(base == null || ex == null || r.outside, `${w}: ${r.name} sin Δ solo si falta una cifra`);
+          if (other && num(r.cells[3]) == null) assert.equal(ex, null, `${w}: ${r.name} no tiene lotes con esa referencia y no muestra ejecutado de otros lotes`); }
+        // Los renglones, con el de los lotes fuera del catálogo, suman el TOTAL.
+        const withTons = f.rows.filter(r => num(r.cells[1]) != null); if (withTons.length) near(withTons.reduce((n, r) => n + num(r.cells[1]), 0), num(tot[1]), 0.005 * (withTons.length + 1), `${w}: los renglones suman las toneladas del TOTAL`);
+      }
+      assert.ok(compared >= 2, `${d.name}: al menos dos referencias con comparación (${compared})`); await m.locator('[data-estimate-period]:visible [data-ref=oficial]').click(); await d.p.waitForTimeout(300);
+    }
+  });
+  await check('cada zona da las mismas toneladas y TCH estimados en Zonas y en Cronológico → Estimados, y la tabla Zonas suma su indicador', async () => {
+    // Además de los dos equipos (plan inventado de doce lotes), el Maestro tal como está en el repositorio, con su plan y su reestimado
+    // incorporados: ahí hay lotes del plan sin área activa y lotes que el catálogo no tiene. Solo se comparan cifras entre sí.
+    const plain = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, {'content-type': MIME[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-cache'}); r.end(b); }); });
+    await new Promise(ok => plain.listen(0, '127.0.0.1', ok)); const ctx = await browser.newContext({viewport: {width: 1280, height: 860}, deviceScaleFactor: 1, timezoneId: 'America/Managua'}); await ctx.route(u => u.hostname !== '127.0.0.1', r => r.abort());
+    const page = await ctx.newPage(); page.setDefaultTimeout(30000); page.on('pageerror', e => errors.push(`Maestro del repositorio: ${e.message}`)); await page.goto(`http://127.0.0.1:${plain.address().port}/modules/produccion/index.html`);
+    await page.waitForFunction(() => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_MAESTRO_UX && !!window.CASUR_DECEMBER && !document.documentElement.classList.contains('casur-booting') && !!document.getElementById('maestroGeneral'));
+    const repo = {name: 'Maestro del repositorio', p: page, maestro: async () => page, wide: async () => {}};
+    for (const d of [pc, tel, repo]) { const m = await d.maestro(); let zonesSeen = 0;
+      for (const ref of ['oficial', 'diciembre', 'octubre']) { const {crono, zonas} = await figures(d, m, ref), other = ref !== 'octubre', w = `${d.name} · ${ref}`; assert.equal(zonas.ref, ref, `${w}: Zonas sigue la referencia`);
+        const byZone = new Map(crono.rows.filter(r => !r.outside).map(r => [r.name, r]));
+        for (const z of zonas.rows) { const c = byZone.get(z.name); assert.ok(c, `${w}: ${z.name} está en Estimados`); const tons = num(c.cells[1]), tch = num(c.cells[3]);
+          if (tons == null) { assert.equal(num(z.cells[4]), null, `${w}: ${z.name} sin toneladas en las dos pestañas`); assert.equal(num(z.cells[2]), null); continue; }
+          near(num(z.cells[4]), tons, 0.5, `${w}: toneladas de ${z.name} en Zonas y en Estimados`); assert.equal(num(z.cells[2]), tch, `${w}: TCH estimado de ${z.name} en Zonas y en Estimados`); zonesSeen++; }
+        // La tabla suma el indicador «Ton. estimadas»: zonas más, si los hay, los lotes que el catálogo no tiene.
+        const kpi = num(zonas.kpi.find(k => /^Ton\. estimadas/.test(k)).replace(/^Ton\. estimadas Z\d\d\/\d\d/, '')), parts = [...zonas.rows.map(z => num(z.cells[4])), ...zonas.outside.map(o => num(o[4]))].filter(v => v != null);
+        if (parts.length) near(parts.reduce((n, v) => n + v, 0), kpi, (parts.length + 1) / 2, `${w}: la tabla Zonas suma su indicador`);
+        assert.equal(zonas.outside.length, zonas.total.length, `${w}: el renglón fuera del catálogo va con su TOTAL`); assert.ok(zonas.outside.length <= 1); if (!other) assert.equal(zonas.outside.length, 0, `${w}: octubre no cambia`);
+        if (zonas.total.length) { assert.equal(num(zonas.total[0][4]), kpi, `${w}: el TOTAL de Zonas es el indicador`); const out = crono.rows.find(r => r.outside); assert.ok(out, `${w}: Estimados también separa los lotes fuera del catálogo`); near(num(zonas.outside[0][4]), num(out.cells[1]), 0.5, `${w}: fuera del catálogo, igual en las dos pestañas`); }
+        else assert.equal(crono.rows.some(r => r.outside), false, `${w}: sin lotes fuera del catálogo en ninguna de las dos pestañas`);
+      }
+      assert.ok(zonesSeen >= 2, `${d.name}: zonas comparadas (${zonesSeen})`); await m.locator('[data-estimate-period]:visible [data-ref=oficial]').click(); await d.p.waitForTimeout(300); await d.wide(m);
+    }
+    await ctx.close(); plain.close();
+  });
+  await check('la denominación Lote concuerda todos los adjetivos seguidos, no solo el primero', async () => {
+    const cases = [['Seleccione una suerte histórica válida.', 'Seleccione un lote histórico válido.'], ['suertes activas evaluadas', 'lotes activos evaluados'], ['Primero seleccione una suerte histórica.', 'Primero seleccione un lote histórico.'], ['las suertes críticas activas del ámbito', 'los lotes críticos activos del ámbito'],
+      ['suertes cosechadas incluidas como no aptas', 'lotes cosechados incluidos como no aptos'], ['Suertes seleccionadas como no aptas', 'Lotes seleccionados como no aptos'], ['suertes activas destacadas', 'lotes activos destacados'], ['SUERTES ACTIVAS EVALUADAS', 'LOTES ACTIVOS EVALUADOS'],
+      ['suerte activa, histórica', 'lote activo, histórica'], ['la suerte válida para la zafra', 'el lote válido para la zafra'], ['Suerte 01 · activa', 'Lote 01 · activa'], ['CodSuerte', 'CodLote'], ['Finca La Suertuda', 'Finca La Suertuda']];
+    for (const d of [pc, tel]) { const m = await d.maestro(); assert.deepEqual(await m.evaluate(list => list.map(x => CASUR_LOT_WORDS(x)), cases.map(x => x[0])), cases.map(x => x[1]), d.name);
+      const said = []; const hear = x => said.push(x.message()); d.p.on('dialog', hear); await m.evaluate(() => alert('Seleccione una suerte histórica válida.')); d.p.off('dialog', hear); assert.deepEqual(said, ['Seleccione un lote histórico válido.'], `${d.name}: aviso del navegador`); }
+  });
+  await check('las sugerencias del buscador del editor Histórico dicen Lote y conservan el código que se guarda y se lee', async () => {
+    for (const d of [pc, tel]) { const m = await d.maestro(), read = () => m.evaluate(() => [...document.querySelectorAll('#casurHistoryOptions option')].map(o => o.value));
+      const options = await read(), codes = new Set(await m.evaluate(() => (window.APP_DATA?.lotCompact || []).map(l => String(l[0])))); assert.ok(options.length > 0, `${d.name}: hay sugerencias`);
+      assert.deepEqual(options.filter(v => /suerte/i.test(v)).slice(0, 3), [], `${d.name}: ninguna sugerencia dice Suerte`); assert.ok(options.every(v => / · Lote /.test(v)), `${d.name}: todas dicen Lote`); assert.ok(options.every(v => codes.has(v.split(' · ')[0])), `${d.name}: el código de cada sugerencia es el del Histórico, sin cambios`); assert.equal(new Set(options.map(v => v.split(' · ')[0])).size, options.length);
+      // Las sugerencias que el motor vuelve a generar también se rotulan, y el dato guardado no cambia.
+      const kept = await m.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), (window.APP_DATA?.lotCompact || []).length, (window.APP_DATA?.lotCompact || []).slice(0, 5).map(l => [l[0], l[9], l[10]])]));
+      await m.evaluate(() => { const list = document.getElementById('casurHistoryOptions'); list.innerHTML = '<option value="QA-1 · Finca Prueba · Suerte 07"></option>'; }); await m.waitForFunction(() => document.querySelector('#casurHistoryOptions option')?.value === 'QA-1 · Finca Prueba · Lote 07');
+      await m.evaluate(v => { const list = document.getElementById('casurHistoryOptions'); list.innerHTML = v.map(() => '<option></option>').join(''); [...list.children].forEach((o, i) => { o.value = v[i]; }); }, options); assert.deepEqual(await read(), options);
+      // El campo muestra el rótulo con Lote, y al cargar se usa solo el código: abre el lote sin aviso de error.
+      assert.equal(await m.evaluate(() => { const i = document.getElementById('casurHistorySearch'); i.value = 'QA-1 · Finca Prueba · Suerte 07'; const v = i.value; i.value = ''; return v; }), 'QA-1 · Finca Prueba · Lote 07');
+      const said = [], hear = x => said.push(x.message()); d.p.on('dialog', hear); const loaded = await m.evaluate(v => { const i = document.getElementById('casurHistorySearch'); i.value = v; window.casurLoadHistoryLot(); const n = document.querySelectorAll('#histSeason option').length; i.value = ''; return n; }, options[0]); d.p.off('dialog', hear);
+      assert.deepEqual(said, [], `${d.name}: la sugerencia elegida carga sin aviso`); assert.ok(loaded > 0, `${d.name}: cargó las zafras del lote`); assert.equal(await m.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), (window.APP_DATA?.lotCompact || []).length, (window.APP_DATA?.lotCompact || []).slice(0, 5).map(l => [l[0], l[9], l[10]])])), kept, `${d.name}: no cambia nada guardado`);
+    }
+  });
   await check('con algo sin guardar en Cosecha, la app no deja salir ni actualizar sin avisar', async () => {
     c = await pc.open('#/lote/' + encodeURIComponent(lotId)); await c.fill('form[data-form=area] [name=ha]', '9.99'); const m = await pc.maestro();
     const r = await m.evaluate(() => CASUR_MODULE_BRIDGE.checkpoint('update')); assert.equal(r.ok, false); assert.equal(r.status, 'form-pending'); await c.fill('form[data-form=area] [name=ha]', ''); await c.evaluate(() => { location.hash = '#/hoy'; });

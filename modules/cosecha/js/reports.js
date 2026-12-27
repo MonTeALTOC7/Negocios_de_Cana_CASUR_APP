@@ -1,7 +1,8 @@
 /* Excel de Cosecha: el comparativo y la conciliación lote por lote. Los informes por páginas están en status-report.js y la programación en program-report.js. */
 import {date, daysBetween, civil} from '../../../core/harvest/format.js';
-import {conciliation, NAME, DIC, KINDS, totalNotes, MIXED} from './compare.js';
-import {byFarm, comparative, delivered} from './results.js';
+import {conciliation, NAME, DIC, KINDS, totalNotes} from './compare.js';
+import {weekName} from '../../../core/harvest/program.js';
+import {byFarm, comparative, delivered, entries, codesOf, season} from './results.js';
 import {GROUPS, auditGroups, auditTotal, otherText} from './audit.js';
 
 /** `withDic`: agrega el reestimado de diciembre, que no es oficial. En la app se elige al generar; sin elegirlo sale solo el oficial. */
@@ -25,40 +26,49 @@ function freeze(X, bytes, panes) {
       .replace('<dimension ', '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ').replace(/(<ignoredErrors|<\/worksheet>)/, '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>$1'); z.FileIndex[k].content = new TextEncoder().encode(xml); z.FileIndex[k].size = z.FileIndex[k].content.length; });
     return X.CFB.write(z, {fileType: 'zip', type: 'array'}); } catch { return bytes; }
 }
-const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente'};
+const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente', mixto: 'En cosecha'};
 /**
- * Excel comparativo: En cosecha, Finalizados, Por productor y Báscula. Cada hoja lleva encabezado, corte, totales y la tabla con columnas agrupadas.
- * @param R resultado de results.js · @param m {title, zafra, cut, at, note, withDic}: con `withDic` el estimado es el reestimado de diciembre, no oficial.
+ * Excel de cosecha: Resumen, Por finca, Detalle, Bloques, En cosecha, Pendientes y Báscula. Las cifras son las del informe (results.js).
+ * El resultado es solo de los finalizados; lo que está en cosecha va en su hoja con su propio subtotal.
+ * @param R resultado de results.js · @param m {title, zafra, cut, hour, note, withDic, blocks}: con `withDic` el estimado es el reestimado de diciembre y se agrega el oficial al lado.
  */
 export function executiveBook(R, m, X, {tickets = [], resolve = () => ''} = {}) {
-  const wb = X.utils.book_new(), frozen = [], k = m.withDic ? 'dic' : 'official', lot = u => u.name.replace(/^Lotes? /, '');
-  const title = {font: {bold: true, sz: 14, color: {rgb: PETROL}}}, sub = {font: {color: {rgb: '475569'}}}, small = {font: {sz: 9, color: {rgb: '64748B'}}, alignment: {horizontal: 'right'}}, big = {font: {bold: true, sz: 12}};
-  const line2 = `CASUR · Negocios de Caña · Zafra 20${m.zafra.replace('/', '-20')} · Corte de báscula: ${m.cut ? date(m.cut.date) + (m.cut.incomplete ? ' (día incompleto)' : '') : 'sin báscula'} · Estimado: ${m.withDic ? `${DIC.plan} (${DIC.tag.toLowerCase()})` : 'plan oficial'}`;
-  /** Una hoja: encabezado, indicadores del total y tabla. `lead`: columnas de texto antes de las cifras · `tail`: columnas después. */
-  function sheetOf(name, heading, units, lead, tail, rowsOf) {
-    const tot = comparative({units}, k), live = units.length > 0 && units.every(u => u.state !== 'final'), mixed = !live && units.some(u => u.state !== 'final'), n = lead.length, A = [], merges = [], wide = n + 8 + tail.length;
-    const nums = (c, style = BODY) => { const sg = c.final ? 'final' : 'live', st = c.finalTch ? 'final' : 'live'; return [   // las diferencias de TCH solo llevan color y flecha si el TCH es definitivo
-      cell(c.area, N, {style}), cell(c.tchEst, N, {style}), cell(c.tchReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dTch, N, {sign: st, style}), cell(c.tEst, N, {style}), cell(c.tReal, N, {style: {...style, font: {...(style.font || {}), bold: true}}}), cell(c.dT, N, {sign: sg, style}), cell(c.varTch, N, {sign: st, pct: true, style})]; };
-    A.push([S(`${heading} · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)]);
-    A.push([...Array(n).fill(S('')), ...['Área (ha)', 'TCH estimado', live || mixed ? 'TCH a la fecha' : 'TCH real', 'Diferencia TCH', 'Toneladas estimadas', 'Toneladas reales', 'Diferencia toneladas', 'Variación % TCH'].map(l => S(l, small))]);
-    A.push([S('Consolidado', big), ...Array(n - 1).fill(S('')), ...nums(tot, {font: {bold: true, sz: 12}})], []);
-    const h = A.length; A.push([...lead.map(c => S(c[0], HEAD)), S('Área (ha)', HEAD), S('TCH', GROUP), S('', GROUP), S('', GROUP), S('TONELADAS', GROUP), S('', GROUP), S('', GROUP), S('Variación % TCH', HEAD), ...tail.map(c => S(c[0], HEAD))]);
-    A.push([...lead.map(() => S('', HEAD)), S('', HEAD), ...['Estimado', live ? 'A la fecha' : mixed ? 'Real / a la fecha' : 'Real', 'Diferencia', 'Estimadas', 'Reales', 'Diferencia'].map(l => S(l, HEAD)), S('', HEAD), ...tail.map(() => S('', HEAD))]);
-    for (let c = 0; c < wide; c++) if (c < n + 1 || c >= n + 7) merges.push({s: {r: h, c}, e: {r: h + 1, c}}); merges.push({s: {r: h, c: n + 1}, e: {r: h, c: n + 3}}, {s: {r: h, c: n + 4}, e: {r: h, c: n + 6}}, ...[0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: wide - 1}})));
-    const body = rowsOf(); for (const r of body) A.push([...r.lead.map(v => S(v, BODY)), ...nums(r.c), ...r.tail.map((v, i) => cell(v, tail[i][2]))]);
-    if (body.length) A.push([S('TOTAL', TOTAL), ...Array(n - 1).fill(S('', TOTAL)), ...nums(tot, TOTAL), ...tail.map(() => S('', TOTAL))]);
-    // Avisos del total, debajo de la fila TOTAL: los mismos del informe.
-    for (const note of [...(mixed ? [MIXED] : []), ...totalNotes(tot, k)]) { merges.push({s: {r: A.length, c: 0}, e: {r: A.length, c: wide - 1}}); A.push([S(note, sub)]); }
-    const ws = X.utils.aoa_to_sheet(A); ws['!cols'] = [...lead.map(c => ({wch: c[1]})), {wch: 11}, {wch: 11}, {wch: 11}, {wch: 13}, {wch: 14}, {wch: 14}, {wch: 15}, {wch: 14}, ...tail.map(c => ({wch: c[1]}))]; ws['!merges'] = merges; ws['!rows'] = []; ws['!rows'][h] = {hpt: 20}; ws['!rows'][h + 1] = {hpt: 20};
-    if (body.length) ws['!autofilter'] = {ref: X.utils.encode_range({s: {r: h + 1, c: 0}, e: {r: h + 1 + body.length, c: wide - 1}})}; X.utils.book_append_sheet(wb, ws, name); frozen.push(h + 2);
+  const wb = X.utils.book_new(), frozen = [], k = m.withDic ? 'dic' : 'official', blocks = m.blocks || [], fin = delivered(R, 'final'), act = delivered(R, 'cosecha'), wait = R.pending.units, all = u => comparative({units: u}, k), Z = season(R, k, m.loose || 0);
+  const title = {font: {bold: true, sz: 14, color: {rgb: PETROL}}}, sub = {font: {color: {rgb: '475569'}}}, KID = {...BODY, font: {color: {rgb: '64748B'}}}, STRONG = {...BODY, font: {bold: true}, fill: fill('F5F8FA')}, line2 = `CASUR · Negocios de Caña · Zafra 20${m.zafra.replace('/', '-20')} · Datos de báscula al ${m.cut ? date(m.cut.date) + (m.hour ? ' ' + m.hour : '') : '—'} · Estimado: ${m.withDic ? DIC.plan : NAME.low}`;
+  const num = (l, w, get, o = {}) => ({l, w, get, ...o}), txt = (l, w, get) => ({l, w, get, text: true}), when = (l, get) => ({l, w: 18, get: r => serial(get(r)), z: HOUR});
+  const other = m.withDic ? [num('TCH oficial', 11, r => comparative({units: r.units || []}, 'official').tchEst), num('Toneladas oficiales', 14, r => comparative({units: r.units || []}, 'official').tEst)] : [];
+  const RESULT = [num('Área (ha)', 11, r => r.c.area), num('Estimado', 11, r => r.c.tchEst, {group: 'TCH'}), num('Real', 11, r => r.c.tchReal, {group: 'TCH', bold: 1}), num('Diferencia', 13, r => r.c.dTch, {group: 'TCH', sign: 1}), num('Estimadas', 14, r => r.c.tEst, {group: 'TONELADAS'}), num('Reales', 14, r => r.c.tReal, {group: 'TONELADAS', bold: 1}), num('Diferencia', 15, r => r.c.dT, {group: 'TONELADAS', sign: 1}), num('Variación % TCH', 14, r => r.c.varTch, {sign: 1, pct: 1}), ...other];
+  const OPEN = [num('Área (ha)', 11, r => r.c.area), num('Área trabajada (ha)', 13, r => r.c.worked), num('TCH estimado', 11, r => r.c.tchEst), num('Toneladas estimadas', 14, r => r.c.tEst), num('Toneladas recibidas', 14, r => r.c.tReal, {bold: 1}), num('% recibido', 11, r => r.c.share, {z: '0.0%'}), ...other, when('Primer ingreso', r => r.c.first), when('Último ingreso', r => r.c.last)];
+  const WAIT = [num('Área (ha)', 11, r => r.c.area), num('TCH estimado', 11, r => r.c.tchEst), num('Toneladas estimadas', 14, r => r.c.tEst, {bold: 1}), ...other, txt('Semana programada', 20, r => r.week), txt('Frente', 10, r => r.front), txt('Corte', 14, r => r.cut)];
+  const FARM = txt('Finca', 34, r => r.farm), LOT = txt('Lote', 16, r => r.lot), info = u => { const l = u.rows.map(r => r.lot); return {week: l.map(x => x.week).filter(Boolean).map(weekName)[0] || '', front: l.map(x => x.front).find(Boolean) || '', cut: l.map(x => x.cutType).find(Boolean) || ''}; };
+  /** Una hoja: encabezado, tabla con columnas agrupadas, filtro y total. */
+  function sheetOf(name, heading, cols, rows, total = null) {
+    const n = cols.length, A = [[S(`${heading} · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)]], merges = [0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: n - 1}})), h = 3, two = cols.some(c => c.group);
+    A.push(cols.map(c => S(c.group || c.l, c.group ? GROUP : HEAD))); if (two) A.push(cols.map(c => S(c.group ? c.l : '', HEAD)));
+    cols.forEach((c, i) => { if (two && !c.group) merges.push({s: {r: h, c: i}, e: {r: h + 1, c: i}}); if (c.group && cols[i - 1]?.group !== c.group) { let e = i; while (cols[e + 1]?.group === c.group) e++; merges.push({s: {r: h, c: i}, e: {r: h, c: e}}); } });
+    const put = (r, base) => cols.map(c => { const v = c.get(r); return c.text ? S(v, base) : cell(v, c.z || N, {style: c.bold ? {...base, font: {...(base.font || {}), bold: true}} : base, sign: c.sign ? (r.c.rated ? 'final' : 'live') : '', pct: !!c.pct}); });
+    for (const r of rows) A.push(put(r, r.kid ? KID : r.block ? STRONG : BODY)); if (total && rows.length) A.push(put(total, TOTAL).map((c, i) => i ? c : S(total.farm, TOTAL)));
+    const top = h + (two ? 2 : 1), ws = X.utils.aoa_to_sheet(A); ws['!cols'] = cols.map(c => ({wch: c.w})); ws['!merges'] = merges; ws['!rows'] = []; for (let i = h; i < top; i++) ws['!rows'][i] = {hpt: two ? 20 : 32}; if (rows.length) ws['!autofilter'] = {ref: X.utils.encode_range({s: {r: top - 1, c: 0}, e: {r: top - 1 + rows.length, c: n - 1}})};
+    X.utils.book_append_sheet(wb, ws, name); frozen.push(top);
   }
-  const lots = units => () => byFarm(units).flatMap(f => f.units).map(u => ({lead: [u.producer, lot(u), STATE[u.state]], c: comparative(u, k), tail: [serial(u.first), serial(u.last)]})), LEAD = [['Productor', 34], ['Lote', 10], ['Estado', 13]], TAIL = [['Primer ingreso', 18, HOUR], ['Último ingreso', 18, HOUR]];
-  sheetOf('En cosecha', 'Lotes en cosecha', delivered(R, 'cosecha'), LEAD, TAIL, lots(delivered(R, 'cosecha')));
-  sheetOf('Finalizados', 'Cosechas finalizadas', delivered(R, 'final'), LEAD, TAIL, lots(delivered(R, 'final')));
-  const all = delivered(R, 'todos'); sheetOf('Por productor', 'Comparativo de cosecha', all, [['Productor', 34], ['Estado', 13], ['Lotes', 8]], [], () => byFarm(all).flatMap(f => ['cosecha', 'final'].map(st => ({st, units: f.units.filter(u => u.state === st), name: f.name})).filter(x => x.units.length).map(x => ({lead: [x.name, STATE[x.st], String(x.units.reduce((q, u) => q + u.lots, 0))], c: comparative({units: x.units}, k), tail: []}))));
-  const B = [[S(`Detalle de báscula · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)], ['Guía', 'Entrada', 'Hacienda', 'Lote en báscula', 'Lote conciliado', 'Productor', 'Jaula', 'Toneladas', 'Tipo de corte'].map(l => S(l, HEAD)), ...tickets.map(q => [S(q.guide, BODY), cell(serial(q.ts), HOUR), S(q.farm, BODY), S(q.lot, BODY), S(resolve(q), BODY), S(q.name, BODY), S(q.cage, BODY), cell(q.tons, N), S(q.cutType, BODY)]),
-    ...(tickets.length ? [[S('TOTAL', TOTAL), ...Array(6).fill(S('', TOTAL)), cell(tickets.reduce((q, t) => q + t.tons, 0), N, {style: TOTAL}), S('', TOTAL)]] : [])], wb4 = X.utils.aoa_to_sheet(B);
-  wb4['!cols'] = [12, 20, 10, 15, 15, 34, 14, 12, 16].map(wch => ({wch})); wb4['!merges'] = [0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: 8}})); if (tickets.length) wb4['!autofilter'] = {ref: X.utils.encode_range({s: {r: 3, c: 0}, e: {r: 3 + tickets.length, c: 8}})}; X.utils.book_append_sheet(wb, wb4, 'Báscula'); frozen.push(4);
+  /* Resumen: lo que se lee primero. */
+  const rf = all(fin), ra = all(act), rw = all(wait), A = [[S(`Resumen de cosecha · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)]], pair = (label, v, o) => A.push([S(label, BODY), cell(v, o?.z || N, {...o, style: {...BODY, font: {bold: true}}})]), head = t => A.push([S(t, HEAD), S('', HEAD)]);
+  head('Resultados de lotes finalizados'); pair('Lotes finalizados', R.final.lots, {z: '0'}); pair('Área finalizada (ha)', rf.area); pair('Toneladas estimadas', rf.tEst); pair('Toneladas reales', rf.tReal); pair('TCH estimado', rf.tchEst); pair('TCH real', rf.tchReal); pair('Diferencia TCH', rf.dTch, {sign: 'final'}); pair('Diferencia toneladas', rf.dT, {sign: 'final'}); pair('Variación TCH', rf.varTch, {sign: 'final', pct: true}); A.push([]);
+  head('En cosecha'); pair('Lotes en cosecha', R.active.lots, {z: '0'}); pair('Toneladas estimadas', ra.tEst); pair('Toneladas recibidas', ra.tReal); A.push([]);
+  head('Pendientes'); pair('Lotes pendientes', R.pending.lots, {z: '0'}); pair('Área pendiente (ha)', rw.area); pair('Toneladas estimadas', rw.tEst); A.push([]);
+  head('Total recibido'); pair('Toneladas recibidas', Z.got); pair(m.withDic ? 'Total reestimado' : 'Meta oficial', Z.goal); pair('% recibido', Z.share, {z: '0.0%'});
+  for (const n of [...totalNotes(rf, k), ...totalNotes(ra, k).slice(0, ra.extra ? 1 : 0)]) A.push([S(n, sub)]);
+  const ws = X.utils.aoa_to_sheet(A); ws['!cols'] = [{wch: 38}, {wch: 20}]; ws['!merges'] = [0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: 7}})); X.utils.book_append_sheet(wb, ws, 'Resumen'); frozen.push(3);
+  if (fin.length) {
+    const total = {farm: 'TOTAL FINALIZADO', c: rf, units: fin}; sheetOf('Por finca', 'Consolidado por finca, lotes finalizados', [FARM, num('Lotes', 8, r => r.n, {z: '0'}), ...RESULT], byFarm(fin).map(f => ({farm: f.name, n: f.lots, c: comparative(f, k), units: f.units})), {...total, n: R.final.lots});
+    sheetOf('Detalle', 'Detalle por lote, finalizados', [FARM, LOT, ...RESULT, when('Primer ingreso', r => r.c.first), when('Último ingreso', r => r.c.last)], byFarm(fin).flatMap(f => f.units.map(u => ({farm: f.name, lot: codesOf(u.named), c: comparative(u, k), units: [u]}))), total);
+  }
+  // Un bloque va en negrita con su total y debajo sus lotes: por eso esta hoja no lleva una suma general.
+  const groups = byFarm(R.units).flatMap(f => entries(f.units, blocks, k).filter(e => e.block && e.kids.length).map(e => ({farm: f.name, e}))); if (groups.length) sheetOf('Bloques', 'Consolidado de bloques', [FARM, txt('Bloque / lote', 30, r => r.lot), txt('Estado', 13, r => STATE[r.c.state]), ...RESULT.slice(0, 8), num('Boletos', 9, r => r.n, {z: '0'})], groups.flatMap(({farm, e}) => [{farm, lot: e.name + (e.sub ? ` (${e.sub.replace('Lotes ', '')})` : ''), c: e.c, n: e.tickets, block: true}, ...e.kids.map(x => ({farm, lot: '   ' + x.name, c: x.c, n: x.tickets, kid: true}))]));
+  const lotsOf = units => byFarm(units).flatMap(f => f.units.map(u => ({farm: f.name, lot: codesOf(u.named), c: comparative(u, k), units: [u], ...info(u)})));
+  if (act.length) sheetOf('En cosecha', 'Lotes en cosecha', [FARM, LOT, ...OPEN], lotsOf(act), {farm: 'TOTAL EN COSECHA', c: ra, units: act});
+  if (wait.length) sheetOf('Pendientes', 'Lotes pendientes', [FARM, LOT, ...WAIT], lotsOf(wait), {farm: 'TOTAL PENDIENTE', c: rw, units: wait});
+  if (tickets.length) sheetOf('Báscula', 'Detalle de báscula', [txt('Guía', 12, q => q.guide), {l: 'Entrada', w: 18, get: q => serial(q.ts), z: HOUR}, txt('Hacienda', 10, q => q.farm), txt('Lote en báscula', 14, q => q.lot), txt('Lote conciliado', 14, q => q.guide ? resolve(q) : ''), txt('Finca', 34, q => q.name), txt('Jaula', 14, q => q.cage), num('Toneladas', 12, q => q.tons, {bold: 1}), txt('Tipo de corte', 16, q => q.cutType)], tickets.map(q => ({...q, c: {}})), {farm: 'TOTAL', tons: tickets.reduce((n, q) => n + q.tons, 0), c: {}});
   return freeze(X, X.write(wb, {type: 'array', bookType: 'xlsx'}), frozen);
 }
 /** Auditoría de báscula: ajustes por productor, finca y lote, y el detalle por guía. */

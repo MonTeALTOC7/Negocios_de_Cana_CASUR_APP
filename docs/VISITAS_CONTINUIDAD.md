@@ -13,6 +13,8 @@ Actualizado: 27-Dic-2026.
 **Publicado: App Maestra 1.23.0 · Maestro V1.13.0 · Cosecha 2.5.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #113, `main` `47ebf4c`,
 27-Dic-2026). Cosecha agrega «Auditoría de báscula» en Datos; ver `docs/CHANGELOG.md`. La sincronización sigue **sin activar**.
 
+**En revisión, sin publicar: App Maestra 1.24.0 · Cosecha 2.6.0** (`docs/COSECHA_2_6.md`).
+
 Publicación verificada: 421 archivos idénticos a `main`; en el sitio real, la actualización desde 1.21.0 pasó 35 de 35 y conservó los datos del equipo de
 prueba. Batería completa aprobada sobre `2eb00d35` (63 grupos, 1965 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
@@ -243,7 +245,9 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 - 62 lotes de molienda sin plan oficial y 52 lotes del plan fuera del catálogo activo: posible desajuste de códigos, sin investigar.
 - `qa-cosecha-maestro` falló dos veces de forma intermitente en «la computadora inicia sesión y carga el plan…», una de ellas sin los cambios de
   esta versión. Sin causa identificada. Si aparece, guardar el registro antes de repetir.
-- La imagen satelital de la ficha de lote sigue sin verificarse contra el servicio real: el contenedor de pruebas no llega a ese servidor.
+- La imagen satelital se verificó contra el servicio real el 27-Dic-2026, en imagen y PDF. Los términos de Esri para mapas estáticos permiten usarla en
+  informes impresos o digitales para colegas y clientes con su atribución, que el mapa lleva; no, revenderla. No se pudo confirmar si exigen una cuenta:
+  la app usa el servicio público sin una desde antes de esta versión.
 
 | Pendiente | Qué falta | Autorización |
 |---|---|---|

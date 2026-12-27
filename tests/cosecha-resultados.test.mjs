@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, makeLoad} from '../modules/cosecha/js/tickets.js';
 import {compute} from '../modules/cosecha/js/metrics.js';
-import {results, byFarm, total, tone, comparative, delivered} from '../modules/cosecha/js/results.js';
+import {results, byFarm, total, tone, comparative, delivered, entries, season} from '../modules/cosecha/js/results.js';
 import {onlyDecember, compare, totalNotes} from '../modules/cosecha/js/compare.js';
 import {executiveBook, fileName} from '../modules/cosecha/js/reports.js';
 import {resolveLot, scopeOf} from '../core/harvest/program.js';
@@ -15,7 +15,7 @@ import * as F from './cosecha-sinteticos.mjs';
 
 const maestro = maestroReader(buildMaestroView(F.cronologico())).list(), zafra = '26/27', near = (a, b, m = '') => assert.ok(a !== null && a !== undefined && Math.abs(a - b) < 0.006, `${m} ${a} ≠ ${b}`);
 const src = (id, sheets) => { const g = recognize(sheets); return {id, zafra: g.zafra, fileName: id, loadedAt: '2026-12-20T10:00:00Z', device: 'P', start: g.start, parts: g.parts}; }, sources = [src('op', F.operativo()), src('plan', F.plan())];
-let n = 0; const dec = (type, target, value, data = null) => ({id: 'd' + n++, type, target, value, data, at: `2026-12-25T12:00:${String(n).padStart(2, '0')}Z`, device: 'P'});
+let n = 0; const dec = (type, target, value, data = null) => ({id: 'd' + n++, type, target, value, data, at: new Date(Date.UTC(2026, 11, 25, 12, 0, n)).toISOString(), device: 'P'});
 /** Cierre como lo guarda la app: área confirmada y estado finalizado con su fecha. */
 const close = (id, ha, date = '2026-12-24') => [dec('area', id, ha, {final: true}), dec('estado', id, 'final', {last: null, cut: '2026-12-24', date})];
 const state = (decisions = [], tickets = F.TICKETS, since = null) => { const empty = compute({sources, loads: [], decisions, maestro, zafra}), review = reviewFile(recognize(F.bascula(tickets)).tickets, {current: empty.tickets, zafra, resolve: (f, l) => resolveLot(empty.program, f, l)}); return compute({sources, decisions, maestro, zafra, since, loads: [makeLoad({id: 'a', review, zafra, fileName: 'a', sha256: 'a', loadedAt: '2026-12-25T01:00:00Z', device: 'P', cut: {date: '2026-12-24'}, scope: 'completo'})]}); };
@@ -93,88 +93,74 @@ test('reporte oficial: el lote que existe solo en el reestimado no se nombra ni 
   const s = state([], [...F.TICKETS, [6005, '2026-12-23', '09:00', '801', '09', 'JCPRU05', 300]]), rows = growers(s), off = results(rows, {hide: onlyDecember}), all = results(rows), u = unit(off, '801|09');
   assert.equal(u.name, 'Lote 09'); assert.equal(u.lots, 1); near(u.official.share, 300 / 558); assert.equal(unit(all, '801|09').name, 'Lotes 09 y 09A'); assert.equal(off.plan.lots + 1, all.plan.lots); near(off.plan.tons, all.plan.tons);
 });
-test('Excel ejecutivo: cuatro hojas con consolidado y TOTAL, encabezados fijos y el reestimado como estimado solo si se pide', () => {
-  globalThis.window = globalThis; vm.runInThisContext(fs.readFileSync(new URL('../modules/cosecha/vendor/xlsx.bundle.js', import.meta.url), 'utf8')); const X = globalThis.XLSX;
-  const s = state([...close('801|01', 10), ...close('803|02A', 12)]), rows = growers(s), m = {title: 'Productores', zafra, cut: s.cut, at: '2026-12-26T12:00:00Z', note: ''}, tickets = rows.flatMap(r => r.tickets);
+const book = () => { globalThis.window = globalThis; if (!globalThis.XLSX) vm.runInThisContext(fs.readFileSync(new URL('../modules/cosecha/vendor/xlsx.bundle.js', import.meta.url), 'utf8')); return globalThis.XLSX; };
+/** Lee una hoja del Excel: encabezado en la fila 4 (doble si agrupa columnas), datos y total. Las columnas se nombran «grupo + rótulo». */
+const sheet = (X, wb, name) => { const A = X.utils.sheet_to_json(wb.Sheets[name], {header: 1, defval: ''}), two = A[3].includes('TCH'); let group = ''; const keys = A[3].map((top, c) => { const low = two ? A[4][c] : ''; if (!low) { group = ''; return top; } if (top) group = top; return group + ' ' + low; }), rows = A.slice(two ? 5 : 4).map(r => Object.fromEntries(keys.map((k, c) => [k, r[c]]))), at = rows.findIndex(r => /^TOTAL/.test(r[keys[0]])); return {top: A.slice(0, 3).map(r => r[0]), keys, rows: at < 0 ? rows : rows.slice(0, at), total: rows[at]}; };
+const NUM = ['Área (ha)', 'TCH Estimado', 'TCH Real', 'TCH Diferencia', 'TONELADAS Estimadas', 'TONELADAS Reales', 'TONELADAS Diferencia', 'Variación % TCH'], same = (r, want, msg) => want.forEach((v, i) => assert.ok(Math.abs(r[NUM[i]] - v) < 1e-9, `${msg} · ${NUM[i]}: ${r[NUM[i]]} ≠ ${v}`));
+test('Excel de cosecha: el resultado es solo de los finalizados, lo demás va en su hoja, y el reestimado cambia el estimado sin quitar el oficial', () => {
+  const X = book(), s = state([...close('801|01', 10), ...close('803|02A', 12)]), rows = growers(s), m = {title: 'Productores', zafra, cut: s.cut, hour: '18:05', at: '2026-12-26T12:00:00Z', note: '', blocks: []}, tickets = rows.flatMap(r => r.tickets);
   const read = withDic => { const bytes = executiveBook(results(rows, {hide: withDic ? null : onlyDecember}), {...m, withDic}, X, {tickets}), wb = X.read(new Uint8Array(bytes), {type: 'array'}), z = X.CFB.read(new Uint8Array(bytes), {type: 'array'}); return {wb, frozen: z.FullPaths.filter((p, i) => /worksheets\/sheet\d+\.xml$/.test(p) && new TextDecoder().decode(new Uint8Array(z.FileIndex[i].content)).includes('state="frozen"')).length, text: wb.SheetNames.map(n => JSON.stringify(X.utils.sheet_to_json(wb.Sheets[n], {header: 1}))).join('\n')}; };
-  /** Una hoja del comparativo: tres filas de encabezado, rótulos, «Consolidado», fila vacía, encabezado agrupado de dos filas, datos y TOTAL. Las columnas se nombran «grupo + rótulo». */
-  const table = (wb, name) => { const A = X.utils.sheet_to_json(wb.Sheets[name], {header: 1, defval: ''}), h = A.findIndex(r => r[0] === 'Productor'); assert.equal(h, 6, name + ': el encabezado agrupado va en la fila 7'); let group = '';
-    const keys = A[h].map((top, c) => { const low = A[h + 1][c]; if (!low) { group = ''; return top; } if (top) group = top; return group + ' ' + low; }), obj = r => Object.fromEntries(keys.map((k, c) => [k, r[c]])), rows = A.slice(h + 2).map(obj);
-    // Una hoja con lotes en cosecha, sola o mezclada con finalizados, no rotula «TCH real» a secas: su TCH es a la fecha (antes la mezcla decía «TCH real»: era el defecto).
-    assert.deepEqual(A[3].filter(Boolean), ['Área (ha)', 'TCH estimado', keys.includes('TCH A la fecha') || keys.includes('TCH Real / a la fecha') ? 'TCH a la fecha' : 'TCH real', 'Diferencia TCH', 'Toneladas estimadas', 'Toneladas reales', 'Diferencia toneladas', 'Variación % TCH'], name + ': rótulos del consolidado'); assert.equal(A[4][0], 'Consolidado'); assert.deepEqual(A[5].filter(v => v !== ''), [], name + ': fila vacía antes de la tabla');
-    // Debajo de la fila TOTAL van los avisos del total, uno por fila y solo con texto en la primera celda.
-    const at = rows.findIndex(r => r[keys[0]] === 'TOTAL'), notes = rows.slice(at + 1); assert.ok(at >= 0, name + ': fila TOTAL'); for (const r of notes) assert.deepEqual(Object.values(r).filter(v => v !== '').length, 1, name + ': un aviso ocupa una sola celda');
-    return {top: A.slice(0, 3).map(r => r[0]), keys, consolidated: obj(A[4]), rows: rows.slice(0, at), total: rows[at], notes: notes.map(r => r[keys[0]])}; };
-  const NUM = ['Área (ha)', 'TCH Estimado', 'TCH Real', 'TCH Diferencia', 'TONELADAS Estimadas', 'TONELADAS Reales', 'TONELADAS Diferencia', 'Variación % TCH'], figures = (r, real = 'TCH Real') => NUM.map(k => Math.round(r[k === 'TCH Real' ? real : k] * 1e4) / 1e4), same = (got, want, msg) => want.forEach((v, i) => assert.ok(Math.abs(got[i] - v) < 1e-4, `${msg} · ${NUM[i]}: ${got[i]} ≠ ${v}`));
-  const a = read(false), b = read(true), SHEETS = ['En cosecha', 'Finalizados', 'Por productor', 'Báscula']; assert.deepEqual(a.wb.SheetNames, SHEETS); assert.deepEqual(b.wb.SheetNames, SHEETS, 'el reestimado no agrega hojas: cambia el estimado'); assert.equal(a.frozen, 4); assert.equal(b.frozen, 4); assert.doesNotMatch(a.text, /reest|diciembre|09A/i); assert.match(a.text, /Estimado: plan oficial/); assert.match(b.text, /Estimado: Reestimado Dic\. \(no oficial\)/); assert.doesNotMatch(b.text, /Estimado: plan oficial/);
-  // Finalizados, contra el plan oficial: 801|01 dio 63.50 t en 10 ha (650 t a 65) y 803|02A 56.00 t en 12 ha (684 t a 57). El total es Σt ÷ Σha de los mismos lotes.
-  const R = results(rows, {hide: onlyDecember}), fin = table(a.wb, 'Finalizados'), tot = fin.total; assert.equal(fin.top[0], 'Cosechas finalizadas · Productores'); assert.match(fin.top[1], /Zafra 2026-2027 · Corte de báscula: 24-Dic-2026 · Estimado: plan oficial$/); assert.equal(fin.rows.length, 2); assert.equal(tot.Productor, 'TOTAL');
-  near(tot['TONELADAS Reales'], R.final.tons); near(tot['TONELADAS Diferencia'], R.final.official.surplus); near(tot['TCH Real'], R.final.tch.value);
-  assert.deepEqual(fin.rows.map(r => [r.Productor, r.Lote, r.Estado]), [['Finca Prueba Tres', '02A', 'Finalizado'], ['Finca Prueba Uno', '01', 'Finalizado']]);
-  same(figures(fin.rows[0]), [12, 57, 56 / 12, 56 / 12 - 57, 684, 56, -628, 56 / 12 / 57 - 1], '803|02A'); same(figures(fin.rows[1]), [10, 65, 6.35, -58.65, 650, 63.5, -586.5, 6.35 / 65 - 1], '801|01');
-  same(figures(tot), [22, 1334 / 22, 119.5 / 22, 119.5 / 22 - 1334 / 22, 1334, 119.5, -1214.5, 119.5 / 1334 - 1], 'TOTAL de finalizados'); assert.deepEqual(figures(fin.consolidated), figures(tot), 'el consolidado de arriba es la fila TOTAL');
-  // En cosecha: 801|02 lleva 33.65 t sin área cortada; su TCH a la fecha es sobre las 20 ha del lote (1,500 t a 75).
-  const act = table(a.wb, 'En cosecha'); assert.ok(act.keys.includes('TCH A la fecha') && !act.keys.includes('TCH Real')); assert.deepEqual(act.rows.map(r => [r.Productor, r.Lote, r.Estado]), [['Finca Prueba Uno', '02', 'En cosecha']]);
-  same(figures(act.rows[0], 'TCH A la fecha'), [20, 75, 33.65 / 20, 33.65 / 20 - 75, 1500, 33.65, -1466.35, 33.65 / 20 / 75 - 1], '801|02'); assert.deepEqual(figures(act.total, 'TCH A la fecha'), figures(act.rows[0], 'TCH A la fecha'));
-  // Por productor: un renglón por productor y estado; solo los lotes con entregas (2,834.00 t estimadas de las 5,236.90 del plan) y las 153.15 t recibidas.
-  const prod = table(a.wb, 'Por productor'); assert.deepEqual(prod.rows.map(r => [r.Productor, r.Estado, r.Lotes]), [['Finca Prueba Tres', 'Finalizado', '1'], ['Finca Prueba Uno', 'En cosecha', '1'], ['Finca Prueba Uno', 'Finalizado', '1']]);
-  near(prod.rows.reduce((n, r) => n + r['TONELADAS Estimadas'], 0), 2834); near(prod.total['TONELADAS Estimadas'], 2834); near(prod.total['TONELADAS Reales'], 153.15); near(prod.rows.reduce((n, r) => n + r['TONELADAS Reales'], 0), 153.15); near(R.plan.official.tons, 5236.9);
-  // La hoja mezcla finalizados y en cosecha: el TCH del total es a la fecha. El encabezado dice «Real / a la fecha» (antes «Real») y hay un aviso bajo el TOTAL.
-  assert.ok(prod.keys.includes('TCH Real / a la fecha') && !prod.keys.includes('TCH Real')); assert.deepEqual(prod.notes, ['Lotes en cosecha: TCH a la fecha, no definitivo.']); assert.deepEqual([fin.notes, act.notes], [[], []], 'sin mezcla no hay aviso');
-  same(figures(prod.total, 'TCH Real / a la fecha'), [42, 2834 / 42, 153.15 / 42, 153.15 / 42 - 2834 / 42, 2834, 153.15, -2680.85, 153.15 / 2834 - 1], 'TOTAL por productor');
-  // Con el reestimado, el estimado pasa a ser el de diciembre: 500 t a 50 y 720 t a 60; lo real no cambia.
-  const dic = table(b.wb, 'Finalizados'); same(figures(dic.rows[1]), [10, 50, 6.35, -43.65, 500, 63.5, -436.5, 6.35 / 50 - 1], '801|01 con reestimado'); same(figures(dic.total), [22, 1220 / 22, 119.5 / 22, 119.5 / 22 - 1220 / 22, 1220, 119.5, -1100.5, 119.5 / 1220 - 1], 'TOTAL con reestimado');
-  // Báscula: encabezado en la fila 4, un renglón por boleto y TOTAL.
-  const bas = X.utils.sheet_to_json(a.wb.Sheets['Báscula'], {range: 3}); assert.equal(bas.length, tickets.length + 1); assert.equal(bas.at(-1)['Guía'], 'TOTAL'); near(bas.at(-1).Toneladas, 153.15); near(bas.slice(0, -1).reduce((n, r) => n + r.Toneladas, 0), 153.15);
-  assert.equal(fileName({...m, withDic: false, hasDic: true}, 'Estatus'), 'Estatus_Productores_24-Dic-2026'); assert.match(fileName({...m, withDic: true, hasDic: true, partial: true}, 'Estatus'), /_seleccion_con_reestimado_/);
+  const a = read(false), b = read(true), SHEETS = ['Resumen', 'Por finca', 'Detalle', 'En cosecha', 'Pendientes', 'Báscula']; assert.deepEqual(a.wb.SheetNames, SHEETS); assert.deepEqual(b.wb.SheetNames, SHEETS); assert.equal(a.frozen, 6); assert.equal(b.frozen, 6);
+  assert.doesNotMatch(a.text, /reest|diciembre|09A/i); assert.match(a.text, /Datos de báscula al 24-Dic-2026 18:05 · Estimado: oficial/); assert.match(b.text, /Estimado: Reestimado Dic\./); assert.doesNotMatch(a.text + b.text, /parcial|no oficial/i);
+  // 801|01: 63.50 t en 10 ha contra 650 t a 65 · 803|02A: 56.00 t en 12 ha contra 684 t a 57. El total es Σt ÷ Σha de los mismos lotes.
+  const fin = sheet(X, a.wb, 'Detalle'); assert.deepEqual(fin.rows.map(r => [r.Finca, r.Lote]), [['Finca Prueba Tres', '02A'], ['Finca Prueba Uno', '01']]); same(fin.rows[0], [12, 57, 56 / 12, 56 / 12 - 57, 684, 56, -628, 56 / 12 / 57 - 1], '803|02A'); same(fin.rows[1], [10, 65, 6.35, -58.65, 650, 63.5, -586.5, 6.35 / 65 - 1], '801|01'); same(fin.total, [22, 1334 / 22, 119.5 / 22, 119.5 / 22 - 1334 / 22, 1334, 119.5, -1214.5, 119.5 / 1334 - 1], 'total');
+  const farms = sheet(X, a.wb, 'Por finca'); assert.deepEqual(farms.rows.map(r => [r.Finca, r.Lotes]), [['Finca Prueba Tres', 1], ['Finca Prueba Uno', 1]]); same(farms.total, NUM.map(k => fin.total[k]), 'el consolidado es el del detalle');
+  const act = sheet(X, a.wb, 'En cosecha'); assert.deepEqual(act.rows.map(r => [r.Finca, r.Lote, r['Área (ha)'], r['TCH estimado'], r['Toneladas estimadas'], r['Toneladas recibidas']]), [['Finca Prueba Uno', '02', 20, 75, 1500, 33.65]]); near(act.rows[0]['% recibido'], 33.65 / 1500); assert.ok(!act.keys.some(k => /TCH real|Diferencia|Variación/.test(k)), 'un lote en cosecha no lleva resultado');
+  const R = results(rows, {hide: onlyDecember}), wait = sheet(X, a.wb, 'Pendientes'); near(wait.total['Toneladas estimadas'], 5236.9 - 2834); near(wait.rows.reduce((n, r) => n + (r['Toneladas estimadas'] || 0), 0), 5236.9 - 2834); near(R.plan.official.tons, 5236.9);
+  const sum = Object.fromEntries(X.utils.sheet_to_json(a.wb.Sheets.Resumen, {header: 1, defval: ''}).slice(3).filter(r => r[0]).map(r => [r[0], r[1]])); near(sum['Diferencia toneladas'], -1214.5); near(sum['Meta oficial'], 5236.9);
+  // Con el reestimado: 500 t a 50 y 720 t a 60; lo real no cambia y las toneladas oficiales quedan al lado.
+  const dic = sheet(X, b.wb, 'Detalle'); same(dic.rows[1], [10, 50, 6.35, -43.65, 500, 63.5, -436.5, 6.35 / 50 - 1], '801|01 con reestimado'); same(dic.total, [22, 1220 / 22, 119.5 / 22, 119.5 / 22 - 1220 / 22, 1220, 119.5, -1100.5, 119.5 / 1220 - 1], 'total con reestimado'); near(dic.total['Toneladas oficiales'], 1334);
+  const bas = X.utils.sheet_to_json(a.wb.Sheets['Báscula'], {range: 3}); assert.equal(bas.length, tickets.length + 1); assert.equal(bas.at(-1)['Guía'], 'TOTAL'); near(bas.at(-1).Toneladas, 153.15);
+  assert.equal(fileName({...m, withDic: false, hasDic: true}, 'Cosecha'), 'Cosecha_Productores_24-Dic-2026'); assert.match(fileName({...m, withDic: true, hasDic: true, partial: true}, 'Cosecha'), /_seleccion_con_reestimado_/);
 });
 
 /* ---------- Renglón comparativo (comparative): el de la pantalla, el PDF, la imagen y el Excel. Cifras calculadas a mano. ----------
    Plan oficial: 801|01 10 ha a 65 = 650 t · 801|02 20 ha a 75 = 1,500 t · 803|02A 12 ha a 57 = 684 t · 802|01 9.91 ha = 594.90 t · 802|04 fuera del plan.
    Reestimado: 801|02 18 ha a 65 = 1,170 t. Báscula: 63.50 t (801|01), 33.65 t (801|02) y 56.00 t (803|02A). */
-const T200 = [...F.TICKETS, [6003, '2026-12-23', '09:00', '802', '04', 'JCPRU05', 200]], farm = (units, name) => comparative(byFarm(units).find(f => f.name === name));
+const T200 = [...F.TICKETS, [6003, '2026-12-23', '09:00', '802', '04', 'JCPRU05', 200]], farm = (units, name) => comparative(byFarm(units).find(f => f.name === name)), block = (id, name, lots, mixed) => dec('bloque', id, {name, lots, mixed}), blocksOf = s => s.blocks, VOID = {tchReal: null, dTch: null, dT: null, varTch: null}, has = (c, o, msg) => { for (const [k, v] of Object.entries(o)) v === null ? assert.equal(c[k], null, `${msg} ${k}`) : near(c[k], v, `${msg} ${k}`); };
 test('comparativo: área, toneladas y TCH de un total salen de los mismos lotes; la caña sin estimación se informa aparte', () => {
-  const R = results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), units = delivered(R, 'final'), c = comparative({units});
-  // Solo 801|01 tiene estimación: 10 ha, 63.50 t y 6.35 de TCH. Las 5 ha y las 200 t de 802|04 no entran (antes el área decía 15 con 63.50 t: 63.50 ÷ 15 ≠ 6.35).
-  assert.equal(c.area, 10); near(c.tReal, 63.5); near(c.tchReal, 6.35); near(c.tReal / c.area, c.tchReal, 'TCH = toneladas ÷ área de las cifras mostradas'); near(c.tEst, 650); near(c.dT, -586.5); assert.equal(c.extra, 200);
-  assert.equal(c.partial, false, 'no falta ningún área: lo que falta es la estimación'); assert.equal(c.finalTch, true);
-  assert.deepEqual(totalNotes(c), ['Sin estimación oficial: 200.00 t recibidas, que no entran en este comparativo.']);
-  // Con el reestimado como estimado: 50 t en 802|02, que no está en el reestimado. Su caña va aparte y el aviso lo nombra.
-  const D = results(growers(state([], [...F.TICKETS, [6009, '2026-12-23', '09:00', '802', '02', 'JCPRU05', 50]]))), d = comparative({units: delivered(D)}, 'dic');
-  assert.equal(d.area, 42); near(d.tReal, 153.15); assert.equal(d.extra, 50); assert.deepEqual(totalNotes(d, 'dic'), ['Sin estimación del reestimado: 50.00 t recibidas, que no entran en este comparativo.']);
+  const R = results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), c = comparative({units: delivered(R, 'final')});
+  has(c, {area: 10, tReal: 63.5, tchReal: 6.35, tEst: 650, dT: -586.5, extra: 200}, 'solo 801|01'); near(c.tReal / c.area, c.tchReal); assert.equal(c.rated, true); assert.equal(c.missing, null); assert.deepEqual(totalNotes(c), ['Sin estimación oficial: 200.00 t recibidas, que no entran en este comparativo.']);
+  const D = results(growers(state([], [...F.TICKETS, [6009, '2026-12-23', '09:00', '802', '02', 'JCPRU05', 50]]))), d = comparative({units: delivered(D)}, 'dic'); near(d.tReal, 153.15); assert.equal(d.extra, 50); assert.match(totalNotes(d, 'dic')[0], /^Sin estimación del reestimado: 50\.00 t/);
 });
-test('comparativo: un productor cuyos lotes no tienen estimación muestra las toneladas que entregó, sin contarlas dos veces', () => {
-  // Finalizado: 802|04 con 5 ha y 200 t. El renglón de su productor ya no sale vacío.
-  let c = farm(delivered(results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), 'final'), 'Finca Prueba Dos');
-  assert.deepEqual([c.area, c.tReal, c.extra], [5, 200, null]); assert.deepEqual([c.tEst, c.tchEst, c.tchReal, c.dTch, c.dT, c.varTch], [null, null, null, null, null, null], 'sin estimación no hay contra qué comparar');
-  // En cosecha y sin área: solo las toneladas. En el total de todos, esas 200 t siguen aparte de las 153.15 t comparadas.
-  const units = delivered(results(growers(state([], T200))), 'cosecha'); c = farm(units, 'Finca Prueba Dos'); assert.deepEqual([c.area, c.tReal, c.extra], [null, 200, null]);
-  const all = comparative({units}); assert.equal(all.area, 42); near(all.tReal, 153.15); assert.equal(all.extra, 200); near(all.tchReal, 153.15 / 42);
+test('comparativo: una finca cuyos lotes no tienen estimación muestra las toneladas que entregó, sin contarlas dos veces', () => {
+  let c = farm(delivered(results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), 'final'), 'Finca Prueba Dos'); assert.deepEqual([c.area, c.tReal, c.extra, c.tEst, c.dT, c.varTch, c.rated], [5, 200, null, null, null, null, false]);
+  const units = delivered(results(growers(state([], T200))), 'cosecha'); c = farm(units, 'Finca Prueba Dos'); assert.deepEqual([c.tReal, c.extra], [200, null]); const all = comparative({units}); near(all.tReal, 153.15); assert.equal(all.extra, 200);
 });
-test('comparativo: con un finalizado sin área, el TCH del total es solo de los demás y no se presenta como definitivo', () => {
-  const R = results(growers(state([...close('801|01', 10), dec('estado', '803|02A', 'final')]))), units = delivered(R, 'final'), c = comparative({units}), lot = comparative(unit(R, '803|02A'));
-  // 803|02A finalizó sin área: su renglón no tiene TCH. El total conserva área y toneladas de los dos (22 ha, 119.50 de 1,334 t) y el TCH parcial de 801|01.
-  assert.deepEqual([lot.area, lot.tchReal, lot.tReal, lot.dT], [12, null, 56, -628]); assert.equal(c.area, 22); near(c.tReal, 119.5); near(c.tEst, 1334); near(c.dT, -1214.5); near(c.tchReal, 6.35); near(c.tchEst, 65);
-  assert.deepEqual([c.final, c.partial, c.finalTch], [true, true, false], 'las toneladas son definitivas; el TCH, no'); assert.equal(lot.finalTch, true); assert.deepEqual(totalNotes(c), ['Hay lotes sin área registrada: su TCH no entra en el total.']);
-  // El Excel lo hereda: en el TOTAL, las diferencias de TCH van sin flecha ni color, la de toneladas sí, y el aviso queda bajo el TOTAL.
-  globalThis.window = globalThis; if (!globalThis.XLSX) vm.runInThisContext(fs.readFileSync(new URL('../modules/cosecha/vendor/xlsx.bundle.js', import.meta.url), 'utf8')); const X = globalThis.XLSX;
-  const wb = X.read(new Uint8Array(executiveBook(R, {title: 'Productores', zafra, cut: {date: '2026-12-24'}, at: '2026-12-26T12:00:00Z', note: ''}, X)), {type: 'array', cellNF: true, cellStyles: true}), ws = wb.Sheets.Finalizados, A = X.utils.sheet_to_json(ws, {header: 1, defval: ''}), t = A.findIndex(r => r[0] === 'TOTAL');
-  const z = c => ws[X.utils.encode_cell({r: t, c})].z, lotRow = A.findIndex(r => r[1] === '01'); assert.ok(t > 0 && lotRow > 0);
-  assert.doesNotMatch(z(6), /▲|▼/, 'Diferencia TCH del TOTAL'); assert.doesNotMatch(z(10), /▲|▼/, 'Variación % TCH del TOTAL'); assert.match(z(9), /▲.*▼/, 'Diferencia de toneladas del TOTAL'); assert.match(ws[X.utils.encode_cell({r: lotRow, c: 6})].z, /▲.*▼/, 'un lote finalizado con área sí es definitivo');
-  assert.deepEqual(A.slice(t + 1).map(r => r[0]), ['Hay lotes sin área registrada: su TCH no entra en el total.']);
+test('comparativo: un finalizado sin área confirmada no entra en el resultado y se dice cuánto es', () => {
+  // 803|02A sin área; después con un área anotada pero sin confirmar: en los dos casos no hay TCH ni diferencia.
+  for (const more of [[], [dec('area', '803|02A', 12)]]) { const R = results(growers(state([...close('801|01', 10), ...more, dec('estado', '803|02A', 'final')]))), c = comparative({units: delivered(R, 'final')}), lot = comparative(unit(R, '803|02A'));
+    has(lot, {...VOID, tReal: 56, tEst: 684}, 'renglón'); assert.equal(lot.rated, false); has(c, {area: 10, tReal: 63.5, tEst: 650, tchReal: 6.35, dT: -586.5}, 'total'); assert.deepEqual(c.missing, {lots: 1, tons: 56}); assert.match(totalNotes(c)[0], /^Falta confirmar el área de 1 lote finalizado \(56\.00 t\)/); }
 });
-test('comparativo: el TCH a la fecha y el área de un lote en cosecha no cambian con el estimado elegido', () => {
-  const R = results(growers(state([]))), u = unit(R, '801|02'), off = comparative(u), dic = comparative(u, 'dic');
-  // 33.65 t sobre las 20 ha del plan oficial = 1.6825, también contra el reestimado (18 ha, 65 TCH, 1,170 t). Antes, con el reestimado: 33.65 ÷ 18 = 1.8694.
-  assert.equal(off.area, 20); assert.equal(dic.area, 20); near(off.tchReal, 1.6825); assert.equal(dic.tchReal, off.tchReal); assert.equal(dic.tReal, off.tReal);
-  near(off.tchEst, 75); near(dic.tchEst, 65); near(dic.tEst, 1170); near(dic.dTch, 1.6825 - 65); near(dic.varTch, 1.6825 / 65 - 1); near(dic.dT, 33.65 - 1170);
-  const a = comparative({units: delivered(R)}), b = comparative({units: delivered(R)}, 'dic'); assert.equal(a.area, 42); assert.equal(b.area, 42); near(a.tchReal, 153.15 / 42); assert.equal(b.tchReal, a.tchReal); near(b.tEst, 2390); near(b.tchEst, 2390 / 40);
+test('comparativo: un lote en cosecha no lleva TCH real, diferencia ni variación, aunque pase del estimado o tenga área trabajada', () => {
+  const R = results(growers(state([dec('area', '801|01', 4)], [...F.TICKETS, [6001, '2026-12-23', '09:00', '801', '01', 'JCPRU05', 700]]))), c = comparative(unit(R, '801|01')), all = comparative({units: delivered(R)});
+  has(c, {...VOID, area: 10, tEst: 650, tReal: 763.5, share: 763.5 / 650, worked: 4}, '801|01'); assert.equal(c.final, false); has(all, {...VOID, tReal: 853.15, tEst: 2834, share: 853.15 / 2834}, 'conjunto'); assert.equal(unit(R, '801|01').state, 'cosecha', 'pasar del 100 % no lo finaliza');
+  const dic = comparative(unit(R, '801|02'), 'dic'); has(dic, {area: 18, tchEst: 65, tEst: 1170, tReal: 33.65}, 'con el reestimado, el área y el estimado son los de diciembre');
+});
+test('comparativo: finalizados y en cosecha juntos no dan un resultado; cada parte da el suyo', () => {
+  const R = results(growers(state(close('801|01', 10)))), all = comparative({units: delivered(R)}); has(all, VOID, 'mezcla'); assert.equal(all.state, 'mixto'); has(comparative(R.final), {tReal: 63.5, dT: -586.5}, 'finalizados'); near(comparative(R.active).tReal, 89.65);
 });
 test('comparativo: un finalizado sin entregas con área cosechada registrada usa esa área, en su renglón y en el total', () => {
   const R = results(growers(state([...close('802|01', 5), ...close('801|01', 10)]))), c = comparative(unit(R, '802|01')), all = comparative({units: delivered(R, 'final')});
-  // 802|01: 5 ha cosechadas de 9.91, sin caña: produjo cero. El total es 63.50 t en 15 ha = 4.2333 (antes 19.91 ha y 3.189).
-  assert.equal(c.area, 5); assert.equal(c.tchReal, 0); assert.equal(c.tReal, 0); near(c.tEst, 594.9); near(c.dT, -594.9); near(c.tchEst, 594.9 / 9.91); near(c.varTch, -1);
-  assert.equal(all.area, 15); near(all.tchReal, 63.5 / 15); near(all.tReal, 63.5); near(all.tEst, 1244.9); near(all.tchEst, 1244.9 / 19.91); assert.equal(all.finalTch, true);
-  // Sin área registrada sigue siendo la del lote.
-  const plain = comparative(unit(results(growers(state([dec('estado', '802|01', 'final', {date: '2026-12-24'})]))), '802|01')); near(plain.area, 9.91); assert.equal(plain.tchReal, 0);
+  has(c, {area: 5, tchReal: 0, tReal: 0, tEst: 594.9, dT: -594.9, tchEst: 594.9 / 9.91, varTch: -1}, '802|01'); has(all, {area: 15, tchReal: 63.5 / 15, tReal: 63.5, tEst: 1244.9, tchEst: 1244.9 / 19.91}, 'total');
+  near(comparative(unit(results(growers(state([dec('estado', '802|01', 'final', {date: '2026-12-24'})]))), '802|01')).area, 9.91);
+});
+test('bloque con cargas mezcladas: el resultado es del conjunto y cada lote conserva sus toneladas y boletos, sin rendimiento propio', () => {
+  const s = state([block('b1', '01 y 02', ['801|01', '801|02'], true), ...close('801|01', 10), ...close('801|02', 20)]), R = results(growers(s)), [e] = entries(delivered(R, 'final'), blocksOf(s));
+  assert.deepEqual([e.name, e.sub, e.codes, e.tickets], ['Bloque 01+02', '', '01+02', 5]); has(e.c, {area: 30, tEst: 2150, tReal: 97.15, tchReal: 97.15 / 30, tchEst: 2150 / 30, dT: 97.15 - 2150}, 'bloque');
+  assert.deepEqual(e.kids.map(k => [k.name, k.tickets]), [['Lote 01', 3], ['Lote 02', 2]]); has(e.kids[0].c, {...VOID, area: 10, tEst: 650, tReal: 63.5}, 'lote 01'); has(e.kids[1].c, {...VOID, area: 20, tEst: 1500, tReal: 33.65}, 'lote 02');
+  has(comparative(R.final), {area: 30, tReal: 97.15}, 'el total no cuenta dos veces'); assert.equal(entries([unit(results(growers(s).filter(r => r.id !== '801|02')), '801|01')], blocksOf(s))[0].c.rated, false, 'elegido a medias no tiene resultado');
+});
+test('bloque sin mezclar: el total y cada lote con su resultado; con estados distintos no se consolida', () => {
+  const b = block('b2', 'Los de arriba', ['801|01', '801|02'], false), s = state([b, ...close('801|01', 10), ...close('801|02', 16)]), R = results(growers(s)), [e] = entries(delivered(R, 'final'), blocksOf(s));
+  assert.deepEqual([e.name, e.sub, e.block], ['Bloque Los de arriba', 'Lotes 01+02', 'b2']); has(e.c, {area: 26, tReal: 97.15, tchReal: 97.15 / 26, tEst: 2150}, 'bloque'); has(e.kids[1].c, {area: 16, tchReal: 33.65 / 16, dT: 33.65 - 1500}, 'lote 02 con su área corregida'); has(comparative(R.final), {area: 26, tReal: 97.15}, 'total');
+  const half = state([b, ...close('801|01', 10)]), H = results(growers(half)); assert.deepEqual(entries(delivered(H, 'final'), blocksOf(half)).map(x => [x.name, x.kids.length]), [['Lote 01', 0]]);
+});
+test('zafra: lo pendiente es lo estimado de los lotes sin empezar, no la meta menos lo recibido', () => {
+  const R = results(growers(state(close('801|01', 10))), {hide: onlyDecember}), Z = season(R); has(Z, {goal: 5236.9, got: 153.15, share: 153.15 / 5236.9}, 'avance'); near(Z.waiting.tEst, 5236.9 - 2834); assert.ok(Math.abs(Z.waiting.tEst - (Z.goal - Z.got)) > 1000); near(Z.result.dT, -586.5); near(Z.open.tReal, 89.65); assert.equal(Z.lots.final, 1); near(season(R, 'official', 10).got, 163.15, 'con boletos sin conciliar');
+});
+test('un boleto que SIAGRI corrige después del cierre actualiza las toneladas y no se confunde con una entrega nueva', () => {
+  const load = (id, tickets, cut, prev) => makeLoad({id, review: reviewFile(recognize(F.bascula(tickets)).tickets, {current: prev?.tickets || new Map(), zafra, resolve: (f, l) => resolveLot(compute({sources, loads: [], decisions: [], maestro, zafra}).program, f, l)}), zafra, fileName: id, sha256: id, loadedAt: cut + 'T20:00:00Z', device: 'P', cut: {date: cut}, scope: 'completo'}), a = load('a', F.TICKETS, '2026-12-24'), run = (loads, d) => compute({sources, loads, decisions: d, maestro, zafra}), one = run([a], []);
+  const d = [dec('area', '801|01', 10, {final: true}), dec('estado', '801|01', 'final', {last: one.rows.get('801|01').lastSeen, cut: '2026-12-24'})], fixed = run([a, load('b', F.TICKETS.map(t => t[0] === 5003 ? [5003, '2026-12-22', '07:00', ...t.slice(3, 6), 30] : t), '2026-12-25', one)], d), extra = run([a, load('c', [...F.TICKETS, [6100, '2026-12-25', '07:00', '801', '01', 'JCPRU09', 10]], '2026-12-25', one)], d);
+  near(fixed.rows.get('801|01').tons, 65); assert.equal(fixed.rows.get('801|01').late.length, 0, 'corregido, no nuevo'); assert.equal(fixed.rows.get('801|01').state, 'final'); assert.equal(extra.rows.get('801|01').late.length, 1, 'una entrega nueva sí avisa'); assert.equal(extra.rows.get('801|01').state, 'final', 'y no cambia la decisión');
 });

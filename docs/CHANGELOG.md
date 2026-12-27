@@ -2,6 +2,16 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.24.0 · Cosecha 2.6.0 (en revisión)
+
+- **Cosecha 2.6.0 (MINOR):** ver `docs/COSECHA_2_6.md`.
+  - El resultado (TCH real, diferencias y variación) sale solo de lotes finalizados con área confirmada. Lo que está en cosecha va aparte.
+  - Bloques con su total, el detalle de cada lote y su mapa, en pantalla y en los informes. Solo se ven los de la finca elegida.
+  - Reportes según lo elegido, sin preguntar el estado; comparativo por finca, lote y bloque; informe ejecutivo de zafra; dejar fincas afuera.
+  - Imagen y PDF al doble de resolución. Mapa satelital en lote, bloque, finca, selección y programación.
+  - Barra de acciones siempre a la vista al elegir lotes, área de varios lotes en una hoja, reapertura múltiple y buscador de finca o lote.
+- Maestro V1.13.0, Visitas 1.22.1, datos, Supabase, Worker, R2 y bases locales sin cambios. La auditoría de báscula no cambia.
+
 ## App Maestra 1.23.0 · Cosecha 2.5.0 (27-Dic-2026, PR #113)
 
 - **Cosecha 2.5.0 (MINOR):** «Auditoría de báscula» en Datos. Ajustes positivos, negativos y netos por productor, finca y lote, detalle por guía,

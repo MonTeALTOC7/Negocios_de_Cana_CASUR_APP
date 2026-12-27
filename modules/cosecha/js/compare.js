@@ -9,10 +9,8 @@ import {versus, clusters, areaProgress, measured, groupRows, farmOf} from './met
 export const NAME = {plan: 'Oficial', short: 'Oficial', low: 'oficial', official: true};
 /** El reestimado de diciembre es una referencia técnica de los productores, todavía sin oficializar: nunca se presenta como meta. */
 export const DIC = {plan: 'Reestimado Dic.', short: 'Reest. Dic.', low: 'reest. dic.', tag: 'No oficial'};
-/** Avisos de un total comparativo (results.js, `comparative`): los mismos en el tablero, el PDF, la imagen y el Excel. `k`: 'official' o 'dic'. */
-export const totalNotes = (c, k = 'official') => [c.extra ? `Sin estimación ${k === 'dic' ? 'del reestimado' : NAME.low}: ${num(c.extra, 2)} t recibidas, que no entran en este comparativo.` : '', c.partial ? 'Hay lotes sin área registrada: su TCH no entra en el total.' : ''].filter(Boolean);
-/** Cuando un comparativo mezcla lotes finalizados y en cosecha: el TCH del conjunto no es definitivo. */
-export const MIXED = 'Lotes en cosecha: TCH a la fecha, no definitivo.';
+/** Avisos de un total (results.js, `comparative`): los mismos en el tablero, el PDF, la imagen y el Excel. `k`: 'official' o 'dic'. */
+export const totalNotes = (c, k = 'official') => [c.extra ? `Sin estimación ${k === 'dic' ? 'del reestimado' : NAME.low}: ${num(c.extra, 2)} t recibidas, que no entran en este comparativo.` : '', c.missing ? `Falta confirmar el área de ${c.missing.lots} ${c.missing.lots === 1 ? 'lote finalizado' : 'lotes finalizados'} (${num(c.missing.tons, 2)} t): no ${c.missing.lots === 1 ? 'entra' : 'entran'} en el resultado.` : '', c.partly ? `Bloque incompleto (${num(c.partly.tons, 2)} t): faltan lotes que comparten su caña y no se le atribuye un resultado.` : '', c.windowed ? `Con el filtro de entregas, ${c.windowed.lots} ${c.windowed.lots === 1 ? 'lote finalizado no muestra' : 'lotes finalizados no muestran'} resultado.` : '', c.backup ? '† Sin dato de diciembre: se usa el estimado oficial.' : ''].filter(Boolean);
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export function nameReference(program) {
   const s = program?.parts.plan?.source, month = MONTHS[Number(String(s?.aforoDate || '').slice(5, 7)) - 1] || 'Estimado';

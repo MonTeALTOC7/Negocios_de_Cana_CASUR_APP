@@ -6,18 +6,22 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 26-Dic-2026.
+Actualizado: 27-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #107, `main` `a528f58`,
-26-Dic-2026): `docs/COSECHA_2_2.md`. El Maestro trae el plan oficial de cosecha 26/27 y el reestimado de diciembre, que no es oficial. Todo reporte sale con
-el oficial. La sincronización sigue **sin activar**. Visitas no cambió.
+**Publicado: App Maestra 1.20.0 · Maestro V1.12.0 · Cosecha 2.3.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #109, `main` `e66a903`,
+27-Dic-2026): `docs/COSECHA_2_3.md`. Cosecha separa estado, avance físico, cumplimiento y resultado productivo; trae el tablero por productor, el cierre
+de lotes con área y fecha y los reportes ejecutivos. Solo cambió Cosecha. La sincronización sigue **sin activar**. Visitas no cambió.
 
-**En revisión, sin publicar: App Maestra 1.20.0 · Cosecha 2.3.0** (`docs/COSECHA_2_3.md`): tablero por productor, cierre de lotes con área y fecha,
-resultado productivo y reportes ejecutivos. Solo cambia Cosecha. Necesita autorización expresa para fusionar.
+Publicación verificada: 419 archivos idénticos a `main`. En el sitio real la actualización se aceptó y se conservaron los datos del equipo (7 bases,
+1061 registros); 34 de 35 comprobaciones. La que falló, «después · produccion abre igual», está en § 6. La huella del servidor no se comparó: no se
+pidió la lectura.
 
-Verificado sobre el sitio real: los 417 archivos publicados son idénticos a `main`; la actualización desde 1.18.0 espera permiso, conserva los datos del
+Anterior: App Maestra 1.19.0 · Cosecha 2.2.0 (PR #107, `a528f58`, 26-Dic-2026): `docs/COSECHA_2_2.md`. El Maestro trae el plan oficial de cosecha
+26/27 y el reestimado de diciembre, que no es oficial. Todo reporte sale con el oficial.
+
+En la 1.19.0, verificado sobre el sitio real: los 417 archivos publicados son idénticos a `main`; la actualización desde 1.18.0 espera permiso, conserva los datos del
 equipo y abre los módulos con y sin conexión (35 de 35); en un equipo nuevo, Cosecha muestra los totales de control en teléfono y computadora. Los
 registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `25214ad3` (63 grupos, 1927 comprobaciones).
 
@@ -226,7 +230,7 @@ bash tools/release-gate-local.sh origin/main
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
-| Publicar Cosecha 2.3.0 | PR abierta con App Maestra 1.20.0. Falta la autorización con el número de PR y el commit completo. Después, la continuidad en otra PR | Sí |
+| Prueba de actualización: «después · produccion abre igual» | Intermitente, abierto. Falló 1 de 3 corridas locales y la del sitio real (941 → 255 caracteres): leyó Producción antes de que cargara la pestaña Cosecha incrustada. Las capturas muestran el módulo completo y «sin red» pasa. Falta hacer que la comprobación espere el contenido; no relajarla | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |

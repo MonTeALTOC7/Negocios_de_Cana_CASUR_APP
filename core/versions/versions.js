@@ -5,7 +5,7 @@
    número de un módulo aquí no afecta a los demás.
    ============================================================ */
 
-export const APP_VERSION = '1.22.0';
+export const APP_VERSION = '1.23.0';
 export const APP_CHANNEL = 'GitHub Pages';
 
 // Historial de código instalado, independiente de las publicaciones SIAGRI/GEO.
@@ -79,7 +79,7 @@ export function moduleStatus(id) {
 }
 
 export const APP_RELEASES = Object.freeze([
-  Object.freeze({id:'shell',version:'1.22.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha agrega la Auditoría de báscula en Datos. Actualización para Cosecha 2.5.0; el Maestro, Visitas, Riego y los demás módulos no cambian.'])}),
+  Object.freeze({id:'shell',version:'1.23.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha agrega la Auditoría de báscula en Datos. Actualización para Cosecha 2.5.0; el Maestro, Visitas, Riego y los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.21.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha estrena informes comparativos: una sola tabla de área, TCH y toneladas, estimado contra real, por lote, finca, productor y zona. El Maestro pasa a llamarse Maestro de Lotes y muestra el plan oficial por defecto. Actualización para Cosecha 2.4.0 y Maestro V1.13.0; Visitas, Riego y los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.20.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha muestra el resultado de cada productor: quién está en cosecha, quién terminó y cuánto produjo contra su estimación oficial, con reportes ejecutivos nuevos. Actualización para Cosecha 2.3.0; el Maestro, Visitas, Riego y los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.19.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['El Maestro trae el plan oficial de cosecha 26/27, y Cosecha lo compara con el reestimado de diciembre y la báscula. Actualización coordinada para Maestro V1.12.0 y Cosecha 2.2.0; Visitas, Riego y los demás módulos no cambian.'])}),

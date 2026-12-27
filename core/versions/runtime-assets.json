@@ -1,6 +1,6 @@
 {
-  "appVersion": "1.22.0",
-  "releaseId": "1.22.0-2ccd421693f46188",
+  "appVersion": "1.23.0",
+  "releaseId": "1.23.0-c730d7e44bd18942",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "9ac2ebb0ace3c8f5a5e9a7d0a1181be74d41330235870c82ebde752613afd76b",
@@ -27,8 +27,8 @@
     "core/updates/activity-guard.js": "1bffa20147c204e4b6826a7d29e4e82e525cf25940c8b9eb4e10988c4779ea96",
     "core/updates/context-store.js": "d98356363d7fa986eef90374b2188dd1374dcd5a5024fd5ab5fdde28bb704091",
     "core/updates/pwa-update.js": "6d84e2e06014f92711104f17bb1b7e7353b798e7594ad69460512716f10aec8c",
-    "core/versions/versions.js": "83bac80f0f07a6ff708c8db1c85417505615cbcc4ca2799a61ec0e28c92b3a22",
-    "index.html": "f091529c1286fe83a50a2d803aa38dee8685ca08714b8480c80c09356b8e3969",
+    "core/versions/versions.js": "61fbb123dab4757aedfa468cd2a76178f864ba1164dc6e2740ee2752fb282404",
+    "index.html": "3743dd4f77d3803219ffc323b0ce0077abafb0cc20bcbae1def600e1e4ec3f8d",
     "manifest.webmanifest": "be32304a907b3b2059b96bd4828e499b279332fd85e59aea43c582f061a283dc",
     "master/adapters/master-to-riego-adapter.js": "03d74311246216895bcae85fa3401d9e1fb32d99b0b9f8f4ff8e25c0056977a9",
     "master/adapters/production-data-adapter.js": "f1922e3e6af02aa3fd22b46717037106d6696f68416540b6531d7bfba2f6adb9",

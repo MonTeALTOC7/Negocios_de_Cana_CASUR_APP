@@ -76,7 +76,8 @@ function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, join
   if (joint?.pending && !mine) { Object.assign(suggestion, {state: 'revisar', reason: `La báscula solo registra el lote ${program.lots.get(joint.with).lot}: el resultado de los dos es conjunto.`}); if (!manual) state = 'revisar'; }
   // Un ingreso posterior al cierre no cambia la decisión: se avisa.
   const closedOn = manual?.value === 'final' ? manual.data?.date || civil(manual.at) : null, closedAt = manual?.value === 'final' ? civil(manual.at) : null, known = manual?.data && 'last' in manual.data ? manual.data.last || '' : null;
-  const late = manual?.value === 'final' ? pool.filter(x => known !== null ? x.ts > known : x.ts.slice(0, 10) > closedAt) : [];
+  // Un boleto que SIAGRI corrige después no es una entrega nueva: vale la hora con que se conoció.
+  const late = manual?.value === 'final' ? pool.filter(x => { const seen = x.history?.[0]?.ts || x.ts, now = known !== null ? seen > known : seen.slice(0, 10) > closedAt; return now; }) : [];
   // «Sigue en cosecha» vale para el corte en que se decidió: si con un reporte posterior sigue sin ingresos, se vuelve a preguntar.
   const recheck = manual?.value === 'cosecha' && suggestion.state === 'probable' && !!cut && cut.date > (manual.data?.cut || '');
   const areaD = decided(map, 'area', l.id), harvested = areaD && isNum(areaD.value) && areaD.value > 0 ? areaD.value : null;

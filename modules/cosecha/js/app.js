@@ -2,26 +2,27 @@
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
 import {S, start, reload, loadMaestro, pickSeason, recompute, decide, decision, save as store, uid, db, onSave} from './state.js';
-import {finalizeSheet, finalizePreview, needsArea} from './views-board.js';
+import {finalizeSheet, finalizePreview, needsArea, areasSheet} from './views-board.js';
 import {createSync} from '../../../core/harvest/sync.js';
 import {SYNC} from '../../../core/harvest/sync-config.js';
 import {valid} from './package.js';
 import * as M from './views-map.js';
-import {planDateOf} from '../../../core/harvest/maestro-source.js';
 import * as PR from './program-report.js';
 import {preview} from './preview.js';
 import {$, $$, ICON, toast, busy, save, setTheme, sheet} from './ui.js';
-import {date, civil, num} from '../../../core/harvest/format.js';
-import {weekName, scopeOf, reference} from '../../../core/harvest/program.js';
+import {date, civil, num, plural} from '../../../core/harvest/format.js';
+import {scopeOf, reference, norm} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
-import {onlyDecember, NAME, DIC} from './compare.js';
-import {results as summarize} from './results.js';
+import {onlyDecember, curve, NAME, DIC} from './compare.js';
+import {results as summarize, delivered, comparative, blockLabel, codesOf} from './results.js';
+import {farmOf} from './metrics.js';
 import * as SR from './status-report.js';
+import {fonts, mapBox, mapHeight} from './map-image.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.5.0';
+export const COSECHA_VERSION = '2.6.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -30,7 +31,7 @@ if (HOST) document.documentElement.dataset.en = 'maestro';
 V.setHost(HOST);
 window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
 const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', revisar: 'hoy'};
-let depth = history.state?.n || 0, listY = 0, paintedPackage = null, dirty = false, savedForm = '', wait = 0;
+let depth = history.state?.n || 0, listY = 0, listAt = '', paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
 window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosecha', getActiveContext: () => ({route: location.hash}),
@@ -41,6 +42,16 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
   }});
 const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), mapa: () => M.mapa(), revisar: () => D.revisar()};
 let turn = 0;
+/** La barra de lo elegido y las casillas de la pantalla, siempre de acuerdo. */
+function selection() {
+  let bar = $('#selbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; view.before(bar); } const html = V.selbar(); if (bar.innerHTML !== html) bar.innerHTML = html; document.documentElement.dataset.elegidos = String(S.selected.size);
+  for (const c of $$('[data-select]')) { const ids = c.dataset.select.split(' '), n = ids.filter(i => S.selected.has(i)).length; c.checked = n === ids.length; c.indeterminate = n > 0 && n < ids.length; }
+}
+/** Mapa fijo de un bloque: los mismos polígonos e imagen de sus reportes. */
+async function blockMap(mine) {
+  const cv = $('[data-blockmap]'); if (!cv) return; const rows = cv.dataset.blockmap.split(',').map(i => S.calc.rows.get(i)).filter(Boolean), box = cv.closest('section');
+  try { const {shapes} = await M.shapes(rows, 'estado'); if (mine !== turn || !cv.isConnected) return; if (!shapes.length) return void (box.hidden = true); const w = 760, h = mapHeight(shapes, w, 260, 520), k = 2; cv.width = w * k; cv.height = h * k; const g = cv.getContext('2d'); g.scale(k, k); await fonts(); await mapBox(cv, g, shapes, 1, 1, w - 2, h - 2); cv.dataset.state = 'listo'; } catch { box.hidden = true; }
+}
 async function paint(keep = false, top = 0) {
   if (!S.calc) return;   // todavía abriendo: la primera pantalla se pinta al terminar
   const mine = ++turn, [path, q = ''] = (location.hash.replace(/^#\/?/, '') || 'hoy').split('?'), [name, id] = path.split('/'), route = ROUTES[name] ? name : 'hoy', y = window.scrollY; let html;
@@ -49,14 +60,14 @@ async function paint(keep = false, top = 0) {
   if (mine !== turn) return;
   if (route === 'lotes' && q) history.replaceState(history.state, '', '#/lotes');   // el filtro de «Avance» se aplica una vez; después mandan los que elija la persona
   // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
-  const typed = keep ? $$('form[data-form=area],form[data-form=bloque],form[data-form=tramo]').filter(f => `${f.dataset.form}|${f.dataset.id}` !== savedForm).map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name && (n.type === 'checkbox' ? n.checked !== n.defaultChecked : n.value !== n.defaultValue)).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value])]).filter(x => x[2].length) : []; savedForm = '';
+  const typed = keep ? $$('form[data-form=area],form[data-form=bloque],form[data-form=tramo]').filter(f => `${f.dataset.form}|${f.dataset.id}` !== savedForm).map(f => [f.dataset.form, f.dataset.id, [...f.elements].filter(n => n.name && (n.type === 'checkbox' ? n.checked !== n.defaultChecked : n.value !== n.defaultValue)).map(n => [n.name, n.type === 'checkbox' ? n.checked : n.value, n.type === 'checkbox' ? n.value : ''])]).filter(x => x[2].length) : []; savedForm = '';
   // Cada detalle queda como la persona lo dejó: abierto o cerrado.
   const label = n => n.firstElementChild.textContent.replace(/[\d()]+/g, '') + '|' + (n.querySelector('form')?.dataset.id || n.closest('.co-item')?.querySelector('a')?.hash || n.closest('tr')?.cells[0].textContent || ''), open = new Map(keep ? $$('details', view).map(n => [label(n), n.open]) : []);
   view.innerHTML = html; dirty = false; for (const n of $$('details', view)) if (open.has(label(n))) n.open = open.get(label(n));
-  for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v] of values) if (typeof v === 'boolean') f.elements[n].checked = v; else f.elements[n].value = v; } }
+  for (const [kind, key, values] of typed) { const f = $$(`form[data-form=${kind}]`).find(n => n.dataset.id === key); if (f) { dirty = true; for (const [n, v, own] of values) if (typeof v === 'boolean') { const c = [...f.elements].find(x => x.name === n && x.type === 'checkbox' && x.value === own); if (c && !c.disabled) c.checked = v; } else f.elements[n].value = v; } }
   $('#season').textContent = 'Cosecha ' + S.zafra; $('#cutChip').textContent = V.header(); $('#back').hidden = !PARENT[route];
   for (const a of $$('#nav a')) if (a.dataset.r === (PARENT[route] || route)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  window.scrollTo(0, keep ? y : top);
+  window.scrollTo(0, keep ? y : top); selection(); void blockMap(mine);
   if (route === 'mapa') { M.unmount(); await M.mount(); if (mine !== turn) return; } else M.unmount();
   document.documentElement.dataset.ready = route;
 }
@@ -82,20 +93,20 @@ setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLi
 window.CASUR_COSECHA_SYNC = () => cycle(true);
 $('#nav').innerHTML = NAV.map(([id, label]) => `<a href="#/${id}" data-r="${id}">${ICON[id]}${label}</a>`).join('');
 $('#back').addEventListener('click', () => { const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; if (depth > 0) history.back(); else location.hash = '#/' + (PARENT[r] || 'hoy'); });
-document.addEventListener('click', e => { if (/^#\/lotes/.test(location.hash) && e.target.closest('a')) listY = window.scrollY; });
+document.addEventListener('click', e => { if (/^#\/(lotes|hoy)?/.test(location.hash) && e.target.closest('a')) { listY = window.scrollY; listAt = location.hash || '#/hoy'; } });
 window.addEventListener('hashchange', () => {
   // Cada entrada del historial recuerda su profundidad: así se distingue volver de avanzar.
-  clearTimeout(wait); const n = history.state?.n, back = Number.isInteger(n) && n < depth, top = back && location.hash === '#/lotes' ? listY : 0; if (Number.isInteger(n)) depth = n; else history.replaceState({n: ++depth}, ''); if (!back && /^#\/lotes/.test(location.hash)) S.limit = 60;
+  clearTimeout(wait); const n = history.state?.n, back = Number.isInteger(n) && n < depth, top = back && (location.hash || '#/hoy') === listAt ? listY : 0; if (Number.isInteger(n)) depth = n; else history.replaceState({n: ++depth}, ''); if (!back && /^#\/lotes/.test(location.hash)) S.limit = 60;
   if (!/^#\/(cargar|datos)/.test(location.hash) && D.hasPending()) { D.dropPending(); toast('El archivo revisado no se guardó.'); } void paint(false, top); });
 
 /** Área de un tramo: la decisión guarda también lo que decía el archivo y lo que se infirió, para poder rastrearla. */
 const tramo = (id, value, how, why = '') => { const q = S.calc.program.lots.get(id.split('#')[0])?.tramos.find(x => x.id === id); return decide('tramo', id, value, value === null || !q ? null : {how, file: q.areaInFile ?? null, inferred: q.areaInferred, tch: q.tch, tons: q.tons, why: why || null}); };
-const results = (limit = 60) => { const box = $('#results'); if (!box) return; S.limit = limit; box.innerHTML = V.results(limit); const n = V.filterCount(); $('[data-count]').textContent = n ? `(${n})` : ''; $('[data-clear]').hidden = !n; };
+const results = (limit = 60) => { const box = $('#results'); if (!box) return; S.limit = limit; box.innerHTML = V.results(limit); const n = V.filterCount(); $('[data-count]').textContent = n ? `(${n})` : ''; $('[data-clear]').hidden = !n; selection(); };
 /* Reportes: lo que se está viendo, con las mismas cuentas. */
 const stampFile = (blob, name, type) => new File([blob], name, {type});
 const plainName = l => l.name || 'Sin nombre', plainLot = l => l.lot || V.code(l);
 /** De qué se informa: el ámbito, los lotes filtrados, un bloque o un lote; con su título, su nota de alcance y sus resultados. */
-function subject(ctx, withDic = false) {
+function subject(ctx, withDic = false, off = new Set()) {
   const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, f = S.filters, general = kind === 'ambito' && ['casur', 'propia'].includes(V.scope()), one = kind === 'lote' ? c.rows.get(id) : null, b = kind === 'bloque' ? V.blockRows(id) : null, all = ids => ids.map(i => c.rows.get(i)).filter(Boolean);
   // Un lote cuya caña no se puede separar se informa como en la pantalla: con su bloque o con el lote del que se dividió.
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, linked = one && !mixed && !joint ? [one, ...one.united.map(i => c.rows.get(i)).filter(Boolean)] : null;
@@ -103,47 +114,56 @@ function subject(ctx, withDic = false) {
   // En un reporte solo oficial no se nombra un lote que existe nada más en el reestimado: su renglón del plan es el del lote del que salió.
   // El lote que una división de diciembre separó va con el suyo aunque el filtro no lo traiga: sin él, el resultado quedaría «por conciliar».
   if (!one) { const ids = new Set(rows.map(r => r.id)); rows.push(...[...new Set(rows.flatMap(r => r.united || []))].filter(i => !ids.has(i)).map(i => c.rows.get(i)).filter(r => r && onlyDecember(r))); }
+  const everyFarm = new Map(rows.filter(r => r.tons !== null || r.manual?.value === 'final').map(r => [farmOf(r.lot), plainName(r.lot)]).sort((a, b) => a[1].localeCompare(b[1], 'es'))); if (off.size) rows.splice(0, rows.length, ...rows.filter(r => !off.has(farmOf(r.lot))));   // fincas que se dejan afuera solo de este informe
   const hide = withDic ? null : onlyDecember, named = hide && rows.some(r => !hide(r)) ? rows.filter(r => !hide(r)) : rows, tag = named.map(r => plainLot(r.lot)).sort();
-  const title = mixed ? `Bloque ${mixed.name}` : one ? `${names} · ${tag.length > 1 ? 'Lotes' : 'Lote'} ${tag.join(' y ')}` : b ? b.saved?.name || `${names} · Lotes ${tag.join(', ')}` : kind === 'seleccion' ? (names.length < 40 ? names : 'Selección de lotes') : V.scopeTitle();
-  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), inside = ranged ? rows.flatMap(r => V.inRange(r, f)) : null, picked = kind === 'filtro' ? V.filterText(withDic) : '', chosen = (kind === 'filtro' && (V.filterCount() > 0 || !!String(f.q || '').trim() || !!f.estado || !!f.aviso)) || kind === 'seleccion', loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : [], out = loose.reduce((n, q) => n + q.tons, 0);
-  const note = [mixed ? `Cargas mezcladas: lotes ${tag.join(', ')}` : joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : chosen ? `Selección de ${named.length} ${named.length === 1 ? 'lote' : 'lotes'}${picked ? ': ' + picked : ''} · resultado acumulado de la zafra` : '', ranged ? `Real en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · ');
-  return {ctx, kind, rows, one, title, note, general, ranged, inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, withDic, hasDic: rows.some(r => reference.dic(r.lot) || r.lot.withheld), zafra: S.zafra, cut: c.cut, at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || rows.flatMap(r => r.tickets)};
+  const farmName = [...new Set(rows.map(r => plainName(r.lot)))], label = x => `${farmName.length === 1 ? farmName[0] + ' · ' : ''}${blockLabel(x.name, rows).name}`, title = mixed ? label(mixed) : one ? `${names} · ${tag.length > 1 ? 'Lotes' : 'Lote'} ${tag.join(' y ')}` : b ? (b.saved ? label(b.saved) : `${names} · Lotes ${tag.join(', ')}`) : kind === 'seleccion' ? (names.length < 40 ? names : 'Selección de lotes') : V.scopeTitle();
+  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), inside = ranged ? rows.flatMap(r => V.inRange(r, f)) : null, picked = kind === 'filtro' ? V.filterText(withDic) : '', chosen = (kind === 'filtro' && (V.filterCount() > 0 || !!String(f.q || '').trim() || !!f.estado || !!f.aviso)) || kind === 'seleccion', loose = general && !off.size ? [...c.unmatched.values(), ...c.external.values()].flat() : [], out = loose.reduce((n, q) => n + q.tons, 0), ids = new Set(rows.map(r => r.id));
+  // Un bloque de cargas mezcladas elegido a medias no tiene resultado: se dice qué falta.
+  const cutOff = [...new Set(rows.filter(r => r.mixed && !r.mixed.lots.every(i => ids.has(i))).map(r => r.mixed))].map(x => `Al ${blockLabel(x.name, x.lots.map(i => c.rows.get(i)).filter(Boolean)).name.replace(/^B/, 'b')} le ${x.lots.filter(i => !ids.has(i)).length === 1 ? 'falta el lote' : 'faltan los lotes'} ${x.lots.filter(i => !ids.has(i)).map(i => plainLot(c.program.lots.get(i) || {lot: i.split('|')[1] || i})).join(', ')}: sus cargas están mezcladas y no se le atribuye un resultado`);
+  const note = [...cutOff, joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : '', ranged ? `Recibido en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · '), last = [...c.tickets.values()].reduce((x, q) => !q.excluded && q.ts > x ? q.ts : x, '');
+  return {ctx, kind, rows, one, title, note, general, ranged, loose: out, blocks: c.blocks, scopeNote: [off.size ? `${everyFarm.size - off.size} de ${everyFarm.size} fincas` : '', picked].filter(Boolean).join(' · '), farms: [...everyFarm], inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, withDic, hasDic: rows.some(r => reference.dic(r.lot) || r.lot.withheld), zafra: S.zafra, cut: c.cut, hour: c.cut && last.slice(0, 10) === c.cut.date ? last.slice(11, 16) : '', at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || [...rows.flatMap(r => r.tickets), ...loose]};
 }
 /** El estimado es el plan oficial; el reestimado de diciembre, no oficial, solo si se elige acá. */
-const REFERENCE = () => [['', `Estimado: ${NAME.plan}`], ['dic', DIC.plan]];
-const WHICH = [['todos', 'Con entregas'], ['cosecha', 'En cosecha'], ['final', 'Finalizados']];
-const REPORTS = {
-  comparativo: {name: 'Informe comparativo', file: 'Comparativo', options: WHICH, build: (m, o, w) => SR.comparativeReport(m.R, m, {which: o, k: w ? 'dic' : 'official', zones: m.general ? V.zoneName : null})},
-  lote: {name: 'Ficha de lote', file: 'Lote', build: async (m, o, w) => SR.lotReport(m.R.units[0], m, {k: w ? 'dic' : 'official', shapes: (await M.shapes(m.rows.filter(r => w || !onlyDecember(r)), 'estado').catch(() => ({shapes: []}))).shapes})}};
-/** Centro de reportes: lo que se puede generar de lo que se está viendo. */
-function informe(b) {
-  const ctx = b.dataset.ctx, lot = ctx.startsWith('lote:'), at = esc(ctx), item = (act, more, icon, name, hint) => `<button type="button" class="co-report" data-act="${act}" data-ctx="${at}" ${more}>${icon}<span><b>${name}</b><small>${hint}</small></span></button>`;
-  sheet('Reportes', `<nav class="co-reports">${lot ? item('reporte', 'data-kind="lote"', ICON.pdf, 'Ficha del lote', 'Una página, con su mapa · PDF e imagen')
-    : [['cosecha', 'En cosecha', 'Lotes que están entregando caña'], ['final', 'Finalizados', 'Resultado de las cosechas terminadas'], ['todos', 'Todos los lotes con entregas', 'En cosecha y finalizados']].map(([o, n, h]) => item('reporte', `data-kind="comparativo" data-option="${o}"`, ICON.pdf, n, `${h} · PDF e imagen`)).join('')}
-  ${item('excel', '', ICON.excel, 'Excel', 'Las mismas tablas, con el detalle de báscula')}${lot ? '' : item('programacion', '', ICON.compartir, 'Programación', 'Fechas previstas para el productor, con mapa por semana').replace(`data-ctx="${at}"`, `data-ctx="${ctx === 'ambito' ? 'programa' : at}"`)}</nav>`); return false;
+const REFERENCE = () => [['', NAME.plan], ['dic', DIC.plan]];
+const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const FILE = {'': 'Comparativo', final: 'Finalizados', cosecha: 'En_cosecha', zafra: 'Ejecutivo_zafra', programacion: 'Programacion'};
+/** Reportes de lo que se está viendo o de lo elegido, sin preguntar lo que la app ya sabe: un lote finalizado da su resultado, uno en cosecha su
+    seguimiento, uno pendiente su programación, y lo mezclado va en secciones. Solo una zona entera ofrece además los informes por estado y el de zafra. */
+async function informe(b) {
+  const ctx = b.dataset.ctx, base = subject(ctx), wide = (ctx === 'ambito' || (ctx === 'filtro' && !base.partial)) && !V.scope().startsWith('finca:'), any = delivered(base.R).length > 0, plan = base.rows.filter(r => wide || r.manual?.value !== 'final'), P = programBuilder(plan, base.title, base.partial), withPlan = P.lots > 0;
+  const options = [...(any || wide ? [['', wide ? 'Comparativo' : 'Resultado']] : []), ...(wide ? [['final', 'Finalizados'], ['cosecha', 'En cosecha'], ['zafra', 'Zafra']] : []), ...(withPlan ? [['programacion', 'Programación']] : [])];
+  if (!options.length) { toast('Todavía no tiene programación ni entregas.'); return false; }
+  const only = base.R.active.count === 0 ? 'Resultado' : base.R.final.count === 0 ? 'Seguimiento' : 'Comparativo'; if (!wide && options[0][0] === '') options[0][1] = only; let chosen = options[0][0]; const drawn = new Map();
+  /** Los lotes con entregas, coloreados por estado; en una selección, también los pendientes. */
+  const mapOf = async m => { const list = m.rows.filter(r => r.tons !== null || r.manual?.value === 'final' || (m.kind !== 'ambito' && m.kind !== 'filtro')), key = list.map(r => r.id).join(); if (!list.length || list.length > 400) return {shapes: [], legend: []}; if (!drawn.has(key)) drawn.set(key, await M.shapes(list, 'estado').then(x => ({shapes: x.shapes, legend: x.tone.legend.length > 1 ? x.tone.legend.map(e => [e.color, e.label]) : []}), () => ({shapes: [], legend: []}))); return drawn.get(key); };
+  const build = async (o, ref, {off, map}) => {
+    chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', ref, map); const m = subject(ctx, !!ref, off), k = ref ? 'dic' : 'official', wait = m.R.pending;
+    if (o === 'zafra') return SR.seasonReport(m.R, m, {k, loose: m.loose, blocks: m.blocks, curve: curve(m.rows, {loose: m.general && !off.size ? [...S.calc.unmatched.values(), ...S.calc.external.values()].flat() : [], start: S.calc.program.start, cut: S.calc.cut?.date})});
+    if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} t estimadas.`; }
+    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
+  };
+  const excelOf = async (o, ref, off) => { const m = subject(ctx, !!ref, off), X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
+  await preview({title: base.title, name: ref => R.fileName(subject(ctx, !!ref), chosen === '' && !wide ? only : FILE[chosen]), dual: base.hasDic && base.rows.some(r => reference.oficial(r.lot)) ? REFERENCE() : null, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, excel: excelOf}); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-const FILE = {todos: 'Comparativo', cosecha: 'En_cosecha', final: 'Finalizados'};
-async function reporte(b) {
-  const ctx = b.dataset.ctx, def = REPORTS[b.dataset.kind], base = subject(ctx), option = b.dataset.option || def.options?.[0]?.[0]; let chosen = option; document.querySelector('dialog.co-sheet')?.close();
-  await preview({title: `${def.name} · ${base.title}`, name: ref => R.fileName(subject(ctx, !!ref), FILE[chosen] || def.file), dual: base.hasDic ? REFERENCE() : null, options: def.options || [], option, build: (o, ref) => { chosen = o; return def.build(subject(ctx, !!ref), o, !!ref); }}); return false;
-}
+const bookOf = (m, X) => R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''});
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
 async function programacion(ctx) {
   const [kind, id] = ctx.split(/:(.*)/s), rows = kind === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : kind === 'bloque' ? V.blockRows(id).rows : kind === 'filtro' ? V.filtered() : ctx === 'mapa' ? M.mapRows() : V.scopeRows(), sel = kind === 'seleccion' || kind === 'bloque' || (ctx === 'mapa' && S.selected.size > 0) || (kind === 'filtro' && rows.length < V.scopeRows().length);
-  const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : V.scopeTitle(), at = new Date().toISOString();
-  const probe = PR.programModel(rows, {title, zafra: S.zafra, at}); if (!probe.lots.length) { toast('No hay lotes programados en lo que estás viendo.'); return; }
-  const dic = S.calc.program.parts.maestro?.source, dual = rows.some(r => reference.oficial(r.lot)) && rows.some(r => reference.dic(r.lot));
-  const drawn = {}; const build = async (group, ref) => { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection: sel, planDate: planDateOf(S.calc.program), withDic: !!ref, dicDate: dic?.decemberDate || null}); if (!drawn[ref]) try { drawn[ref] = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { drawn[ref] = []; } return PR.programPages(m, drawn[ref]); };
-  await preview({title: 'Programación de cosecha · ' + title, dual: dual ? [['', NAME.plan], ['dic', DIC.plan]] : null, name: ref => `Programacion_${title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}${ref ? '_reestimado' : ''}_${date(at.slice(0, 10))}`, build, options: probe.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
+  const P = programBuilder(rows, V.scopeTitle(), sel); if (!P.lots) { toast('No hay lotes programados en lo que estás viendo.'); return; }
+  await preview({title: 'Programación de cosecha · ' + P.title, dual: rows.some(r => reference.oficial(r.lot)) && rows.some(r => reference.dic(r.lot)) ? REFERENCE() : null, name: ref => `Programacion_${P.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}${ref ? '_reestimado' : ''}_${date(civil())}`, build: (o, ref, {map}) => P.build(o, ref, map), map: true, options: P.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
+}
+/** Páginas de programación de unos lotes, con su mapa por semana. Los polígonos se buscan una vez por referencia. */
+function programBuilder(rows, scope, selection) {
+  const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : scope, at = new Date().toISOString(), probe = PR.programModel(rows, {title, zafra: S.zafra, at}), drawn = {};
+  return {title, lots: probe.lots.length, many: probe.many, async build(group, ref, map = true) { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection, withDic: !!ref}); if (map && !drawn[ref]) try { drawn[ref] = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { drawn[ref] = []; } return PR.programPages(m, map ? drawn[ref] : []); }};
 }
 async function excel(b) {
   const ctx = b.dataset.ctx, base = subject(ctx), pick = b.dataset.ref;
   if (pick === undefined && base.hasDic) { sheet('Excel', `<div class="co-row">${REFERENCE().map(([v, x], i) => `<button class="co-btn${i ? '' : ' co-btn--main'}" data-act="excel" data-ctx="${esc(ctx)}" data-ref="${v}">${x}</button>`).join('')}</div>`); return false; }
   document.querySelector('dialog.co-sheet')?.close();
-  busy(true); try { const m = subject(ctx, pick === 'dic'), X = await D.loadXlsx();
-    save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false;
+  busy(true); try { const m = subject(ctx, pick === 'dic'); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito', v); };
 const ACTIONS = {
@@ -178,11 +198,14 @@ const ACTIONS = {
   async recon(b) { S.recon = {...S.recon, kind: b.dataset.value, limit: 60}; }, async 'recon-ambito'(b) { S.recon = {scope: b.dataset.value, kind: '', limit: 60}; }, async 'recon-mas'() { S.recon = {...S.recon, limit: S.recon.limit + 300}; },
   async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
   filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
-  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, excel, informe, reporte, conciliacion,
+  tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, excel, informe, conciliacion,
   async auditar(b) { S.audit = {...S.audit, por: b.dataset.value}; },
   async 'auditoria-excel'() { busy(true); try { const x = A.auditView(); save(`Auditoria_bascula_${S.zafra.replace('/', '-')}_${date(civil())}.xlsx`, new Blob([R.auditBook(x.rows, await D.loadXlsx(), {zafra: S.zafra, cut: S.calc.cut, filtered: Object.entries(x.f).some(([k, v]) => k !== 'por' && v)})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; },
   mas(b) { results(Number(b.dataset.limit)); return false; },
-  soltar() { S.selected.clear(); $$('[data-select]').forEach(c => { c.checked = false; }); $('[data-selbar]').innerHTML = ''; return false; },
+  soltar() { S.selected.clear(); selection(); return false; },
+  areas() { const x = areasSheet([...S.selected]); if (x) sheet(x.title, x.html); return false; },
+  /** Reabre solo los lotes finalizados que se eligieron; el área guardada se conserva. */
+  async reabrir(b) { const rows = (b.dataset.ids ? b.dataset.ids.split(',') : [...S.selected]).map(i => S.calc.rows.get(i)).filter(r => r?.manual?.value === 'final'); if (!rows.length || !confirm(rows.length === 1 ? '¿Reabrir este lote? El área guardada se conserva.' : `¿Reabrir ${rows.length} lotes? Las áreas guardadas se conservan.`)) return false; await store({decisions: rows.map(r => decision('estado', r.id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null}))}); toast(rows.length === 1 ? 'Lote reabierto.' : `${rows.length} lotes reabiertos.`); },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
 };
 // El navegador solo deja compartir justo después del toque: el paquete se prepara antes, al abrir la pantalla.
@@ -194,7 +217,22 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return;
   try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act) && !(b.dataset.act === 'ambito' && b.classList.contains('co-link'))); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
 });
-document.addEventListener('toggle', e => { const k = e.target.dataset?.farm; if (k) S.openFarms[e.target.open ? 'add' : 'delete'](k); }, true);
+document.addEventListener('toggle', e => { const d = e.target, k = d.dataset?.farm; if (!k) return; S.openFarms[d.open ? 'add' : 'delete'](k); const body = d.open && d.dataset.kind ? d.querySelector('[data-body]') : null; if (body && !body.childElementCount) { body.innerHTML = V.boardBody(d.dataset.kind, d.dataset.key); selection(); } }, true);
+// La casilla de una finca está dentro de su renglón: elegirla no lo abre ni lo cierra.
+document.addEventListener('click', e => { if (e.target.matches?.('summary [data-select]')) e.stopPropagation(); }, true);
+/* Buscador de finca, zona o lote. Con teclado: flechas, Enter y Escape. */
+const combo = {n: null, at: -1, list: []};
+function comboShow(n, text) { combo.n = n; combo.list = V.comboOptions(text); combo.at = text && combo.list.length ? 0 : -1; const ul = n.parentElement.querySelector('[role=listbox]'); ul.hidden = false; n.setAttribute('aria-expanded', 'true'); ul.innerHTML = combo.list.map((o, i) => `<li role="option" id="coOpt${i}" data-i="${i}" aria-selected="${i === combo.at}"><span>${esc(o.label)}</span><small>${esc(o.hint)}</small></li>`).join('') || '<li class="co-muted" aria-disabled="true">Sin resultados</li>'; n.setAttribute('aria-activedescendant', combo.at < 0 ? '' : 'coOpt' + combo.at); }
+function comboHide() { const n = combo.n; if (!n) return; combo.n = null; n.setAttribute('aria-expanded', 'false'); const ul = n.parentElement?.querySelector('[role=listbox]'); if (ul) ul.hidden = true; n.value = n.dataset.now; }
+async function comboPick(o) { if (!o) return; const n = combo.n; if (n) { n.dataset.now = o.label; } comboHide(); document.activeElement?.blur?.(); if (o.value.startsWith('lote:')) { location.hash = '#/lote/' + encodeURIComponent(o.value.slice(5)); return; } await setScope(o.value); await paint(); }
+document.addEventListener('focusin', e => { if (e.target.matches?.('[data-combo]')) { e.target.select(); comboShow(e.target, ''); } else if (combo.n && !e.target.closest?.('.co-combo')) comboHide(); });
+// Se elige al soltar, no al apoyar: en el teléfono la lista se desliza con el dedo.
+document.addEventListener('mousedown', e => { if (e.target.closest?.('.co-combo [role=listbox]')) e.preventDefault(); });
+document.addEventListener('click', e => { const li = e.target.closest?.('.co-combo [data-i]'); if (li) void comboPick(combo.list[Number(li.dataset.i)]); });
+document.addEventListener('pointerdown', e => { if (combo.n && !e.target.closest?.('.co-combo')) comboHide(); });
+document.addEventListener('keydown', e => {
+  if (!e.target.matches?.('[data-combo]')) return; if (e.key === 'Escape') { comboHide(); return; } if (e.key === 'Enter') { e.preventDefault(); if (!combo.n) comboShow(e.target, ''); else void comboPick(combo.list[combo.at]); return; } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); if (!combo.n) comboShow(e.target, ''); if (!combo.list.length) return;
+  combo.at = (combo.at + (e.key === 'ArrowDown' ? 1 : -1) + combo.list.length) % combo.list.length; for (const li of e.target.parentElement.querySelectorAll('[data-i]')) { const on = Number(li.dataset.i) === combo.at; li.setAttribute('aria-selected', String(on)); if (on) li.scrollIntoView({block: 'nearest'}); } e.target.setAttribute('aria-activedescendant', 'coOpt' + combo.at); });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return;   // un segundo Enter no guarda dos veces
   const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
@@ -206,25 +244,37 @@ document.addEventListener('submit', async e => {
       const bad = list.find(x => !(x.ha > 0) && x.r && needsArea(x.r)); if (bad) { warn('Escribí el área cosechada de cada lote con entregas.'); f.querySelector(`[name="ha|${CSS.escape(bad.id)}"]`)?.focus(); return; }
       // El área queda confirmada con el cierre. Un lote sin entregas se cierra sin área. Nada de esto cambia el plan oficial.
       const out = list.flatMap(x => [...(x.ha > 0 && x.r && needsArea(x.r) && !(x.r.harvested && Math.abs(x.r.harvested - x.ha) < 0.005 && x.r.area?.data?.final) ? [decision('area', x.id, x.ha, {final: true})] : []), decision('estado', x.id, 'final', {last: x.r?.lastSeen || null, cut: x.r?.cut?.date || null, date: v.date || null})]);
-      await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); S.selected.clear(); for (const a of document.querySelectorAll('#view form[data-form=area]')) if (list.some(x => x.id === a.dataset.id)) a.reset();   // el área escrita en la ficha ya quedó guardada con el cierre
+      await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); for (const a of document.querySelectorAll('#view form[data-form=area]')) if (list.some(x => x.id === a.dataset.id)) a.reset();   // el área escrita en la ficha ya quedó guardada con el cierre
        toast(list.length === 1 ? 'Cosecha finalizada.' : `${list.length} lotes finalizados.`); return void await paint(true);
     }
     if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { savedForm = 'area|' + f.dataset.id; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); savedForm = 'area|' + f.dataset.id; toast('Área guardada.'); return void await paint(true); }
+    if (kind === 'areas') {
+      // Se guarda solo lo que la persona cambió: un lote sin tocar conserva su área y su confirmación.
+      const box = f.elements.final, all = box.checked !== box.defaultChecked, out = [...f.querySelectorAll('[data-area]')].filter(n => String(n.value).trim() && (all || n.value !== n.defaultValue)).map(n => ({r: S.calc.rows.get(n.dataset.area), ha: Number(String(n.value).replace(',', '.'))})).filter(x => x.r && x.ha > 0).map(x => ({...x, final: all || !x.r.area ? box.checked : !!x.r.area.data?.final})).filter(x => !(x.r.harvested && Math.abs(x.r.harvested - x.ha) < 0.005 && !!x.r.area?.data?.final === x.final)).map(x => decision('area', x.r.id, x.ha, {final: x.final}));
+      if (out.length) await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); toast(out.length ? `Área guardada en ${plural(out.length, 'lote')}.` : 'Sin cambios.'); return void await paint(true);
+    }
     if (kind === 'tramo') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área del tramo en hectáreas.'); return; } await tramo(f.dataset.id, ha, 'corregida', v.why.trim()); savedForm = 'tramo|' + f.dataset.id; toast('Área del tramo guardada.'); return void await paint(true); }
-    if (kind === 'bloque') { if (!v.name.trim()) { toast('Escribí un nombre para el bloque.'); f.elements.name.focus(); return; } const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id); await decide('bloque', id, {name: v.name.trim(), lots: old ? old.lots : [...S.selected], mixed: !!v.mixed}); savedForm = 'bloque|' + f.dataset.id; dirty = false; S.selected.clear(); toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
+    if (kind === 'bloque') { if (!v.name.trim()) { toast('Escribí un nombre para el bloque.'); f.elements.name.focus(); return; } const id = f.dataset.id || uid(), old = S.calc.blocks.find(b => b.id === id), marks = [...f.querySelectorAll('input[name=lot]')], lots = marks.length ? [...marks.filter(n => n.checked).map(n => n.value), ...old.lots.filter(i => !marks.some(n => n.value === i))] : old ? old.lots : [...S.selected];
+      // Un bloque es de una sola finca y un lote está en un solo bloque. Un bloque ya guardado puede cambiar de nombre sin pasar por acá.
+      const changed = !old || lots.length !== old.lots.length || lots.some(i => !old.lots.includes(i)), rows = lots.map(i => S.calc.rows.get(i)).filter(Boolean), twice = changed ? rows.map(r => [r, S.calc.blocks.find(b => b.id !== id && b.lots.includes(r.id) && !(old?.lots || []).includes(r.id))]).find(x => x[1]) : null;
+      if (changed && rows.length < 2) { toast('Un bloque necesita al menos dos lotes.', 6000); return; }
+      if (changed && new Set(rows.map(r => farmOf(r.lot))).size > 1) { toast('Un bloque solo puede tener lotes de la misma finca.', 6000); return; }
+      if (twice) { toast(`El lote ${plainLot(twice[0].lot)} ya está en el bloque ${twice[1].name}.`, 6000); return; }
+      const auto = old && changed && norm(v.name.trim()) === norm(old.name) && blockLabel(old.name, old.lots.map(i => S.calc.rows.get(i)).filter(Boolean)).sub === '' ? codesOf(rows) : v.name.trim();   // un nombre hecho con los códigos sigue a sus lotes
+      await decide('bloque', id, {name: auto, lots, mixed: !!v.mixed}); savedForm = 'bloque|' + f.dataset.id; dirty = false; toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
     if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; if (r.ok && r.got) await reload(); toast(r.ok ? 'Sesión iniciada. Este equipo queda al día solo.' : r.message || 'Sesión iniciada.', 6000); } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
   } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + (err.message || ''), 9000); } finally { busy(false); }
 });
-const filter = e => { const n = e.target; if (n.matches('[data-audit]')) { S.audit = {...S.audit, [n.name]: n.value}; $('#auditoria').innerHTML = A.auditResults(); return; } if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
+const filter = e => { const n = e.target; if (n.matches('[data-combo]')) { comboShow(n, n.value); return; } if (n.matches('[data-audit]')) { S.audit = {...S.audit, [n.name]: n.value}; $('#auditoria').innerHTML = A.auditResults(); return; } if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
 document.addEventListener('input', e => { const fin = e.target.closest?.('[data-fin]'); if (fin) return finalizePreview(fin); if (e.target.type === 'search') { clearTimeout(wait); wait = setTimeout(() => filter(e), 160); } else filter(e); });
 document.addEventListener('change', async e => {
   const n = e.target;
   if (n.matches('[data-files]') && n.files.length) { await D.openFiles([...n.files]); await paint(); }
   else if (n.closest('form[data-form=bascula]') && n.name !== 'confirmed') D.updateReview(n.form);
-  else if (n.matches('[data-select]')) { S.selected[n.checked ? 'add' : 'delete'](n.dataset.select); $$(`[data-select="${CSS.escape(n.dataset.select)}"]`).forEach(c => { c.checked = n.checked; }); $('[data-selbar]').innerHTML = V.selbar(); }
-  else if (n.matches('[data-act-change=ambito]')) { await setScope(n.value); await paint(); }
+  else if (n.matches('[data-select]')) { for (const id of n.dataset.select.split(' ')) S.selected[n.checked ? 'add' : 'delete'](id); selection(); }
+  else if (n.matches('[data-act-change=orden]')) { S.boardSort = n.value; await paint(true); }
   else if (n.matches('[data-act-change=zafra]')) { S.zafra = n.value; S.since = null; S.filters = {}; S.audit = {}; S.selected.clear(); S.week = null; S.allGroups = false; S.limit = 60; await db.setMeta('zafra', n.value); await reload(); await paint(); }
 });
 // Lectura del gráfico: la barra señalada dice sus cifras arriba, sin tapar las demás.

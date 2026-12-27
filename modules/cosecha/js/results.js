@@ -28,7 +28,7 @@ export function unitResult(every, missing = false, hide = null) {
   const side = (ref, k) => { const a = against(ref, made, tch); return !a ? a : !whole(k) ? {...a, share: null, surplus: null, change: null, tchChange: null, apart: true} : final && cutOff ? {...a, surplus: null, change: null} : a; };
   const o = side(official, 'oficial'), d = side(dic, 'ajuste'), left = k => missing ? 0 : versus(rows, k).pending ?? 0;   // un lote cerrado sin entregas produjo cero: toda su estimación es déficit
   const closed = final ? rows.map(r => r.manual?.data?.date || r.closedOn).filter(Boolean).sort().at(-1) || null : null, first = rows.map(r => r.first).filter(Boolean).sort()[0] || null, last = rows.map(r => r.last).filter(Boolean).sort().at(-1) || null;
-  return {id: named[0].id, rows, hidden: !shown.length, lots: named.length, name: (named[0].mixed && pendingJoin ? `Parte de ${named[0].mixed.name}` : named.length > 1 ? (named[0].mixed ? `Bloque ${named[0].mixed.name}` : 'Lotes ' + named.map(lotOf).sort(natural).join(' y ')) : 'Lote ' + lotOf(named[0])), farm: farmOf(named[0].lot), zone: scopeOf(named[0].lot), producer: named[0].lot.name || '—',
+  return {id: named[0].id, rows, named, hidden: !shown.length, lots: named.length, name: (named[0].mixed && pendingJoin ? `Parte de ${named[0].mixed.name}` : named.length > 1 ? (named[0].mixed ? `Bloque ${named[0].mixed.name}` : 'Lotes ' + named.map(lotOf).sort(natural).join(' y ')) : 'Lote ' + lotOf(named[0])), farm: farmOf(named[0].lot), zone: scopeOf(named[0].lot), producer: named[0].lot.name || '—',
     state, suggested: !final && rows.some(r => r.state === 'probable'), late: rows.some(r => r.late?.length), tons, harvested, tch, official: o, dic: d,
     // Avance físico: superficie cosechada sobre la del plan. Un lote finalizado con menos área deja superficie sin cosechar; no cambia el plan.
     filtered: cutOff, physical: harvested !== null && official?.area > 0 && !o.apart ? harvested / official.area : null, uncut: final && harvested !== null && official ? Math.max(0, official.area - harvested) : null,
@@ -73,30 +73,61 @@ export function byZone(units, label = z => z) {
 /** Verde si superó la referencia, rojo si quedó debajo, gris si es igual o no se puede decir. */
 export const tone = v => v === null || v === undefined || Math.abs(v) < 0.005 ? 'same' : v > 0 ? 'up' : 'down';
 
-/* ---------- Renglón comparativo: el de las tablas, el PDF, la imagen y el Excel ---------- */
-const refOf = (x, k) => x[k] && !x[k].apart ? x[k] : null;
-/** Un lote o un grupo inseparable. Una sola área: la cosechada si se registró; si no, la del lote, que es la del plan oficial (la de la referencia
-    elegida solo si el lote no está en el plan): así la cifra real no cambia con el estimado contra el que se compara.
-    `kind`: 'final' resultado definitivo · 'prov' con área cortada, sin cerrar · 'fecha' toneladas a la fecha sobre el área del lote. */
+/* ---------- Renglón comparativo: el de las tablas, el PDF, la imagen y el Excel ----------
+   Resultado definitivo (TCH real, diferencias y variación) solo con el lote finalizado y su área confirmada. Lo demás es seguimiento: estimado,
+   recibido y porcentaje recibido. Los dos no se suman en un mismo renglón. */
+const refOf = (x, k) => x[k] && !x[k].apart ? x[k] : null, rate = (a, b) => a !== null && b > 0 ? a / b - 1 : null;
+const NONE = {tchReal: null, dTch: null, dT: null, varTch: null, share: null, worked: null};
+/** Un lote o un grupo inseparable. `rated`: tiene resultado definitivo · `backup`: diciembre no trae el dato y se compara con el oficial. */
 function unitRow(u, k) {
-  const est = refOf(u, k), own = refOf(u, 'official')?.area || est?.area || null, done = u.state === 'final', real = done && u.tons === null && !u.filtered ? 0 : u.tons;
-  let area = null, tchReal = null, kind = done ? 'final' : 'fecha';
-  if (u.tch) { area = u.harvested; tchReal = u.tch.value; if (!done) kind = 'prov'; }
-  // Sin TCH medido: en cosecha, sobre el área del lote; finalizado sin entregas, sobre la cosechada si se registró.
-  else if (!u.unsettled && est && own > 0 && real !== null && !u.filtered && (!done || u.tons === null)) { area = (done ? u.harvested : null) ?? own; tchReal = real / area; }
-  const tchEst = est?.tch ?? null, dTch = minus(tchReal, tchEst), dT = !est || real === null || (done && u.filtered) ? null : real - est.tons;
-  return {area: area ?? own ?? u.harvested ?? null, tchEst, tchReal, dTch, tEst: est?.tons ?? null, tReal: real, dT, varTch: tchReal !== null && tchEst > 0 ? tchReal / tchEst - 1 : null, kind, final: done, finalTch: done, state: u.state, estArea: est?.area ?? null, rated: tchReal !== null && !!est};
+  const est = refOf(u, k), own = est?.area ?? refOf(u, 'official')?.area ?? null, done = u.state === 'final', idle = done && u.tons === null && !u.filtered && !u.unsettled, real = idle ? 0 : u.tons;
+  const base = {...NONE, area: own, tchEst: est?.tch ?? null, tEst: est?.tons ?? null, tReal: real, final: done, state: u.state, estArea: est?.area ?? null, lots: u.lots, first: u.first, last: u.last, rated: false, backup: k === 'dic' && u.rows.some(r => r.lot.keepsPlan)};
+  if (!done) return {...base, worked: u.harvested, share: est && real !== null && !u.filtered && !u.unsettled ? ratio(real, est.tons) : null};
+  // Sin resultado: falta un lote del bloque, el filtro de entregas dejó boletos afuera o no se confirmó el área.
+  const area = idle ? u.harvested ?? own : u.tch?.confirmed ? u.harvested : null; if (!(area > 0)) return {...base, area: u.harvested, why: u.unsettled ? 'bloque' : u.filtered ? 'filtro' : 'area'};
+  const tchReal = real / area; if (!est) return {...base, area, tchReal};
+  return {...base, area, tchReal, dTch: tchReal - est.tch, dT: real - est.tons, varTch: rate(tchReal, est.tch), rated: true};
 }
-/** Renglón de un lote, o de un conjunto (finca, zona, total): los TCH del conjunto son toneladas ÷ hectáreas de los mismos lotes, nunca promedios.
-    Área y toneladas son de los lotes con estimación; la caña de los demás va en `extra`. Si ninguno tiene estimación, son las de todos.
-    `partial`: a algún lote con estimación le falta el área, y el TCH es solo de los demás. `finalTch`: el TCH del renglón es un resultado definitivo. */
+/** Renglón de un lote, o de un conjunto (bloque, finca, zona, total): los TCH del conjunto son toneladas ÷ hectáreas de los mismos lotes, nunca promedios.
+    Con todo finalizado, el resultado es de los lotes con área confirmada y estimación; lo que queda afuera se dice en `extra` (caña sin estimación)
+    y `missing` (finalizados sin área confirmada). Con algún lote abierto es un seguimiento, sin resultado. */
 export function comparative(x, k = 'official') {
   if (!x.units) return unitRow(x, k);
-  const rows = x.units.map(u => unitRow(u, k)), had = rows.filter(r => r.tEst !== null), rated = rows.filter(r => r.rated), area = sum(rated, r => r.area), all = rows.length > 0 && rows.every(r => r.final);
-  const tchReal = rated.length && area > 0 ? sum(rated, r => r.tReal) / area : null, tchEst = rated.length ? ratio(sum(rated, r => r.tEst), sum(rated, r => r.estArea)) : null, got = had.filter(r => r.tReal !== null);
-  const loose = rows.filter(r => r.tEst === null && r.tReal !== null), tEst = had.length ? sum(had, r => r.tEst) : null, tReal = got.length ? sum(got, r => r.tReal) : !had.length && loose.length ? sum(loose, r => r.tReal) : all && had.length ? 0 : null, partial = rated.length < got.length;
-  return {area: sum(had.length ? had : rows, r => r.area) || null, tchEst, tchReal, dTch: minus(tchReal, tchEst), tEst, tReal, dT: tEst === null || tReal === null || had.some(r => r.final && r.dT === null) ? null : tReal - tEst, varTch: tchReal !== null && tchEst > 0 ? tchReal / tchEst - 1 : null,
-    kind: all ? 'final' : rated.some(r => r.kind === 'fecha') ? 'fecha' : 'prov', final: all, finalTch: all && !partial, partial, extra: had.length && loose.length ? sum(loose, r => r.tReal) : null, lots: sum(x.units, u => u.lots)};
+  const rows = x.units.map(u => unitRow(u, k)), all = rows.length > 0 && rows.every(r => r.final), good = rows.filter(r => r.rated), had = rows.filter(r => r.tEst !== null), loose = rows.filter(r => r.tEst === null && r.tReal !== null), short = all ? had.filter(r => !r.rated) : [];
+  const lack = why => { const l = short.filter(r => r.why === why); return l.length ? {lots: sum(l, r => r.lots), tons: sum(l, r => r.tReal)} : null; };
+  const own = all && good.length ? good : had.length ? had : rows, some = (l, f) => l.some(r => f(r) !== null && f(r) !== undefined) ? sum(l, f) : null, est = own.filter(r => r.tEst !== null), tEst = some(est, r => r.tEst), estArea = sum(est, r => r.estArea), tReal = some(own, r => r.tReal), area = some(own, r => all ? r.area : r.estArea ?? r.area), tchEst = ratio(tEst, estArea);
+  const base = {...NONE, area, tchEst, tEst, tReal, estArea, final: all, state: all ? 'final' : rows.some(r => r.final) ? 'mixto' : rows.some(r => r.state === 'cosecha') ? 'cosecha' : 'pendiente', lots: sum(x.units, u => u.lots), first: rows.map(r => r.first).filter(Boolean).sort()[0] || null, last: rows.map(r => r.last).filter(Boolean).sort().at(-1) || null, rated: all && good.length > 0, backup: rows.some(r => r.backup),
+    extra: had.length && loose.length ? sum(loose, r => r.tReal) : null, missing: lack('area'), partly: lack('bloque'), windowed: lack('filtro')};
+  if (!all) return {...base, worked: some(own, r => r.final ? r.area : r.worked), share: tEst !== null && tReal !== null && !own.some(r => !r.final && r.tReal !== null && r.share === null) ? ratio(tReal, tEst) : null};   // con un lote filtrado o un bloque a medias, tampoco el total tiene porcentaje
+  if (!good.length) return base;
+  const tchReal = tReal / area; return {...base, tchReal, dTch: tchReal - tchEst, dT: tReal - tEst, varTch: rate(tchReal, tchEst)};
 }
 /** Las unidades con entregas de un estado: 'cosecha', 'final' o 'todos' (los dos). Sin filas vacías. */
-export const delivered = (R, which = 'todos') => (which === 'final' ? R.final.units : which === 'cosecha' ? R.active.units : [...R.active.units, ...R.final.units]).filter(u => u.tons !== null || u.state === 'final');
+export const delivered = (R, which = 'todos') => (which === 'final' ? R.final.units : which === 'cosecha' ? R.active.units : [...R.final.units, ...R.active.units]).filter(u => u.tons !== null || u.state === 'final' || u.state === 'cosecha');
+
+/* ---------- Bloques: el total primero y después sus lotes, sin sumar dos veces ---------- */
+/** Los códigos de los lotes en orden: el nombre natural de un bloque («04+12»). */
+export const codesOf = rows => rows.map(lotOf).sort(natural).join('+');
+/** Un nombre que solo repite los códigos se escribe siempre igual; uno propio se respeta y se acompaña con los lotes. */
+export function blockLabel(name, rows) { const codes = codesOf(rows), own = String(name || '').replace(/^bloque\s+/i, '').split(/[\s,+y]+/i).filter(Boolean).sort(natural).join('+') !== codes && !!name; return {name: own && /^bloque\b/i.test(name) ? name : 'Bloque ' + (own ? name : codes), sub: own ? 'Lotes ' + codes : '', codes}; }
+/** Los lotes de una unidad que reúne varios. Las toneladas son las que SIAGRI registró en cada uno; con cargas mezcladas no dan un rendimiento por lote. */
+export const members = (u, k = 'official') => u.named.length < 2 ? [] : u.named.slice().sort((a, b) => natural(lotOf(a), lotOf(b))).map(r => { const e = reference[k === 'dic' ? 'ajuste' : 'oficial'](r.lot); return {id: r.id, name: 'Lote ' + lotOf(r), rows: [r], tickets: r.tickets.length, c: {...NONE, area: (u.state === 'final' ? r.harvested : null) ?? e?.area ?? null, tchEst: e?.tch ?? null, tEst: e?.tons ?? null, tReal: r.tons, final: false, part: true, state: r.manual?.value === 'final' ? 'final' : r.tons !== null ? 'cosecha' : 'pendiente', worked: r.harvested, first: r.first, last: r.last}}; });
+/** Renglones de una lista de unidades: cada bloque guardado que está completo en la lista va como un solo renglón con sus lotes debajo. */
+export function entries(units, blocks = [], k = 'official') {
+  const of = new Map(units.flatMap(u => u.rows.map(r => [r.id, u]))), used = new Set(), out = [];
+  const saved = blocks.filter(b => !b.mixed && b.lots.length > 1 && b.lots.every(id => of.has(id)));
+  for (const u of units) {
+    if (used.has(u)) continue; const b = saved.find(x => x.lots.some(id => of.get(id) === u) && x.lots.every(id => !used.has(of.get(id)))), list = b ? [...new Set(b.lots.map(id => of.get(id)))] : [u]; list.forEach(x => used.add(x));
+    if (b && list.length > 1) { const rows = list.flatMap(x => x.rows); out.push({id: b.id, block: b.id, ...blockLabel(b.name, list.flatMap(x => x.named)), units: list, rows, tickets: sum(rows, r => r.tickets.length), c: comparative({units: list}, k), kids: list.slice().sort((x, y) => natural(lotOf(x.rows[0]), lotOf(y.rows[0]))).map(x => ({id: x.id, name: x.name, rows: x.rows, tickets: sum(x.rows, r => r.tickets.length), c: comparative(x, k)}))}); continue; }
+    const mix = u.rows[0].mixed, kids = members(u, k); out.push({id: u.id, block: mix && kids.length ? mix.id : null, ...(mix && kids.length && !u.unsettled ? blockLabel(mix.name, u.named) : {name: u.name, sub: '', codes: codesOf(u.named)}), mixed: !!mix, units: [u], rows: u.rows, tickets: sum(u.rows, r => r.tickets.length), c: comparative(u, k), kids});
+  }
+  return out;
+}
+/** Orden de una lista de renglones o fincas por su resultado. Lo que no tiene el dato va al final. */
+export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Variación TCH', c => c.varTch], toneladas: ['Diferencia en toneladas', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
+export function sorted(list, by) { const f = SORTS[by]?.[1]; return !f ? list : list.slice().sort((a, b) => { const x = f(a.c), y = f(b.c), no = v => v === null || v === undefined; return no(x) ? (no(y) ? 0 : 1) : no(y) ? -1 : x > y ? -1 : x < y ? 1 : 0; }); }
+/** Cómo va la zafra: la meta, lo recibido y lo que falta cortar. Lo pendiente es lo estimado de los lotes sin empezar; no es la meta menos lo recibido. */
+export function season(R, k = 'official', loose = 0) {
+  const goal = R.plan[k]?.tons ?? null, got = (R.plan.tons ?? 0) + loose, wait = comparative(R.pending, k);
+  return {goal, got, share: ratio(got, goal), result: comparative(R.final, k), open: comparative(R.active, k), waiting: wait, lots: {final: R.final.lots, active: R.active.lots, pending: R.pending.lots}};
+}

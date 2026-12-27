@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {currentDecisions, decided, conflictsOf, supersedes, STRICT, buildProgram} from '../core/harvest/program.js';
 import {paint, advanceOf, ramp, inkOn, LAYERS, NONE} from '../modules/cosecha/js/map-layers.js';
-import {programModel, NOTE} from '../modules/cosecha/js/program-report.js';
+import {programModel} from '../modules/cosecha/js/program-report.js';
 import {valid, pack, unpack} from '../modules/cosecha/js/package.js';
 import {createSync} from '../core/harvest/sync.js';
 import {SYNC} from '../core/harvest/sync-config.js';
@@ -109,7 +109,7 @@ test('la programación sale con el plan oficial; con diciembre elegido no restau
   const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'}), o = {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'};
   const off = programModel([dic, out], o); assert.equal(off.lots.length, 1); assert.equal(off.lots[0].area, 10); assert.equal(off.total.tons, 800);
   const m = programModel([dic, out], {...o, withDic: true}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);
-  assert.match(NOTE, /sujeta a cambios/);
+  assert.doesNotMatch(fs.readFileSync(new URL('../modules/cosecha/js/program-report.js', import.meta.url), 'utf8'), /sujeta a cambios|no oficial`/, 'el pie de la programación no lleva textos extensos ni repite rótulos');
 });
 test('Cosecha ya no es una tarjeta del menú: vive dentro del Maestro y conserva su registro y su dirección', () => {
   const c = byId('cosecha'); assert.equal(c.visible, false); assert.equal(c.within, 'produccion'); assert.equal(c.enabled, true); assert.ok(!homeModules().some(m => m.moduleId === 'cosecha')); assert.ok(homeModules().some(m => m.moduleId === 'produccion'));

@@ -2,6 +2,12 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.22.0 · Cosecha 2.5.0 (en revisión)
+
+- **Cosecha 2.5.0 (MINOR):** «Auditoría de báscula» en Datos. Ajustes positivos, negativos y netos por productor, finca y lote, detalle por guía,
+  filtros y Excel. Sale del historial que ya guardan las cargas y los respaldos; los cálculos siguen con el último valor de SIAGRI.
+  Las cargas deshechas no cuentan. Reversión: `tools/preparar-reversion.mjs` con un número mayor. Sin cambios en datos ni infraestructura.
+
 ## App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 (27-Dic-2026, PR #111)
 
 - **Cosecha 2.4.0 (MINOR):** informes comparativos y tablas simplificadas. Ver `docs/COSECHA_2_4.md`.

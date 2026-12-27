@@ -7,6 +7,7 @@ import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
 import {results} from '../modules/cosecha/js/results.js';
 import {currentDecisions, resolveLot, sumReference} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
+import {auditRows, auditFilter, auditTotal, auditGroups} from '../modules/cosecha/js/audit.js';
 import * as F from './cosecha-sinteticos.mjs';
 
 const maestro = maestroReader(buildMaestroView(F.cronologico())).list(), Z = '26/27';
@@ -274,4 +275,22 @@ test('vistas parciales: un bloque incompleto no da sus toneladas a un lote y un 
 test('la caña de un lote no apto se conserva entera y aparte del cumplimiento de diciembre', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24')]), rows = ['802|02', '801|01'].map(i => s.rows.get(i)), d = versus(rows, 'dic'), o = versus(rows, 'oficial');
   assert.deepEqual([d.real, d.base, d.share, d.outside], [250, 500, .5, {lots: 1, tons: 120}]); assert.deepEqual([o.real, o.base], [370, 902]); assert.equal(s.rows.get('802|02').tons, 120);
+});
+
+const tweak = map => F.TICKETS.map(t => map[t[0]] ? map[t[0]](t) : t), weigh = v => t => [...t.slice(0, 6), v];
+test('auditoría de báscula: cada cambio de cada guía, con totales por productor, finca y lote, y el último valor en los cálculos', () => {
+  const a = first(), s1 = state([a]), b = load('bb', tweak({5003: weigh(26), 5004: weigh(33.25)}), '2026-12-25', {st: s1}), s2 = state([a, b]);
+  const c = load('ccc', tweak({5003: weigh(27), 5004: weigh(33.25), 5006: t => [...t.slice(0, 4), '01', ...t.slice(5)]}), '2026-12-26', {st: s2}), s = state([a, b, c]), rows = auditRows(s, [a, b, c]);
+  assert.deepEqual(rows.map(r => [r.guide, r.from, r.to, r.delta, r.date]), [['5003', 26, 27, 1, '2026-12-26'], ['5006', 29, 29, 0, '2026-12-26'], ['5003', 28.5, 26, -2.5, '2026-12-25'], ['5004', 31.25, 33.25, 2, '2026-12-25']]);
+  assert.deepEqual(rows[1].other.map(d => [d.label, d.from, d.to]), [['Lote', '02A', '01']]); assert.deepEqual(auditTotal(rows), {n: 4, guides: 3, up: 3, down: -2.5, net: .5});
+  assert.deepEqual(auditGroups(rows, 'lote').map(g => [g.farm, g.lot, g.up, g.down, g.net]), [['803', '01', 0, 0, 0], ['801', '01', 1, -2.5, -1.5], ['801', '02', 2, 0, 2]]);
+  assert.deepEqual(auditGroups(rows, 'productor').map(g => [g.producer, g.n, g.net]), [['Finca Prueba Tres', 1, 0], ['Finca Prueba Uno', 3, .5]]); assert.deepEqual(auditFilter(rows, {tipo: 'menos', finca: '801', desde: '2026-12-25', hasta: '2026-12-25', q: '5003'}).map(r => r.delta), [-2.5]);
+  assert.equal(s.tickets.get('5003').tons, 27); assert.equal(auditRows(s1, [a]).length, 0);
+});
+test('auditoría de báscula: un respaldo conserva todas las modificaciones, y el cambio lleva la fecha del reporte que lo trajo', async () => {
+  const a = first(), s1 = state([a]), b = load('bb', tweak({5003: weigh(26)}), '2026-12-25', {st: s1}), c = load('ccc', tweak({5003: weigh(28.5)}), '2026-12-26', {st: state([a, b])}), before = auditRows(state([a, b, c]), [a, b, c]);
+  assert.deepEqual(before.map(r => [r.from, r.to, r.date]), [[26, 28.5, '2026-12-26'], [28.5, 26, '2026-12-25']]);
+  const back = (await unpack(await pack({sources: [], loads: [a, b, c], decisions: []}, {createdAt: '2026-12-26T12:00:00Z', device: 'P'}))).data.loads, st = compute({sources, loads: back, decisions: [], maestro, zafra: Z}); assert.deepEqual(auditRows(st, back), before);
+  // Se deshace la carga que trajo el cambio; un reporte posterior lo confirma: consta con la fecha del que quedó vigente.
+  const d = load('dddd', tweak({5003: weigh(26)}), '2026-12-27', {st: state([a, b])}), undone = [a, b, d]; assert.deepEqual(auditRows(state(undone, [dec('deshacer', 'bb', true)]), undone).map(r => [r.from, r.to, r.date]), [[28.5, 26, '2026-12-27']]);
 });

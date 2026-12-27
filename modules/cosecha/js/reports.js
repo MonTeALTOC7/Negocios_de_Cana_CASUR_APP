@@ -2,6 +2,7 @@
 import {date, daysBetween, civil} from '../../../core/harvest/format.js';
 import {conciliation, NAME, DIC, KINDS, totalNotes, MIXED} from './compare.js';
 import {byFarm, comparative, delivered} from './results.js';
+import {GROUPS, auditGroups, auditTotal, otherText} from './audit.js';
 
 /** `withDic`: agrega el reestimado de diciembre, que no es oficial. En la app se elige al generar; sin elegirlo sale solo el oficial. */
 export const fileName = (m, kind) => `${kind}_${m.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${m.partial ? '_seleccion' : ''}${m.withDic && m.hasDic ? '_con_reestimado' : ''}_${date(m.cut?.date || civil(m.at))}`;
@@ -58,6 +59,16 @@ export function executiveBook(R, m, X, {tickets = [], resolve = () => ''} = {}) 
   const B = [[S(`Detalle de báscula · ${m.title}`, title)], [S(line2, sub)], [S(m.note || '', sub)], ['Guía', 'Entrada', 'Hacienda', 'Lote en báscula', 'Lote conciliado', 'Productor', 'Jaula', 'Toneladas', 'Tipo de corte'].map(l => S(l, HEAD)), ...tickets.map(q => [S(q.guide, BODY), cell(serial(q.ts), HOUR), S(q.farm, BODY), S(q.lot, BODY), S(resolve(q), BODY), S(q.name, BODY), S(q.cage, BODY), cell(q.tons, N), S(q.cutType, BODY)]),
     ...(tickets.length ? [[S('TOTAL', TOTAL), ...Array(6).fill(S('', TOTAL)), cell(tickets.reduce((q, t) => q + t.tons, 0), N, {style: TOTAL}), S('', TOTAL)]] : [])], wb4 = X.utils.aoa_to_sheet(B);
   wb4['!cols'] = [12, 20, 10, 15, 15, 34, 14, 12, 16].map(wch => ({wch})); wb4['!merges'] = [0, 1, 2].map(r => ({s: {r, c: 0}, e: {r, c: 8}})); if (tickets.length) wb4['!autofilter'] = {ref: X.utils.encode_range({s: {r: 3, c: 0}, e: {r: 3 + tickets.length, c: 8}})}; X.utils.book_append_sheet(wb, wb4, 'Báscula'); frozen.push(4);
+  return freeze(X, X.write(wb, {type: 'array', bookType: 'xlsx'}), frozen);
+}
+/** Auditoría de báscula: ajustes por productor, finca y lote, y el detalle por guía. */
+export function auditBook(rows, X, {zafra, cut, filtered}) {
+  const wb = X.utils.book_new(), frozen = [], sum = auditTotal(rows), diff = v => cell(v, N, {sign: 'final'}), foot = v => cell(v, N, {sign: 'final', style: TOTAL});
+  const add = (name, cols, body, total) => { const n = cols.length, A = [[S(`Auditoría de báscula · ${name}`, {font: {bold: true, sz: 14, color: {rgb: PETROL}}})], [S(`CASUR · Negocios de Caña · Zafra 20${zafra.replace('/', '-20')} · Corte de báscula: ${date(cut?.date)}${filtered ? ' · Con filtros' : ''}`, {font: {color: {rgb: '475569'}}})], [], cols.map(c => S(c[0], HEAD)), ...body, total], ws = X.utils.aoa_to_sheet(A);
+    ws['!cols'] = cols.map(c => ({wch: c[1]})); ws['!merges'] = [0, 1].map(r => ({s: {r, c: 0}, e: {r, c: n - 1}})); if (body.length) ws['!autofilter'] = {ref: X.utils.encode_range({s: {r: 3, c: 0}, e: {r: 3 + body.length, c: n - 1}})}; X.utils.book_append_sheet(wb, ws, name); frozen.push(4); };
+  const LEAD = {productor: [['Productor', 34]], finca: [['Productor', 34], ['Finca', 10]], lote: [['Productor', 34], ['Finca', 10], ['Lote', 10]]}, pick = {productor: g => [g.producer], finca: g => [g.producer, g.farm], lote: g => [g.producer, g.farm, g.lot]};
+  for (const [by, label] of GROUPS) add('Por ' + label.toLowerCase(), [...LEAD[by], ['Cambios', 10], ['Positivos t', 14], ['Negativos t', 14], ['Neto t', 14]], auditGroups(rows, by).map(g => [...pick[by](g).map(v => S(v, BODY)), cell(g.n, '0'), diff(g.up), diff(g.down), diff(g.net)]), [S('TOTAL', TOTAL), ...LEAD[by].slice(1).map(() => S('', TOTAL)), cell(sum.n, '0', {style: TOTAL}), foot(sum.up), foot(sum.down), foot(sum.net)]);
+  add('Detalle', [['Guía', 12], ['Entrada', 18], ['Productor', 34], ['Finca', 10], ['Lote', 10], ['Anterior t', 13], ['Nuevo t', 13], ['Diferencia t', 14], ['Fecha', 14], ['Otros cambios', 44], ['Reporte', 34]], rows.map(r => [S(r.guide, BODY), cell(serial(r.ts), HOUR), S(r.producer, BODY), S(r.farm, BODY), S(r.lot, BODY), cell(r.from, N), cell(r.to, N), diff(r.delta), cell(serial(r.date), 'dd-mmm-yyyy'), S(otherText(r), BODY), S(r.file, BODY)]), [S('TOTAL', TOTAL), ...Array(6).fill(S('', TOTAL)), foot(sum.net), ...Array(3).fill(S('', TOTAL))]);
   return freeze(X, X.write(wb, {type: 'array', bookType: 'xlsx'}), frozen);
 }
 /** Hoja de conciliación: cada lote del plan y de diciembre, con su resultado. */

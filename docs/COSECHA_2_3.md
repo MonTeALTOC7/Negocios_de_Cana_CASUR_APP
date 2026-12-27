@@ -1,6 +1,6 @@
 # Cosecha 2.3.0 · Seguimiento operativo, resultado productivo y reportes ejecutivos
 
-**App Maestra 1.20.0 · Cosecha 2.3.0.** En revisión: sin fusionar ni publicar. El Maestro sigue en V1.12.0, Visitas en 1.22.1 y los datos en
+**App Maestra 1.20.0 · Cosecha 2.3.0.** Publicada el 27-Dic-2026 (PR #109, `main` `e66a903`). El Maestro sigue en V1.12.0, Visitas en 1.22.1 y los datos en
 `2026.12.26-aforo.1103`. No cambia Supabase, Worker, R2 ni el esquema de ninguna base local. La sincronización sigue apagada.
 
 ## 1. Cuatro cosas que ya no se mezclan

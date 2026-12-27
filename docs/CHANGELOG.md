@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.20.0 · Cosecha 2.3.0 (en revisión, sin publicar)
+## App Maestra 1.20.0 · Cosecha 2.3.0 (27-Dic-2026, PR #109)
 
 - **Cosecha 2.3.0 (MINOR):** seguimiento operativo, resultado productivo y reportes ejecutivos. Ver `docs/COSECHA_2_3.md`.
   - Tablero por productor: en cosecha y cosechas finalizadas, con sus lotes y totales. Sin anillos de avance.

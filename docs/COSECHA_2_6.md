@@ -1,6 +1,6 @@
 # Cosecha 2.6.0 · Resultados definitivos, bloques y reportes
 
-**App Maestra 1.24.0 · Cosecha 2.6.0.** No cambia ninguna base local, decisión guardada, dato oficial, servicio ni infraestructura.
+**App Maestra 1.24.0 · Cosecha 2.6.0.** Publicada el 27-Dic-2026 (PR #115, `main` `7ffadb2`). No cambia ninguna base local, decisión guardada, dato oficial, servicio ni infraestructura.
 
 ## Reglas (un solo modelo: `modules/cosecha/js/results.js`)
 

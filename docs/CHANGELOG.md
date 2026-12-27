@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.23.0 · Cosecha 2.5.0 (en revisión)
+## App Maestra 1.23.0 · Cosecha 2.5.0 (27-Dic-2026, PR #113)
 
 - **Cosecha 2.5.0 (MINOR):** «Auditoría de báscula» en Datos. Ajustes positivos, negativos y netos por productor, finca y lote, detalle por guía,
   filtros y Excel. Sale del historial que ya guardan las cargas y los respaldos; los cálculos siguen con el último valor de SIAGRI.

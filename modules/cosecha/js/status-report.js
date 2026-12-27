@@ -12,7 +12,9 @@ const W = 1240, H = 1754, P = 56, IW = W - 2 * P, ROW = 38;
 const T = v => v === null || v === undefined ? '—' : num(v, Math.abs(v) >= 1e5 ? 0 : 2), D = v => v === null || v === undefined ? '—' : signed(v, Math.abs(v) >= 1e5 ? 0 : 2), PC = v => v === null || v === undefined ? '—' : signed(v * 100, 1) + ' %', day = v => v ? date(v.slice(0, 10)) : '—';
 const image = src => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 /** Celda con color según el signo: verde arriba del oficial, rojo debajo. */
-const V = (text, v) => ({t: text, tone: tone(v)}), tch = x => !x.tch ? (x.tons === null ? '—' : {t: x.unsettled ? 'por conciliar' : 'falta área', tone: 'warn', small: true}) : {t: T(x.tch.value) + (x.tch.confirmed ? '' : ' prov.'), tone: x.tch.confirmed ? '' : 'warn'};
+const V = (text, v) => ({t: text, tone: tone(v)}), tch = x => !x.tch ? (x.tons === null ? '—' : {t: x.unsettled ? 'por conciliar' : 'falta área', tone: 'warn', small: true}) : {t: T(x.tch.value) + (x.tch.partial ? ' parcial' : x.tch.confirmed ? '' : ' prov.'), tone: x.tch.confirmed && !x.tch.partial ? '' : 'warn'};
+/** Lo que el total no puede decir en una fila: caña sin estimación y lotes sin área. */
+const caveat = x => { const l = [x.extra ? `Real incluye ${T(x.extra.tons)} t de ${plural(x.extra.lots, 'lote')} sin estimación ${NAME.low}: no entran en el cumplimiento ni en las variaciones` : '', x.noArea ? `${plural(x.noArea, 'lote')} sin área cosechada: su TCH no entra en el total` : ''].filter(Boolean); return l.length ? {text: l.join('. ') + '.'} : null; };
 
 /* ---------- Imagen satelital: los mismos mosaicos del mapa de la app. Si no hay conexión, el mapa sale sin fondo y lo dice. ---------- */
 const TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -57,7 +59,8 @@ export async function pagesOf(m, blocks) {
   };
   const room = h => { if (y + h > bottom) start(false); };
   const draw = {
-    note(b) { box(P, y, IW, 40, '#FBF1DC', 8); text(b.note, P + 14, y + 27, 18, '#7A4E06', 600, 'left', IW - 28); y += 54; },
+    note(b) { g.font = '600 18px Inter, sans-serif'; const lines = ['']; for (const part of String(b.note).split(' · ')) { const cur = lines.at(-1), t = cur ? cur + ' · ' + part : part; if (cur && g.measureText(t).width > IW - 28) lines.push(part); else lines[lines.length - 1] = t; }   // la nota entera, en las líneas que haga falta
+      const h = 14 + 26 * lines.length; box(P, y, IW, h, '#FBF1DC', 8); lines.forEach((s, i) => text(s, P + 14, y + 27 + 26 * i, 18, '#7A4E06', 600, 'left', IW - 28)); y += h + 14; },
     heading(b) { room(44 + ROW * 3); text(b.heading, P, y + 22, 23, C.petrol, 700); if (b.side) text(b.side, W - P, y + 22, 17, C.faint, 400, 'right'); y += 38; },
     text(b) { room(30); text(b.text, P, y + 16, 17, C.faint, 400, 'left', IW); y += 30; },
     kpis(b) { const n = b.kpis.length, cw = (IW - (n - 1) * 12) / n, h = b.small ? 78 : 104; room(h + 14);
@@ -101,7 +104,7 @@ const farmRows = (kind, group, line, by = byFarm) => { const farms = by(group.un
 /** 1 · Estatus ejecutivo: resumen, productores en cosecha y productores con cosechas finalizadas. */
 export function statusReport(R, m, {withDic = false, zones = null} = {}) {
   const by = zones ? u => byZone(u, zones) : byFarm, who = zones ? 'Zona' : 'Productor', all = zones ? byZone(R.units, zones) : [];
-  return pagesOf({...m, kicker: 'Estatus de cosecha'}, [...general(R),
+  return pagesOf({...m, kicker: 'Estatus de cosecha'}, [...general(R), caveat({extra: R.plan.extra, noArea: R.active.noArea}),
   R.active.count ? {heading: zones ? 'En cosecha, por zona' : 'Productores en cosecha', side: `${plural(R.active.lots, 'lote')} · cumplimiento a la fecha`} : null, R.active.count ? {table: {cols: COLS.cosecha(who), ...farmRows('cosecha', R.active, cosecha, by)}} : null,
   R.final.count ? {heading: zones ? 'Cosechas finalizadas, por zona' : 'Productores con cosechas finalizadas', side: `${plural(R.final.lots, 'lote')} · contra su propia estimación`} : null, R.final.count ? {table: {cols: COLS.final(who), ...farmRows('final', R.final, final, by)}} : null,
   all.length > 1 ? {heading: 'Plan completo, por zona'} : null, all.length > 1 ? {table: {cols: [L_('Zona', 2.6), R_('Lotes', .8), R_('Área prog.', 1.1), R_(`${NAME.plan} t`, 1.3), R_('Real t', 1.3), R_('Cumpl.'), R_('Por cosechar t', 1.4)], rows: all.map(z => [z.name, num(z.lots, 0), T(z.official?.area), T(z.official?.tons), {t: T(z.tons), bold: true}, z.official?.share === null || !z.official ? '—' : pct(z.official.share), T(z.pending)]), foot: ['Total', num(R.plan.lots, 0), T(R.plan.official?.area), T(R.plan.official?.tons), T(R.plan.tons), R.plan.official?.share === null || !R.plan.official ? '—' : pct(R.plan.official.share), T(R.plan.pending)]}} : null,
@@ -112,7 +115,7 @@ export function finalReport(R, m, {order = 'tons', withDic = false} = {}) {
   const x = R.final, key = u => order === 'tch' ? u.official?.tchChange ?? Infinity : u.official?.surplus ?? Infinity, farms = byFarm(x.units).sort((a, b) => key(a) - key(b)), lots = x.units.slice().sort((a, b) => key(a) - key(b));
   return pagesOf({...m, kicker: 'Cosechas finalizadas'}, !x.count ? [{text: 'Todavía no hay cosechas finalizadas.'}] : [...outcome(x), {small: true, kpis: [kpi('Superaron su estimación', num(x.over, 0), x.over === 1 ? 'lote' : 'lotes', {tone: 'up'}), kpi('No la alcanzaron', num(x.under, 0), x.under === 1 ? 'lote' : 'lotes', {tone: 'down'}), kpi('Productores', num(farms.length, 0))]},
     {heading: 'Por productor', side: order === 'tch' ? 'De menor a mayor variación de TCH' : 'De mayor déficit a mayor excedente'}, {table: {cols: COLS.final('Productor'), rows: farms.map(f => final(f.name, f)), foot: final('Total', x)}},
-    {heading: 'Por lote'}, {table: {cols: COLS.final('Productor y lote', 4.6).filter((_, i) => i !== 1), rows: lots.map(u => final(`${u.producer} · ${u.name}`, u).filter((_, i) => i !== 1))}}, x.noArea ? {text: `${plural(x.noArea, 'lote')} sin área cosechada registrada: su TCH no entra en el total.`} : null,
+    caveat({extra: x.extra}), {heading: 'Por lote'}, {table: {cols: COLS.final('Productor y lote', 4.6).filter((_, i) => i !== 1), rows: lots.map(u => final(`${u.producer} · ${u.name}`, u).filter((_, i) => i !== 1))}}, x.noArea ? {text: `${plural(x.noArea, 'lote')} sin área cosechada registrada: su TCH no entra en el total.`} : null,
     ...(withDic && x.dic ? [{heading: `Contra el ${DIC.plan}`, side: DIC.tag}, {small: true, kpis: [kpi(`${DIC.short} de los finalizados`, T(x.dic.tons), 't'), kpi('Real', T(x.tons), 't'), kpi('Variación', D(x.dic.surplus), 't', {tone: tone(x.dic.surplus)}), kpi('Variación', PC(x.dic.change), '', {tone: tone(x.dic.change)})]}] : [])]);
 }
 const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente'}, ORDER = {final: 0, cosecha: 1, pendiente: 2};
@@ -124,7 +127,7 @@ export function farmReport(R, m, {which = 'todos', withDic = false} = {}) {
   const rows = farms.flatMap(f => [...(farms.length > 1 ? [{section: f.name, side: `${plural(f.lots, 'lote')} · ${T(f.tons)} t`}] : []), ...f.units.slice().sort((a, b) => ORDER[a.state] - ORDER[b.state]).map(u => line(u.name, u, STATE[u.state] + (u.suggested ? ' · cierre sugerido' : '')))]);
   return pagesOf({...m, kicker: 'Resultado por productor'}, !units.length ? [{text: 'No hay lotes para mostrar con esa selección.'}] : [...(done ? outcome(all) : [{kpis: [kpi(NAME.plan, T(o?.tons), 't'), kpi('Real', T(all.tons ?? 0), 't', {accent: '#1B6F8A'}), kpi('Cumplimiento', o?.share === null || !o ? '—' : pct(o.share)), kpi('Por cosechar', T(all.pending), 't')]},
     {small: true, kpis: [kpi('Área programada', T(o?.area), 'ha'), kpi('Área cosechada', T(all.harvested), 'ha'), kpi('TCH oficial', T(o?.tch)), kpi('TCH real', all.tch ? T(all.tch.value) + (all.tch.confirmed ? '' : ' prov.') : '—'), kpi('Lotes', num(all.lots, 0))]}]),
-    {heading: 'Detalle por lote', side: which === 'final' ? 'Solo finalizados' : which === 'cosecha' ? 'Solo en cosecha' : ''}, {table: {cols, rows, foot: line('Total', all, '')}}, withDic ? {text: `${DIC.plan}: ${DIC.tag.toLowerCase()}.`} : null]);
+    caveat(all), {heading: 'Detalle por lote', side: which === 'final' ? 'Solo finalizados' : which === 'cosecha' ? 'Solo en cosecha' : ''}, {table: {cols, rows, foot: line('Total', all, '')}}, withDic ? {text: `${DIC.plan}: ${DIC.tag.toLowerCase()}.`} : null]);
 }
 /** 4 · Resultado de un lote (o de un grupo que no se puede separar), en una sola página y con su mapa. */
 export function lotReport(u, m, {shapes = [], withDic = false} = {}) {

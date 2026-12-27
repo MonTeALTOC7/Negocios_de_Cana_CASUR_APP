@@ -11,7 +11,7 @@ import {planDateOf} from '../../../core/harvest/maestro-source.js';
 import * as PR from './program-report.js';
 import {preview} from './preview.js';
 import {$, $$, ICON, toast, busy, save, setTheme, sheet} from './ui.js';
-import {date, civil} from '../../../core/harvest/format.js';
+import {date, civil, num} from '../../../core/harvest/format.js';
 import {weekName, scopeOf, reference} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
 import {onlyDecember, NAME, DIC} from './compare.js';
@@ -98,12 +98,14 @@ function subject(ctx, withDic = false) {
   const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, f = S.filters, general = kind === 'ambito' && ['casur', 'propia'].includes(V.scope()), one = kind === 'lote' ? c.rows.get(id) : null, b = kind === 'bloque' ? V.blockRows(id) : null, all = ids => ids.map(i => c.rows.get(i)).filter(Boolean);
   // Un lote cuya caña no se puede separar se informa como en la pantalla: con su bloque o con el lote del que se dividió.
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, linked = one && !mixed && !joint ? [one, ...one.united.map(i => c.rows.get(i)).filter(Boolean)] : null;
-  const rows = mixed ? all(mixed.lots) : joint ? all([one.id, one.joint.with]) : linked ? linked : b ? b.rows : kind === 'seleccion' ? all([...S.selected]) : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active), names = [...new Set(rows.map(r => plainName(r.lot)))].join(', ');
+  const rows = [...(mixed ? all(mixed.lots) : joint ? all([one.id, one.joint.with]) : linked ? linked : b ? b.rows : kind === 'seleccion' ? all([...S.selected]) : kind === 'filtro' ? V.filtered() : V.scopeRows().filter(V.active))], names = [...new Set(rows.map(r => plainName(r.lot)))].join(', ');
   // En un reporte solo oficial no se nombra un lote que existe nada más en el reestimado: su renglón del plan es el del lote del que salió.
+  // El lote que una división de diciembre separó va con el suyo aunque el filtro no lo traiga: sin él, el resultado quedaría «por conciliar».
+  if (!one) { const ids = new Set(rows.map(r => r.id)); rows.push(...[...new Set(rows.flatMap(r => r.united || []))].filter(i => !ids.has(i)).map(i => c.rows.get(i)).filter(r => r && onlyDecember(r))); }
   const hide = withDic ? null : onlyDecember, named = hide && rows.some(r => !hide(r)) ? rows.filter(r => !hide(r)) : rows, tag = named.map(r => plainLot(r.lot)).sort();
   const title = mixed ? `Bloque ${mixed.name}` : one ? `${names} · ${tag.length > 1 ? 'Lotes' : 'Lote'} ${tag.join(' y ')}` : b ? b.saved?.name || `${names} · Lotes ${tag.join(', ')}` : kind === 'seleccion' ? (names.length < 40 ? names : 'Selección de lotes') : V.scopeTitle();
-  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), inside = ranged ? rows.flatMap(r => V.inRange(r, f)) : null, picked = kind === 'filtro' ? V.filterText(withDic) : '', chosen = (kind === 'filtro' && V.filterCount() > 0) || kind === 'seleccion', loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : [], out = loose.reduce((n, q) => n + q.tons, 0);
-  const note = [mixed ? `Cargas mezcladas: lotes ${tag.join(', ')}` : joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : chosen ? `Selección de ${named.length} ${named.length === 1 ? 'lote' : 'lotes'}${picked ? ': ' + picked : ''} · resultado acumulado de la zafra` : '', ranged ? `Real en esas fechas: ${inside.reduce((n, q) => n + q.tons, 0).toFixed(2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${out.toFixed(2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · ');
+  const ranged = kind === 'filtro' && !!(f.desde || f.hasta), inside = ranged ? rows.flatMap(r => V.inRange(r, f)) : null, picked = kind === 'filtro' ? V.filterText(withDic) : '', chosen = (kind === 'filtro' && (V.filterCount() > 0 || !!String(f.q || '').trim() || !!f.estado || !!f.aviso)) || kind === 'seleccion', loose = general ? [...c.unmatched.values(), ...c.external.values()].flat() : [], out = loose.reduce((n, q) => n + q.tons, 0);
+  const note = [mixed ? `Cargas mezcladas: lotes ${tag.join(', ')}` : joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : chosen ? `Selección de ${named.length} ${named.length === 1 ? 'lote' : 'lotes'}${picked ? ': ' + picked : ''} · resultado acumulado de la zafra` : '', ranged ? `Real en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · ');
   return {ctx, kind, rows, one, title, note, general, ranged, inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, withDic, hasDic: rows.some(r => reference.dic(r.lot) || r.lot.withheld), zafra: S.zafra, cut: c.cut, at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || rows.flatMap(r => r.tickets)};
 }
 /** Oficial sale por defecto; el reestimado de diciembre, solo si se elige acá. */
@@ -117,7 +119,7 @@ const REPORTS = {
 function informe(b) {
   const ctx = b.dataset.ctx, lot = ctx.startsWith('lote:'), kinds = lot ? ['lote'] : ctx === 'ambito' ? ['estatus', 'finalizadas', 'finca'] : ['finca', 'finalizadas'], at = esc(ctx);
   sheet('Reportes', `<nav class="co-reports">${kinds.map(k => `<button type="button" class="co-report" data-act="reporte" data-kind="${k}" data-ctx="${at}">${ICON.pdf}<span><b>${REPORTS[k].name}</b><small>${REPORTS[k].hint} · PDF e imagen</small></span></button>`).join('')}
-  <button type="button" class="co-report" data-act="excel" data-ctx="${at}">${ICON.excel}<span><b>Excel ejecutivo</b><small>Resumen, en cosecha, finalizadas, lotes y báscula</small></span></button>${lot ? '' : `<button type="button" class="co-report" data-act="programacion" data-ctx="${ctx === 'ambito' ? 'programa' : ctx === 'seleccion' ? 'seleccion' : 'programa'}">${ICON.compartir}<span><b>Programación</b><small>Fechas previstas para el productor, con mapa por semana</small></span></button>`}</nav>`); return false;
+  <button type="button" class="co-report" data-act="excel" data-ctx="${at}">${ICON.excel}<span><b>Excel ejecutivo</b><small>Resumen, en cosecha, finalizadas, lotes y báscula</small></span></button>${lot ? '' : `<button type="button" class="co-report" data-act="programacion" data-ctx="${ctx === 'ambito' ? 'programa' : at}">${ICON.compartir}<span><b>Programación</b><small>Fechas previstas para el productor, con mapa por semana</small></span></button>`}</nav>`); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 async function reporte(b) {
@@ -127,7 +129,7 @@ async function reporte(b) {
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
 async function programacion(ctx) {
-  const sel = ctx === 'seleccion' || (ctx === 'mapa' && S.selected.size > 0), rows = ctx === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : ctx === 'mapa' ? M.mapRows() : V.scopeRows();
+  const [kind, id] = ctx.split(/:(.*)/s), rows = kind === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : kind === 'bloque' ? V.blockRows(id).rows : kind === 'filtro' ? V.filtered() : ctx === 'mapa' ? M.mapRows() : V.scopeRows(), sel = kind === 'seleccion' || kind === 'bloque' || (ctx === 'mapa' && S.selected.size > 0) || (kind === 'filtro' && rows.length < V.scopeRows().length);
   const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : V.scopeTitle(), at = new Date().toISOString();
   const probe = PR.programModel(rows, {title, zafra: S.zafra, at}); if (!probe.lots.length) { toast('No hay lotes programados en lo que estás viendo.'); return; }
   const dic = S.calc.program.parts.maestro?.source, dual = rows.some(r => reference.oficial(r.lot)) && rows.some(r => reference.dic(r.lot));
@@ -143,9 +145,10 @@ async function excel(b) {
 }
 const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito', v); };
 const ACTIONS = {
-  async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null; await decide('estado', b.dataset.id, v, v ? {last: r?.lastSeen || null, cut: r?.cut?.date || null} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
+  async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null, keep = v === 'final' && r?.manual?.value === 'final' && r.closedOn ? {date: r.closedOn} : {};   // mantener un cierre conserva su fecha
+    await decide('estado', b.dataset.id, v, v ? {last: r?.lastSeen || null, cut: r?.cut?.date || null, ...keep} : null); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
   /** Abre el cierre: área cosechada, fecha y resultado, para un lote, los elegidos o un bloque. */
-  finalizar(b) { if (S.calc.since) { toast('Para finalizar, mostrá todas las entregas: con el filtro de fechas el resultado no está completo.'); return false; } const x = finalizeSheet(b.dataset.ids === 'seleccion' ? [...S.selected] : b.dataset.ids.split(',')); if (!x) { toast('Elegí al menos un lote.'); return false; } // Un área que se estaba escribiendo en la ficha, sin guardar, pasa al cierre: no se pierde.
+  finalizar(b) { if (S.calc.since) { toast('Para finalizar, mostrá todas las entregas: con el filtro de fechas el resultado no está completo.'); return false; } const ids = b.dataset.ids === 'seleccion' ? [...S.selected] : b.dataset.ids.split(',').filter(Boolean), x = finalizeSheet(ids); if (!x) { toast(ids.some(i => S.calc.rows.get(i)?.manual?.value === 'final') ? 'Esos lotes ya están finalizados. Para cambiar un cierre, abrí el lote y usá «Corregir cierre».' : 'Elegí al menos un lote.'); return false; } // Un área que se estaba escribiendo en la ficha, sin guardar, pasa al cierre: no se pierde.
     const typed = document.querySelector('#view form[data-form=area]'), ha = typed && String(typed.elements.ha.value).trim(); sheet(x.title, x.html);
     for (const f of document.querySelectorAll('dialog.co-sheet [data-fin]')) { if (ha && typed.dataset.id === f.dataset.fin && Math.abs(Number(ha) - Number(f.dataset.plan)) >= 0.005) { f.querySelector('input[value=other]').checked = true; f.querySelector('.co-fin__ha').value = ha; } finalizePreview(f); } return false; },
   async aptitud(b) { await decide('aptitud', b.dataset.id, b.dataset.value || null); toast('Decisión guardada.'); },
@@ -194,11 +197,13 @@ document.addEventListener('submit', async e => {
   busy(true); try {
     if (kind === 'finalizar') {
       const list = [...f.querySelectorAll('[data-fin]')].map(x => { const id = x.dataset.fin, full = v['m|' + id] === 'full'; return {id, ha: full ? Number(x.dataset.plan) : Number(String(v['ha|' + id] || '').replace(',', '.')), r: S.calc.rows.get(id)}; });
-      const first = list.map(x => x.r?.first).filter(Boolean).sort()[0]?.slice(0, 10); if (v.date && first && v.date < first) { toast(`La fecha de finalización no puede ser anterior al primer ingreso (${date(first)}).`); return; }
-      const bad = list.find(x => !(x.ha > 0) && x.r && needsArea(x.r)); if (bad) { toast('Escribí el área cosechada de cada lote con entregas.'); f.querySelector(`[name="ha|${CSS.escape(bad.id)}"]`)?.focus(); return; }
+      const first = list.map(x => x.r?.first).filter(Boolean).sort()[0]?.slice(0, 10); const warn = msg => { const e = f.querySelector('[data-err]'); if (e) e.textContent = msg; toast(msg); };   // el aviso va dentro de la hoja: el de abajo queda tapado por ella
+      if (v.date && first && v.date < first && !list.some(x => x.r?.closedOn === v.date)) { warn(`La fecha de finalización no puede ser anterior al primer ingreso (${date(first)}).`); return; }
+      const bad = list.find(x => !(x.ha > 0) && x.r && needsArea(x.r)); if (bad) { warn('Escribí el área cosechada de cada lote con entregas.'); f.querySelector(`[name="ha|${CSS.escape(bad.id)}"]`)?.focus(); return; }
       // El área queda confirmada con el cierre. Un lote sin entregas se cierra sin área. Nada de esto cambia el plan oficial.
       const out = list.flatMap(x => [...(x.ha > 0 && x.r && needsArea(x.r) && !(x.r.harvested && Math.abs(x.r.harvested - x.ha) < 0.005 && x.r.area?.data?.final) ? [decision('area', x.id, x.ha, {final: true})] : []), decision('estado', x.id, 'final', {last: x.r?.lastSeen || null, cut: x.r?.cut?.date || null, date: v.date || null})]);
-      await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); S.selected.clear(); toast(list.length === 1 ? 'Cosecha finalizada.' : `${list.length} lotes finalizados.`); return void await paint(true);
+      await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); S.selected.clear(); for (const a of document.querySelectorAll('#view form[data-form=area]')) if (list.some(x => x.id === a.dataset.id)) a.reset();   // el área escrita en la ficha ya quedó guardada con el cierre
+       toast(list.length === 1 ? 'Cosecha finalizada.' : `${list.length} lotes finalizados.`); return void await paint(true);
     }
     if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { savedForm = 'area|' + f.dataset.id; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); savedForm = 'area|' + f.dataset.id; toast('Área guardada.'); return void await paint(true); }
     if (kind === 'tramo') { const ha = Number(String(v.ha).replace(',', '.')); if (!(ha > 0)) { toast('Escribí el área del tramo en hectáreas.'); return; } await tramo(f.dataset.id, ha, 'corregida', v.why.trim()); savedForm = 'tramo|' + f.dataset.id; toast('Área del tramo guardada.'); return void await paint(true); }

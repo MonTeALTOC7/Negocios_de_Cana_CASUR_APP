@@ -37,7 +37,8 @@ Todas las cifras salen de `modules/cosecha/js/results.js`. Lo usan el tablero, l
   - Un lote con entregas no se cierra sin área, tampoco el que comparte la caña de su bloque. Uno sin entregas se cierra sin inventarle área.
   - «Cosecha completa» es siempre el área del plan oficial. Un lote sin renglón propio en el plan escribe la suya.
   - En una selección o un bloque, los lotes ya finalizados conservan su cierre y su fecha. La fecha no puede ser anterior al primer ingreso.
-  - Con el filtro de fechas activo no se finaliza: el resultado no está completo.
+  - Con el filtro de entregas activo no se finaliza, y un finalizado no muestra excedente ni déficit: el resultado no está completo.
+  - «Corregir cierre» y «Mantener finalizado» conservan la fecha de finalización guardada.
   - «Corregir cierre» y «Reabrir» conservan el área y dejan cada decisión en el historial.
   - Si entra caña después del cierre, el resultado se actualiza y el lote avisa, con «Mantener finalizado» o «Reabrir».
 - **Ficha del lote y del bloque.** Franja con avance físico, TCH real y su variación; en un finalizado, excedente o déficit; en uno en cosecha,
@@ -71,7 +72,7 @@ Datos sintéticos y servidores locales. Detalle de la batería completa en la PR
 
 | Suite | Resultado |
 |---|---|
-| Unitarias | 604 aprobadas. Nuevas: `tests/cosecha-resultados.test.mjs` (15) |
+| Unitarias | 607 aprobadas. Nuevas: `tests/cosecha-resultados.test.mjs` (18) |
 | `qa-cosecha` | 74 aprobadas. Cinco nuevas (tablero y cierre) y seis reescritas para los reportes nuevos |
 | `qa-cosecha-app` 390 y 1280, `qa-cosecha-generacion` | 20, 20 y 10 aprobadas |
 | `qa-cosecha-maestro` | 24 aprobadas. Incluye el mapa satelital con mosaicos simulados y sin ellos |
@@ -88,7 +89,8 @@ Evidencias en `docs/evidencias-cosecha-2-3/`, con datos de prueba. En el reporte
 - La apertura del Excel en Microsoft Excel. Se leyó con dos lectores: hojas, encabezados inmovilizados, filtros y totales.
 - El menú «Compartir» del teléfono.
 
-Una revisión independiente del código señaló diez defectos en casos borde. Están corregidos, con tres pruebas unitarias y una de navegador nuevas.
+Dos revisiones independientes del código señalaron 33 defectos en casos borde: lotes sin estimación oficial, bloques mezclados, divisiones,
+filtro de entregas, corrección de cierres y notas de los reportes. Están corregidos, con seis pruebas unitarias y una de navegador nuevas.
 Queda uno sin bloqueo automático: en una división que la báscula no distingue, la suma de las dos áreas escritas puede superar el área oficial; el
 avance físico lo muestra por encima de 100 %.
 

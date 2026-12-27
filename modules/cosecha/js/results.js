@@ -7,7 +7,7 @@
    La unidad es el lote, o el grupo de lotes cuya caña no se puede separar (cargas mezcladas, división sin distinguir, un solo renglón del plan).
    Un TCH consolidado es siempre toneladas ÷ hectáreas del mismo conjunto: nunca un promedio de TCH ni de porcentajes. */
 import {reference, scopeOf} from '../../../core/harvest/program.js';
-import {clusters, blockStatus, farmOf} from './metrics.js';
+import {clusters, blockStatus, farmOf, versus} from './metrics.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), ratio = (a, b) => a !== null && b > 0 ? a / b : null, minus = (a, b) => a === null || b === null || a === undefined || b === undefined ? null : a - b;
 /** Lo que una referencia esperaba del conjunto: área, toneladas y su TCH (toneladas ÷ área). */
@@ -19,18 +19,21 @@ const lotOf = r => r.lot.lot || r.lot.code || '', natural = (a, b) => String(a).
 /** Resultado de una unidad: un lote o un grupo inseparable. `missing`: al grupo le falta algún lote en lo que se está viendo. */
 export function unitResult(every, missing = false, hide = null) {
   const shown = hide ? every.filter(r => !hide(r)) : every, rows = every, named = shown.length ? shown : every;
-  const b = blockStatus(rows), work = rows.filter(r => r.lot.plan || r.tons !== null), tons = b.tons, official = expected(rows, 'oficial'), dic = expected(rows, 'ajuste');
-  const final = work.length > 0 && work.every(r => r.manual?.value === 'final'), state = final ? 'final' : tons !== null || rows.some(r => r.omitted) ? 'cosecha' : 'pendiente';   // el filtro de entregas no cambia el estado
+  const b = blockStatus(rows), work = rows.filter(r => r.lot.plan || r.tons !== null || r.omitted), tons = b.tons, cutOff = rows.some(r => r.omitted), official = expected(rows, 'oficial'), dic = expected(rows, 'ajuste');
+  const final = work.length > 0 && work.every(r => r.manual?.value === 'final'), state = final ? 'final' : tons !== null || rows.some(r => r.omitted || r.manual?.value === 'cosecha') ? 'cosecha' : 'pendiente';   // el filtro de entregas no cambia el estado
   const pendingJoin = missing || rows.some(r => r.mixed && !r.mixed.lots.every(id => rows.some(x => x.id === id))) || rows.some(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with));
   // TCH real solo con área cosechada registrada en todos los lotes que trajeron la caña. Es definitivo con el lote finalizado y el área confirmada.
-  const tch = pendingJoin ? null : b.tch, harvested = b.noArea || !b.harvested ? null : b.harvested, made = final ? tons ?? 0 : tons, o = against(official, made, tch), d = against(dic, made, tch);   // un lote cerrado sin entregas produjo cero: toda su estimación es déficit
+  const tch = pendingJoin ? null : b.tch, harvested = b.noArea || !b.harvested ? null : b.harvested, made = final && !cutOff ? tons ?? 0 : tons;
+  const whole = k => rows.every(r => reference[k](r.lot) || ((k === 'oficial' || r.kept) && r.united.some(id => rows.some(x => x.id === id && reference[k](x.lot)))));
+  const side = (ref, k) => { const a = against(ref, made, tch); return !a ? a : !whole(k) ? {...a, share: null, surplus: null, change: null, tchChange: null, apart: true} : final && cutOff ? {...a, surplus: null, change: null} : a; };
+  const o = side(official, 'oficial'), d = side(dic, 'ajuste'), left = k => missing ? 0 : versus(rows, k).pending ?? 0;   // un lote cerrado sin entregas produjo cero: toda su estimación es déficit
   const closed = final ? rows.map(r => r.manual?.data?.date || r.closedOn).filter(Boolean).sort().at(-1) || null : null, first = rows.map(r => r.first).filter(Boolean).sort()[0] || null, last = rows.map(r => r.last).filter(Boolean).sort().at(-1) || null;
   return {id: named[0].id, rows, hidden: !shown.length, lots: named.length, name: (named[0].mixed && pendingJoin ? `Parte de ${named[0].mixed.name}` : named.length > 1 ? (named[0].mixed ? `Bloque ${named[0].mixed.name}` : 'Lotes ' + named.map(lotOf).sort(natural).join(' y ')) : 'Lote ' + lotOf(named[0])), farm: farmOf(named[0].lot), zone: scopeOf(named[0].lot), producer: named[0].lot.name || '—',
     state, suggested: !final && rows.some(r => r.state === 'probable'), late: rows.some(r => r.late?.length), tons, harvested, tch, official: o, dic: d,
     // Avance físico: superficie cosechada sobre la del plan. Un lote finalizado con menos área deja superficie sin cosechar; no cambia el plan.
-    physical: harvested !== null && official?.area > 0 ? harvested / official.area : null, uncut: final && harvested !== null && official ? Math.max(0, official.area - harvested) : null,
+    filtered: cutOff, physical: harvested !== null && official?.area > 0 && !o.apart ? harvested / official.area : null, uncut: final && harvested !== null && official ? Math.max(0, official.area - harvested) : null,
     // Lo que falta por cosechar es una estimación y solo existe mientras el lote no está finalizado. En uno finalizado la diferencia es excedente o déficit.
-    pending: final ? 0 : official ? Math.max(0, official.tons - (tons || 0)) : 0, pendingDic: final ? 0 : dic ? Math.max(0, dic.tons - (tons || 0)) : 0,
+    pending: left('oficial'), pendingDic: left('ajuste'),
     provisional: !!tch && !tch.confirmed, unsettled: pendingJoin, why: pendingJoin ? 'Pendiente de conciliación' : tons === null ? '' : !harvested ? 'Falta el área cosechada' : tch && !tch.confirmed ? 'Provisional' : '', closed, first, last,
     front: rows.map(r => r.lot.front).find(Boolean) || '', cut: rows.map(r => r.lot.cutType).find(Boolean) || '', week: rows.map(r => r.lot.week).find(w => w?.week) || null};
 }
@@ -38,14 +41,14 @@ export function unitResult(every, missing = false, hide = null) {
 export function total(units) {
   const withRef = k => units.filter(u => u[k]), ref = k => { const l = withRef(k); return l.length ? {area: sum(l, u => u[k].area), tons: sum(l, u => u[k].tons), tch: ratio(sum(l, u => u[k].tons), sum(l, u => u[k].area))} : null; };
   const got = units.filter(u => u.tons !== null), tons = got.length ? sum(got, u => u.tons) : null, measured = got.filter(u => u.tch), area = sum(measured, u => u.harvested), cane = sum(measured, u => u.tons);
-  const tch = measured.length && area > 0 ? {value: cane / area, confirmed: measured.length === got.length && measured.every(u => u.tch.confirmed), partial: measured.length < got.length} : null;
+  const tch = measured.length && area > 0 ? {value: cane / area, confirmed: units.every(u => u.state === 'final') && measured.length === got.length && measured.every(u => u.tch.confirmed), partial: measured.length < got.length} : null;
   const official = ref('official'), dic = ref('dic'), planned = official?.area || 0, harvested = units.some(u => u.harvested !== null) ? sum(units, u => u.harvested) : null;
   // La variación de TCH compara la misma tierra: el TCH del plan de las unidades medidas, no el de todo el conjunto.
-  const tchRef = k => { const l = measured.filter(u => u[k]); return l.length ? ratio(sum(l, u => u[k].tons), sum(l, u => u[k].area)) : null; };
+  const tchRef = k => { const l = measured.filter(u => u[k] && !u[k].apart); return l.length ? ratio(sum(l, u => u[k].tons), sum(l, u => u[k].area)) : null; };
   // Contra una referencia se compara solo la caña y la tierra de las unidades que la tienen: un lote fuera del plan no mejora el resultado de los demás.
-  const side = (r, k) => { if (!r) return null; const l = withRef(k), had = l.filter(u => u.tons !== null), cane = had.length ? sum(had, u => u.tons) : null, made = l.every(u => u.state === 'final') ? cane ?? 0 : cane;   // todo finalizado y sin entregas: produjo cero
-    const m = measured.filter(u => u[k]), own = m.length ? ratio(sum(m, u => u.tons), sum(m, u => u.harvested)) : null; return {...against(r, made, null), tchChange: own === null ? null : minus(own, tchRef(k)), tchSame: tchRef(k)}; };
-  const loose = units.filter(u => !u.official && u.tons !== null), cut = units.filter(u => u.official && u.harvested !== null);
+  const side = (r, k) => { if (!r) return null; const l = withRef(k).filter(u => !u[k].apart), had = l.filter(u => u.tons !== null), cane = had.length ? sum(had, u => u.tons) : null, cutOff = l.some(u => u.filtered && u.state === 'final'), made = l.length && l.every(u => u.state === 'final') && !cutOff ? cane ?? 0 : cane, own = {...r, tons: sum(l, u => u[k].tons)};   // todo finalizado y sin entregas: produjo cero
+    const m = measured.filter(u => u[k] && !u[k].apart), mine = m.length ? ratio(sum(m, u => u.tons), sum(m, u => u.harvested)) : null, a = against(own, made, null); return {...a, ...r, ...(cutOff ? {surplus: null, change: null} : {}), tchChange: mine === null ? null : minus(mine, tchRef(k)), tchSame: tchRef(k)}; };
+  const loose = units.filter(u => (!u.official || u.official.apart) && u.tons !== null), cut = units.filter(u => u.official && !u.official.apart && u.harvested !== null);
   return {count: units.length, lots: sum(units, u => u.lots), tons, harvested, tch, noArea: got.length - measured.length, unsettled: units.filter(u => u.unsettled).length, official: side(official, 'official'), dic: side(dic, 'dic'),
     physical: cut.length && planned > 0 ? sum(cut, u => u.harvested) / planned : null, extra: loose.length ? {lots: sum(loose, u => u.lots), tons: sum(loose, u => u.tons)} : null, pending: sum(units, u => u.pending), pendingDic: sum(units, u => u.pendingDic), over: units.filter(u => u.official?.surplus > 0.005).length, under: units.filter(u => u.official?.surplus < -0.005).length,
     last: units.map(u => u.last).filter(Boolean).sort().at(-1) || null, closed: units.map(u => u.closed).filter(Boolean).sort().at(-1) || null};

@@ -76,6 +76,19 @@ test('con el filtro de entregas un lote en cosecha no pasa a pendiente', () => {
 test('«por cosechar» es el mismo en la pantalla y en los reportes, también con un lote cerrado sin entregas', () => {
   for (const d of [[], [dec('estado', '802|01', 'final', {last: null, cut: '2026-12-24', date: '2026-12-24'})], close('801|01', 10)]) { const rows = growers(state(d)); near(compare(rows).plan.pending, results(rows).plan.pending, `con ${d.length} decisiones`); }
 });
+test('un bloque mezclado con un lote fuera del plan no se mide contra la estimación del otro', () => {
+  const mix = dec('bloque', 'b9', {name: 'Mz', lots: ['801|01', '802|04'], mixed: true}), rows = growers(state([mix], [...F.TICKETS, [6003, '2026-12-23', '09:00', '802', '04', 'JCPRU05', 200]])), R = results(rows), u = unit(R, '801|01');
+  assert.equal(u.official.apart, true); assert.deepEqual([u.official.share, u.official.surplus, u.physical], [null, null, null]); near(R.plan.extra.tons, 263.5); near(R.plan.pending, compare(rows).plan.pending);
+});
+test('con el filtro de entregas un finalizado no muestra un déficit que no es suyo, y una unidad no cambia de estado', () => {
+  for (const since of ['2026-12-21', '2026-12-23']) { const R = results(growers(state(close('801|01', 10), F.TICKETS, since))), u = unit(R, '801|01'); assert.equal(u.state, 'final'); assert.deepEqual([u.official.surplus, u.official.change, R.final.official.surplus, R.final.under], [null, null, null, 0], since); }
+  const tk = [...F.TICKETS, [6005, '2026-12-20', '10:00', '801', '09A', 'JCPRU06', 100]], d = [dec('division', '801|09', 'separados'), ...close('801|09', 6)], a = results(growers(state(d, tk))), b = results(growers(state(d, tk, '2026-12-22')));
+  assert.equal(unit(b, '801|09').state, unit(a, '801|09').state); assert.equal(b.final.lots, a.final.lots);
+});
+test('«En cosecha» decidido por una persona cuenta aunque no haya entregas; el TCH de un conjunto con lotes abiertos no es definitivo', () => {
+  const R = results(growers(state([dec('estado', '802|01', 'cosecha', {last: null, cut: '2026-12-24'})]))); assert.equal(unit(R, '802|01').state, 'cosecha');
+  const P = results(growers(state(close('801|01', 10)))); assert.equal(P.final.tch.confirmed, true); assert.equal(P.plan.tch.confirmed, false);
+});
 test('reporte oficial: el lote que existe solo en el reestimado no se nombra ni se cuenta, y su caña sigue en el renglón del plan', () => {
   const s = state([], [...F.TICKETS, [6005, '2026-12-23', '09:00', '801', '09', 'JCPRU05', 300]]), rows = growers(s), off = results(rows, {hide: onlyDecember}), all = results(rows), u = unit(off, '801|09');
   assert.equal(u.name, 'Lote 09'); assert.equal(u.lots, 1); near(u.official.share, 300 / 558); assert.equal(unit(all, '801|09').name, 'Lotes 09 y 09A'); assert.equal(off.plan.lots + 1, all.plan.lots); near(off.plan.tons, all.plan.tons);

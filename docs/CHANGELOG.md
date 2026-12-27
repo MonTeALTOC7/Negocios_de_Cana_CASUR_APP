@@ -2,6 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.20.0 · Cosecha 2.3.0 (en revisión, sin publicar)
+
+- **Cosecha 2.3.0 (MINOR):** seguimiento operativo, resultado productivo y reportes ejecutivos. Ver `docs/COSECHA_2_3.md`.
+  - Tablero por productor: en cosecha y cosechas finalizadas, con sus lotes y totales. Sin anillos de avance.
+  - Avance físico, cumplimiento y resultado productivo por separado. En un lote finalizado la diferencia es excedente o déficit.
+  - «Finalizar cosecha» confirma área y fecha, muestra el resultado antes de guardar y admite varios lotes, corrección y reapertura.
+  - Reportes nuevos en PDF, imagen y Excel: estatus ejecutivo, cosechas finalizadas, por productor o finca, y lote con mapa.
+- Maestro V1.12.0, Visitas 1.22.1 y los datos no cambian. Supabase, Worker, R2 y bases locales sin cambios.
+
 ## App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · datos 2026.12.26-aforo.1103 (publicada: PR #107, `main` `a528f58`)
 
 - **Datos:** el Maestro incorpora el plan oficial de cosecha del 25-Dic-2026 y el reestimado de diciembre de productores, que no es oficial. Lo que ya

@@ -4,7 +4,7 @@ import {reference} from '../../../core/harvest/program.js';
 import {num, date} from '../../../core/harvest/format.js';
 import {versus, clusters} from './metrics.js';
 import {lotChange} from './compare.js';
-export const LAYERS = [['avance', 'Avance'], ['semana', 'Semana'], ['estado', 'Estado'], ['tch', 'TCH'], ['variacion', 'Variación'], ['frente', 'Frente'], ['corte', 'Corte']];
+export const LAYERS = [['avance', 'Cumplimiento'], ['semana', 'Semana'], ['estado', 'Estado'], ['tch', 'TCH'], ['variacion', 'Variación'], ['frente', 'Frente'], ['corte', 'Corte']];
 /** Capas que se leen contra una referencia elegida: plan oficial o diciembre. */
 export const BY_REF = new Set(['avance', 'tch']);
 export const NONE = '#B9C7CF';

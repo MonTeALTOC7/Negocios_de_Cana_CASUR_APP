@@ -10,17 +10,18 @@ Actualizado: 27-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.20.0 · Maestro V1.12.0 · Cosecha 2.3.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #109, `main` `e66a903`,
-27-Dic-2026): `docs/COSECHA_2_3.md`. Cosecha separa estado, avance físico, cumplimiento y resultado productivo; trae el tablero por productor, el cierre
-de lotes con área y fecha y los reportes ejecutivos. Solo cambió Cosecha. La sincronización sigue **sin activar**. Visitas no cambió.
+**Publicado: App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #111, `main` `48b34bd`,
+27-Dic-2026): `docs/COSECHA_2_4.md`. Cosecha pasa a un solo informe comparativo (área, TCH y toneladas, estimado contra real) en pantalla, PDF,
+imagen y Excel; el período de recepción sale de la báscula y Finalizar ya no pide fecha. El Maestro se llama Maestro de Lotes y presenta el plan
+oficial por defecto. La sincronización sigue **sin activar**. Visitas, datos, Supabase, Worker y R2 no cambiaron.
 
-**En revisión, sin publicar: App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0** (`docs/COSECHA_2_4.md`). Cosecha pasa a un solo informe
-comparativo (área, TCH y toneladas, estimado contra real) en pantalla, PDF, imagen y Excel; el período de recepción sale de la báscula y Finalizar ya
-no pide fecha. El Maestro se llama Maestro de Lotes y presenta el plan oficial por defecto. Visitas, datos, Supabase, Worker y R2 no cambian.
+Publicación verificada: 419 archivos idénticos a `main`. En el sitio real la actualización desde 1.20.0 se aceptó, los módulos abren con y sin
+conexión y se conservaron los datos del equipo de prueba (6 bases, 1060 registros, 7 claves): 35 de 35 comprobaciones. La batería completa se aprobó
+sobre el commit autorizado `8dd6ddd9` (63 grupos, 1962 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
-Publicación verificada: 419 archivos idénticos a `main`. En el sitio real la actualización se aceptó y se conservaron los datos del equipo (7 bases,
-1061 registros); 34 de 35 comprobaciones. La que falló, «después · produccion abre igual», está en § 6. La huella del servidor no se comparó: no se
-pidió la lectura.
+Anterior: App Maestra 1.20.0 · Cosecha 2.3.0 (PR #109, `e66a903`, 27-Dic-2026): `docs/COSECHA_2_3.md`. Tablero por productor, cierre de lotes con
+área y reportes ejecutivos. En su publicación, 34 de 35 comprobaciones en el sitio real; la que falló, «después · produccion abre igual», está en
+§ 6 y no se repitió en la 1.21.0.
 
 Anterior: App Maestra 1.19.0 · Cosecha 2.2.0 (PR #107, `a528f58`, 26-Dic-2026): `docs/COSECHA_2_2.md`. El Maestro trae el plan oficial de cosecha
 26/27 y el reestimado de diciembre, que no es oficial. Todo reporte sale con el oficial.
@@ -49,7 +50,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `a528f58`: App Maestra 1.19.0 · Maestro V1.12.0 · Cosecha 2.2.0 · Visitas 1.22.1, publicada el 26-Dic-2026 |
+| Producción (PWA) | `main` `48b34bd`: App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -229,7 +230,7 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**De la 1.21.0 (Cosecha 2.4.0 · Maestro V1.13.0), para después de publicarla:**
+**De la 1.21.0 (Cosecha 2.4.0 · Maestro V1.13.0), publicada:**
 
 - Los informes se diseñaron sin los Excel de referencia del propietario, que no llegaron a la sesión. Falta su comparación contra esos ejemplos.
 - En un lote con área cosechada distinta de la del plan, el renglón muestra el área cosechada junto a las toneladas estimadas del plan completo.
@@ -237,6 +238,8 @@ bash tools/release-gate-local.sh origin/main
   convertidor. Riego, TCH, Insumos, Labores y Visitas no se tocaron.
 - En Zonas, los recuadros de indicadores del motor original y el resumen productivo de la ficha de finca siguen con el aforo de octubre.
 - 62 lotes de molienda sin plan oficial y 52 lotes del plan fuera del catálogo activo: posible desajuste de códigos, sin investigar.
+- `qa-cosecha-maestro` falló dos veces de forma intermitente en «la computadora inicia sesión y carga el plan…», una de ellas sin los cambios de
+  esta versión. Sin causa identificada. Si aparece, guardar el registro antes de repetir.
 - La imagen satelital de la ficha de lote sigue sin verificarse contra el servicio real: el contenedor de pruebas no llega a ese servidor.
 
 | Pendiente | Qué falta | Autorización |

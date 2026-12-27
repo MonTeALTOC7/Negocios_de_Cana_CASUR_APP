@@ -7,8 +7,8 @@ import {S, seasons, sharing} from './state.js';
 import {facts, grid, strip, seg, columns, info, ICON} from './ui.js';
 import {compare, compareBy, compareUnits, curve, conciliation, against, NAME, DIC, KINDS} from './compare.js';
 import {weekBars, curveChart, twin} from './charts.js';
-import {results as summarize} from './results.js';
-import {board, tchCell} from './views-board.js';
+import {results as summarize, comparative, delivered} from './results.js';
+import {board, COMPARE} from './views-board.js';
 
 const t = v => num(v), B = v => num(v, Math.abs(v) >= 1e4 ? 0 : 2), W = v => v === null || v === undefined ? '—' : num(v, Math.abs(v) >= 1e3 ? 0 : 2), T = v => num(v, Math.abs(v) >= 1e5 ? 0 : 2), sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), enc = encodeURIComponent;
 export const code = l => l.code || `${l.farm || ''}${l.lot || ''}`;
@@ -67,11 +67,10 @@ function hero(rows, {tons = null, title = 'Real', side = '', key = ''} = {}) {
   return `<section class="co-hero" aria-label="Resultado"><div class="co-hero__top"><div><span>${title}</span><strong>${got === null ? '0.00' : t(got)} <small>t</small></strong>${side}</div>${c.plan.tons === null ? '' : `<div class="co-hero__pct"><span>Cumplimiento</span><b>${pct((R.plan.extra ? R.plan.official?.share : c.plan.share) ?? 0)}</b><small>${NAME.official ? 'del oficial' : 'de ' + NAME.low}</small></div>`}</div>
   <div class="co-hero__refs">${tile('plan', NAME.plan, c.plan, (res('official') || `<span>Por cosechar <b>${unitT(c.plan.pending)}</b></span>`) + (R.plan.extra ? `<span>Sin estimación ${NAME.low} <b>${t(R.plan.extra.tons)} t</b></span>` : ''))}${tile('dic', DIC.plan, c.dic, `<span>Cumplimiento <b>${pct(c.dic.share ?? 0)}</b></span>${c.change?.share ? `<span>${signed(c.change.share * 100, 1)} % vs ${NAME.low}</span>` : ''}`, DIC.tag)}</div>${info(key || (rows.length === 1 ? rows[0].id : 'ambito'))}</section>`;
 }
-/** Resultado de un lote o de un grupo: estado, avance físico y lo que rindió contra el oficial. */
+/** Resultado de un lote o de un grupo: las mismas cifras del informe comparativo. */
 function outcome(rows) {
-  const R = summarize(rows), u = R.plan, o = u.official, done = R.final.count > 0 && !R.active.count && !R.pending.count; if (u.tons === null && !done || !o) return '';
-  const tone = v => v === null || v === undefined || Math.abs(v) < 0.005 ? 'same' : v > 0 ? 'up' : 'down', V = (v, x) => `<i class="co-v" data-v="${tone(v)}">${x}</i>`;
-  return strip([['Avance físico', u.physical === null ? '—' : pct(u.physical)], ['TCH real', tchCell(u)], ['Var. TCH', V(o.tchChange, o.tchChange === null ? '—' : signed(o.tchChange))], ...(done ? [[o.surplus < 0 ? 'Déficit t' : 'Excedente t', V(o.surplus, delta(o.surplus))], ['Var. %', V(o.change, o.change === null ? '—' : signed(o.change * 100, 1) + ' %')]] : [['Cumplimiento', o.share === null ? '—' : pct(o.share)], ['Por cosechar t', t(u.pending)]])]);
+  const R = summarize(rows), units = delivered(R); if (!units.length) return ''; const c = units.length === 1 ? comparative(units[0]) : comparative({units}), live = !c.final;
+  return `<dl class="co-strip co-strip--cmp">${COMPARE(live).filter((_, i) => i !== 4 && i !== 5).map(([l, , f]) => `<div><dt>${l}</dt><dd>${f(c)}</dd></div>`).join('')}</dl>`;
 }
 const tripStrip = (x, extra = []) => strip([['Boletos', num(x.tickets, 0)], ['t/boleto', x.perTicket === null ? '—' : t(x.perTicket)], ['Jaulas', num(x.cages, 0)], ['Cargas est.', x.loads === null ? '—' : num(x.loads, 0)], ...extra]);
 /** Cómo lo dejó diciembre: evaluado y sin producción. */
@@ -83,7 +82,7 @@ function comparison(rows, real) {
   const row = (label, a, b, r = '') => `<tr><th scope="row">${label}</th><td>${a}</td>${has ? `<td>${b}</td>` : ''}<td>${r}</td></tr>`, v = change ? two(delta(change.tons), change.share === null ? '' : signed(change.share * 100, 1) + ' %') : '—';
   return `<div class="co-cmp" role="region" aria-label="Consolidado"><table><thead><tr><td></td><th scope="col">${dotOf('plan')}${NAME.plan}</th>${has ? `<th scope="col"><span class="co-nb">${dotOf('dic')}${DIC.plan.split(' ')[0]}</span> ${DIC.plan.split(' ')[1]}<small>${DIC.tag}</small></th>` : ''}<th scope="col">${dotOf('real')}Real</th></tr></thead><tbody>
   ${row('Área ha', c.plan.tons === null ? '—' : t(c.plan.area), one ? t(d.area) : ha(d), real.area === null || real.area === undefined ? '—' : t(real.area))}${row('TCH', t(c.plan.tch), t(d.tch), real.tch ? `${t(real.tch.value)}<small>${real.tch.confirmed ? 'definitivo' : 'provisional'}</small>` : '—')}${row('Toneladas', T(c.plan.tons ?? NaN), one ? '—' : T(d.tons ?? NaN), `<b>${T(real.tons ?? NaN)}</b>`)}
-  ${row('Cumplimiento', pct(c.plan.share), pct(c.dic.share))}${row('Por cosechar', T(c.plan.pending ?? NaN), T(c.dic.pending ?? NaN))}${has ? row(`Reest. − ${NAME.plan}`, '', v) : ''}${c.unfit.map(x => row(`${x.label}<small>${plural(x.lots, 'lote')}</small>`, '', '', T(x.tons))).join('')}${c.still.lots ? row(`Sin reajuste<small>${plural(c.still.lots, 'lote')}</small>`, T(c.still.tons), '—') : ''}${c.closed.lots ? row(`Finalizados<small>${plural(c.closed.lots, 'lote')}</small>`, c.closed.plan ? two(pct(c.closed.plan.share), delta(c.closed.plan.diff)) : '—', c.closed.dic ? two(pct(c.closed.dic.share), delta(c.closed.dic.diff)) : '—') : ''}</tbody></table>${[one ? ruledText(one) : '', real.missing ? (rows.length > 1 ? `Falta área: ${plural(real.missing, 'lote')}` : 'Falta área') : ''].filter(Boolean).map(x => `<span class="co-tag">${x}</span>`).join(' ')}</div>`;
+  ${row('Por cosechar', T(c.plan.pending ?? NaN), T(c.dic.pending ?? NaN))}${has ? row(`Reest. − ${NAME.plan}`, '', v) : ''}${c.unfit.map(x => row(`${x.label}<small>${plural(x.lots, 'lote')}</small>`, '', '', T(x.tons))).join('')}${c.still.lots ? row(`Sin reajuste<small>${plural(c.still.lots, 'lote')}</small>`, T(c.still.tons), '—') : ''}${c.closed.lots ? row(`Finalizados<small>${plural(c.closed.lots, 'lote')}</small>`, c.closed.plan ? two(pct(c.closed.plan.share), delta(c.closed.plan.diff)) : '—', c.closed.dic ? two(pct(c.closed.dic.share), delta(c.closed.dic.diff)) : '—') : ''}</tbody></table>${[one ? ruledText(one) : '', real.missing ? (rows.length > 1 ? `Falta área: ${plural(real.missing, 'lote')}` : 'Falta área') : ''].filter(Boolean).map(x => `<span class="co-tag">${x}</span>`).join(' ')}</div>`;
 }
 const dayTip = d => `<b>${date(d.day)}</b> · ${t(d.tons)} t · ${plural(d.tickets, 'boleto')}`;
 function dailyChart(tickets, last = 21) { const got = byDay(tickets), days = []; for (const d of got) { while (days.length && daysBetween(days.at(-1).day, d.day) > 1) days.push({day: new Date(Date.parse(days.at(-1).day + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10), tons: 0, tickets: 0}); days.push(d); } days.splice(0, days.length - last); return columns(days.map(d => ({key: d.day, label: d.day.slice(8), real: d.tons, tip: dayTip(d)})), {caption: 'Toneladas recibidas por día'}); }

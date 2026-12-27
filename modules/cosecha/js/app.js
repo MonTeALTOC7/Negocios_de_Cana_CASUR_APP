@@ -108,23 +108,24 @@ function subject(ctx, withDic = false) {
   const note = [mixed ? `Cargas mezcladas: lotes ${tag.join(', ')}` : joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : chosen ? `Selección de ${named.length} ${named.length === 1 ? 'lote' : 'lotes'}${picked ? ': ' + picked : ''} · resultado acumulado de la zafra` : '', ranged ? `Real en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · ');
   return {ctx, kind, rows, one, title, note, general, ranged, inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, withDic, hasDic: rows.some(r => reference.dic(r.lot) || r.lot.withheld), zafra: S.zafra, cut: c.cut, at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || rows.flatMap(r => r.tickets)};
 }
-/** Oficial sale por defecto; el reestimado de diciembre, solo si se elige acá. */
-const REFERENCE = () => [['', NAME.plan], ['dic', `${NAME.plan} y ${DIC.plan}`]];
+/** El estimado es el plan oficial; el reestimado de diciembre, no oficial, solo si se elige acá. */
+const REFERENCE = () => [['', `Estimado: ${NAME.plan}`], ['dic', DIC.plan]];
+const WHICH = [['todos', 'Con entregas'], ['cosecha', 'En cosecha'], ['final', 'Finalizados']];
 const REPORTS = {
-  estatus: {name: 'Estatus ejecutivo', hint: 'Resumen, productores en cosecha y finalizados', file: 'Estatus', options: m => m.general ? [['zona', 'Por zona'], ['finca', 'Por hacienda']] : [], build: (m, o, w) => SR.statusReport(m.R, m, {withDic: w, zones: m.general && o !== 'finca' ? V.zoneName : null})},
-  finalizadas: {name: 'Cosechas finalizadas', hint: 'Resultado contra la estimación, con ranking', file: 'Finalizadas', options: [['tons', 'Por toneladas'], ['tch', 'Por TCH']], build: (m, o, w) => SR.finalReport(m.R, m, {order: o, withDic: w})},
-  finca: {name: 'Por productor o finca', hint: 'Consolidado y detalle por lote de lo que estás viendo', file: 'Resultado', options: [['todos', 'Todos'], ['final', 'Finalizados'], ['cosecha', 'En cosecha']], build: (m, o, w) => SR.farmReport(m.R, m, {which: o, withDic: w})},
-  lote: {name: 'Resultado del lote', hint: 'Una página, con su mapa', file: 'Lote', build: async (m, o, w) => SR.lotReport(m.R.units[0], m, {withDic: w, shapes: (await M.shapes(m.rows.filter(r => w || !onlyDecember(r)), 'estado').catch(() => ({shapes: []}))).shapes})}};
+  comparativo: {name: 'Informe comparativo', file: 'Comparativo', options: WHICH, build: (m, o, w) => SR.comparativeReport(m.R, m, {which: o, k: w ? 'dic' : 'official', zones: m.general ? V.zoneName : null})},
+  lote: {name: 'Ficha de lote', file: 'Lote', build: async (m, o, w) => SR.lotReport(m.R.units[0], m, {k: w ? 'dic' : 'official', shapes: (await M.shapes(m.rows.filter(r => w || !onlyDecember(r)), 'estado').catch(() => ({shapes: []}))).shapes})}};
 /** Centro de reportes: lo que se puede generar de lo que se está viendo. */
 function informe(b) {
-  const ctx = b.dataset.ctx, lot = ctx.startsWith('lote:'), kinds = lot ? ['lote'] : ctx === 'ambito' ? ['estatus', 'finalizadas', 'finca'] : ['finca', 'finalizadas'], at = esc(ctx);
-  sheet('Reportes', `<nav class="co-reports">${kinds.map(k => `<button type="button" class="co-report" data-act="reporte" data-kind="${k}" data-ctx="${at}">${ICON.pdf}<span><b>${REPORTS[k].name}</b><small>${REPORTS[k].hint} · PDF e imagen</small></span></button>`).join('')}
-  <button type="button" class="co-report" data-act="excel" data-ctx="${at}">${ICON.excel}<span><b>Excel ejecutivo</b><small>Resumen, en cosecha, finalizadas, lotes y báscula</small></span></button>${lot ? '' : `<button type="button" class="co-report" data-act="programacion" data-ctx="${ctx === 'ambito' ? 'programa' : at}">${ICON.compartir}<span><b>Programación</b><small>Fechas previstas para el productor, con mapa por semana</small></span></button>`}</nav>`); return false;
+  const ctx = b.dataset.ctx, lot = ctx.startsWith('lote:'), at = esc(ctx), item = (act, more, icon, name, hint) => `<button type="button" class="co-report" data-act="${act}" data-ctx="${at}" ${more}>${icon}<span><b>${name}</b><small>${hint}</small></span></button>`;
+  sheet('Reportes', `<nav class="co-reports">${lot ? item('reporte', 'data-kind="lote"', ICON.pdf, 'Ficha del lote', 'Una página, con su mapa · PDF e imagen')
+    : [['cosecha', 'En cosecha', 'Lotes que están entregando caña'], ['final', 'Finalizados', 'Resultado de las cosechas terminadas'], ['todos', 'Todos los lotes con entregas', 'En cosecha y finalizados']].map(([o, n, h]) => item('reporte', `data-kind="comparativo" data-option="${o}"`, ICON.pdf, n, `${h} · PDF e imagen`)).join('')}
+  ${item('excel', '', ICON.excel, 'Excel', 'Las mismas tablas, con el detalle de báscula')}${lot ? '' : item('programacion', '', ICON.compartir, 'Programación', 'Fechas previstas para el productor, con mapa por semana').replace(`data-ctx="${at}"`, `data-ctx="${ctx === 'ambito' ? 'programa' : at}"`)}</nav>`); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+const FILE = {todos: 'Comparativo', cosecha: 'En_cosecha', final: 'Finalizados'};
 async function reporte(b) {
-  const ctx = b.dataset.ctx, def = REPORTS[b.dataset.kind], base = subject(ctx); document.querySelector('dialog.co-sheet')?.close();
-  await preview({title: `${def.name} · ${base.title}`, name: ref => R.fileName(subject(ctx, !!ref), def.file), dual: base.hasDic ? REFERENCE() : null, options: typeof def.options === 'function' ? def.options(base) : def.options || [], build: (option, ref) => def.build(subject(ctx, !!ref), option, !!ref)}); return false;
+  const ctx = b.dataset.ctx, def = REPORTS[b.dataset.kind], base = subject(ctx), option = b.dataset.option || def.options?.[0]?.[0]; let chosen = option; document.querySelector('dialog.co-sheet')?.close();
+  await preview({title: `${def.name} · ${base.title}`, name: ref => R.fileName(subject(ctx, !!ref), FILE[chosen] || def.file), dual: base.hasDic ? REFERENCE() : null, options: def.options || [], option, build: (o, ref) => { chosen = o; return def.build(subject(ctx, !!ref), o, !!ref); }}); return false;
 }
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */

@@ -2,29 +2,28 @@
 import {esc, num, pct, signed, date, plural} from '../../../core/harvest/format.js';
 import {S} from './state.js';
 import {NAME} from './compare.js';
-import {byFarm, total, tone, unitResult} from './results.js';
+import {byFarm, total, tone, unitResult, comparative} from './results.js';
 import {clusters} from './metrics.js';
 
-const T = v => v === null || v === undefined ? '—' : num(v), D = v => v === null || v === undefined ? '—' : signed(v), P = v => v === null || v === undefined ? '—' : signed(v * 100, 1) + ' %', day = v => v ? date(v.slice(0, 10)).slice(0, 6) : '—';
+const T = v => v === null || v === undefined ? '—' : num(v), D = v => v === null || v === undefined ? '—' : signed(v), P = v => v === null || v === undefined ? '—' : signed(v * 100, 1) + ' %', day = v => v ? date(v.slice(0, 10)).slice(0, 6) : '';
 const toned = (text, v) => `<i class="co-v" data-v="${tone(v)}">${text}</i>`, url = id => '#/lote/' + encodeURIComponent(id);
-/** TCH real con su condición: el provisional se distingue siempre del definitivo. */
-export const tchCell = x => !x.tch ? (x.tons !== null && x.tons !== undefined ? `<small class="co-prov">${x.unsettled ? 'por conciliar' : 'falta área'}</small>` : '—') : `${T(x.tch.value)}${x.tch.confirmed ? '' : ' <small class="co-prov">prov.</small>'}${x.tch.partial ? ' <small class="co-prov">parcial</small>' : ''}`;
-const areaCut = x => x.harvested === null ? '—' : `${T(x.harvested)}${x.official && Math.abs(x.official.area - x.harvested) > 0.005 ? `<small>de ${T(x.official.area)}</small>` : ''}`;
-const COLS = {
-  cosecha: [['Área prog.', x => T(x.official?.area)], ['Área cort.', x => T(x.harvested)], ['TCH of.', x => T(x.official?.tch)], ['TCH prov.', tchCell], [`${NAME.plan} t`, x => T(x.official?.tons)], ['Real t', x => `<b>${T(x.tons)}</b>`], ['Cumpl.', x => pct(x.official?.share ?? null)], ['Últ. ingreso', x => day(x.last)]],
-  final: [['Área cos.', areaCut], ['TCH of.', x => T(x.official?.tchSame ?? x.official?.tch)], ['TCH real', tchCell], ['Var. TCH', x => toned(D(x.official?.tchChange), x.official?.tchChange)], [`${NAME.plan} t`, x => T(x.official?.tons)], ['Real t', x => `<b>${T(x.tons)}</b>`], ['Var. t', x => toned(D(x.official?.surplus), x.official?.surplus)], ['Var. %', x => toned(P(x.official?.change), x.official?.change)], ['Cierre', x => day(x.closed)]]};
-const cells = (kind, x) => COLS[kind].map(([l, f]) => `<span data-l="${l}">${f(x)}</span>`).join('');
-/** Una sección del tablero: fincas que se abren para ver sus lotes, y el total del grupo. */
+/** Diferencia: definitiva, en verde o rojo con flecha; a la fecha, en gris. */
+const dif = (text, v, final) => `<i class="co-v${final ? ' co-v--arrow' : ''}" data-v="${final ? tone(v) : 'same'}">${text}</i>`;
+/** Las ocho cifras del renglón comparativo, las mismas del informe y del Excel. */
+export const COMPARE = live => [['Área (ha)', 'Área', c => T(c.area)], ['TCH estimado', 'TCH est.', c => T(c.tchEst)], [live ? 'TCH a la fecha' : 'TCH real', live ? 'TCH a la fecha' : 'TCH real', c => `<b>${T(c.tchReal)}</b>`], ['Diferencia TCH', 'Dif. TCH', c => dif(D(c.dTch), c.dTch, c.final)],
+  ['Toneladas estimadas', 't est.', c => T(c.tEst)], ['Toneladas reales', 't reales', c => `<b>${T(c.tReal)}</b>`], ['Diferencia toneladas', 'Dif. t', c => dif(D(c.dT), c.dT, c.final)], ['Variación % TCH', 'Var. % TCH', c => dif(P(c.varTch), c.varTch, c.final)]];
+const cells = (cols, c) => cols.map(([, l, f]) => `<span data-l="${l}">${f(c)}</span>`).join('');
+/** Una sección del tablero: productores que se abren para ver sus lotes, y el total. La tabla es la del informe comparativo. */
 function section(kind, group, title, id, one) {
-  if (!group.count) return ''; const farms = byFarm(group.units), open = f => one || farms.length === 1 || S.openFarms.has(kind + f.farm);
-  const lot = u => `<div class="co-rt__r co-rt__r--lot"><span class="co-rt__n"><a href="${url(u.id)}">${esc(u.name)}</a><small>${[u.front, u.cut].filter(Boolean).map(esc).join(' · ')}${u.suggested ? ' <em class="co-tag">Cierre sugerido</em>' : ''}${u.late ? ' <em class="co-tag">Entró caña después</em>' : ''}${u.uncut > 0.005 ? ` <em class="co-tag">Sin cosechar ${T(u.uncut)} ha</em>` : ''}</small>${kind === 'cosecha' ? `<button type="button" class="co-link" data-act="finalizar" data-ids="${esc(u.rows.map(r => r.id).join(','))}">Finalizar</button>` : ''}</span>${cells(kind, u)}</div>`;
-  return `<section class="co-card" id="${id}"><div class="co-row co-row--between"><h2>${title}</h2><span class="co-muted co-small">${plural(group.lots, 'lote')} · ${plural(farms.length, 'productor', 'productores')}</span></div>
-  <div class="co-rt" style="--n:${COLS[kind].length}"><div class="co-rt__r co-rt__h" aria-hidden="true"><span>Productor y lote</span>${COLS[kind].map(c => `<span>${c[0]}</span>`).join('')}</div>
-  ${farms.map(f => `<details class="co-rt__g" data-farm="${esc(kind + f.farm)}"${open(f) ? ' open' : ''}><summary class="co-rt__r"><span class="co-rt__n"><b>${esc(f.name)}</b><small>${plural(f.lots, 'lote')}</small></span>${cells(kind, f)}</summary>${f.units.map(lot).join('')}</details>`).join('')}
-  ${farms.length > 1 ? `<div class="co-rt__r co-rt__r--total"><span class="co-rt__n"><b>${kind === 'final' ? 'Resultado de los finalizados' : 'Total en cosecha'}</b></span>${cells(kind, group)}</div>` : ''}</div>
-  ${kind === 'final' && (group.noArea || group.unsettled) ? `<p class="co-small co-muted">${[group.noArea ? `${plural(group.noArea, 'lote')} sin área cosechada: su TCH no entra en el total` : '', group.unsettled ? `${plural(group.unsettled, 'resultado')} por conciliar` : ''].filter(Boolean).join(' · ')}.</p>` : ''}</section>`;
+  const units = group.units.filter(u => u.tons !== null || u.state === 'final'); if (!units.length) return ''; const farms = byFarm(units), live = kind === 'cosecha', cols = COMPARE(live), open = f => one || farms.length === 1 || S.openFarms.has(kind + f.farm);
+  const lot = u => `<div class="co-rt__r co-rt__r--lot"><span class="co-rt__n"><a href="${url(u.id)}">${esc(u.name)}</a><small>${u.first ? `${day(u.first)} al ${day(u.last)}` : ''}${u.suggested ? ' <em class="co-tag">Cierre sugerido</em>' : ''}${u.late ? ' <em class="co-tag">Entró caña después</em>' : ''}</small>${live ? `<button type="button" class="co-link" data-act="finalizar" data-ids="${esc(u.rows.map(r => r.id).join(','))}">Finalizar</button>` : ''}</span>${cells(cols, comparative(u))}</div>`;
+  return `<section class="co-card" id="${id}"><div class="co-row co-row--between"><h2>${title}</h2><span class="co-muted co-small">${plural(units.reduce((n, u) => n + u.lots, 0), 'lote')} · ${plural(farms.length, 'productor', 'productores')}</span></div>
+  <div class="co-rt"><div class="co-rt__r co-rt__h co-rt__h--group" aria-hidden="true"><span></span><span></span><span class="co-rt__gr">TCH</span><span class="co-rt__gr">Toneladas</span><span></span></div>
+  <div class="co-rt__r co-rt__h" aria-hidden="true"><span>Productor y lote</span>${['Área (ha)', 'Estimado', live ? 'A la fecha' : 'Real', 'Diferencia', 'Estimadas', 'Reales', 'Diferencia', 'Variación % TCH'].map(c => `<span>${c}</span>`).join('')}</div>
+  ${farms.map(f => `<details class="co-rt__g" data-farm="${esc(kind + f.farm)}"${open(f) ? ' open' : ''}><summary class="co-rt__r"><span class="co-rt__n"><b>${esc(f.name)}</b><small>${plural(f.lots, 'lote')}</small></span>${cells(cols, comparative(f))}</summary>${f.units.map(lot).join('')}</details>`).join('')}
+  ${farms.length > 1 ? `<div class="co-rt__r co-rt__r--total"><span class="co-rt__n"><b>TOTAL</b></span>${cells(cols, comparative({units}))}</div>` : ''}</div></section>`;
 }
-export const board = (R, one = false) => section('cosecha', R.active, 'En cosecha', 'en-cosecha', one) + section('final', R.final, 'Cosechas finalizadas', 'finalizadas', one);
+export const board = (R, one = false) => section('cosecha', R.active, 'En cosecha', 'en-cosecha', one) + section('final', R.final, 'Finalizados', 'finalizadas', one);
 
 /* ---------- Finalizar cosecha: uno, varios o un bloque ---------- */
 /** Lotes que se cierran juntos: los elegidos y los que no se pueden separar de ellos. */
@@ -46,7 +45,7 @@ export function finalizeSheet(ids) {
     return `<fieldset class="co-fin" data-fin="${esc(r.id)}" data-need="${needsArea(r) ? 1 : ''}" data-tons="${alone && r.tons !== null ? r.tons : ''}" data-plan="${plan ?? ''}" data-tch="${off?.tch ?? ''}" data-off="${off?.tons ?? ''}"><legend><b>${esc(l.name || '')} · Lote ${esc(l.lot || l.code)}</b><span>${r.mixed ? 'Cargas mezcladas' : r.joint?.pending ? 'Resultado conjunto' : split ? `Un solo renglón del plan con el lote ${esc((mates[0] || part).lot.lot || '')}` : r.tons === null ? 'Sin entregas' : `${T(r.tons)} t`}</span></legend>
     <div class="co-fin__opt"><label class="co-check"><input type="radio" name="m|${esc(r.id)}" value="full"${fullOn ? ' checked' : ''}${plan === null ? ' disabled' : ''}><span>Cosecha completa${plan === null ? '' : ` · ${T(plan)} ha`}</span></label><label class="co-check"><input type="radio" name="m|${esc(r.id)}" value="other"${fullOn ? '' : ' checked'}><span>Área diferente</span></label><input class="co-fin__ha" name="ha|${esc(r.id)}" type="number" inputmode="decimal" step="any" min="0.01" max="2000" value="${full ? '' : has ?? ''}" placeholder="ha" aria-label="Área cosechada en hectáreas"></div><output class="co-small"></output></fieldset>`; };
   return {title: rows.length === 1 ? 'Finalizar cosecha' : `Finalizar ${rows.length} lotes`, html: `<form data-form="finalizar" class="co-list">${rows.map(item).join('')}
-  <label class="co-field">Fecha de finalización<input type="date" name="date" value="${esc(value)}"${first ? ` min="${esc(first)}"` : ''}${top ? ` max="${esc(top)}"` : ''} required></label><p class="co-small co-fin__err" data-err role="alert"></p>
+  <input type="hidden" name="date" value="${esc(value)}"><p class="co-small co-muted">${first0 ? `Recepción de caña: ${date(first0)} al ${date(last)}. El último ingreso de báscula queda como término de la recepción.` : 'Sin ingresos de báscula.'}</p><p class="co-small co-fin__err" data-err role="alert"></p>
   <div class="co-row"><button class="co-btn co-btn--main" data-confirm>${rows.length === 1 ? 'Finalizar cosecha' : `Finalizar ${rows.length} lotes`}</button><button type="button" class="co-btn" data-close>Cancelar</button></div></form>`};
 }
 /** Lo que resultaría con el área escrita: se muestra mientras se elige, sin guardar nada. */
@@ -55,6 +54,6 @@ export function finalizePreview(box) {
   const inp = box.querySelector('.co-fin__ha'); inp.hidden = inp.disabled = mode !== 'other';   // oculto no se valida ni bloquea el envío
   if (!(ha > 0) || tons === null) { out.textContent = tons === null ? '' : 'Escribí el área cosechada.'; return; }
   const tch = tons / ha, oTch = d.tch === '' ? null : Number(d.tch), oT = d.off === '' ? null : Number(d.off), plan = d.plan === '' ? null : Number(d.plan);
-  out.innerHTML = `TCH ${T(tch)}${oTch === null ? '' : ` · ${toned(D(tch - oTch), tch - oTch)} contra ${T(oTch)}`}${oT === null ? '' : ` · ${toned(D(tons - oT) + ' t', tons - oT)}`}${plan !== null && ha < plan - 0.005 ? ` · sin cosechar ${T(plan - ha)} ha` : ''}`;
+  out.innerHTML = `TCH ${T(tch)}${oTch === null ? '' : ` · ${toned(D(tch - oTch), tch - oTch)} contra ${T(oTch)}`}${oT === null ? '' : ` · ${toned(D(tons - oT) + ' t', tons - oT)}`}`;
 }
 export {total, unitResult};

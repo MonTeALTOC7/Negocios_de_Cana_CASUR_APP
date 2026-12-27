@@ -1,6 +1,6 @@
 # Cosecha 2.4.0 · Informes comparativos y tablas simplificadas
 
-**App Maestra 1.21.0 · Cosecha 2.4.0 · Maestro V1.13.0.** Visitas sigue en 1.22.1 y los datos en `2026.12.26-aforo.1103`. No cambia Supabase,
+**App Maestra 1.21.0 · Cosecha 2.4.0 · Maestro V1.13.0.** Publicada el 27-Dic-2026 (PR #111, `main` `48b34bd`). Visitas sigue en 1.22.1 y los datos en `2026.12.26-aforo.1103`. No cambia Supabase,
 Worker, R2 ni el esquema de ninguna base local. La sincronización sigue apagada. No se modifican el plan oficial, el reestimado de diciembre, los
 registros de báscula, las decisiones de cierre ni las áreas guardadas.
 

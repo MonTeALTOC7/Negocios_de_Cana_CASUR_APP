@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 (en revisión)
+## App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 (27-Dic-2026, PR #111)
 
 - **Cosecha 2.4.0 (MINOR):** informes comparativos y tablas simplificadas. Ver `docs/COSECHA_2_4.md`.
   - Una sola tabla en pantalla, PDF, imagen y Excel: área, TCH estimado y real, toneladas estimadas y reales, diferencias y variación % de TCH.

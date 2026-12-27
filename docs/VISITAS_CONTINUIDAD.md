@@ -10,13 +10,14 @@ Actualizado: 27-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.23.0 · Maestro V1.13.0 · Cosecha 2.5.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #113, `main` `47ebf4c`,
-27-Dic-2026). Cosecha agrega «Auditoría de báscula» en Datos; ver `docs/CHANGELOG.md`. La sincronización sigue **sin activar**.
+**Publicado: App Maestra 1.24.0 · Maestro V1.13.0 · Cosecha 2.6.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #115, `main` `7ffadb2`,
+27-Dic-2026): `docs/COSECHA_2_6.md`. Resultado solo de lotes finalizados con área confirmada, bloques con su detalle, reportes según lo elegido,
+informe de zafra y mapas satelitales. La sincronización sigue **sin activar**.
 
-**En revisión, sin publicar: App Maestra 1.24.0 · Cosecha 2.6.0** (`docs/COSECHA_2_6.md`).
+Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.23.0 pasó 35 de 35 y conservó los datos del equipo de
+prueba. Batería completa aprobada sobre `5002737f` (63 grupos, 1980 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
-Publicación verificada: 421 archivos idénticos a `main`; en el sitio real, la actualización desde 1.21.0 pasó 35 de 35 y conservó los datos del equipo de
-prueba. Batería completa aprobada sobre `2eb00d35` (63 grupos, 1965 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
+Anterior: App Maestra 1.23.0 · Cosecha 2.5.0 (PR #113, `47ebf4c`, 27-Dic-2026): «Auditoría de báscula» en Datos. 35 de 35 en el sitio real.
 
 Anterior: App Maestra 1.21.0 · Maestro V1.13.0 · Cosecha 2.4.0 (PR #111, `48b34bd`, 27-Dic-2026): `docs/COSECHA_2_4.md`. Un solo informe comparativo y
 Maestro de Lotes con el plan oficial por defecto. 35 de 35 en el sitio real.
@@ -52,7 +53,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `47ebf4c`: App Maestra 1.23.0 · Maestro V1.13.0 · Cosecha 2.5.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
+| Producción (PWA) | `main` `7ffadb2`: App Maestra 1.24.0 · Maestro V1.13.0 · Cosecha 2.6.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -231,6 +232,10 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.24.0 (Cosecha 2.6.0), publicada:** sin verificar en Microsoft Excel, en el menú «Compartir» de un teléfono real ni la memoria de un iPhone con
+informes muy largos. El tablero cuenta un pendiente menos que el filtro de estados: es un lote que solo existe en el reestimado de diciembre.
+Si una corrida de `qa-cosecha-maestro` se corta, queda abierto su PostgreSQL de prueba y la siguiente falla con `users_email_key`: hay que cerrarlo antes.
 
 **Numeración de la App:** C5 de `qa-visitas-compat` suma 1 al último número de la App; si el resultado es la versión de Visitas, la prueba lo reemplaza y falla.
 Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un número de App que quede uno por debajo del de Visitas.

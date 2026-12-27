@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.24.0 · Cosecha 2.6.0 (en revisión)
+## App Maestra 1.24.0 · Cosecha 2.6.0 (27-Dic-2026, PR #115)
 
 - **Cosecha 2.6.0 (MINOR):** ver `docs/COSECHA_2_6.md`.
   - El resultado (TCH real, diferencias y variación) sale solo de lotes finalizados con área confirmada. Lo que está en cosecha va aparte.

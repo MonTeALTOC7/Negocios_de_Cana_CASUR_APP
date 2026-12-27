@@ -4,7 +4,7 @@ import {recognize} from '../modules/cosecha/js/excel.js';
 import {reviewFile, contrastPivot, makeLoad, foldTickets, packGuides, unpackGuides, holds} from '../modules/cosecha/js/tickets.js';
 import {compute, suggest, blockStatus, byDay, versus, groupRows, areaProgress, measured, landArea} from '../modules/cosecha/js/metrics.js';
 import {pack, unpack, planMerge} from '../modules/cosecha/js/package.js';
-import {model} from '../modules/cosecha/js/reports.js';
+import {results} from '../modules/cosecha/js/results.js';
 import {currentDecisions, resolveLot, sumReference} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import * as F from './cosecha-sinteticos.mjs';
@@ -264,10 +264,10 @@ test('plan: dos renglones del mismo lote dan el TCH ponderado; un lote sin finca
 });
 test('reporte: los lotes que báscula no distingue van en un solo renglón y el detalle suma lo mismo que el total', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 30], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 20], [3, '2026-12-23', '10:00', '801', '02', 'JC3', 10]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), rows = ['801|01', '801|02', '801|09', '801|09A'].map(i => s.rows.get(i));
-  const m = model(rows, {title: 'x', cut: s.cut, zafra: Z, at: '2026-12-26T01:00:00Z'}); assert.deepEqual(m.detail.map(d => [d.name, d.tons]), [['Bloque M', 30], ['Lotes 09 y 09A', 30]]); assert.equal(m.tons, 60); assert.ok(Math.abs(m.detail[1].share - 30 / 558) < 1e-9);
+  const R = results(rows); assert.deepEqual(R.units.map(u => [u.name, u.tons]), [['Bloque M', 30], ['Lotes 09 y 09A', 30]]); assert.equal(R.plan.tons, 60); assert.ok(Math.abs(R.units[1].official.share - 30 / 558) < 1e-9);
 });
 test('vistas parciales: un bloque incompleto no da sus toneladas a un lote y un bloque sin caña no cuenta como medido', () => {
-  const s = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), at = i => s.rows.get(i), m = model([at('801|01'), at('801|09')], {title: 'x', cut: s.cut, zafra: Z, at: '2026-12-26T01:00:00Z'}), p = m.detail.find(d => d.part); assert.deepEqual([p.name, p.tons, p.official, p.share], ['Parte de M', null, 650, null]); assert.deepEqual(model([at('801|01')], {title: 'x', cut: s.cut, zafra: Z, at: '2026-12-26T01:00:00Z', idle: i => i === '801|02'}).detail.map(d => [d.name, d.tons]), [['Bloque M', 63.5]], 'un lote sin programa ni caña no la vuelve parcial');
+  const s = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), at = i => s.rows.get(i), R = results([at('801|01'), at('801|09')]), p = R.units.find(u => u.unsettled); assert.deepEqual([p.name, p.tch, p.official.tons, p.why], ['Parte de M', null, 650, 'Pendiente de conciliación']);
   const q = state([first()], [...closed('801|01', 2), dec('bloque', 'c', {name: 'N', lots: ['802|01', '802|02'], mixed: true}), dec('area', '802|01', 3), dec('area', '802|02', 3)]), b = measured(['801|01', '802|01', '802|02'].map(i => q.rows.get(i))); assert.deepEqual([b.lots, b.tch.value, b.tch.confirmed], [1, 31.75, false]);
   const a = state([first()], [dec('area', '801|09A', 3)]); assert.equal(areaProgress(['801|09A', '802|01'].map(i => a.rows.get(i))).share, 0); assert.ok(areaProgress(['801|09', '801|09A'].map(i => a.rows.get(i))).share > .3);
 });

@@ -14,6 +14,9 @@ Actualizado: 26-Dic-2026.
 26-Dic-2026): `docs/COSECHA_2_2.md`. El Maestro trae el plan oficial de cosecha 26/27 y el reestimado de diciembre, que no es oficial. Todo reporte sale con
 el oficial. La sincronización sigue **sin activar**. Visitas no cambió.
 
+**En revisión, sin publicar: App Maestra 1.20.0 · Cosecha 2.3.0** (`docs/COSECHA_2_3.md`): tablero por productor, cierre de lotes con área y fecha,
+resultado productivo y reportes ejecutivos. Solo cambia Cosecha. Necesita autorización expresa para fusionar.
+
 Verificado sobre el sitio real: los 417 archivos publicados son idénticos a `main`; la actualización desde 1.18.0 espera permiso, conserva los datos del
 equipo y abre los módulos con y sin conexión (35 de 35); en un equipo nuevo, Cosecha muestra los totales de control en teléfono y computadora. Los
 registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `25214ad3` (63 grupos, 1927 comprobaciones).
@@ -223,6 +226,8 @@ bash tools/release-gate-local.sh origin/main
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
+| Publicar Cosecha 2.3.0 | PR abierta con App Maestra 1.20.0. Falta la autorización con el número de PR y el commit completo. Después, la continuidad en otra PR | Sí |
+| Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
 | De «Suerte» a «Lote» | Inventario y PR propuestas en `docs/LOTE_INVENTARIO_SUERTE.md` | Sí |

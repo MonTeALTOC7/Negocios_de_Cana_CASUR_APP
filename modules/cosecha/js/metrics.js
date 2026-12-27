@@ -75,8 +75,8 @@ function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, join
   let state = manual ? manual.value : l.montelimar && !pool.length ? 'montelimar' : suggestion.state;
   if (joint?.pending && !mine) { Object.assign(suggestion, {state: 'revisar', reason: `La báscula solo registra el lote ${program.lots.get(joint.with).lot}: el resultado de los dos es conjunto.`}); if (!manual) state = 'revisar'; }
   // Un ingreso posterior al cierre no cambia la decisión: se avisa.
-  const closedOn = manual?.value === 'final' ? civil(manual.at) : null, known = manual?.data && 'last' in manual.data ? manual.data.last || '' : null;
-  const late = manual?.value === 'final' ? pool.filter(x => known !== null ? x.ts > known : x.ts.slice(0, 10) > closedOn) : [];
+  const closedOn = manual?.value === 'final' ? manual.data?.date || civil(manual.at) : null, closedAt = manual?.value === 'final' ? civil(manual.at) : null, known = manual?.data && 'last' in manual.data ? manual.data.last || '' : null;
+  const late = manual?.value === 'final' ? pool.filter(x => known !== null ? x.ts > known : x.ts.slice(0, 10) > closedAt) : [];
   // «Sigue en cosecha» vale para el corte en que se decidió: si con un reporte posterior sigue sin ingresos, se vuelve a preguntar.
   const recheck = manual?.value === 'cosecha' && suggestion.state === 'probable' && !!cut && cut.date > (manual.data?.cut || '');
   const areaD = decided(map, 'area', l.id), harvested = areaD && isNum(areaD.value) && areaD.value > 0 ? areaD.value : null;
@@ -142,7 +142,7 @@ export function versus(rows, key) {
     const complete = covered.length === unit.length || (unit.every((r, i) => refs[i] || (one(r) && r.united.some(id => unit.some(x => x.id === id && ref(x))))));
     if (missing || !covered.length || !complete) { const box = missing ? apart : outside; if (got || (missing && covered.length)) { box.lots += got ? unit.filter(r => r.tons !== null).length : unit.length; box.tons += real; } continue; }
     any ||= got; out.real += real; out.base += base; out.compared += unit.length;
-    const pool = unit.filter(r => r.tons !== null || r.omitted); if (!(pool.length && pool.every(r => r.manual?.value === 'final'))) out.pending += Math.max(0, base - real);
+    const pool = unit.filter(r => r.lot.plan || r.tons !== null || r.omitted); if (!(pool.length && pool.every(r => r.manual?.value === 'final'))) out.pending += Math.max(0, base - real);
   }
   const ok = out.compared > 0 && total.tons !== null;
   return {...total, real: out.real, base: out.base, share: ok && out.base > 0 ? out.real / out.base : null, diff: ok && any ? out.real - out.base : null, pending: ok ? out.pending : null, outside, apart};

@@ -36,7 +36,7 @@ function card(id) {
   <dl class="co-strip"><div><dt>${NAME.plan}</dt><dd>${v(c.plan, `Avance ${pct(c.plan.share)}`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>${DIC.plan}</dt><dd>${v(c.dic, `Avance ${pct(c.dic.share)}`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} t`}</dd></div></dl>
   <div class="co-row"><a class="co-btn co-btn--main" href="#/lote/${encodeURIComponent(r.id)}">Ver el lote</a></div>`;
 }
-const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: shade(c), weight: 1, opacity: 1, fillColor: c, fillOpacity: .9}; };
+const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: shade(c), weight: 2, opacity: 1, fillColor: c, fillOpacity: .62}; };   // deja ver la imagen satelital debajo
 /** Monta el mapa después de pintar la pantalla. */
 export async function mount() {
   const box = $('#coMap'); if (!box) return unmount();
@@ -48,7 +48,9 @@ export async function mount() {
     if (note && missing.length) note.insertAdjacentHTML('beforeend', `<details class="co-det"><summary>${plural(missing.length, 'lote')} sin polígono en el Maestro</summary><p>${missing.slice(0, 200).map(r => `<a href="#/lote/${encodeURIComponent(r.id)}">${lotName(r.lot)}</a>`).join(' · ')}</p></details>`);
     if (!list.length) { box.dataset.state = 'vacio'; box.innerHTML = '<p class="co-muted">No hay polígonos para estos lotes.</p>'; return; }
     box.innerHTML = ''; box.dataset.state = 'listo';
-    map = G.createCasurMap(box, {ariaLabel: 'Mapa de cosecha', featureStyle: style, selectedColor: '#FFCA28', showAnchor: false, onSelectLot: f => card(String(f.properties.lotId).toUpperCase()), lotTooltipLabel: f => { const r = shown.get(String(f.properties.lotId).toUpperCase()); return r ? `${r.lot.name || ''} · Lote ${r.lot.lot || code(r.lot)}` : ''; }, fitPadding: [18, 18], maxFitZoom: 17, layersCollapsed: true});
+    // Escala gráfica: el visor compartido no la trae y no se modifica; se agrega solo a los mapas de esta página.
+    if (window.L?.Map && !window.L.Map.coScale) { window.L.Map.coScale = true; window.L.Map.addInitHook(function () { window.L.control.scale({imperial: false, position: 'bottomleft'}).addTo(this); }); }
+    map = G.createCasurMap(box, {outlineHalo: true, ariaLabel: 'Mapa de cosecha', featureStyle: style, selectedColor: '#FFCA28', showAnchor: false, onSelectLot: f => card(String(f.properties.lotId).toUpperCase()), lotTooltipLabel: f => { const r = shown.get(String(f.properties.lotId).toUpperCase()); return r ? `${r.lot.name || ''} · Lote ${r.lot.lot || code(r.lot)}` : ''; }, fitPadding: [18, 18], maxFitZoom: 17, layersCollapsed: true});
     map.setLots(list, features.has(picked) ? picked : ''); if (features.has(picked)) card(picked);
     box.dataset.lots = String(list.length);
   } catch (e) { box.dataset.state = 'error'; box.innerHTML = `<p class="co-muted" role="alert">${esc(e.message || 'No se pudo abrir el mapa.')}</p>`; }

@@ -234,7 +234,7 @@ test("getActiveContext es opcional y solo un lote TCH válido habilita el atajo"
   assert.match(reader, /normalizeLotContext\(context\)/);
   assert.match(renderer, /target\.moduleId === 'produccion' \? activeContext : null/);
   assert.match(renderer, /data-switch-context-lot/);
-  assert.match(renderer, /↳ Ver Suerte \$\{contextualLot\.lotId\}/);
+  assert.match(renderer, /↳ Ver Lote \$\{contextualLot\.lotId\}/);
 });
 
 test("la acción principal de Maestro no transfiere contexto y la secundaria sí", () => {

@@ -233,7 +233,7 @@
       renderAll();
       /* [INTEGRACIÓN App Maestra] Puente no invasivo: publica el dataset ya
          validado en IndexedDB casur_master_data (clave siagri_last) para que el
-         Centro Maestro pueda "Actualizar Maestro de Suertes" sin recargar el
+         Centro Maestro pueda "Actualizar Maestro de Lotes" sin recargar el
          Excel. Solo lectura por el shell; no altera la lógica del Convertidor. */
       try {
         if (state.dataset && state.dataset.audit && state.dataset.audit.criticalPass) {

@@ -1,4 +1,4 @@
-/* El plan de cosecha que ya publica el Maestro de Suertes (Cronológico), con la forma que lee el motor de cosecha.
+/* El plan de cosecha que ya publica el Maestro de Lotes (Cronológico), con la forma que lee el motor de cosecha.
    No es una copia ni otra base: se arma en memoria desde la generación vigente del Maestro (la misma que muestra Cronológico, oficial o
    la que se haya importado en el Módulo técnico) y nunca se guarda, se respalda ni se envía a otro equipo.
 
@@ -14,7 +14,7 @@ const at = day => `${String(day || '2000-01-01').slice(0, 10)}T12:00:00.000Z`;
 /** Archivos base de la generación del Maestro. `view` es la vista de core/shared-data/maestro-central.js. */
 export function maestroSources(view) {
   if (!view?.list?.length || !view.estimateSeason) return [];
-  const out = [], base = {base: true, device: 'Maestro', zafra: view.estimateSeason, fileName: 'Maestro de Suertes', dataVersion: view.dataVersion}, h = view.harvest;
+  const out = [], base = {base: true, device: 'Maestro', zafra: view.estimateSeason, fileName: 'Maestro de Lotes', dataVersion: view.dataVersion}, h = view.harvest;
   const milling = view.list.filter(r => r.state.participatesMilling && r.identity.lotCode);
   // Sin ningún estimado utilizable (una importación que solo trae inventario) no hay plan que mostrar: cero toneladas sería un dato falso.
   const usable = r => r.estimate.status === 'usable';
@@ -32,7 +32,7 @@ export function maestroSources(view) {
 /** De dónde sale la referencia oficial y de qué fecha es: una línea, para pantallas y reportes. */
 export function officialNote(program) {
   const s = program?.parts.plan?.source; if (!s) return '';
-  if (s.derived) return [s.aforoDate ? `Estimado del ${date(s.aforoDate)}` : 'Estimado del Maestro de Suertes', s.planDate ? `programación del ${date(s.planDate)}` : ''].filter(Boolean).join(' · ');
+  if (s.derived) return [s.aforoDate ? `Estimado del ${date(s.aforoDate)}` : 'Estimado del Maestro de Lotes', s.planDate ? `programación del ${date(s.planDate)}` : ''].filter(Boolean).join(' · ');
   return s.base ? `Plan oficial de cosecha${s.planDate ? ` del ${date(s.planDate)}` : ''}` : '';
 }
 /** Fecha del programa que se está usando, para el pie de la programación. */

@@ -1,7 +1,7 @@
 /* Comparativo de la zafra: plan oficial (meta), diciembre (reajuste agronómico) y real (báscula), siempre a la vez y sin sustituirse.
    La caña real es una sola: se mide contra cada referencia sin sumarse dos veces. Motor puro, el mismo para pantalla, mapa y reportes. */
 import {reference, sumReference, norm, scopeOf} from '../../../core/harvest/program.js';
-import {addDays, daysBetween} from '../../../core/harvest/format.js';
+import {addDays, daysBetween, num} from '../../../core/harvest/format.js';
 import {versus, clusters, areaProgress, measured, groupRows, farmOf} from './metrics.js';
 
 /** Cómo se llama la referencia base en pantallas y reportes. Es «Oficial» solo si el plan de cosecha está incorporado o cargado; el estimado
@@ -9,6 +9,10 @@ import {versus, clusters, areaProgress, measured, groupRows, farmOf} from './met
 export const NAME = {plan: 'Oficial', short: 'Oficial', low: 'oficial', official: true};
 /** El reestimado de diciembre es una referencia técnica de los productores, todavía sin oficializar: nunca se presenta como meta. */
 export const DIC = {plan: 'Reestimado Dic.', short: 'Reest. Dic.', low: 'reest. dic.', tag: 'No oficial'};
+/** Avisos de un total comparativo (results.js, `comparative`): los mismos en el tablero, el PDF, la imagen y el Excel. `k`: 'official' o 'dic'. */
+export const totalNotes = (c, k = 'official') => [c.extra ? `Sin estimación ${k === 'dic' ? 'del reestimado' : NAME.low}: ${num(c.extra, 2)} t recibidas, que no entran en este comparativo.` : '', c.partial ? 'Hay lotes sin área registrada: su TCH no entra en el total.' : ''].filter(Boolean);
+/** Cuando un comparativo mezcla lotes finalizados y en cosecha: el TCH del conjunto no es definitivo. */
+export const MIXED = 'Lotes en cosecha: TCH a la fecha, no definitivo.';
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Setiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export function nameReference(program) {
   const s = program?.parts.plan?.source, month = MONTHS[Number(String(s?.aforoDate || '').slice(5, 7)) - 1] || 'Estimado';

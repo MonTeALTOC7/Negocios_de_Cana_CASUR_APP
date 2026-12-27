@@ -23,12 +23,12 @@ function moduleRow(m) {
     const a = c.area;
     detail = `<details class="mc-diag__detail"><summary>Diferencias de área</summary>
       <ul class="mc-diag__list">
-        <li><strong>${a.presentNonProductive.length}</strong> suertes presentes no productivas: la generación oficial trae 0 ha; no indica pérdida física.</li>
+        <li><strong>${a.presentNonProductive.length}</strong> lotes presentes no productivos: la generación oficial trae 0 ha; no indica pérdida física.</li>
         <li><strong>${a.absent.length}</strong> ausentes de la fuente: conservan su identidad y su área heredada.</li>
         <li><strong>${a.minor.length}</strong> diferencias menores (≤ 0,02 ha), sin declarar remensura.</li>
         <li><strong>${a.toReconcile.length}</strong> por conciliar con su fuente, fecha y significado.</li>
       </ul>
-      ${a.toReconcile.length ? `<div class="mc-diag__scroll"><table class="mc-diag__table"><thead><tr><th>Suerte</th><th>Oficial (ha)</th><th>${esc(m.name)} (ha)</th><th>Estado</th></tr></thead><tbody>
+      ${a.toReconcile.length ? `<div class="mc-diag__scroll"><table class="mc-diag__table"><thead><tr><th>Lote</th><th>Oficial (ha)</th><th>${esc(m.name)} (ha)</th><th>Estado</th></tr></thead><tbody>
         ${a.toReconcile.map(r => `<tr><td>${esc(r.key.replace('|', ' · '))}</td><td>${ha(r.central)}</td><td>${ha(r.module)}</td><td>${esc(r.state || '—')}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
     </details>`;
@@ -47,7 +47,7 @@ export async function renderMaestroDiagnostics(box, {base} = {}) {
   try { navigator.serviceWorker?.controller?.postMessage({type: 'WARM_GEO'}); } catch { /* sin SW */ }
   let d;
   try { d = await runMaestroDiagnostics(base ? {base} : {}); }
-  catch (e) { box.innerHTML = `<p class="panel__note" role="alert">No se pudo leer la generación oficial (${esc(e.message)}). Abrí el Maestro de Suertes con conexión y volvé a intentar.</p>`; return null; }
+  catch (e) { box.innerHTML = `<p class="panel__note" role="alert">No se pudo leer la generación oficial (${esc(e.message)}). Abrí el Maestro de Lotes con conexión y volvé a intentar.</p>`; return null; }
   const r = d.resolution, v = d.contract;
   const local = r.localVersion ? `${r.localVersion}${r.localKind === 'siagri' ? ' · importación SIAGRI' : r.localKind === 'operational' ? ' · importación por contenido' : ''}` : 'Ninguna';
   box.innerHTML = `
@@ -58,7 +58,7 @@ export async function renderMaestroDiagnostics(box, {base} = {}) {
       <div class="stat"><div class="stat__label">Fuente efectiva</div><div class="stat__value">${r.effective === 'local' ? 'Local' : 'Oficial'} · ${esc(v.dataVersion)}</div></div>
       <div class="stat"><div class="stat__label">Estado de actualización</div><div class="stat__value">${esc(POLICY[r.policy] || r.policy)}</div></div>
       <div class="stat"><div class="stat__label">Referencias GIS</div><div class="stat__value">${v.gisVersion ? esc(v.gisVersion) : 'Pendientes de preparar'}</div></div>
-      <div class="stat"><div class="stat__label">Suertes en el contrato</div><div class="stat__value">${d.count.toLocaleString('es-NI')}${d.issues.length ? ` · ${d.issues.length} observaciones` : ''}</div></div>
+      <div class="stat"><div class="stat__label">Lotes en el contrato</div><div class="stat__value">${d.count.toLocaleString('es-NI')}${d.issues.length ? ` · ${d.issues.length} observaciones` : ''}</div></div>
     </div>
     <p class="panel__note mc-diag__reason">${esc(r.reason)}${r.warning === 'local-incompatible' ? ' Producción y el resto de módulos no ven la misma generación.' : r.warning === 'local-reduced' ? ' Todos los módulos leen esta misma generación local.' : ''}</p>
     <h3 class="mc-diag__title">Maestros que usan los módulos</h3>

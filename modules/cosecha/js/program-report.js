@@ -139,8 +139,8 @@ export async function pdfOf(pages, {title = 'Cosecha CASUR', widthPt = 595.28} =
   const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Count ${pages.length} /Kids [${kids}] >>`);
   for (let i = 0; i < pages.length; i++) {
-    const p = pages[i], jpg = new Uint8Array(await (await blobOf(p, 'image/jpeg', 0.92)).arrayBuffer()), h = widthPt * p.height / p.width, n = 3 + i * 3, content = `q ${widthPt.toFixed(2)} 0 0 ${h.toFixed(2)} 0 0 cm /Im0 Do Q`;
-    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${widthPt.toFixed(2)} ${h.toFixed(2)}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    const p = pages[i], jpg = new Uint8Array(await (await blobOf(p, 'image/jpeg', 0.92)).arrayBuffer()), wp = p.width > 1240 ? widthPt * 1.41421 : widthPt, h = wp * p.height / p.width, n = 3 + i * 3, content = `q ${wp.toFixed(2)} 0 0 ${h.toFixed(2)} 0 0 cm /Im0 Do Q`;   // apaisada solo la página de lienzo ancho (la ficha): una vertical recortada a su contenido conserva el ancho A4
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wp.toFixed(2)} ${h.toFixed(2)}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
     obj(n + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     obj(n + 2, [`<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream']);
   }

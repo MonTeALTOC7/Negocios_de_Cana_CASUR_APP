@@ -21,13 +21,14 @@ async function load() {
   if (every.length && C?.summary(every).estimateState === 'applied') for (const r of every) if (C.forecastForRow(r).usable) applied.add(String(r.codLote).toUpperCase());
   window.CASUR_ESTIMATE_PERIOD?.paint();
   paint();
+  document.dispatchEvent(new CustomEvent('casur-estimate-view'));   // las vistas de estimados ya pueden mostrar el plan oficial
 }
 const cell = (label, value, note, key) => `<div data-k="${key}"><span>${label}</span><strong>${value}</strong><small>${note || '&nbsp;'}</small></div>`;
 const DIC = 'Reestimado Dic.', NOT = 'No oficial', unofficial = `<em class="casur-cosecha__tag">${NOT}</em>`;
 const tag = c => `<em class="casur-cosecha__tag"${c?.isDecember ? ' data-dic' : ''}>${!c ? 'Sin estimación' : c.isDecember ? DIC : esc(c.monthLabel[0].toUpperCase() + c.monthLabel.slice(1))}</em>`;
 const row = (label, e, note = '') => e ? `<div><dt>${label}</dt><dd>${t(e.area)} ha · ${t(e.tch)} TCH${e.tons === null ? '' : ` · ${t(e.tons)} t`}${note ? `<small>${note}</small>` : ''}</dd></div>` : '';
 // A la vista solo cifras; de dónde salen y qué usan los informes queda dentro del detalle.
-const origin = () => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<p>${s?.base ? 'Datos del Maestro de Suertes' : `Dato privado de este equipo${s ? `: ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}`}. Los informes del Maestro salen con ${official() ? 'el plan oficial' : esc((window.CASUR_ESTIMATE_PERIOD?.text() || 'la estimación publicada').replace(/^E/, 'la e'))}; el reestimado de diciembre, solo si se elige.</p>`; };
+const origin = () => { const s = program.parts.maestro?.source || program.parts.plan?.source; return `<p>${s?.base ? 'Datos del Maestro de Lotes' : `Dato privado de este equipo${s ? `: ${esc(s.fileName)}, cargado el ${moment(s.loadedAt)}` : ''}`}. Los informes del Maestro salen con ${official() ? 'el plan oficial' : esc((window.CASUR_ESTIMATE_PERIOD?.text() || 'la estimación publicada').replace(/^E/, 'la e'))}; el reestimado de diciembre, solo si se elige.</p>`; };
 const foot = l => `<div class="casur-cosecha__foot"><button type="button" data-cosecha="${esc(l || '')}">Ver en Cosecha</button></div>`;
 // El estimado publicado se nombra por su mes: solo el plan de cosecha incorporado o cargado es «oficial».
 const planMonth = () => { const m = window.CASUR_ESTIMATE_PERIOD?.month?.() || 'octubre'; return m[0].toUpperCase() + m.slice(1); }, planLabel = x => `${x} ${official() ? 'oficial' : planMonth().toLowerCase()}`;

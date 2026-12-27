@@ -560,7 +560,7 @@ svg { flex: 0 0 auto; }
   .install-card__cta { width: 100%; }
 }
 
-/* ---------- Arranque de Maestro de Suertes ---------- */
+/* ---------- Arranque de Maestro de Lotes ---------- */
 .module-host__startup {
   position: absolute; inset: calc(52px + var(--safe-top)) 0 0; z-index: 2;
   display: block; padding: min(7vh, 48px) 16px;

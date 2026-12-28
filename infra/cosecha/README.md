@@ -1,6 +1,6 @@
-# Cosecha · distribución de datos oficiales (propuesta, sin activar)
+# Cosecha · distribución de datos oficiales
 
-**Nada de esta carpeta está aplicado en producción.** Cada paso de la puesta en marcha necesita autorización expresa del propietario. Presupuesto: US$0.
+Qué está aplicado y qué falta: `docs/VISITAS_CONTINUIDAD.md` § 1 y § 6. Cada paso de la puesta en marcha necesita autorización expresa del propietario. Presupuesto: US$0.
 
 ## Cómo funciona
 
@@ -23,11 +23,11 @@ que necesita la auditoría. El mecanismo de Riego comparte una contraseña y ree
 | Ruta | Para qué |
 |---|---|
 | `supabase/propuestas/20261226000100_cosecha_sync.sql` | Migración aditiva: esquemas `cosecha` y `cosecha_api` |
-| `supabase/propuestas/20261226000100_cosecha_sync.rollback.sql` | Reversión: elimina solo esos dos esquemas |
-| `supabase/provision/01_miembro.sql` | Alta de quien administra |
+| `supabase/propuestas/20261226000100_cosecha_sync.rollback.sql` | Reversión para el SQL Editor: elimina solo esos dos esquemas |
+| `supabase/provision/01_miembro.sql` | Alta de quien administra, para el SQL Editor |
 | `supabase/provision/02_verificacion.sql` | Controles de solo lectura después de aplicar |
 | `dev/emulador.mjs` | PostgreSQL local y una API equivalente, para pruebas |
-| `tests/` | 62 comprobaciones: migración, permisos y distribución |
+| `tests/` | 65 comprobaciones: migración, permisos y distribución |
 
 ## Pruebas locales
 
@@ -39,44 +39,48 @@ cd infra/visitas && node --test ../cosecha/tests/*.test.mjs
 
 En la batería: `python3 tools/bateria-visitas.py /tmp/qa backend-cosecha qa-cosecha-maestro`.
 
-## Puesta en marcha (cuando se autorice)
+## Puesta en marcha
 
-Qué se autoriza: **A** los pasos 2 a 5, sobre el Supabase compartido; **B** la PR del paso 6. Los datos los publica el propietario en el paso 7.
+Qué se autoriza: **A** los pasos 2 a 6, sobre el Supabase compartido; **B** la PR del paso 7. Los datos los publica el propietario en el paso 8. **El orden importa:** `cosecha_api` se expone
+cuando ya existe y la verificación aprobó. Un esquema expuesto que no existe deja sin API a **todo** el proyecto, con Visitas, Riego e Inventario (503 `PGRST002`).
 
 1. **Respaldo de la computadora.** Cosecha → Datos → «Guardar respaldo en este equipo». Guardar el archivo también fuera de la computadora. La app lo vuelve a leer y lo compara
-   con lo guardado antes de darlo por bueno. Para ensayar la recuperación: abrir la app en otro navegador, Datos → «Elegir el paquete», y comparar las cifras de Avance.
-2. **Migración.** En Supabase → SQL Editor, pegar entero `20261226000100_cosecha_sync.sql` y ejecutarlo. Se detiene sin cambios si `cosecha` o `cosecha_api` ya existen. No toca otros esquemas.
-   Con psql: `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/propuestas/20261226000100_cosecha_sync.sql`.
-3. **API.** Settings → API → Exposed schemas: **agregar** `cosecha_api` y conservar los que ya están. `cosecha` no se expone. Comprobar que Visitas, Riego e Inventario siguen respondiendo.
-4. **Administración.** Con la cuenta que ya existe, en el SQL Editor (sin guardar la consulta, para no dejar el correo escrito):
-
-   ```sql
-   insert into cosecha.miembros (user_id, nombre, rol)
-   select id, 'Administración', 'administrador' from auth.users where lower(email) = lower('EL_CORREO');
-   ```
-
-   Con psql: `01_miembro.sql`. Solo hace falta para quien administra.
-5. **Verificación.** Ejecutar `02_verificacion.sql`: los siete controles en `true` y una persona que administra.
-6. **Aplicación.** PR que completa `core/harvest/sync-config.js` con la dirección del proyecto y su clave **pública** (nunca una de servicio), ajusta la prueba que hoy exige que esté vacía
-   (`tests/cosecha-integracion.test.mjs`), sube la versión y se publica con el procedimiento de `AGENTS.md`.
-7. **Primera publicación.** En la computadora principal, y antes que en ningún otro equipo: aceptar la actualización → Cosecha → Datos → «Administrar desde este equipo» → entrar.
+   con lo guardado antes de darlo por bueno.
+2. **Migración.** Supabase → SQL Editor → consulta nueva y vacía. Pegar **entero** `20261226000100_cosecha_sync.sql`, sin dejar texto seleccionado, y «Run». Resultado: «Success. No rows returned».
+   Se aplica completa o no deja nada, y se detiene si `cosecha` o `cosecha_api` ya existen. No debe aparecer «Potential issue detected»: si aparece, «Cancel» y revisar.
+3. **Administración.** Pegar `01_miembro.sql` con el correo de la cuenta que ya se usa en Visitas. Resultado: «Alta correcta», 1. Si el correo no coincide, avisa y no agrega a nadie.
+   Después, borrar esa consulta del editor: tiene el correo escrito. Solo hace falta para quien administra.
+4. **Verificación.** Pegar `02_verificacion.sql`: los ocho controles en `true` y una persona que administra. Con algún `false`, no seguir.
+5. **API.** Settings → Integrations → Data API → Settings → **Exposed schemas**: tocar solo `cosecha_api` y «Save». Los que ya tienen tilde se conservan; `cosecha` no se expone. Si se destilda
+   otro por error, «Cancel». No tocar «Exposed tables» ni «Exposed functions»: las funciones de Cosecha salen ahí con una advertencia y es lo esperado. Si `cosecha_api` no figura en la
+   lista, la migración no se aplicó.
+6. **Comprobar los otros módulos.** Visitas, Riego e Inventario abren y sincronizan. **Si alguno deja de responder: quitar `cosecha_api` de esa lista y «Save».**
+7. **Aplicación.** Publicar la PR que completa `core/harvest/sync-config.js` con la dirección del proyecto y su clave **pública** (nunca una de servicio). Funciona solo en la dirección publicada:
+   una copia local, de prueba o de otro sitio trabaja sin servicio.
+8. **Primera publicación.** En la computadora principal, y antes que en ningún otro equipo: aceptar la actualización → Cosecha → Datos → «Administrar desde este equipo» → entrar.
    La app muestra qué va a publicar (cargas, boletos, toneladas, cierres, áreas, bloques), exige el respaldo y recién entonces deja publicar.
-8. **Comprobar** en un teléfono sin cuenta que Avance muestra las mismas toneladas, el mismo corte y los mismos finalizados.
+9. **Comprobar** en un teléfono sin cuenta que Avance muestra las mismas toneladas, el mismo corte y los mismos finalizados.
 
-Hasta el paso 7 cada equipo sigue trabajando con lo suyo. Desde ahí, los que no administran usan lo oficial; si tenían datos propios, quedan guardados aparte.
+Hasta el paso 8 cada equipo sigue trabajando con lo suyo. Desde ahí, los que no administran usan lo oficial; si tenían datos propios, quedan guardados aparte.
+
+Si la app publicada dice todo el tiempo «El servicio no respondió», revisar el paso 5. El Security Advisor de Supabase marca como advertencia las funciones de `cosecha_api`: es el diseño elegido
+(lectura pública, escritura comprobada por el servidor); aplicar la corrección que sugiere cortaría la lectura.
 
 ## Reversión
 
-- **Apagar sin tocar el servidor:** publicar `sync-config.js` vacío. Cada equipo sigue con todo lo que tiene guardado y vuelve a poder editar.
-- **Retirar del servidor:** exportar los registros si se quieren conservar y después
-  `psql "$DATABASE_URL" -v confirmar=si -f supabase/propuestas/20261226000100_cosecha_sync.rollback.sql`. Sin `confirmar=si` se niega si hay datos.
-  Quitar `cosecha_api` de los esquemas expuestos, conservando los demás.
+- **Apagar sin tocar el servidor (primera medida):** publicar `sync-config.js` con `PUBLISHED = {url: '', key: ''}`. Cada equipo sigue con todo lo que tiene guardado y vuelve a poder editar.
+- **Retirar del servidor, en este orden:** 1) exportar los registros si se quieren conservar; 2) quitar `cosecha_api` de Exposed schemas, conservando los demás, y «Save»; 3) comprobar que los otros
+  módulos responden; 4) pegar `20261226000100_cosecha_sync.rollback.sql` en el SQL Editor, con las dos confirmaciones que pide. Se niega si `cosecha_api` no se retiró o si hay registros sin
+  confirmar. Ahí sí aparece el aviso de operación destructiva. Borrar los esquemas con `cosecha_api` todavía expuesto deja sin API a todos los módulos.
 - **Volver a crear el servicio desde cero:** cambiar `epoch` en `sync-config.js`. Sin eso los equipos rechazan la publicación nueva por ser anterior a la que ya tienen.
 
 ## Límites
 
-- No se probó contra el servicio real. El emulador reproduce la autenticación, los roles, los esquemas y las tres funciones sobre PostgreSQL.
-- Tope propio de 80 MB de los 500 MB del plan gratuito, y 3 MB por registro. Medido con una báscula real: 1,146 boletos ocupan 292 KB; una zafra de 20,000, unos 5.0 MB.
-- La lectura es pública: cualquiera con la dirección puede pedir los datos. El plan gratuito limita la transferencia mensual (5 GB); un equipo nuevo descarga la zafra una vez y después solo lo nuevo.
+- No se probó contra el servicio real. El 28-Dic-2026 se probó con PostgREST auténtico (13.0.7 y 14.12), el programa que usa Supabase para su API, y con PostgreSQL 15, 16 y 17 con un rol sin privilegios de administrador
+  total, como el del panel. El emulador de las pruebas usa los mismos códigos de respuesta.
+- Tope propio de 80 MB **de contenido** y 3 MB por registro, sobre los 500 MB del plan gratuito. En disco ocupa más: 2.6 veces con decisiones cortas. Conviene mirar el tamaño de la base cada tanto. Medido con una báscula real: 1,146 boletos ocupan 292 KB; una zafra de 20,000, unos 5.0 MB.
+- La lectura es pública: cualquiera con la dirección puede pedir los datos. Un equipo nuevo descarga la zafra una vez y después solo lo nuevo.
+- **La transferencia mensual (5 GB en el plan gratuito) la comparten todos los módulos.** Alguien que descargue los datos públicos muchas veces a propósito podría agotarla (unas 1,250 descargas de 4 MB) y
+  Supabase podría restringir también Visitas, Riego e Inventario. Conviene revisar el consumo en el panel la primera semana. Ante un abuso, quitar `cosecha_api` de los expuestos: cada equipo sigue con lo que tiene.
 - Los registros no se borran por diseño. Si hubiera que retirar uno, es una operación manual sobre la base, con autorización específica.
 - Quitar el permiso a una persona es `activo = false` en `cosecha.miembros`.

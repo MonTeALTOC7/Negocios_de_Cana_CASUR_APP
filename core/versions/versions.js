@@ -5,7 +5,7 @@
    número de un módulo aquí no afecta a los demás.
    ============================================================ */
 
-export const APP_VERSION = '1.27.0';
+export const APP_VERSION = '1.28.0';
 export const APP_CHANNEL = 'GitHub Pages';
 
 // Historial de código instalado, independiente de las publicaciones SIAGRI/GEO.
@@ -73,7 +73,7 @@ export const MODULE_STATUS = {
   convertidor: 'integrado',
   conciliacion: 'placeholder',
   visitas: 'integrado · local-first; instalación diferenciada en Android: validar en dispositivo',
-  cosecha: 'integrado en el Maestro · plan del Maestro, báscula y decisiones en el equipo; sincronización automática preparada, sin activar',
+  cosecha: 'integrado en el Maestro · plan del Maestro; báscula y decisiones publicadas desde la computadora principal, disponibles también sin conexión',
 };
 
 export function moduleStatus(id) {
@@ -81,6 +81,7 @@ export function moduleStatus(id) {
 }
 
 export const APP_RELEASES = Object.freeze([
+  Object.freeze({id:'shell',version:'1.28.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Los datos de cosecha llegan solos: lo que carga la computadora principal aparece en los demás equipos al abrir la app, sin cuenta ni archivos.','Los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.27.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha estrena el resumen de la zafra: avance, resultado de lo finalizado y seguimiento.','Queda preparada la actualización automática de los datos de cosecha para todos los equipos; todavía no está activa.'])}),
   Object.freeze({id:'shell',version:'1.26.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Los informes de cosecha para el productor destacan lo que entregó y su rendimiento, y pueden incluir el detalle de báscula.','Los demás módulos no cambian.'])}),
   Object.freeze({id:'shell',version:'1.25.0',type:'MINOR',publishedAt:null,changes:Object.freeze(['Cosecha compacta los informes por bloque, muestra la hora de los ingresos y pliega los bloques del tablero; la ficha del lote trae la fecha exacta del plan. Actualización para Cosecha 2.7.0 y Maestro V1.13.1; Visitas, Riego y los demás módulos no cambian.'])}),

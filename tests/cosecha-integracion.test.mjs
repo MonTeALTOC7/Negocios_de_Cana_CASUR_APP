@@ -81,8 +81,17 @@ test('datos oficiales: un equipo de consulta calcula solo con lo publicado, uno 
   const a = visible(d, {cursor: 3, known, admin: true, approved: true, aside: ['viejo']}, true); assert.deepEqual([a.reader, a.own, ids(a).includes('mio-d'), ids(a).includes('viejo')], [false, 1, true, false]);
   assert.equal(isReader({cursor: 3, admin: true, approved: false}), true, 'mientras no decide qué hacer con lo suyo, ve lo oficial'); assert.equal(isReader({cursor: 0}), false); assert.equal(d.decisions.length, 3, 'no toca lo guardado');
 });
-test('el código de sincronización no contiene direcciones ni claves de ningún proyecto', () => {
-  for (const f of ['core/harvest/sync.js', 'core/harvest/sync-config.js', 'modules/cosecha/js/app.js']) { const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'); assert.doesNotMatch(s, /supabase\.co|sb_publishable_|sb_secret_|service_role|eyJ[A-Za-z0-9_-]{20,}/, f); }
+test('la dirección del servicio está solo en su archivo, con la clave pública y nunca una privada', () => {
+  const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  for (const f of ['core/harvest/sync.js', 'core/harvest/auto.js', 'core/harvest/db.js', 'modules/cosecha/js/app.js']) assert.doesNotMatch(read(f), /supabase\.co|sb_publishable_|sb_secret_|service_role|eyJ[A-Za-z0-9_-]{20,}/, f);
+  const c = read('core/harvest/sync-config.js'); assert.doesNotMatch(c, /sb_secret_|service_role|eyJ[A-Za-z0-9_-]{20,}|password|contraseña:/);
+  assert.match(c, /PUBLISHED = \{url: '(|https:\/\/[a-z0-9]{20}\.supabase\.co)', key: '(|sb_publishable_[A-Za-z0-9_-]+)'\}/); assert.equal((c.match(/sb_publishable_/g) || []).length <= 1, true);
+});
+test('el servicio funciona solo en la dirección publicada: una copia local o de prueba nunca toca los datos reales', async () => {
+  const at = async (hostname, n) => { const had = Object.getOwnPropertyDescriptor(globalThis, 'location'); Object.defineProperty(globalThis, 'location', {value: hostname === null ? undefined : {hostname}, configurable: true}); try { return (await import('../core/harvest/sync-config.js?sitio=' + n)).SYNC; } finally { if (had) Object.defineProperty(globalThis, 'location', had); else delete globalThis.location; } };
+  const live = await at('montealtoc7.github.io', 0); assert.match(live.url, /^https:\/\/[a-z0-9]{20}\.supabase\.co$/); assert.match(live.key, /^sb_publishable_/);
+  let n = 1; for (const h of ['127.0.0.1', 'localhost', '', 'otro.github.io', 'montealtoc7.github.io.otro.test', 'visitas.test', null]) assert.deepEqual(await at(h, n++), {url: '', key: ''}, String(h));
+  assert.deepEqual(SYNC, {url: '', key: ''}, 'en las pruebas no hay servicio');
 });
 
 const row = (id, lot, extra = {}) => ({id, lot: {name: 'Finca', lot: id, code: '90' + id, week: null, front: null, cutType: null, plan: null, aptitude: 'apta', ...lot}, state: 'sin', tons: null, ...extra});

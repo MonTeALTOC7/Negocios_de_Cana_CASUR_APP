@@ -97,7 +97,7 @@ Nada de esto se ejecutó. Pasos exactos, en `infra/cosecha/README.md`:
 | Aspecto | Detalle |
 |---|---|
 | Costo | US$0. Usa el plan gratuito actual; tope propio de 80 MB sobre 500 MB |
-| Efecto en otros módulos | Ninguno en sus tablas, funciones o permisos. El paso 2 cambia un ajuste del proyecto que comparten todos: si al editarlo se quita un esquema existente, Visitas, Riego o Inventario dejan de responder. Por eso se agrega, no se reemplaza, y se verifica después |
+| Efecto en otros módulos | Ninguno en sus tablas, funciones o permisos. El paso 2 cambia un ajuste del proyecto que comparten todos: si al editarlo se quita un esquema existente, o se expone uno que no existe, Visitas, Riego o Inventario dejan de responder. Por eso se agrega, no se reemplaza, y se verifica después |
 | Riesgo de espacio | La base es compartida. El tope de 80 MB evita que Cosecha la llene |
 | Reversión | `…cosecha_sync.rollback.sql` elimina solo esos dos esquemas y se niega a hacerlo si hay registros, salvo confirmación expresa. Los datos de cada equipo siguen en el equipo. Vaciar `sync-config.js` apaga la sincronización sin tocar el servidor |
 | Sin verificar | El servicio real de Supabase. Las pruebas usan PostgreSQL 16 local y un emulador de la API |

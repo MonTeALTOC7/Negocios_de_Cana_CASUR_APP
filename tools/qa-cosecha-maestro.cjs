@@ -316,6 +316,20 @@ const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VIS
     }
     await ctx.close(); plain.close();
   });
+  await check('con la configuración publicada, un equipo nuevo recibe solo y sin cuenta; la misma copia en otra dirección no llama al servicio', async () => {
+    // La dirección publicada y la del servicio se atienden acá: la primera con esta copia del sitio y la configuración REAL; la segunda con el servidor local. Nada sale a internet.
+    const conf = fs.readFileSync(path.join(root, 'core/harvest/sync-config.js'), 'utf8'), service = /url: '(https:[^']+)'/.exec(conf)[1], key = /key: '([^']+)'/.exec(conf)[1], home = 'https://montealtoc7.github.io/Negocios_de_Cana_CASUR_APP/';
+    const visit = async origin => { const ctx = await browser.newContext({viewport: {width: 390, height: 844}, timezoneId: 'America/Managua', serviceWorkers: 'block'}), calls = [], pass = async (r, url, headers) => { const q = r.request(), x = await fetch(url, {method: q.method(), headers, body: q.postDataBuffer() || undefined}); await r.fulfill({status: x.status, headers: Object.fromEntries(x.headers), body: Buffer.from(await x.arrayBuffer())}); };
+      await ctx.route('**/*', async r => { const q = r.request(), u = new URL(q.url());
+        if (u.origin === service) { calls.push(q.headers()); return pass(r, api.url + u.pathname + u.search, {...q.headers(), apikey: q.headers().apikey === key ? api.key : 'otra'}); }
+        if (!q.url().startsWith(origin)) return r.abort(); const f = u.pathname.slice(new URL(origin).pathname.length);
+        return f === 'core/harvest/sync-config.js' ? r.fulfill({contentType: 'text/javascript', body: conf}) : pass(r, base + f, {}); });
+      const page = await ctx.newPage(); page.setDefaultTimeout(30000); page.on('pageerror', e => errors.push(`dirección publicada: ${e.message}`)); await page.goto(origin + 'modules/cosecha/index.html#/hoy'); return {ctx, page, calls}; };
+    const a = await visit(home); await a.page.waitForFunction(() => /Datos actualizados/.test(document.querySelector('#view')?.innerText || '')); const n = await serverCount();
+    assert.ok(n > 0); assert.equal(await a.page.evaluate(async () => { const db = await import('/Negocios_de_Cana_CASUR_APP/core/harvest/db.js'), d = await db.readEvery(); return d.sources.length + d.loads.length + d.decisions.length; }), n, 'recibió todos los registros publicados');
+    const boss = await pc.open('#/hoy'); assert.equal(await received(a.page), await received(boss), 'muestra las mismas toneladas que la computadora'); assert.ok(a.calls.length > 0); for (const h of a.calls) { assert.equal(h.apikey, key); assert.equal(h.authorization, undefined, 'consulta sin cuenta'); } await a.ctx.close();
+    const b = await visit('http://localhost:9/'); await b.page.waitForFunction(() => !!document.documentElement.dataset.ready); await b.page.waitForTimeout(2500); assert.equal(b.calls.length, 0, 'fuera de la dirección publicada no hay servicio'); await b.ctx.close();
+  });
   await check('la denominación Lote concuerda todos los adjetivos seguidos, no solo el primero', async () => {
     const cases = [['Seleccione una suerte histórica válida.', 'Seleccione un lote histórico válido.'], ['suertes activas evaluadas', 'lotes activos evaluados'], ['Primero seleccione una suerte histórica.', 'Primero seleccione un lote histórico.'], ['las suertes críticas activas del ámbito', 'los lotes críticos activos del ámbito'],
       ['suertes cosechadas incluidas como no aptas', 'lotes cosechados incluidos como no aptos'], ['Suertes seleccionadas como no aptas', 'Lotes seleccionados como no aptos'], ['suertes activas destacadas', 'lotes activos destacados'], ['SUERTES ACTIVAS EVALUADAS', 'LOTES ACTIVOS EVALUADOS'],

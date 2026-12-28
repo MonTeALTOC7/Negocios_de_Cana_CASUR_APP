@@ -54,7 +54,7 @@ const BASE_MODULES = [
   { moduleId: 'cosecha', name: 'Cosecha', desc: 'Programa, báscula y avance de la zafra por lote',
     version: '2.9.0', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: false, order: 2.7,
-    requiresOnline: false, usesSupabase: false,
+    requiresOnline: false, usesSupabase: true,
     storageNamespaces: ['idb:casur-cosecha'], surface: 'campo', privacy: 'public' },
 
   { moduleId: 'riego', name: 'Riegos Ejecutados', desc: 'Seguimiento de riegos por productor',

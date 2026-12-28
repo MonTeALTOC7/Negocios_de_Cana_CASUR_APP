@@ -2,6 +2,13 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.28.0 (en revisión)
+
+- **Distribución automática de Cosecha, activada:** lo que carga o decide la computadora principal llega solo a los demás equipos, sin cuenta. Ver `docs/COSECHA_2_9.md` e `infra/cosecha/README.md`.
+  Funciona solo en la dirección publicada; una copia local o de prueba no llama al servicio.
+- Alta, verificación y reversión listas para pegar en el panel de Supabase, y orden de reversión corregido.
+- Cosecha 2.9.0, Maestro V1.13.2, Visitas 1.22.1 y los demás módulos no cambian.
+
 ## App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2 (28-Dic-2026, PR #121)
 
 - **Cosecha 2.9.0 (MINOR):** ver `docs/COSECHA_2_9.md`.

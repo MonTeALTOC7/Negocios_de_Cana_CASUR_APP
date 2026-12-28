@@ -51,7 +51,7 @@ test('la generación con el plan incorporado manda sobre la deducida, y toma del
 test('de otra zafra o sin Maestro no se deduce nada', () => { assert.deepEqual(maestroSources(null), []); assert.equal(buildProgram({base: M.base, ...M.ctx, zafra: '27/28'}).totals.plan.lots, 0); });
 test('el plan del Maestro no se guarda ni se envía, y la sincronización sigue sin activar', () => {
   const state = fs.readFileSync(new URL('../modules/cosecha/js/state.js', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../modules/cosecha/js/app.js', import.meta.url), 'utf8'), source = fs.readFileSync(new URL('../core/harvest/maestro-source.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(state, /db\.add\([^)]*base/); assert.doesNotMatch(app, /S\.base/); assert.doesNotMatch(source, /indexedDB|localStorage|fetch\(/); assert.match(fs.readFileSync(new URL('../core/harvest/sync-config.js', import.meta.url), 'utf8'), /url: '', key: ''/);
+  assert.doesNotMatch(state, /db\.add\([^)]*base/); assert.doesNotMatch(app, /S\.base/); assert.doesNotMatch(source, /indexedDB|localStorage|fetch\(/); assert.match(fs.readFileSync(new URL('../core/harvest/sync-config.js', import.meta.url), 'utf8'), /=== 'montealtoc7\.github\.io' \? PUBLISHED : \{url: '', key: ''\}/);
 });
 
 /* Datos inventados: Maestro con fecha y corte propios, y el Excel operativo cargado en el equipo. */

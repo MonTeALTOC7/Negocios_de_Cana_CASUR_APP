@@ -9,6 +9,7 @@ import {compute} from '../modules/cosecha/js/metrics.js';
 import {results, byFarm, total, tone, comparative, delivered, entries, season, shown} from '../modules/cosecha/js/results.js';
 import {onlyDecember, compare, totalNotes} from '../modules/cosecha/js/compare.js';
 import {arrivalText} from '../core/harvest/format.js';
+import {weighing} from '../modules/cosecha/js/weighing.js';
 import {auditRows} from '../modules/cosecha/js/audit.js';
 import {executiveBook, fileName} from '../modules/cosecha/js/reports.js';
 import {resolveLot, scopeOf} from '../core/harvest/program.js';
@@ -98,7 +99,7 @@ test('reporte oficial: el lote que existe solo en el reestimado no se nombra ni 
 const book = () => { globalThis.window = globalThis; if (!globalThis.XLSX) vm.runInThisContext(fs.readFileSync(new URL('../modules/cosecha/vendor/xlsx.bundle.js', import.meta.url), 'utf8')); return globalThis.XLSX; };
 /** Lee una hoja del Excel: encabezado en la fila 4 (doble si agrupa columnas), datos y total. Las columnas se nombran «grupo + rótulo». */
 const sheet = (X, wb, name) => { const A = X.utils.sheet_to_json(wb.Sheets[name], {header: 1, defval: ''}), two = A[3].includes('TCH'); let group = ''; const keys = A[3].map((top, c) => { const low = two ? A[4][c] : ''; if (!low) { group = ''; return top; } if (top) group = top; return group + ' ' + low; }), rows = A.slice(two ? 5 : 4).map(r => Object.fromEntries(keys.map((k, c) => [k, r[c]]))), at = rows.findIndex(r => /^TOTAL/.test(r[keys[0]])); return {top: A.slice(0, 3).map(r => r[0]), keys, rows: at < 0 ? rows : rows.slice(0, at), total: rows[at]}; };
-const NUM = ['Área (ha)', 'TCH Estimado', 'TCH Real', 'TCH Δ', 'TONELADAS Estimadas', 'TONELADAS Reales', 'TONELADAS Δ', 'Var. TCH (%)'], same = (r, want, msg) => want.forEach((v, i) => assert.ok(Math.abs(r[NUM[i]] - v) < 1e-9, `${msg} · ${NUM[i]}: ${r[NUM[i]]} ≠ ${v}`));
+const NUM = ['Área (ha)', 'TCH Estimado', 'TCH Real', 'TCH Diferencia', 'TONELADAS Estimadas', 'TONELADAS Reales', 'TONELADAS Diferencia', 'Variación TCH (%)'], same = (r, want, msg) => want.forEach((v, i) => assert.ok(Math.abs(r[NUM[i]] - v) < 1e-9, `${msg} · ${NUM[i]}: ${r[NUM[i]]} ≠ ${v}`));
 test('Excel de cosecha: el resultado es solo de los finalizados, lo demás va en su hoja, y el reestimado cambia el estimado sin quitar el oficial', () => {
   const X = book(), s = state([...close('801|01', 10), ...close('803|02A', 12)]), rows = growers(s), m = {title: 'Productores', zafra, cut: s.cut, hour: '18:05', at: '2026-12-26T12:00:00Z', note: '', blocks: []}, tickets = rows.flatMap(r => r.tickets);
   const read = withDic => { const bytes = executiveBook(results(rows, {hide: withDic ? null : onlyDecember}), {...m, withDic}, X, {tickets}), wb = X.read(new Uint8Array(bytes), {type: 'array'}), z = X.CFB.read(new Uint8Array(bytes), {type: 'array'}); return {wb, frozen: z.FullPaths.filter((p, i) => /worksheets\/sheet\d+\.xml$/.test(p) && new TextDecoder().decode(new Uint8Array(z.FileIndex[i].content)).includes('state="frozen"')).length, text: wb.SheetNames.map(n => JSON.stringify(X.utils.sheet_to_json(wb.Sheets[n], {header: 1}))).join('\n')}; };
@@ -109,7 +110,7 @@ test('Excel de cosecha: el resultado es solo de los finalizados, lo demás va en
   const farms = sheet(X, a.wb, 'Por finca'); assert.deepEqual(farms.rows.map(r => [r.Finca, r.Lotes]), [['Finca Prueba Tres', 1], ['Finca Prueba Uno', 1]]); same(farms.total, NUM.map(k => fin.total[k]), 'el consolidado es el del detalle');
   const act = sheet(X, a.wb, 'En cosecha'); assert.deepEqual(act.rows.map(r => [r.Finca, r['Lote / bloque'], r['Área (ha)'], r['TCH estimado'], r['Toneladas estimadas'], r['Toneladas recibidas']]), [['Finca Prueba Uno', '02', 20, 75, 1500, 33.65]]); near(act.rows[0]['% recibido'], 33.65 / 1500); assert.ok(!act.keys.some(k => /TCH real|Diferencia|Variación/.test(k)), 'un lote en cosecha no lleva resultado');
   const R = results(rows, {hide: onlyDecember}), wait = sheet(X, a.wb, 'Pendientes'); near(wait.total['Toneladas estimadas'], 5236.9 - 2834); near(wait.rows.reduce((n, r) => n + (r['Toneladas estimadas'] || 0), 0), 5236.9 - 2834); near(R.plan.official.tons, 5236.9);
-  const sum = Object.fromEntries(X.utils.sheet_to_json(a.wb.Sheets.Resumen, {header: 1, defval: ''}).slice(3).filter(r => r[0]).map(r => [r[0], r[1]])); near(sum['Δ t'], -1214.5); near(sum['Meta oficial'], 5236.9);
+  const sum = Object.fromEntries(X.utils.sheet_to_json(a.wb.Sheets.Resumen, {header: 1, defval: ''}).slice(3).filter(r => r[0]).map(r => [r[0], r[1]])); near(sum['Diferencia (t)'], -1214.5); near(sum['Meta oficial'], 5236.9);
   // Con el reestimado: 500 t a 50 y 720 t a 60; lo real no cambia y las toneladas oficiales quedan al lado.
   const dic = sheet(X, b.wb, 'Detalle'); same(dic.rows[1], [10, 50, 6.35, -43.65, 500, 63.5, -436.5, 6.35 / 50 - 1], '801|01 con reestimado'); same(dic.total, [22, 1220 / 22, 119.5 / 22, 119.5 / 22 - 1220 / 22, 1220, 119.5, -1100.5, 119.5 / 1220 - 1], 'total con reestimado'); near(dic.total['Toneladas oficiales'], 1334);
   const bas = X.utils.sheet_to_json(a.wb.Sheets['Báscula'], {range: 3}); assert.equal(bas.length, tickets.length + 1); assert.equal(bas.at(-1)['Guía'], 'TOTAL'); near(bas.at(-1).Toneladas, 153.15);
@@ -207,4 +208,23 @@ test('tablero: dos lotes divididos que la báscula no distingue se abren y se ci
   const {farmLots} = await import('../modules/cosecha/js/views-board.js'), {S} = await import('../modules/cosecha/js/state.js'), R = results(growers(state([], [...F.TICKETS, [6400, '2026-12-23', '09:00', '801', '09', 'JCPRU05', 30]]))), one = R.units.find(u => u.rows.length > 1 && !u.rows[0].mixed);
   assert.ok(one, 'hay un lote dividido con su caña junta'); S.calc = {blocks: []}; const other = {...one, id: 'otro'}, keys = [...farmLots('cosecha', [one, other]).matchAll(/data-act="plegar" data-value="([^"]+)"/g)].map(m => m[1]);
   assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 2, keys.join()); assert.ok(keys.every(k => !/null/.test(k)));
+});
+test('detalle de báscula: cada boleto una vez, en orden de llegada, con lo vigente de SIAGRI y conciliado con el informe', () => {
+  const s = state(close('801|01', 10)), rows = growers(s).filter(r => ['801|01', '801|02'].includes(r.id)), R = results(rows), list = rows.flatMap(r => r.tickets), w = weighing([...list, ...list], R);
+  assert.equal(w.n, 5, 'repetir un boleto no lo cuenta dos veces'); near(w.tons, 97.15); assert.equal(w.matches, true); near(w.done, 63.5); near(w.open, 33.65); assert.deepEqual(w.list.map(q => q.ts), w.list.map(q => q.ts).sort()); assert.deepEqual(w.lots.map(l => [l.lot, l.n]), [['01', 3], ['02', 2]]); near(w.lots.reduce((n, l) => n + l.tons, 0), w.tons); near(w.days.reduce((n, l) => n + l.tons, 0), w.tons); near(w.mean, 97.15 / 5);
+  assert.deepEqual([w.cages, w.others, w.onlyCages], [2, 1, false], 'un camión no es una jaula, y una jaula que vuelve se cuenta una vez'); assert.equal(weighing(list.map((q, i) => i ? q : {...q, cage: null}), R).cages, null, 'sin la jaula de un boleto no hay total');
+  assert.equal(weighing(list.slice(1), R).matches, false, 'si falta un boleto, lo dice'); assert.deepEqual([w.decimals, weighing([{...list[0], tons: 16.207}], R).decimals], [2, 3]); assert.equal(weighing([list[0]], R, {inRange: list[0].tons}).matches, true);
+});
+test('detalle de báscula después del cierre: la guía corregida entra una vez con su último peso y la nueva se suma, sin reabrir el lote', () => {
+  const later = [...F.TICKETS.map((q, i) => i ? q : [...q.slice(0, 6), q[6] + 5]), [6500, '2026-12-26', '07:30', '801', '01', 'JCPRU05', 20]], s = state(close('801|01', 10), later), rows = growers(s).filter(r => r.id === '801|01'), R = results(rows), w = weighing(rows[0].tickets, R);
+  assert.equal(R.final.lots, 1); assert.equal(w.n, 4); near(w.tons, 63.5 + 5 + 20); assert.equal(w.matches, true); assert.equal(w.last, '2026-12-26T07:30'); assert.equal(w.list.filter(q => q.guide === String(F.TICKETS[0][0])).length, 1);
+});
+test('detalle de báscula: lo que el informe deja fuera de sus totales se dice aparte y no se presenta como igual', () => {
+  const s = state([...close('801|01', 10), dec('estado', '803|02A', 'final', {last: null, cut: '2026-12-24', date: '2026-12-24'})]), rows = growers(s).filter(r => ['801|01', '803|02A'].includes(r.id)), R = results(rows), w = weighing(rows.flatMap(r => r.tickets), R), told = comparative({units: delivered(R, 'final')}).tReal;
+  near(told, 63.5); near(w.done, told, 'la cifra que ve el productor'); near(w.aside, 56); near(w.tons, 119.5); assert.equal(w.matches, true); near(w.done + w.open + w.aside, w.tons);
+  const wb = book(), read = wb.read(new Uint8Array(executiveBook(R, {title: 'P', zafra, cut: {date: '2026-12-24'}, at: '2026-12-26T12:00:00Z', blocks: [], annex: w}, wb, {tickets: []})), {type: 'array'}), sum = Object.fromEntries(wb.utils.sheet_to_json(read.Sheets.Resumen, {header: 1}).map(r => [r[0], r[1]])); near(sum['Toneladas del informe'], 63.5); near(sum['Fuera de los totales del informe (t)'], 56); near(sum['Diferencia con el informe (t)'], 0);
+});
+test('Excel con detalle de báscula: reemplaza la hoja Báscula, resume y concilia; sin pedirlo, el libro queda como siempre', async () => {
+  const s = state(close('801|01', 10)), rows = growers(s).filter(r => r.id === '801|01'), R = results(rows), t = rows[0].tickets, m = {title: 'P', zafra, cut: {date: '2026-12-24'}, at: '2026-12-26T12:00:00Z', blocks: []}, lib = book();
+  const names = annex => lib.read(new Uint8Array(executiveBook(R, {...m, annex}, lib, {tickets: t})), {type: 'array'}).SheetNames; assert.ok(names(null).includes('Báscula') && !names(null).includes('Detalle de báscula')); assert.ok(names(weighing(t, R)).includes('Detalle de báscula') && !names(weighing(t, R)).includes('Báscula'));
 });

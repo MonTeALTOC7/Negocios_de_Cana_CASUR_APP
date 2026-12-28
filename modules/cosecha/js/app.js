@@ -17,12 +17,13 @@ import {onlyDecember, curve, NAME, DIC} from './compare.js';
 import {results as summarize, delivered, comparative, blockLabel, codesOf, entries} from './results.js';
 import {farmOf} from './metrics.js';
 import * as SR from './status-report.js';
+import {weighing} from './weighing.js';
 import {fonts, mapBox, mapHeight} from './map-image.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.7.0';
+export const COSECHA_VERSION = '2.8.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -137,18 +138,20 @@ async function informe(b) {
   /** Los lotes con entregas, coloreados por estado; en una selección, también los pendientes. */
   const mapOf = async m => { const list = m.rows.filter(r => r.tons !== null || r.manual?.value === 'final' || (m.kind !== 'ambito' && m.kind !== 'filtro')), key = list.map(r => r.id).join(); if (!list.length || list.length > 400) return {shapes: [], legend: []}; if (!drawn.has(key)) drawn.set(key, await M.shapes(list, 'estado').then(x => ({shapes: x.shapes, legend: x.tone.legend.length > 1 ? x.tone.legend.map(e => [e.color, e.label]) : []}), () => ({shapes: [], legend: []}))); return drawn.get(key); };
   const E = entries([...delivered(base.R), ...(wide ? [] : base.R.pending.units)], base.blocks), kids = blockDetail(base);   // un informe de un solo bloque trae sus lotes; los demás, solo si se piden
-  const build = async (o, ref, {off, map, kids}) => {
+  const build = async (o, ref, {off, map, kids, annex}) => {
     chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', ref, map); const m = subject(ctx, !!ref, off), k = ref ? 'dic' : 'official', wait = m.R.pending;
     if (o === 'zafra') return SR.seasonReport(m.R, m, {k, loose: m.loose, blocks: m.blocks, curve: curve(m.rows, {loose: m.general && !off.size ? [...S.calc.unmatched.values(), ...S.calc.external.values()].flat() : [], start: S.calc.program.start, cut: S.calc.cut?.date})});
     if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} t estimadas.`; }
-    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
+    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, wide, annex: annex ? scaleOf(m) : null, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
   };
-  const excelOf = async (o, ref, off, kids) => { const m = {...subject(ctx, !!ref, off), kids}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
-  await preview({title: base.title, name: ref => R.fileName(subject(ctx, !!ref), chosen === '' && !wide ? only : FILE[chosen]), dual: base.hasDic && base.rows.some(r => reference.oficial(r.lot)) ? REFERENCE() : null, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, excel: excelOf}); return false;
+  const excelOf = async (o, ref, off, kids, annex) => { const s = subject(ctx, !!ref, off), m = {...s, kids, annex: annex ? scaleOf(s) : null}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
+  await preview({title: base.title, name: ref => R.fileName(subject(ctx, !!ref), chosen === '' && !wide ? only : FILE[chosen]), dual: base.hasDic && base.rows.some(r => reference.oficial(r.lot)) ? REFERENCE() : null, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, annex: !wide && base.tickets.length ? false : null, excel: excelOf}); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 /** ¿Lo que se informa es un solo bloque? Entonces su detalle va por defecto. */
 const blockDetail = m => { const l = entries([...delivered(m.R), ...m.R.pending.units], m.blocks); return l.length === 1 && l[0].kids.length > 0; };
+/** El detalle de báscula de lo que se informa. Un lote que existe solo en el reestimado se identifica como lo trae SIAGRI cuando el informe es oficial. */
+const scaleOf = m => weighing(m.tickets, m.R, {k: m.withDic ? 'dic' : 'official', inRange: m.inRange, nameOf: q => { const l = S.calc.program.lots.get(q.lotId), r = S.calc.rows.get(q.lotId); return {farm: l ? plainName(l) : q.name || '', lot: l && !(r && !m.withDic && onlyDecember(r)) ? plainLot(l) : q.lot}; }});
 const bookOf = (m, X) => R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''});
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */

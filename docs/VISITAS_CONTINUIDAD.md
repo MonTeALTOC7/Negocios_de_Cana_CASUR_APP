@@ -14,6 +14,8 @@ Actualizado: 27-Dic-2026.
 27-Dic-2026): `docs/COSECHA_2_7.md`. Informes con un renglón por bloque y detalle opcional, bloques plegables, ingresos con hora y fecha exacta del plan en la
 ficha del lote. La sincronización sigue **sin activar**.
 
+**En revisión, sin publicar: App Maestra 1.26.0 · Cosecha 2.8.0** (`docs/COSECHA_2_8.md`).
+
 Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.24.0 pasó 35 de 35 y conservó los datos del equipo de
 prueba. Batería completa aprobada sobre `e8407ad2` (63 grupos, 1988 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 

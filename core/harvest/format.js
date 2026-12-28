@@ -15,6 +15,10 @@ export const pct = (v, digits = 1) => typeof v === 'number' && Number.isFinite(v
 export const date = v => { const m = DAY.exec(String(v || '')); return m ? `${m[3]}-${MONTHS[+m[2] - 1]}-${m[1]}` : '—'; };
 /** «24-Dic-2026 20:27» (la hora tal como viene en el reporte). */
 export const dateTime = v => { const t = /T(\d{2}:\d{2})/.exec(String(v || '')); return t ? `${date(v)} ${t[1]}` : date(v); };
+/** Ingreso de caña: su día y la hora de la báscula. Un reporte sin hora se guarda como 00:00: se muestra solo el día, sin inventar una hora. */
+export const arrival = v => { const t = /T(\d{2}:\d{2})/.exec(String(v || ''))?.[1]; return {day: date(v), hour: t && t !== '00:00' ? t + ' h' : ''}; };
+/** «27-Dic-2026 04:35 h». */
+export const arrivalText = v => { const a = arrival(v); return a.hour ? `${a.day} ${a.hour}` : a.day; };
 export const toDays = v => { const m = DAY.exec(String(v || '')); return m ? Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5 : NaN; };
 export const fromDays = n => { const d = new Date(n * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
 export const addDays = (v, n) => fromDays(toDays(v) + n);

@@ -14,7 +14,7 @@ import {date, civil, num, plural} from '../../../core/harvest/format.js';
 import {scopeOf, reference, norm} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
 import {onlyDecember, curve, NAME, DIC} from './compare.js';
-import {results as summarize, delivered, comparative, blockLabel, codesOf} from './results.js';
+import {results as summarize, delivered, comparative, blockLabel, codesOf, entries} from './results.js';
 import {farmOf} from './metrics.js';
 import * as SR from './status-report.js';
 import {fonts, mapBox, mapHeight} from './map-image.js';
@@ -22,7 +22,7 @@ import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.6.0';
+export const COSECHA_VERSION = '2.7.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -136,16 +136,19 @@ async function informe(b) {
   const only = base.R.active.count === 0 ? 'Resultado' : base.R.final.count === 0 ? 'Seguimiento' : 'Comparativo'; if (!wide && options[0][0] === '') options[0][1] = only; let chosen = options[0][0]; const drawn = new Map();
   /** Los lotes con entregas, coloreados por estado; en una selección, también los pendientes. */
   const mapOf = async m => { const list = m.rows.filter(r => r.tons !== null || r.manual?.value === 'final' || (m.kind !== 'ambito' && m.kind !== 'filtro')), key = list.map(r => r.id).join(); if (!list.length || list.length > 400) return {shapes: [], legend: []}; if (!drawn.has(key)) drawn.set(key, await M.shapes(list, 'estado').then(x => ({shapes: x.shapes, legend: x.tone.legend.length > 1 ? x.tone.legend.map(e => [e.color, e.label]) : []}), () => ({shapes: [], legend: []}))); return drawn.get(key); };
-  const build = async (o, ref, {off, map}) => {
+  const E = entries([...delivered(base.R), ...(wide ? [] : base.R.pending.units)], base.blocks), kids = blockDetail(base);   // un informe de un solo bloque trae sus lotes; los demás, solo si se piden
+  const build = async (o, ref, {off, map, kids}) => {
     chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', ref, map); const m = subject(ctx, !!ref, off), k = ref ? 'dic' : 'official', wait = m.R.pending;
     if (o === 'zafra') return SR.seasonReport(m.R, m, {k, loose: m.loose, blocks: m.blocks, curve: curve(m.rows, {loose: m.general && !off.size ? [...S.calc.unmatched.values(), ...S.calc.external.values()].flat() : [], start: S.calc.program.start, cut: S.calc.cut?.date})});
     if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} t estimadas.`; }
-    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
+    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
   };
-  const excelOf = async (o, ref, off) => { const m = subject(ctx, !!ref, off), X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
-  await preview({title: base.title, name: ref => R.fileName(subject(ctx, !!ref), chosen === '' && !wide ? only : FILE[chosen]), dual: base.hasDic && base.rows.some(r => reference.oficial(r.lot)) ? REFERENCE() : null, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, excel: excelOf}); return false;
+  const excelOf = async (o, ref, off, kids) => { const m = {...subject(ctx, !!ref, off), kids}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
+  await preview({title: base.title, name: ref => R.fileName(subject(ctx, !!ref), chosen === '' && !wide ? only : FILE[chosen]), dual: base.hasDic && base.rows.some(r => reference.oficial(r.lot)) ? REFERENCE() : null, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, excel: excelOf}); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+/** ¿Lo que se informa es un solo bloque? Entonces su detalle va por defecto. */
+const blockDetail = m => { const l = entries([...delivered(m.R), ...m.R.pending.units], m.blocks); return l.length === 1 && l[0].kids.length > 0; };
 const bookOf = (m, X) => R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''});
 async function conciliacion() { busy(true); try { save(`Conciliacion_${S.recon.scope === 'casur' ? 'CASUR' : 'Productores'}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
@@ -163,7 +166,7 @@ async function excel(b) {
   const ctx = b.dataset.ctx, base = subject(ctx), pick = b.dataset.ref;
   if (pick === undefined && base.hasDic) { sheet('Excel', `<div class="co-row">${REFERENCE().map(([v, x], i) => `<button class="co-btn${i ? '' : ' co-btn--main'}" data-act="excel" data-ctx="${esc(ctx)}" data-ref="${v}">${x}</button>`).join('')}</div>`); return false; }
   document.querySelector('dialog.co-sheet')?.close();
-  busy(true); try { const m = subject(ctx, pick === 'dic'); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
+  busy(true); try { const m = subject(ctx, pick === 'dic'); m.kids = blockDetail(m); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito', v); };
 const ACTIONS = {
@@ -199,6 +202,8 @@ const ACTIONS = {
   async semana(b) { S.week = Number(b.dataset.value); S.program = 'semana'; }, async porestado(b) { const {estado, aviso, ...rest} = S.filters; S.filters = b.dataset.value ? {...rest, estado: b.dataset.value} : rest; },
   filtros(b) { S.showFilters = $('#filters').hidden; $('#filters').hidden = !S.showFilters; b.setAttribute('aria-expanded', String(S.showFilters)); return false; },
   tema(b) { setTheme(b.dataset.value); for (const x of $$('[data-act=tema]')) x.setAttribute('aria-pressed', String(x === b)); return false; }, excel, informe, conciliacion,
+  /** Muestra u oculta los lotes de un bloque del tablero. Solo cambia lo que se ve. */
+  plegar(b) { const k = b.dataset.value, on = !S.openBlocks.has(k); S.openBlocks[on ? 'add' : 'delete'](k); b.setAttribute('aria-expanded', String(on)); const box = b.closest('.co-rt__r').nextElementSibling; if (box?.dataset.kids === k) box.hidden = !on; return false; },
   async auditar(b) { S.audit = {...S.audit, por: b.dataset.value}; },
   async 'auditoria-excel'() { busy(true); try { const x = A.auditView(); save(`Auditoria_bascula_${S.zafra.replace('/', '-')}_${date(civil())}.xlsx`, new Blob([R.auditBook(x.rows, await D.loadXlsx(), {zafra: S.zafra, cut: S.calc.cut, filtered: Object.entries(x.f).some(([k, v]) => k !== 'por' && v)})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; },
   mas(b) { results(Number(b.dataset.limit)); return false; },

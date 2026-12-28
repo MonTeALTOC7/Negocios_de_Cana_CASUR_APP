@@ -111,7 +111,12 @@ export const codesOf = rows => rows.map(lotOf).sort(natural).join('+');
 /** Un nombre que solo repite los códigos se escribe siempre igual; uno propio se respeta y se acompaña con los lotes. */
 export function blockLabel(name, rows) { const codes = codesOf(rows), own = String(name || '').replace(/^bloque\s+/i, '').split(/[\s,+y]+/i).filter(Boolean).sort(natural).join('+') !== codes && !!name; return {name: own && /^bloque\b/i.test(name) ? name : 'Bloque ' + (own ? name : codes), sub: own ? 'Lotes ' + codes : '', codes}; }
 /** Los lotes de una unidad que reúne varios. Las toneladas son las que SIAGRI registró en cada uno; con cargas mezcladas no dan un rendimiento por lote. */
-export const members = (u, k = 'official') => u.named.length < 2 ? [] : u.named.slice().sort((a, b) => natural(lotOf(a), lotOf(b))).map(r => { const e = reference[k === 'dic' ? 'ajuste' : 'oficial'](r.lot); return {id: r.id, name: 'Lote ' + lotOf(r), rows: [r], tickets: r.tickets.length, c: {...NONE, area: (u.state === 'final' ? r.harvested : null) ?? e?.area ?? null, tchEst: e?.tch ?? null, tEst: e?.tons ?? null, tReal: r.tons, final: false, part: true, state: r.manual?.value === 'final' ? 'final' : r.tons !== null ? 'cosecha' : 'pendiente', worked: r.harvested, first: r.first, last: r.last}}; });
+/** Con cargas mezcladas, lo que darían las toneladas registradas en un lote sobre su área. Es una consulta, no un resultado: va aparte (`ref`), sin color. */
+const registered = (r, e, done) => { if (r.tons === null) return null; const area = done && r.area?.data?.final ? r.harvested : null, tchReal = area > 0 ? r.tons / area : null; return !done ? {share: e?.tons > 0 ? r.tons / e.tons : null} : tchReal === null ? null : {tchReal, dTch: minus(tchReal, e?.tch ?? null), dT: e ? minus(r.tons, e.tons) : null, varTch: e ? rate(tchReal, e.tch) : null}; };
+/** El renglón tal como se muestra: si es un registro de un bloque mezclado, con sus cifras de consulta y `soft` para no presentarlas como resultado. */
+export const shown = c => c.ref ? {...c, ...c.ref, soft: true} : c;
+export const SOFT = '‡ Según lo que SIAGRI registró en cada lote. Con cargas mezcladas, el rendimiento válido es el del bloque.';
+export const members = (u, k = 'official') => u.named.length < 2 ? [] : u.named.slice().sort((a, b) => natural(lotOf(a), lotOf(b))).map(r => { const e = reference[k === 'dic' ? 'ajuste' : 'oficial'](r.lot); return {id: r.id, name: 'Lote ' + lotOf(r), rows: [r], tickets: r.tickets.length, c: {...NONE, ref: u.rows.some(x => x.mixed) && !u.unsettled && !u.filtered ? registered(r, e, u.state === 'final') : null, area: (u.state === 'final' ? r.harvested : null) ?? e?.area ?? null, tchEst: e?.tch ?? null, tEst: e?.tons ?? null, tReal: r.tons, final: false, part: true, state: r.manual?.value === 'final' ? 'final' : r.tons !== null ? 'cosecha' : 'pendiente', worked: r.harvested, first: r.first, last: r.last}}; });
 /** Renglones de una lista de unidades: cada bloque guardado que está completo en la lista va como un solo renglón con sus lotes debajo. */
 export function entries(units, blocks = [], k = 'official') {
   const of = new Map(units.flatMap(u => u.rows.map(r => [r.id, u]))), used = new Set(), out = [];
@@ -124,7 +129,7 @@ export function entries(units, blocks = [], k = 'official') {
   return out;
 }
 /** Orden de una lista de renglones o fincas por su resultado. Lo que no tiene el dato va al final. */
-export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Variación TCH', c => c.varTch], toneladas: ['Diferencia en toneladas', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
+export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Var. TCH (%)', c => c.varTch], toneladas: ['Δ t', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
 export function sorted(list, by) { const f = SORTS[by]?.[1]; return !f ? list : list.slice().sort((a, b) => { const x = f(a.c), y = f(b.c), no = v => v === null || v === undefined; return no(x) ? (no(y) ? 0 : 1) : no(y) ? -1 : x > y ? -1 : x < y ? 1 : 0; }); }
 /** Cómo va la zafra: la meta, lo recibido y lo que falta cortar. Lo pendiente es lo estimado de los lotes sin empezar; no es la meta menos lo recibido. */
 export function season(R, k = 'official', loose = 0) {

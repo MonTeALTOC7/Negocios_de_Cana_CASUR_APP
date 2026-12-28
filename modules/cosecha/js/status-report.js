@@ -1,15 +1,15 @@
 /* Informes de cosecha en páginas verticales: comparativo (general, por finca, bloque, lote o selección) y ejecutivo de zafra. De las mismas páginas
    salen el PDF y la imagen. Todas las cifras vienen de results.js: las mismas de la pantalla y del Excel.
    Todo texto se mide antes de dibujarse: se achica o se parte en renglones; nada se encima ni se recorta. */
-import {num, signed, date, civil, plural} from '../../../core/harvest/format.js';
+import {num, signed, date, arrival, arrivalText, civil, plural} from '../../../core/harvest/format.js';
 import {weekShort} from '../../../core/harvest/program.js';
-import {byFarm, byZone, comparative, delivered, entries, season} from './results.js';
+import {byFarm, byZone, comparative, delivered, entries, season, shown, SOFT} from './results.js';
 import {NAME, DIC, totalNotes} from './compare.js';
 import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight} from './map-image.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', mid: '#1F5564', band: '#E6EEF1', bg: '#F5F8FA', up: '#1B7A47', down: '#B3372B', same: '#475569', green: '#6FA92F', real: '#1B6F8A', plan: '#8FA3AE'};
 const W = 1240, H = 1754, P = 52, IW = W - 2 * P, ROW = 40, FS = 18;
-const none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(v, 2), D = v => none(v) ? '—' : signed(v, 2), PC = v => none(v) ? '—' : signed(v * 100, 1) + ' %', SH = v => none(v) ? '—' : num(v * 100, 1) + ' %', day = v => v ? date(v.slice(0, 10)) : '—', short = v => v ? date(v.slice(0, 10)).slice(0, 6) : '—';
+const none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(v, 2), D = v => none(v) ? '—' : signed(v, 2), PC = v => none(v) ? '—' : signed(v * 100, 1) + ' %', SH = v => none(v) ? '—' : num(v * 100, 1) + ' %', short = v => v ? date(v.slice(0, 10)).slice(0, 6) : '—', brief = v => { if (!v) return '—'; const a = arrival(v); return a.day.slice(0, 6) + (a.hour ? ' ' + a.hour : ''); }, full = v => v ? arrivalText(v) : '—', soft = (c, v) => c.soft && !none(v) ? ' ‡' : '';
 
 /* ---------- Lápiz: todo texto se mide antes de dibujarse ---------- */
 const FONT = 'Inter, sans-serif';
@@ -52,8 +52,8 @@ function footer(pages, w, h) { pages.forEach((cv, i) => { const p = pen(cv.getCo
 /* ---------- Bloques de página ---------- */
 /** Franja de indicadores: una sola caja, con una celda por cifra. `tone`: valor con signo y flecha. */
 function strip(g, cells, x, y, w, h = 90) {
-  const p = pen(g), cw = w / cells.length; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
-  cells.forEach((c, i) => { const cx = x + i * cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const lab = p.wrap(c.label, cw - 24, 14.5, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + 24 + k * 16, {size: 14.5, color: C.faint, weight: 600}));
+  const p = pen(g), unit = w / cells.reduce((n, c) => n + (c.w || 1), 0); let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
+  cells.forEach((c, i) => { const cw = unit * (c.w || 1), cx = next; next += cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const lab = p.wrap(c.label, cw - 24, 14.5, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + 24 + k * 16, {size: 14.5, color: C.faint, weight: 600}));
     const v = String(c.value), size = p.fit(v, cw - 28 - (c.diff !== undefined && c.final ? 30 : 0), h > 100 ? 34 : 27, 14), by = y + h - 18, k = Math.max(1, size / 18);
     if (c.diff !== undefined) { const live = none(c.diff) || Math.abs(c.diff) < 0.005 || !c.final, color = live ? C.ink : c.diff > 0 ? C.up : C.down; let tx = cx + 14; if (!live) { p.arrow(tx, by - 3 * k, c.diff > 0, color, k); tx += 10 * k + 7; } p.text(v, tx, by, {size, color, weight: 700}); }
     else p.text(v, cx + 14, by, {size, color: c.color || C.ink, weight: 700}); });
@@ -61,12 +61,18 @@ function strip(g, cells, x, y, w, h = 90) {
 }
 const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente'};
 /** Columnas de cada tabla. `group`: encabezado doble · `v`: cifra con signo; en un resultado definitivo lleva color y flecha · `bold`: destacada. */
-const RESULT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'Estimado', group: 'TCH', w: .95, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Real', group: 'TCH', w: .95, bold: 1, t: c => T(c.tchReal)}, {l: 'Diferencia', group: 'TCH', w: 1.2, t: c => D(c.dTch), v: c => c.dTch}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Reales', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: 'Diferencia', group: 'TONELADAS', w: 1.35, t: c => D(c.dT), v: c => c.dT}, {l: 'Variación % TCH', w: 1.2, t: c => PC(c.varTch), v: c => c.varTch}];
-const OPEN = worked => [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, ...(worked ? [{l: 'Área trabajada', w: 1, t: c => T(c.worked)}] : []), {l: 'TCH estimado', w: 1, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Recibidas', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: '% recibido', group: 'TONELADAS', w: 1.05, t: c => SH(c.share)}, {l: 'Primer ingreso', w: 1.05, t: c => short(c.first)}, {l: 'Último ingreso', w: 1.05, t: c => short(c.last)}];
+const RESULT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'Estimado', group: 'TCH', w: .95, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Real', group: 'TCH', w: .95, bold: 1, t: c => T(c.tchReal) + soft(c, c.tchReal)}, {l: 'Δ', group: 'TCH', w: 1.2, t: c => D(c.dTch), v: c => c.dTch}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Reales', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: 'Δ', group: 'TONELADAS', w: 1.35, t: c => D(c.dT), v: c => c.dT}, {l: 'Var. TCH (%)', w: 1.2, t: c => PC(c.varTch), v: c => c.varTch}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
+const OPEN = worked => [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, ...(worked ? [{l: 'Área trabajada', w: 1, t: c => T(c.worked)}] : []), {l: 'TCH estimado', w: 1, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Recibidas', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: '% recibido', group: 'TONELADAS', w: 1.05, t: c => SH(c.share) + soft(c, c.share)}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
 const WAIT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'TCH estimado', w: 1, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Toneladas estimadas', w: 1.25, bold: 1, t: c => T(c.tEst)}, {l: 'Semana', w: 1, t: (c, r) => r.week || ''}, {l: 'Frente', w: .8, t: (c, r) => r.front || ''}, {l: 'Corte', w: 1.2, t: (c, r) => r.cut || ''}];
 /** Tabla con encabezado (doble si hay grupos), secciones, sangrías y total. `rows`: [{name, sub, c, level} | {section, side}] · `total`: {name, c}. */
 function table(S, {first = '', cols, rows, total = null}) {
-  const defs = [{l: first, w: cols.length > 7 ? 2.75 : 3}, ...cols], sum = defs.reduce((n, d) => n + d.w, 0); let x = P; for (const d of defs) { d.x = x; d.wide = d.w / sum * IW; x += d.wide; } const name = defs[0], nums = defs.slice(1), R = d => d.x + d.wide - 9;
+  // Cada columna mide lo que su contenido necesita; lo que sobra se reparte. Los ingresos van con año, sin año o en dos renglones, según el lugar.
+  const defs = [{l: first}, ...cols.map(d => ({...d}))], [name, ...nums] = defs, R = d => d.x + d.wide - 9, all = [...rows.filter(r => !r.section), ...(total ? [{...total, total: 1}] : [])], q = pen(S.g), size0 = r => r.level > 1 ? FS - 1.5 : FS;
+  const wide = (d, mode) => { let w = Math.max(...(d.group ? [q.width(d.l, 14.5, 600)] : d.l.split(' ').map(t => q.width(t, 14.5, 700)))); for (const r of all) { const c = shown(r.c), wt = r.total || d.bold ? 700 : 400; if (d.ts) { const a = arrival(d.ts(c)); w = Math.max(w, mode === 2 ? Math.max(q.width(a.day.slice(0, 6), 16, wt), q.width(a.hour, 14.5, 400)) : q.width((mode ? brief : full)(d.ts(c)), mode ? 16.5 : 16, wt)); } else w = Math.max(w, q.width(d.t(c, r), size0(r), d.v ? 600 : wt) + (d.v && c.rated ? 18 : 0)); } return w + 18; };
+  const need = Math.max(q.width(first, 16, 700) + 24, ...all.map(r => q.width(r.name, size0(r), r.total || !r.level || r.kids ? 700 : 400) + 28 + (r.level || 0) * 18)), floor = Math.min(need, 300); let mode = 0, least = 0; name.need = Math.min(need, 420);
+  for (;; mode++) { nums.forEach(d => { d.need = wide(d, mode); }); least = nums.reduce((n, d) => n + d.need, 0); if (least + (mode < 2 ? name.need : floor) <= IW || mode === 2 || !nums.some(d => d.ts)) break; }
+  if (least + name.need > IW) name.need = Math.max(Math.min(floor, 220), IW - least); const spare = (IW - name.need - least) / (nums.length + .6), k0 = spare < 0 ? (IW - name.need) / least : 1; let x = P;
+  for (const d of defs) { d.x = x; d.wide = d === name ? d.need + Math.max(0, spare) * .6 : spare < 0 ? d.need * k0 : d.need + spare; x += d.wide; }
   const spans = []; for (const d of nums) { const s = spans.at(-1); if (d.group && s?.group === d.group && s.end === d.x) s.end = d.x + d.wide; else if (d.group) spans.push({group: d.group, x: d.x, end: d.x + d.wide}); } const tall = spans.length ? 64 : 52;
   const head = () => { const p = pen(S.g), y = S.y; p.box(P, y, IW, tall, C.petrol, 6);
     for (const s of spans) { p.box(s.x + 1, y + 1, s.end - s.x - 2, 30, C.mid); p.text(s.group, (s.x + s.end) / 2, y + 21, {size: 14.5, color: '#fff', weight: 700, align: 'center'}); }
@@ -74,23 +80,24 @@ function table(S, {first = '', cols, rows, total = null}) {
     for (const d of nums) { if (d.group) { p.text(d.l, R(d), y + 52, {size: p.fit(d.l, d.wide - 14, 14.5, 10, 600), color: '#E3EEF2', weight: 600, align: 'right'}); continue; } const l = p.wrap(d.l, d.wide - 12, 14.5, 700); l.forEach((t, i) => p.text(t, R(d), y + tall / 2 + 5 - (l.length - 1) * 8.5 + i * 17, {size: 14.5, color: '#fff', weight: 700, align: 'right'})); }
     S.y = y + tall; };
   /** Renglones del nombre y alto de una fila, medidos antes de dibujarla. */
-  const inset = r => (r.level || 0) * 18, measure = (r, bold) => { const weight = bold || !r.level || r.kids ? 700 : 400, size = r.level > 1 ? FS - 1.5 : FS, names = pen(S.g).wrap(r.name, name.wide - 20 - inset(r), size, weight); return {names, size, weight, h: Math.max(r.level > 1 ? ROW - 4 : ROW, names.length * 22 + (r.sub ? 18 : 0) + 16)}; };
+  const inset = r => (r.level || 0) * 18, measure = (r, bold) => { const weight = bold || !r.level || r.kids ? 700 : 400, size = r.level > 1 ? FS - 1.5 : FS, names = pen(S.g).wrap(r.name, name.wide - 20 - inset(r), size, weight); return {names, size, weight, h: Math.max(r.level > 1 ? ROW - 4 : ROW, names.length * 22 + (r.sub ? 18 : 0) + 16, mode === 2 && nums.some(d => d.ts) ? 44 : 0)}; };
   /** Franja de una finca. `more`: se repite al seguir en otra página. */
   const bandOf = (r, more) => { const names = pen(S.g).wrap(more ? `${r.section} (continúa)` : r.section, IW * .62, 17, 700); return {names, h: names.length * 22 + 12}; };
   const band = (r, more = false) => { const {names, h} = bandOf(r, more), p = pen(S.g); p.box(P, S.y, IW, h, C.band); names.forEach((s, k) => p.text(s, P + 12, S.y + 23 + k * 22, {size: 17, color: C.petrol, weight: 700})); if (r.side) p.text(r.side, P + IW - 9, S.y + 23, {size: 15, color: C.soft, weight: 600, align: 'right'}); S.y += h; };
   let sec = null;
   const line = (r, i, bold, after = 0) => { const {names, size, weight, h} = measure(r, bold);
-    if (S.y + h + after > S.bottom) { S.next(); head(); if (sec && !bold) band(sec, true); } const p = pen(S.g), y = S.y, c = r.c, base = y + (h - names.length * 22 - (r.sub ? 18 : 0)) / 2 + 17, small = r.level > 1;
+    if (S.y + h + after > S.bottom) { S.next(); head(); if (sec && !bold) band(sec, true); } const p = pen(S.g), y = S.y, c = shown(r.c), base = y + (h - names.length * 22 - (r.sub ? 18 : 0)) / 2 + 17, small = r.level > 1;
     if (bold) { p.box(P, y, IW, h, C.band); p.rule(P, y, IW, C.petrol, 2); } else if (r.level === 0 && r.kids) p.box(P, y, IW, h, C.bg); else if (i % 2 && !small) p.box(P, y, IW, h, C.bg);
     names.forEach((s, k) => p.text(s, P + 12 + inset(r), base + k * 22, {size, color: bold ? C.petrol : small ? C.soft : C.ink, weight})); if (r.sub) p.text(r.sub, P + 12 + inset(r), base + names.length * 22 - 3, {size: p.fit(r.sub, name.wide - 20 - inset(r), 14, 10, 400), color: C.faint});
     // Cada cifra se mide contra su columna y se achica si hace falta, con su flecha: ninguna invade la columna vecina.
     const mid = y + h / 2 + 6.5, top = small ? FS - 1.5 : FS;
-    for (const d of nums) { const s = d.t(c, r), room = d.wide - 15; if (d.v) { const v = d.v(c), final = !!c.rated; p.diff(s, v, R(d), mid, {size: p.fitDiff(s, v, room, top, 9, {final}), final}); continue; } const wt = bold || (d.bold && !small) ? 700 : 400; p.text(s, R(d), mid, {size: p.fit(s, room, top, 9, wt), weight: wt, color: small ? C.soft : C.ink, align: 'right'}); }
+    for (const d of nums) { if (d.ts) { const v = d.ts(c), a = arrival(v), color = small ? C.soft : C.ink, weight = bold ? 700 : 400; if (mode < 2 || !a.hour) { const s = mode === 2 ? short(v) : (mode ? brief : full)(v); p.text(s, R(d), mid, {size: p.fit(s, d.wide - 15, mode ? 16.5 : 16, 9, weight), weight, color, align: 'right'}); } else { p.text(a.day.slice(0, 6), R(d), y + h / 2 - 2, {size: 16, weight, color, align: 'right'}); p.text(a.hour, R(d), y + h / 2 + 16, {size: 14.5, color: C.soft, align: 'right'}); } continue; }
+      const s = d.t(c, r), room = d.wide - 15; if (d.v) { const v = d.v(c), final = !!c.rated; p.diff(s, v, R(d), mid, {size: p.fitDiff(s, v, room, top, 9, {final}), final}); continue; } const wt = bold || (d.bold && !small) ? 700 : 400; p.text(s, R(d), mid, {size: p.fit(s, room, top, 9, wt), weight: wt, color: small ? C.soft : C.ink, align: 'right'}); }
     if (!bold) p.rule(P, y + h - 1, IW, C.line); let g0 = null; for (const d of nums) { if (d.group && d.group !== g0) p.rule(d.x, y, 1, C.line, h); if (g0 && d.group !== g0 && !d.group) p.rule(d.x, y, 1, C.line, h); g0 = d.group || null; } S.y = y + h; };
   // Lo que una fila necesita debajo de sí: la última lleva consigo el TOTAL, y una franja, su primera fila.
-  const last = rows.length - 1, totalH = total ? measure(total, true).h : 0, need = n => rows[n] && !rows[n].section ? measure(rows[n], false).h + (n === last ? totalH : 0) : 0, begin = !rows.length ? totalH : rows[0].section ? bandOf(rows[0]).h + need(1) : need(0);
+  const last = rows.length - 1, totalH = total ? measure(total, true).h : 0, below = n => rows[n] && !rows[n].section ? measure(rows[n], false).h + (n === last ? totalH : 0) : 0, begin = !rows.length ? totalH : rows[0].section ? bandOf(rows[0]).h + below(1) : below(0);
   if (S.y + tall + begin > S.bottom) S.next(); head(); let i = 0;
-  rows.forEach((r, n) => { if (r.section) { if (S.y + bandOf(r).h + need(n + 1) > S.bottom) { S.next(); head(); } sec = r; band(r); i = 0; return; } line(r, i, false, n === last ? totalH : 0); if ((r.level || 0) < 2) i++; });
+  rows.forEach((r, n) => { if (r.section) { if (S.y + bandOf(r).h + below(n + 1) > S.bottom) { S.next(); head(); } sec = r; band(r); i = 0; return; } line(r, i, false, n === last ? totalH : 0); if ((r.level || 0) < 2) i++; });
   sec = null; if (total) line(total, 0, true); pen(S.g).rule(P, S.y, IW, C.petrol, 2); S.y += 22;
 }
 /** Páginas verticales: encabezado, y los bloques uno debajo de otro. */
@@ -113,33 +120,33 @@ async function portrait(m, rows, build) {
 
 /* ---------- Informes ---------- */
 const REF = k => k === 'dic' ? DIC.plan : `Estimado ${NAME.official ? 'oficial' : NAME.low}`, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
-const resultCells = c => [{label: 'Área finalizada (ha)', value: T(c.area)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas reales', value: T(c.tReal)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Diferencia toneladas', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'Variación TCH', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
-const openCells = c => [{label: 'Área (ha)', value: T(c.area)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas recibidas', value: T(c.tReal)}, {label: '% recibido', value: SH(c.share)}, {label: 'Primer ingreso', value: short(c.first)}, {label: 'Último ingreso', value: short(c.last)}];
+const resultCells = c => [{label: 'Área finalizada (ha)', value: T(c.area)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas reales', value: T(c.tReal)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Δ t', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'Var. TCH (%)', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
+const openCells = c => [{label: 'Área (ha)', value: T(c.area)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas recibidas', value: T(c.tReal)}, {label: '% recibido', value: SH(c.share)}, {label: 'Primer ingreso', value: brief(c.first), w: 1.35}, {label: 'Último ingreso', value: brief(c.last), w: 1.35}];
 const lots = n => plural(n, 'lote');
 /** Renglones del detalle: cada finca, sus lotes y bloques, y debajo de un bloque sus lotes. */
-const detail = (units, blocks, k, named) => byFarm(units).flatMap(f => [...(named ? [] : [{section: f.name, side: lots(f.lots)}]), ...entries(f.units, blocks, k).flatMap(e => [{...extra(e), name: e.name, sub: e.sub, c: e.c, level: named ? 0 : 1, kids: e.kids.length}, ...e.kids.map(x => ({...extra(x), name: x.tickets ? `${x.name} · ${plural(x.tickets, 'boleto')}` : x.name, sub: '', c: x.c, level: 2}))])]);
+const detail = (units, blocks, k, named, kids) => byFarm(units).flatMap(f => [...(named ? [] : [{section: f.name, side: lots(f.lots)}]), ...entries(f.units, blocks, k).flatMap(e => [{...extra(e), name: e.name, sub: e.sub, c: e.c, level: named ? 0 : 1, kids: e.kids.length}, ...(kids ? e.kids : []).map(x => ({...extra(x), name: x.tickets ? `${x.name} · ${plural(x.tickets, 'boleto')}` : x.name, sub: '', c: x.c, level: 2}))])]);
 const extra = e => { const l = e.rows.map(r => r.lot), w = l.map(x => x.week).find(x => x?.week); return {week: w ? (w.byDate ? weekShort(w) : 'Sem. ' + w.week) : '', front: l.map(x => x.front).find(Boolean) || '', cut: l.map(x => x.cutType).find(Boolean) || ''}; };
 /**
  * Comparativo de lo que se está viendo. Primero los finalizados, con su resultado; después lo que está en cosecha, con su propio subtotal, que no
  * entra en las cifras definitivas; y al final lo pendiente, si se pidió.
- * @param which '' según lo que haya, 'final' o 'cosecha' · @param k 'official' o 'dic' · @param shapes polígonos para el mapa, coloreados por estado
+ * @param kids mostrar debajo de cada bloque sus lotes: solo cambia lo que se ve · @param which '' según lo que haya, 'final' o 'cosecha' · @param k 'official' o 'dic' · @param shapes polígonos para el mapa, coloreados por estado
  */
-export function comparativeReport(R, m, {which = '', k = 'official', zones = null, blocks = [], shapes = [], legend = [], pending = false} = {}) {
+export function comparativeReport(R, m, {which = '', k = 'official', zones = null, blocks = [], shapes = [], legend = [], pending = false, kids = false} = {}) {
   const fin = which === 'cosecha' ? [] : delivered(R, 'final'), act = which === 'final' ? [] : delivered(R, 'cosecha'), wait = pending && !which ? R.pending.units : [], units = [...fin, ...act, ...wait], farms = byFarm(units), named = farms.length === 1, tot = comparative({units: fin}, k), open = comparative({units: act}, k), later = comparative({units: wait}, k);
   const list = entries(units, blocks, k), one = list.length === 1 ? list[0] : null, solo = one && !one.kids.length ? one : null, kicker = fin.length && act.length ? 'Comparativo de cosecha' : fin.length ? 'Resultado de cosecha' : act.length ? 'Seguimiento de cosecha' : 'Comparativo de cosecha';
   const count = [fin.length ? `${lots(tot.lots)} ${tot.lots === 1 ? 'finalizado' : 'finalizados'}` : '', act.length ? `${lots(open.lots)} en cosecha` : '', wait.length ? `${lots(later.lots)} ${later.lots === 1 ? 'pendiente' : 'pendientes'}` : ''].filter(Boolean).join(' · ');
   return portrait({...m, title: solo && !String(m.title).includes(solo.name) ? `${farms[0].name} · ${solo.name}` : named && !String(m.title).includes(farms[0].name) ? `${farms[0].name} · ${m.title}` : m.title, kicker, sub: [zafra(m), REF(k), solo ? '' : count, m.scopeNote].filter(Boolean).join(' · ')}, units.length * 1.6 + 30, async S => {
     if (!units.length) return S.words(which === 'final' ? 'Todavía no hay cosechas finalizadas.' : which === 'cosecha' ? 'No hay lotes en cosecha.' : 'Todavía no hay lotes con entregas.', {size: 18});
     if (solo) { ficha(S, solo, k); return void await S.map(shapes); }
-    const notes = (c, extraNote = '') => [...totalNotes(c, k), extraNote].filter(Boolean).forEach(n => S.words(n));
+    const softNote = l => kids && l.some(e => e.kids.some(x => x.c.ref)) ? SOFT : '', notes = (c, extraNote = '') => [...totalNotes(c, k), extraNote].filter(Boolean).forEach(n => S.words(n));
     if (fin.length) {
       S.strip(resultCells(tot)); const bz = zones ? byZone(fin, zones) : [], groups = byFarm(fin), total = {name: 'TOTAL FINALIZADO', c: tot};
       if (bz.length > 1) { S.heading('Consolidado por zona', 'Lotes finalizados'); table(S, {first: 'Zona', cols: RESULT, rows: bz.map(z => ({name: z.name, sub: lots(z.lots), c: comparative(z, k)})), total}); }
       if (groups.length > 1) { S.heading('Consolidado por finca', 'Lotes finalizados'); table(S, {first: 'Finca', cols: RESULT, rows: groups.map(f => ({name: f.name, sub: lots(f.lots), c: comparative(f, k)})), total}); }
-      const ef = entries(fin, blocks, k); if (groups.length > 1 || act.length || wait.length) S.heading('Detalle por lote y bloque', 'Lotes finalizados'); table(S, {first: groups.length > 1 ? 'Finca / lote' : 'Lote', cols: RESULT, rows: detail(fin, blocks, k, named), total: ef.length > 1 ? total : null}); notes(tot);
+      const ef = entries(fin, blocks, k); if (groups.length > 1 || act.length || wait.length) S.heading('Detalle por lote y bloque', 'Lotes finalizados'); table(S, {first: groups.length > 1 ? 'Finca / lote' : 'Lote', cols: RESULT, rows: detail(fin, blocks, k, named, kids), total: ef.length > 1 ? total : null}); notes(tot, softNote(ef));
     }
-    if (act.length) { const cols = OPEN(act.some(u => u.harvested)), ea = entries(act, blocks, k); if (!fin.length) S.strip(openCells(open)); if (fin.length || wait.length) S.heading('Lotes en cosecha', 'No entran en el resultado', Math.min(760, 150 + detail(act, blocks, k, named).length * 42)); table(S, {first: named ? 'Lote' : 'Finca / lote', cols, rows: detail(act, blocks, k, named), total: ea.length > 1 ? {name: 'TOTAL EN COSECHA', c: open} : null}); notes(open); }
-    if (wait.length) { S.heading('Lotes pendientes'); table(S, {first: named ? 'Lote' : 'Finca / lote', cols: WAIT, rows: detail(wait, blocks, k, named), total: wait.length > 1 ? {name: 'TOTAL PENDIENTE', c: later} : null}); notes(later); }
+    if (act.length) { const cols = OPEN(act.some(u => u.harvested)), ea = entries(act, blocks, k); if (!fin.length) S.strip(openCells(open)); if (fin.length || wait.length) S.heading('Lotes en cosecha', 'No entran en el resultado', Math.min(760, 150 + detail(act, blocks, k, named, kids).length * 42)); table(S, {first: named ? 'Lote' : 'Finca / lote', cols, rows: detail(act, blocks, k, named, kids), total: ea.length > 1 ? {name: 'TOTAL EN COSECHA', c: open} : null}); notes(open, softNote(ea)); }
+    if (wait.length) { S.heading('Lotes pendientes'); table(S, {first: named ? 'Lote' : 'Finca / lote', cols: WAIT, rows: detail(wait, blocks, k, named, kids), total: wait.length > 1 ? {name: 'TOTAL PENDIENTE', c: later} : null}); notes(later); }
     if (m.waiting) S.words(m.waiting);
     await S.map(shapes, legend);
   });
@@ -147,8 +154,8 @@ export function comparativeReport(R, m, {which = '', k = 'official', zones = nul
 /** Un solo lote: estado, área y recepción, y su tabla de TCH y toneladas en grande. En cosecha muestra lo recibido, sin resultado. */
 function ficha(S, e, k) {
   const c = e.c, done = c.state === 'final', x = extra(e), wait = c.state === 'pendiente';
-  S.strip([{label: 'Estado', value: STATE[c.state], color: done ? C.petrol : C.mid}, {label: done ? 'Área (ha)' : 'Área del lote (ha)', value: T(c.area)}, ...(!done && !none(c.worked) ? [{label: 'Área trabajada (ha)', value: T(c.worked)}] : []), wait ? {label: 'Semana programada', value: x.week || '—'} : {label: 'Primer ingreso', value: day(c.first)}, wait ? {label: 'Frente', value: x.front || '—'} : {label: 'Último ingreso', value: day(c.last)}], 104);
-  const live = !done, heads = live ? ['', 'Estimado', 'Recibido', '% recibido'] : ['', 'Estimado', 'Real', 'Diferencia', 'Variación'], cw = [250, ...heads.slice(1).map(() => (IW - 250) / (heads.length - 1))], rh = 74; let y = S.y; const p = pen(S.g), at = i => P + cw.slice(0, i + 1).reduce((a, b) => a + b, 0) - 18;
+  S.strip([{label: 'Estado', value: STATE[c.state], color: done ? C.petrol : C.mid}, {label: done ? 'Área (ha)' : 'Área del lote (ha)', value: T(c.area)}, ...(!done && !none(c.worked) ? [{label: 'Área trabajada (ha)', value: T(c.worked)}] : []), wait ? {label: 'Semana programada', value: x.week || '—'} : {label: 'Primer ingreso', value: full(c.first), w: 1.25}, wait ? {label: 'Frente', value: x.front || '—'} : {label: 'Último ingreso', value: full(c.last), w: 1.25}], 104);
+  const live = !done, heads = live ? ['', 'Estimado', 'Recibido', '% recibido'] : ['', 'Estimado', 'Real', 'Δ', 'Var. (%)'], cw = [250, ...heads.slice(1).map(() => (IW - 250) / (heads.length - 1))], rh = 74; let y = S.y; const p = pen(S.g), at = i => P + cw.slice(0, i + 1).reduce((a, b) => a + b, 0) - 18;
   p.box(P, y, IW, 48, C.petrol, 6); heads.forEach((h, i) => i && p.text(h, at(i), y + 31, {size: 18, color: '#fff', weight: 700, align: 'right'})); y += 48;
   const lines = live ? [['Toneladas', T(c.tEst), wait ? '—' : T(c.tReal), SH(c.share)], ['TCH', T(c.tchEst), '', '']] : [['TCH', T(c.tchEst), T(c.tchReal), [D(c.dTch), c.dTch], [PC(c.varTch), c.varTch]], ['Toneladas', T(c.tEst), T(c.tReal), [D(c.dT), c.dT], [c.tEst > 0 && !none(c.dT) ? PC(c.dT / c.tEst) : '—', c.dT]]];
   lines.forEach((r, n) => { if (n % 2) p.box(P, y, IW, rh, C.bg); const mid = y + rh / 2 + 10; p.text(r[0], P + 16, mid, {size: 24, color: C.petrol, weight: 700});
@@ -183,7 +190,7 @@ export function seasonReport(R, m, {k = 'official', loose = 0, curve = null, blo
     S.heading('Resultados productivos', 'Lotes finalizados');
     if (!rated.length) S.words('Todavía no hay lotes finalizados con área confirmada.', {size: 17}); else {
       S.strip(resultCells(Z.result)); table(S, {first: 'Finca', cols: RESULT, rows: fin.map(f => ({name: f.name, sub: lots(f.lots), c: f.c})), total: fin.length > 1 ? {name: 'TOTAL FINALIZADO', c: Z.result} : null}); totalNotes(Z.result, k).forEach(n => S.words(n));
-      if (rated.length > 1 && rated.length <= 24) { S.heading('Variación del TCH por finca', '', 60 + rated.length * 34); barChart(S, rated); } }
+      if (rated.length > 1 && rated.length <= 24) { S.heading('Var. TCH (%) por finca', '', 60 + rated.length * 34); barChart(S, rated); } }
     S.heading('Seguimiento operativo', '', Math.min(760, 150 + act.length * 58)); if (!act.length) S.words('No hay lotes en cosecha.', {size: 17}); else table(S, {first: 'Fincas en cosecha', cols: OPEN(false), rows: act.map(f => ({name: f.name, sub: `${plural(f.lots, 'lote activo', 'lotes activos')}`, c: f.c})), total: act.length > 1 ? {name: 'TOTAL EN COSECHA', c: Z.open} : null});
     if (next.length) { S.heading('Próximos lotes programados', '', 120 + next.length * 42); table(S, {first: 'Finca y lote', cols: WAIT, rows: next.map(u => ({...extra(u), name: `${u.producer} · ${u.name}`, c: comparative(u, k), level: 0}))}); }
   });

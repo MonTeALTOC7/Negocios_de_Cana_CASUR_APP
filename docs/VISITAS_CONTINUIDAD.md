@@ -295,6 +295,9 @@ corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 Falló una vez (23/24) el 26-Dic-2026 en la batería completa de Cosecha 2.0.0 (`360baddb`), que no cambia Visitas ni `shared/`: el resultado de la
 búsqueda de finca (`[data-results] [data-farm]`) no apareció en 15 s. La suite sola pasó 7 de 7 veces seguidas en la misma máquina. No se investigó
 la causa ni se cambió la prueba. Si aparece, guardar el `.log` y el `resumen.json` antes de repetir.
+Segunda aparición (23/24) el 28-Dic-2026, en la batería de Cosecha 2.7.0 (`19bf36e`); la batería anterior, con la misma aplicación (`77036f7`), había aprobado
+completa, y la suite sola pasó 4 de 4 después. Línea: `page.click: Timeout 15000ms exceeded … [data-results] [data-farm="993"]:not([data-pre])`. Sigue abierta: la
+investigación va en una PR de Visitas.
 
 **Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
 Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva

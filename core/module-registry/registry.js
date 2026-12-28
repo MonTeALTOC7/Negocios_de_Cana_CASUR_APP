@@ -52,7 +52,7 @@ const BASE_MODULES = [
   /* Cosecha es una vista del Maestro de Lotes: no tiene tarjeta propia. La ruta anterior (#/modulo/cosecha) abre el Maestro en
      esa vista. Se conserva la entrada para su versión, su paquete sin conexión y su base local. */
   { moduleId: 'cosecha', name: 'Cosecha', desc: 'Programa, báscula y avance de la zafra por lote',
-    version: '2.9.0', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
+    version: '2.9.1', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: false, order: 2.7,
     requiresOnline: false, usesSupabase: true,
     storageNamespaces: ['idb:casur-cosecha'], surface: 'campo', privacy: 'public' },

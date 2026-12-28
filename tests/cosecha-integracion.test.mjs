@@ -88,10 +88,18 @@ test('la dirección del servicio está solo en su archivo, con la clave pública
   assert.match(c, /PUBLISHED = \{url: '(|https:\/\/[a-z0-9]{20}\.supabase\.co)', key: '(|sb_publishable_[A-Za-z0-9_-]+)'\}/); assert.equal((c.match(/sb_publishable_/g) || []).length <= 1, true);
 });
 test('el servicio funciona solo en la dirección publicada: una copia local o de prueba nunca toca los datos reales', async () => {
-  const at = async (hostname, n) => { const had = Object.getOwnPropertyDescriptor(globalThis, 'location'); Object.defineProperty(globalThis, 'location', {value: hostname === null ? undefined : {hostname}, configurable: true}); try { return (await import('../core/harvest/sync-config.js?sitio=' + n)).SYNC; } finally { if (had) Object.defineProperty(globalThis, 'location', had); else delete globalThis.location; } };
-  const live = await at('montealtoc7.github.io', 0); assert.match(live.url, /^https:\/\/[a-z0-9]{20}\.supabase\.co$/); assert.match(live.key, /^sb_publishable_/);
-  let n = 1; for (const h of ['127.0.0.1', 'localhost', '', 'otro.github.io', 'montealtoc7.github.io.otro.test', 'visitas.test', null]) assert.deepEqual(await at(h, n++), {url: '', key: ''}, String(h));
-  assert.deepEqual(SYNC, {url: '', key: ''}, 'en las pruebas no hay servicio');
+  const text = fs.readFileSync(new URL('../core/harvest/sync-config.js', import.meta.url), 'utf8'), line = /const PUBLISHED = \{url: '[^']*', key: '[^']*'\}/, none = {url: '', key: ''}; assert.match(text, line);
+  const at = async (code, hostname) => { const had = Object.getOwnPropertyDescriptor(globalThis, 'location'); Object.defineProperty(globalThis, 'location', {value: hostname === null ? undefined : {hostname}, configurable: true}); try { return (await import('data:text/javascript;base64,' + Buffer.from(`${code}\n// ${hostname}`).toString('base64'))).SYNC; } finally { if (had) Object.defineProperty(globalThis, 'location', had); else delete globalThis.location; } };
+  // Los dos estados que puede tener el archivo, activo y apagado, se prueban siempre: el apagado de emergencia tiene que poder publicarse sin tocar pruebas.
+  const off = text.replace(line, "const PUBLISHED = {url: '', key: ''}"), on = off.replace(line, "const PUBLISHED = {url: 'https://abcdefghijklmnopqrst.supabase.co', key: 'sb_publishable_prueba'}");
+  assert.deepEqual(await at(on, 'montealtoc7.github.io'), {url: 'https://abcdefghijklmnopqrst.supabase.co', key: 'sb_publishable_prueba'}); assert.deepEqual(await at(off, 'montealtoc7.github.io'), none);
+  const real = await at(text, 'montealtoc7.github.io'); assert.ok(text === off ? real.url === '' && real.key === '' : /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(real.url) && /^sb_publishable_/.test(real.key), 'dirección y clave van juntas');
+  for (const code of [on, off, text]) for (const h of ['127.0.0.1', 'localhost', '', 'otro.github.io', 'montealtoc7.github.io.otro.test', 'visitas.test', null]) assert.deepEqual(await at(code, h), none, String(h));
+  assert.deepEqual(SYNC, none, 'en las pruebas no hay servicio');
+});
+test('la comprobación al abrir la app no depende de que Cosecha esté preparada en el equipo', () => {
+  const start = new Set(JSON.parse(fs.readFileSync(new URL('../core/versions/runtime-assets.json', import.meta.url), 'utf8')).bundles.core), seen = new Set(), walk = f => { if (seen.has(f)) return; seen.add(f); assert.ok(start.has(f), `${f} no está en el paquete inicial`); const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'); for (const [, a, b] of s.matchAll(/(?:from|import)\s*'(\.[^']+)'|import\('(\.[^']+)'\)/g)) walk(new URL(a || b, 'http://x/' + f).pathname.slice(1)); };
+  walk('core/harvest/auto.js'); for (const f of ['sync.js', 'db.js', 'valid.js', 'official.js', 'sync-config.js']) assert.ok(seen.has('core/harvest/' + f), f);
 });
 
 const row = (id, lot, extra = {}) => ({id, lot: {name: 'Finca', lot: id, code: '90' + id, week: null, front: null, cutType: null, plan: null, aptitude: 'apta', ...lot}, state: 'sin', tons: null, ...extra});

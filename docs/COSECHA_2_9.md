@@ -30,7 +30,7 @@ En la App 1.27.0 vienen sin activar: la app no llama a ningún servidor y trabaj
 - Un administrador con la sesión vencida sigue viendo y guardando lo suyo; se publica al volver a entrar.
 - Una revisión independiente encontró, antes de activar, carreras entre ventanas al entrar, publicar o salir, y que una publicación en varias tandas podía verse a medias. Corregido y con pruebas.
 
-### Activación (App 1.28.0, en revisión)
+### Activación (App 1.28.0 · Cosecha 2.9.1, en revisión)
 
 `core/harvest/sync-config.js` lleva la dirección del proyecto y su clave pública, la misma que ya usa Riego. **Solo funciona en la dirección publicada:** una copia local, de prueba o de otro sitio
 trabaja sin servicio, así que ninguna prueba puede leer ni escribir los datos reales. Se publica **después** de preparar el servidor; si se publicara antes, la app diría que el servicio no
@@ -40,7 +40,18 @@ Antes de tocar el servidor se verificó la migración con PostgREST auténtico (
 corrigió lo que lo acompaña: la reversión usaba órdenes que el panel no entiende y su orden dejaba sin API a todos los módulos; el alta no avisaba si el correo estaba mal; la verificación no
 detectaba un pegado sin la última línea.
 
-Pruebas de la 1.28.0: unitarias 631, `backend-cosecha` 65 y `qa-cosecha-maestro` 36, que ahora recorre la configuración real con el servicio atendido por un servidor local. Reversión:
+Una segunda revisión, sobre esta versión, encontró y se corrigió:
+
+- «Dejar de administrar» cerraba todas las sesiones de la cuenta, también la de Visitas en otros equipos. Ahora cierra solo la de ese equipo.
+- Con el servicio activo y nada publicado, Avance decía «Datos actualizados» y dejaba de avisar que el equipo tenía datos sin publicar. Ahora dice «Todavía no hay datos publicados» y cuántos datos
+  están solo ahí; un equipo de consulta con registros propios sin uso también lo dice en Avance.
+- En un equipo que nunca había abierto el Maestro, la comprobación al abrir la app no llegaba a hacerse: dependía de un archivo de Cosecha todavía sin preparar. Ese archivo pasó a `core/harvest/valid.js`.
+- La pantalla de primera publicación avisa que lo publicado es público, incluidos los textos que se escriben.
+- El apagado de emergencia no pasaba las pruebas. Ahora se prueban siempre los dos estados, activo y apagado.
+
+Consumo estimado: 20 equipos abiertos 10 horas por día hacen unas 144,000 consultas al mes, entre 0.2 y 0.4 GB de los 5 GB del plan.
+
+Pruebas de la 1.28.0: unitarias 632, `backend-cosecha` 66 y `qa-cosecha-maestro` 37, que ahora recorre la configuración real con el servicio atendido por un servidor local. Reversión:
 `node tools/preparar-reversion.mjs aa78acb CARPETA 1.29.0 1.22.2`.
 
 ## Pruebas
@@ -50,4 +61,4 @@ sin cuenta y otro equipo con datos propios, contra PostgreSQL local. No se prob�
 
 ## Reversión
 
-`node tools/preparar-reversion.mjs 734690b CARPETA 1.28.0 1.22.2`. Los datos se conservan.
+La vigente es la de la sección «Activación». Mientras lo publicado era la 1.27.0 valía `node tools/preparar-reversion.mjs 734690b CARPETA 1.28.0 1.22.2`; con la 1.28.0 publicada ese número ya no sirve. Los datos se conservan.

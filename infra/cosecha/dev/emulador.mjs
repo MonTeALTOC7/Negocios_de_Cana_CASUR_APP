@@ -52,7 +52,8 @@ export async function startApi({dbUrl, port = 54362, ttl = 3600}) {
         if (grant === 'refresh_token') { const u = refresh.get(body.refresh_token); if (!u) return send(res, 400, {error: 'invalid_grant'}); refresh.delete(body.refresh_token); return send(res, 200, issue(u.id, u.sid)); }
         return send(res, 400, {error: 'unsupported_grant_type'});
       }
-      if (url.pathname === '/auth/v1/logout') { const c = bearer(req); if (!c) return send(res, 401, {message: 'JWT inválido'}); for (const [rt, u] of refresh) if (u.sid === c.session_id) refresh.delete(rt); res.writeHead(204, CORS); return res.end(); }
+      if (url.pathname === '/auth/v1/logout') { const c = bearer(req); if (!c) return send(res, 401, {message: 'JWT inválido'}); for (const [rt, u] of refresh) if (url.searchParams.get('scope') === 'local' ? u.sid === c.session_id : u.id === c.sub) refresh.delete(rt);   // sin alcance, el servicio real cierra todas las sesiones de la cuenta
+        res.writeHead(204, CORS); return res.end(); }
       const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
       if (m && req.method === 'POST') {
         if (req.headers['content-profile'] !== 'cosecha_api') return send(res, 406, {code: 'PGRST106', message: 'Esquema no expuesto'});

@@ -9,8 +9,8 @@
    neutralizados dentro de la Maestra: aquí no se registran.
    ============================================================ */
 
-const APP_VERSION = '1.24.0';
-const RELEASE_ID = '1.24.0-d82768f3176b4770';
+const APP_VERSION = '1.25.0';
+const RELEASE_ID = '1.25.0-4ef3f57cc48379ae';
 const MASTER_PREFIX = 'casur_master_';
 const SHELL_CACHE = MASTER_PREFIX + 'shell_v' + APP_VERSION;
 const DATA_CACHE  = MASTER_PREFIX + 'data_v' + APP_VERSION;

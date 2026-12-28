@@ -2,6 +2,16 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (en revisión)
+
+- **Cosecha 2.7.0 (MINOR):** ver `docs/COSECHA_2_7.md`.
+  - Los informes generales traen cada bloque en un renglón. «Detalle de bloques» agrega sus lotes en la vista previa, imagen, PDF y Excel.
+  - En el tablero cada bloque se abre y se cierra por separado; nace contraído.
+  - Primer y último ingreso con la hora de la báscula. Encabezados Δ TCH, Δ t y Var. TCH (%). Columnas al ancho de su contenido.
+  - En un bloque mezclado se consulta lo que SIAGRI registró en cada lote, marcado con ‡ y sin color: el rendimiento válido es el del bloque.
+- **Maestro V1.13.1 (PATCH):** el cuadro de Cosecha de la ficha del lote trae la fecha exacta del plan, la edad actual y las acciones en un renglón.
+- Sin cambios en fórmulas, importador, auditoría, datos, bases locales, Visitas, Supabase, Worker ni R2.
+
 ## App Maestra 1.24.0 · Cosecha 2.6.0 (27-Dic-2026, PR #115)
 
 - **Cosecha 2.6.0 (MINOR):** ver `docs/COSECHA_2_6.md`.

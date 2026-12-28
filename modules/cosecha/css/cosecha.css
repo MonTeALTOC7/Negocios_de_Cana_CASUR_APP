@@ -191,3 +191,12 @@ i.co-dot[data-k],.co-legend i[data-k]{background:var(--k);display:inline-block;w
 .co-hero .co-v[data-v=up]{color:#86E3AE}.co-hero .co-v[data-v=down]{color:#FFA899}.co-rt--plain .co-pill{font-size:12px}
 @media(min-width:900px){.co-pend{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:18px;padding-top:6px;padding-bottom:6px}.co-pend h2{font-size:14px;margin:0}.co-pend .co-todo{display:flex;flex-wrap:wrap;gap:4px 22px}.co-pend .co-todo a{border:0;min-height:40px;padding:0}.co-pend .co-todo svg{width:14px}}
 @media(min-width:1200px){.co-strip--cmp{grid-template-columns:repeat(4,minmax(0,1fr))}.co-strip--cmp>div:nth-child(n){border-top:0;border-left:0}.co-strip--cmp>div:not(:nth-child(4n+1)){border-left:1px solid var(--hairline)}.co-strip--cmp>div:nth-child(n+5){border-top:1px solid var(--hairline)}}
+
+/* Cosecha 2.7: bloques plegables, ingresos con hora */
+.co-fold{display:inline-flex;align-items:center;gap:3px;min-height:28px;padding:0 5px 0 9px;border:1px solid var(--hairline-strong);border-radius:14px;background:var(--surface);color:var(--ink-soft);font:inherit;font-size:12px;font-weight:600;cursor:pointer;position:relative}.co-fold::after{content:"";position:absolute;inset:-8px -4px}.co-fold svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}.co-fold[aria-expanded=true]{background:var(--co-sel);color:var(--co-sel-ink)}.co-fold[aria-expanded=true] svg{transform:rotate(-90deg)}[data-kids][hidden]{display:none}
+.co-rt__r--block .co-pill{font-size:12px}.co-ts{white-space:nowrap}.co-ts small{color:var(--ink-soft);font-size:.92em}
+@media(min-width:1000px){.co-rt__r--lot .co-rt__n .co-link{min-height:28px}}
+@media(max-width:999px){.co-rt__r>span[data-l="1.er ingreso"]{grid-column:1/span 1}.co-rt__r>span[data-l="Últ. ingreso"]{grid-column:auto/span 2}}
+@media(min-width:1000px){.co-rt[data-cols=final] .co-rt__r{grid-template-columns:minmax(0,1.9fr) repeat(3,minmax(0,.78fr)) minmax(0,.98fr) repeat(2,minmax(0,1fr)) minmax(0,1.22fr) minmax(0,1.1fr) repeat(2,minmax(0,.8fr));column-gap:7px}@media(max-width:1179px){.co-rt[data-cols=final] .co-rt__r{font-size:12.5px;column-gap:5px}}.co-ts{display:grid;justify-items:end;line-height:1.25}.co-rt__h .co-ts{display:inline}}
+@media(max-width:379px){.co-rt .co-ts{display:grid;line-height:1.25}}
+[data-kids] .co-rt__note{margin:0;padding:5px 6px 8px 18px;background:var(--surface-2)}

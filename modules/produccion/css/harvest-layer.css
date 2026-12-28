@@ -12,9 +12,20 @@
 .casur-cosecha__foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.casur-cosecha__foot small{color:#475569;font-size:12.5px;flex:1 1 220px}
 .casur-cosecha__foot button{min-height:44px;border-radius:9px;border:1px solid #23647A;background:#23647A;color:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 14px;cursor:pointer}
 @media screen{ /* El dato publicado se conserva en la página para los informes; en pantalla lo reemplaza la capa vigente. */
-  #cronoContent:has(.casur-cosecha[data-scope=lot][data-estimate]) .kpis:not(.print-export *) :is([data-casur-estimate],[data-crono-tons],[data-ux09-kpi=area]),#cronoContent:has(.casur-cosecha[data-scope=lot][data-week]) .kpis:not(.print-export *) [data-crono-date]{display:none!important}}
+  #cronoContent:has(.casur-cosecha[data-scope=lot][data-estimate]) .kpis:not(.print-export *) :is([data-casur-estimate],[data-crono-tons],[data-ux09-kpi=area]),#cronoContent:has(.casur-cosecha[data-scope=lot][data-week]) .kpis:not(.print-export *) [data-crono-date]{display:none!important}
+  /* La edad pasa al cuadro; si no queda ninguna tarjeta suelta, la fila tampoco ocupa lugar. */
+  #cronoContent:has(.casur-cosecha[data-scope=lot][data-age]) .kpis:not(.print-export *) [data-ux09-kpi=age]{display:none!important}
+  #cronoContent:has(.casur-cosecha[data-scope=lot][data-age][data-estimate][data-week]) .single-suerte-kpis:not(.print-export *){display:none!important}}
 @media screen{#cronoContent [data-casur-published]::after{content:' · ' attr(data-casur-published);font-weight:400}}
 @media(min-width:900px){.casur-cosecha__grid{grid-template-columns:repeat(4,minmax(0,1fr))}.casur-cosecha ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Ficha del lote: dos columnas parejas, la fecha del plan a todo el ancho y las acciones en un solo renglón. */
+.casur-cosecha[data-scope=lot]{padding:10px;gap:8px}.casur-cosecha[data-scope=lot] .casur-cosecha__grid>div{padding:7px 10px}.casur-cosecha[data-scope=lot] :is([data-k=area],[data-k=age]) small{display:none}
+.casur-cosecha[data-scope=lot] [data-k=week]{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:baseline}.casur-cosecha[data-scope=lot] [data-k=week]>span{grid-column:1/-1}.casur-cosecha[data-scope=lot] [data-k=week] small{text-align:right}
+.casur-cosecha .casur-cosecha__i{position:relative;width:18px;height:18px;margin-left:5px;padding:0;border:1px solid currentColor;border-radius:50%;background:none;color:inherit;font:italic 700 11px/1 Georgia,serif;vertical-align:1px;cursor:pointer}.casur-cosecha__i::after{content:'';position:absolute;inset:-13px}
+.casur-cosecha__acts{position:relative;margin:-2px 0 -6px}.casur-cosecha__acts summary{min-height:44px;padding:0 0 0 2px;width:max-content;display:flex;align-items:center;gap:6px;color:#23647A;list-style:none}.casur-cosecha__acts summary::-webkit-details-marker{display:none}.casur-cosecha__acts summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}.casur-cosecha__acts details[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.casur-cosecha__acts>button{position:absolute;right:0;top:0;min-height:44px;padding:0 2px;border:0;background:none;color:#23647A;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer}
+@media(max-width:350px){.casur-cosecha[data-scope=lot] .casur-cosecha__grid>div{padding:7px 8px}.casur-cosecha[data-scope=lot] .casur-cosecha__grid strong{font-size:17.5px}.casur-cosecha[data-scope=lot] [data-k=tch]>span{font-size:11.5px;white-space:nowrap}.casur-cosecha[data-scope=lot] .casur-cosecha__i{width:16px;height:16px;margin-left:3px}}
+@media(min-width:900px){.casur-cosecha[data-scope=lot] .casur-cosecha__grid{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr)}.casur-cosecha[data-scope=lot]:not([data-age]) .casur-cosecha__grid{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.5fr)}.casur-cosecha[data-scope=lot] [data-k=week]{grid-column:auto;display:block}.casur-cosecha[data-scope=lot] [data-k=week] small{text-align:left}}
 @media print{.casur-cosecha{display:none!important}}
 /* Cosecha como vista del Maestro: ocupa el alto disponible y desplaza su propio contenido. */
 @media screen {

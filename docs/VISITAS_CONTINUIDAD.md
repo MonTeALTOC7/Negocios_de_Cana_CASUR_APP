@@ -14,6 +14,8 @@ Actualizado: 27-Dic-2026.
 27-Dic-2026): `docs/COSECHA_2_6.md`. Resultado solo de lotes finalizados con área confirmada, bloques con su detalle, reportes según lo elegido,
 informe de zafra y mapas satelitales. La sincronización sigue **sin activar**.
 
+**En revisión, sin publicar: App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1** (`docs/COSECHA_2_7.md`).
+
 Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.23.0 pasó 35 de 35 y conservó los datos del equipo de
 prueba. Batería completa aprobada sobre `5002737f` (63 grupos, 1980 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
@@ -234,7 +236,7 @@ bash tools/release-gate-local.sh origin/main
 ## 6. Pendientes
 
 **De la 1.24.0 (Cosecha 2.6.0), publicada:** sin verificar en Microsoft Excel, en el menú «Compartir» de un teléfono real ni la memoria de un iPhone con
-informes muy largos. El tablero cuenta un pendiente menos que el filtro de estados: es un lote que solo existe en el reestimado de diciembre.
+informes muy largos.
 Si una corrida de `qa-cosecha-maestro` se corta, queda abierto su PostgreSQL de prueba y la siguiente falla con `users_email_key`: hay que cerrarlo antes.
 
 **Numeración de la App:** C5 de `qa-visitas-compat` suma 1 al último número de la App; si el resultado es la versión de Visitas, la prueba lo reemplaza y falla.

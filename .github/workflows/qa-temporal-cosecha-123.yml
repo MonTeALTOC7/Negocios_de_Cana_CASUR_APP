@@ -1,0 +1,67 @@
+name: QA temporal publicación Cosecha PR 123
+on:
+  push:
+    branches: [codex/qa-publicacion-cosecha-123]
+permissions:
+  contents: read
+jobs:
+  sitio-real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c373101659fd2540048a5f2c29e6a4dde158196a
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preparar Chromium sin modificar el candidato
+        run: |
+          npm install --no-fund --no-audit --prefix "$RUNNER_TEMP/pw" playwright@1.65.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Instalar versión vigente y dejar prueba esperando publicación
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = aa78acb5325a70da3ce5fd8e737e3225dd333d9c
+          python3 tools/verificar-publicacion.py
+          mkdir -p "$RUNNER_TEMP/cosecha-qa"
+          OUT="$RUNNER_TEMP/cosecha-qa"
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          nohup bash -c 'set +e; node tools/qa-modulos-actualizacion.cjs "$1" --sitio https://montealtoc7.github.io/Negocios_de_Cana_CASUR_APP/ "$1/senal" > "$1/prueba.log" 2>&1; echo $? > "$1/exit"' bash "$OUT" >/dev/null 2>&1 </dev/null &
+          for i in $(seq 1 180); do
+            if [ -f "$OUT/listo" ]; then cat "$OUT/prueba.log"; echo "LISTO PARA AUTORIZACION YA CONCEDIDA"; exit 0; fi
+            if [ -f "$OUT/exit" ]; then cat "$OUT/prueba.log"; exit 1; fi
+            sleep 5
+          done
+          cat "$OUT/prueba.log"; exit 1
+      - name: Esperar fusión autorizada y verificar los archivos de Pages
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/cosecha-qa"
+          for i in $(seq 1 150); do
+            if [ -f "$OUT/exit" ]; then cat "$OUT/prueba.log"; exit 1; fi
+            git fetch --quiet origin main
+            if [ "$(git rev-parse origin/main)" != aa78acb5325a70da3ce5fd8e737e3225dd333d9c ]; then
+              git diff --exit-code c373101659fd2540048a5f2c29e6a4dde158196a origin/main -- .
+              if python3 tools/verificar-publicacion.py; then
+                touch "$OUT/senal"
+                break
+              fi
+            fi
+            sleep 8
+          done
+          test -f "$OUT/senal"
+          for i in $(seq 1 180); do
+            if [ -f "$OUT/exit" ]; then cat "$OUT/prueba.log"; test "$(cat "$OUT/exit")" = 0; exit; fi
+            sleep 5
+          done
+          cat "$OUT/prueba.log"; exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-actualizacion-cosecha-123
+          path: ${{ runner.temp }}/cosecha-qa/
+          retention-days: 1

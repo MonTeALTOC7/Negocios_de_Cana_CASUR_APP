@@ -30,11 +30,10 @@ En la App 1.27.0 vienen sin activar: la app no llama a ningún servidor y trabaj
 - Un administrador con la sesión vencida sigue viendo y guardando lo suyo; se publica al volver a entrar.
 - Una revisión independiente encontró, antes de activar, carreras entre ventanas al entrar, publicar o salir, y que una publicación en varias tandas podía verse a medias. Corregido y con pruebas.
 
-### Activación (App 1.28.0 · Cosecha 2.9.1, en revisión)
+### Activación (App 1.28.0 · Cosecha 2.9.1, publicada el 28-Dic-2026, PR #123)
 
 `core/harvest/sync-config.js` lleva la dirección del proyecto y su clave pública, la misma que ya usa Riego. **Solo funciona en la dirección publicada:** una copia local, de prueba o de otro sitio
-trabaja sin servicio, así que ninguna prueba puede leer ni escribir los datos reales. Se publica **después** de preparar el servidor; si se publicara antes, la app diría que el servicio no
-respondió y cada equipo seguiría con lo suyo.
+trabaja sin servicio, así que ninguna prueba puede leer ni escribir los datos reales. Se publicó después de provisionar el servidor con autorización expresa. Ocho verificaciones positivas, un administrador existente, lectura pública de estado y traer HTTP 200, y huellas de las 32 tablas anteriores intactas. Solo se agregó cosecha_api a los esquemas expuestos. PR #123 fusionada en main 1ecbd285; 427 archivos idénticos y actualización 35/35 en el sitio real (run 52363085256). La primera publicación desde la PC sigue pendiente; no se escribió ningún pesaje de prueba.
 
 Antes de tocar el servidor se verificó la migración con PostgREST auténtico (13.0.7 y 14.12) y PostgreSQL 15, 16 y 17, con los permisos limitados del panel. El SQL de la migración no cambió. Se
 corrigió lo que lo acompaña: la reversión usaba órdenes que el panel no entiende y su orden dejaba sin API a todos los módulos; el alta no avisaba si el correo estaba mal; la verificación no
@@ -57,7 +56,7 @@ Pruebas de la 1.28.0: unitarias 632, `backend-cosecha` 66 y `qa-cosecha-maestro`
 ## Pruebas
 
 De la 1.27.0: unitarias 630, `qa-cosecha` 93, `qa-cosecha-app` 20, `qa-cosecha-generacion` 11, `backend-cosecha` 62 y `qa-cosecha-maestro` 35. Esta última levanta una computadora que administra, un teléfono y una tableta
-sin cuenta y otro equipo con datos propios, contra PostgreSQL local. No se probó contra el Supabase real, en teléfonos reales, en Microsoft Excel ni en papel.
+sin cuenta y otro equipo con datos propios, contra PostgreSQL local. En la 1.28.0 se verificó la lectura pública contra Supabase real vacío; aún no se probó la primera publicación de datos reales, el uso en teléfonos reales, Microsoft Excel ni papel.
 
 ## Reversión
 

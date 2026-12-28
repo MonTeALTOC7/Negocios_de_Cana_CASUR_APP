@@ -1,6 +1,6 @@
 # Cosecha 2.9.0 · Resumen de la zafra, lotes por confirmar y datos que llegan solos
 
-**App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2.** Ninguna fórmula, decisión guardada ni dato oficial cambia. La base local conserva su versión y su contenido.
+**App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2.** Publicada el 28-Dic-2026 (PR #121, `main` `ce28496`). Ninguna fórmula, decisión guardada ni dato oficial cambia. La base local conserva su versión y su contenido.
 
 ## Resumen de Avance (`views-avance.js`)
 

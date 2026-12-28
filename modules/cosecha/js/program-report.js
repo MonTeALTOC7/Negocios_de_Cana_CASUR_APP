@@ -59,7 +59,7 @@ export async function programPages(m, shapes = []) {
   const bottom = H - 96;
   start(true);
   // Resumen
-  const cw = (W - 2 * P - 36) / 4, kp = [['Lotes programados', num(m.total.lots, 0)], ['Área', `${num(m.total.area)} ha`], [m.base === 'dic' ? DIC.plan : 'Toneladas estimadas', `${num(m.total.tons)} t`], ['Período', m.first ? `${date(m.first).slice(0, 6)} al ${date(m.last)}` : '—']];
+  const cw = (W - 2 * P - 36) / 4, kp = [['Lotes programados', num(m.total.lots, 0)], ['Área', `${num(m.total.area)} ha`], [m.base === 'dic' ? DIC.plan : 'Toneladas estimadas', `${num(m.total.tons)} Ton`], ['Período', m.first ? `${date(m.first).slice(0, 6)} al ${date(m.last)}` : '—']];
   kp.forEach(([k, v], i) => { const x = P + i * (cw + 12); box(x, y, cw, 94, C.bg); text(k, x + 16, y + 34, 20, C.soft, 600); let s = 30; while (s > 18 && (g.font = `700 ${s}px Inter, sans-serif`, g.measureText(v).width > cw - 28)) s -= 1; text(v, x + 16, y + 74, s, C.ink, 700); }); y += 118;
   // Mapa por semana y su leyenda
   if (shapes.length) {
@@ -86,7 +86,7 @@ export async function programPages(m, shapes = []) {
     y += 8;
   }
   if (y + (m.left.lots ? 90 : 60) > bottom) { start(false); }
-  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff'); if (m.left.lots) text(`No incluye ${plural(m.left.lots, 'lote')} marcado${m.left.lots === 1 ? '' : 's'} «No se cosecha»${m.left.tons ? `: ${num(m.left.tons)} t` : ''}.`, P, y + 76, 18, C.faint);
+  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff'); if (m.left.lots) text(`No incluye ${plural(m.left.lots, 'lote')} marcado${m.left.lots === 1 ? '' : 's'} «No se cosecha»${m.left.tons ? `: ${num(m.left.tons)} Ton` : ''}.`, P, y + 76, 18, C.faint);
   y += m.left.lots ? 90 : 62; const foot = pages.length === 1 ? Math.min(H, Math.ceil(y) + 70) : H; if (pages.length === 1) [pages[0]] = crop(pages[0], foot);   // una sola página mide lo que ocupa
   pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, foot - 60, W - 2 * P, 2); text('CASUR · Negocios de Caña', P, foot - 28, 18, C.soft, 600); if (pages.length > 1) text(`Página ${i + 1} de ${pages.length}`, W - P, foot - 28, 18, C.soft, 600, 'right'); });
   return pages;

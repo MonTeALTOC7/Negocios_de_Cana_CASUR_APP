@@ -6,7 +6,7 @@ import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil, daysBetween} from '../../../core/harvest/format.js';
 import {SEASONAL, supersedes} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', mapRef: 'oficial', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', mapRef: 'oficial', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 /** Lee la generación vigente del Maestro. Devuelve si cambió: el Módulo técnico puede importar otra con Cosecha abierta. */
 export async function loadMaestro() {
@@ -25,7 +25,8 @@ export async function start() {
   S.scope = await db.getMeta('ambito') || S.scope;
   await reload();
 }
-export async function reload() { S.data = await db.read(); recompute(); }
+/** Lo que se usa para calcular: en un equipo de consulta, solo lo publicado. `own`: registros propios que se conservan sin usarse. */
+export async function reload() { const x = await db.readOfficial(); S.data = x.data; S.reader = x.reader; S.own = x.own; S.total = count() + x.own; document.documentElement.dataset.modo = x.reader ? 'consulta' : 'edicion'; recompute(); }
 export const calculate = data => compute({...data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
 export function recompute() {
   const old = S.calc?.program; S.calc = calculate({...S.data, since: S.since}); const now = S.calc.program; nameReference(now);
@@ -45,13 +46,18 @@ export function decision(type, target, value, data = null) {
   // «prev»: la decisión que la persona tenía a la vista. Con eso se distingue corregir una decisión de contradecirla sin haberla visto.
   return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device, prev: supersedes(S.calc.program.decisions, type, target)};
 }
+/** Lo que app.js conecta: devolver a uso registros que se habían dejado aparte. */
+export const hooks = {restore: null};
 let afterSave = null;
 /** Aviso de que hay algo nuevo en el equipo: la sincronización lo envía sola. */
 export const onSave = f => { afterSave = f; };
-export async function save(records) { const added = await db.add(records); await reload(); afterSave?.(); navigator.storage?.persist?.().catch(() => {}); return added; }
+export const READER = 'Este equipo es de consulta: recibe los datos oficiales y no los cambia.';
+export async function save(records) { if (S.reader) throw Error(READER); const added = await db.add(records); await reload(); afterSave?.(); navigator.storage?.persist?.().catch(() => {}); return added; }
 export const count = () => S.data.sources.length + S.data.loads.length + S.data.decisions.length;
 const ids = d => ['sources', 'loads', 'decisions'].flatMap(k => d[k].map(x => x.id));
 /** Lo que ya está en otro lado: en un respaldo, enviado o recibido del otro equipo. */
 export async function markShared(data, at = null) { const old = await db.getMeta('backup'); await db.setMeta('backup', {at: at || old?.at || null, ids: [...new Set([...(old?.ids || []), ...ids(data)])]}); }
-export async function sharing() { const b = await db.getMeta('backup'), known = new Set(b?.ids || []); return {at: b?.at || null, pending: ids(S.data).filter(i => !known.has(i)).length}; }
+export async function sharing() { const b = await db.getMeta('backup'), out = await db.getMeta('sync'), known = new Set([...(b?.ids || []), ...(S.sync.configured && out?.known || [])]); return {at: b?.at || null, pending: ids(await db.readEvery()).filter(i => !known.has(i)).length}; }
+/** ¿El último respaldo guardado tiene todo esto? */
+export async function backedUp(records) { const b = new Set((await db.getMeta('backup'))?.ids || []); return records.every(r => b.has(r.id)); }
 export {db};

@@ -31,7 +31,7 @@ export async function startDatabase({port = 54361, migrate = true} = {}) {
 }
 export async function startApi({dbUrl, port = 54362, ttl = 3600}) {
   const key = 'dev-publishable-' + crypto.randomBytes(8).toString('hex'), secret = crypto.randomBytes(32), refresh = new Map(), pool = new pg.Pool({connectionString: dbUrl, max: 8});
-  const state = {ttl, down: false, calls: []}, b64 = x => Buffer.from(x).toString('base64url');
+  const state = {ttl, down: false, tamper: null, calls: []}, b64 = x => Buffer.from(x).toString('base64url');
   const sign = c => { const d = `${b64(JSON.stringify({alg: 'HS256', typ: 'JWT'}))}.${b64(JSON.stringify(c))}`; return `${d}.${b64(crypto.createHmac('sha256', secret).update(d).digest())}`; };
   const verify = t => { const [h, b, s] = String(t || '').split('.'); if (!s) return null; const good = crypto.createHmac('sha256', secret).update(`${h}.${b}`).digest(), sig = Buffer.from(s, 'base64url'); if (sig.length !== good.length || !crypto.timingSafeEqual(good, sig)) return null; const c = JSON.parse(Buffer.from(b, 'base64url')); return c.exp * 1000 > Date.now() ? c : null; };
   const issue = (id, sid = crypto.randomUUID()) => { const iat = Math.floor(Date.now() / 1000), rt = crypto.randomBytes(24).toString('hex'); refresh.set(rt, {id, sid}); return {access_token: sign({sub: id, role: 'authenticated', aud: 'authenticated', exp: iat + state.ttl, iat, session_id: sid}), refresh_token: rt, expires_in: state.ttl, token_type: 'bearer'}; };
@@ -56,14 +56,14 @@ export async function startApi({dbUrl, port = 54362, ttl = 3600}) {
       const m = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
       if (m && req.method === 'POST') {
         if (req.headers['content-profile'] !== 'cosecha_api') return send(res, 406, {code: 'PGRST106', message: 'Esquema no expuesto'});
-        const claims = bearer(req); if (!claims) return send(res, 401, {code: 'PGRST301', message: 'JWT inválido o vencido'});
+        const claims = req.headers.authorization ? bearer(req) : {role: 'anon'}; if (!claims) return send(res, 401, {code: 'PGRST301', message: 'JWT inválido o vencido'});
         const names = Object.keys(body); if (names.some(n => !/^p_[a-z_]+$/.test(n))) return send(res, 400, {code: 'PGRST100', message: 'Parámetro inválido'});
         state.calls.push(m[1]);
         const c = await pool.connect();
         try {
-          await c.query('begin'); await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]); await c.query('set local role authenticated');
+          await c.query('begin'); await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]); await c.query(`set local role ${claims.sub ? 'authenticated' : 'anon'}`);
           const {rows: [r]} = await c.query(`select cosecha_api.${m[1]}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as r`, names.map(n => typeof body[n] === 'object' && body[n] !== null ? JSON.stringify(body[n]) : body[n]));
-          await c.query('commit'); return send(res, 200, r.r);
+          await c.query('commit'); return send(res, 200, state.tamper ? state.tamper(m[1], r.r) : r.r);
         } catch (e) { await c.query('rollback').catch(() => {}); if (e.code === '42883') return send(res, 404, {code: 'PGRST202', message: 'No existe la función'}); return send(res, e.code === '42501' ? 403 : 400, {code: e.code, message: e.message}); }
         finally { c.release(); }
       }

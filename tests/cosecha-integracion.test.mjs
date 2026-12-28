@@ -6,6 +6,7 @@ import {currentDecisions, decided, conflictsOf, supersedes, STRICT, buildProgram
 import {paint, advanceOf, ramp, inkOn, LAYERS, NONE} from '../modules/cosecha/js/map-layers.js';
 import {programModel} from '../modules/cosecha/js/program-report.js';
 import {valid, pack, unpack} from '../modules/cosecha/js/package.js';
+import {visible, isReader} from '../core/harvest/official.js';
 import {createSync} from '../core/harvest/sync.js';
 import {SYNC} from '../core/harvest/sync-config.js';
 import {byId, homeModules} from '../core/module-registry/registry.js';
@@ -70,8 +71,15 @@ test('el paquete y la sincronización aceptan «prev» y rechazan formas inváli
 });
 test('el servicio de sincronización viene sin activar y, así, la app no llama a ningún servidor', async () => {
   assert.deepEqual(SYNC, {url: '', key: ''}); let calls = 0;
-  const s = createSync({config: SYNC, store: {getMeta: async () => null, setMeta: async () => {}, read: async () => ({sources: [], loads: [], decisions: []}), add: async () => ({})}, validate: valid, fetch: async () => { calls++; throw Error('no'); }});
-  assert.equal(s.configured, false); assert.deepEqual(await s.run(), {ok: false, kind: 'sin-servicio'}); assert.equal((await s.status()).signedIn, false); assert.equal(calls, 0);
+  const s = createSync({config: SYNC, store: {getMeta: async () => null, setMeta: async () => {}, readEvery: async () => ({sources: [], loads: [], decisions: []}), apply: async () => 0}, validate: valid, fetch: async () => { calls++; throw Error('no'); }});
+  assert.equal(s.configured, false); assert.equal((await s.run()).kind, 'sin-servicio'); assert.equal((await s.status()).signedIn, false); assert.equal(calls, 0);
+});
+test('datos oficiales: un equipo de consulta calcula solo con lo publicado, uno de administración con lo suyo, y sin servicio nada cambia', () => {
+  const d = {sources: [{id: 's1'}], loads: [{id: 'l1'}, {id: 'mio-l'}], decisions: [{id: 'd1'}, {id: 'mio-d'}, {id: 'viejo'}]}, ids = x => Object.values(x.data).flat().map(r => r.id), known = ['s1', 'l1', 'd1'];
+  for (const [sync, on] of [[{cursor: 3, known}, false], [null, true], [{cursor: 0, known: []}, true]]) { const x = visible(d, sync, on); assert.equal(x.reader, false); assert.equal(ids(x).length, 6); assert.equal(x.own, 0); }
+  const r = visible(d, {cursor: 3, known}, true); assert.deepEqual([r.reader, r.own, ids(r)], [true, 3, known]);
+  const a = visible(d, {cursor: 3, known, admin: true, approved: true, aside: ['viejo']}, true); assert.deepEqual([a.reader, a.own, ids(a).includes('mio-d'), ids(a).includes('viejo')], [false, 1, true, false]);
+  assert.equal(isReader({cursor: 3, admin: true, approved: false}), true, 'mientras no decide qué hacer con lo suyo, ve lo oficial'); assert.equal(isReader({cursor: 0}), false); assert.equal(d.decisions.length, 3, 'no toca lo guardado');
 });
 test('el código de sincronización no contiene direcciones ni claves de ningún proyecto', () => {
   for (const f of ['core/harvest/sync.js', 'core/harvest/sync-config.js', 'modules/cosecha/js/app.js']) { const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'); assert.doesNotMatch(s, /supabase\.co|sb_publishable_|sb_secret_|service_role|eyJ[A-Za-z0-9_-]{20,}/, f); }

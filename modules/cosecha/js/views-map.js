@@ -32,9 +32,9 @@ const legend = () => { const box = $('#coLegend'); if (box && tone) box.innerHTM
 function card(id) {
   const box = $('#coMapLot'), r = shown?.get(id); if (!box) return; picked = r ? id : '';
   if (!r) { box.hidden = true; return; }
-  const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), c = compare(kin), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} t<small>${s}</small>`;
+  const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), c = compare(kin), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} Ton<small>${s}</small>`;
   box.hidden = false; box.innerHTML = `<div class="co-row co-row--between"><div><h2>${lotName(l)}</h2><p class="co-muted co-small">${esc(weekText(l.week))}${l.front ? ' · Frente ' + esc(l.front) : ''}${l.cutType ? ' · ' + esc(l.cutType) : ''}</p></div>${pill(r)}</div>${joint ? `<p><span class="co-tag">${esc(joint)}: resultado conjunto</span></p>` : ''}
-  <dl class="co-strip"><div><dt>${NAME.plan}</dt><dd>${v(c.plan, `${pct(c.plan.share)} recibido`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>${DIC.plan}</dt><dd>${v(c.dic, `${pct(c.dic.share)} recibido`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} t`}</dd></div></dl>
+  <dl class="co-strip"><div><dt>${NAME.plan}</dt><dd>${v(c.plan, `${pct(c.plan.share)} recibido`)}</dd></div>${c.dic.tons === null ? '' : `<div><dt>${DIC.plan}</dt><dd>${v(c.dic, `${pct(c.dic.share)} recibido`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} Ton`}</dd></div></dl>
   <div class="co-row"><a class="co-btn co-btn--main" href="#/lote/${encodeURIComponent(r.id)}">Ver el lote</a><label class="co-check">${picker(kin, joint || lotName(l))}<span>${kin.length > 1 ? 'Elegir el conjunto' : 'Elegir'}</span></label></div>`;
 }
 const style = f => { const r = shown.get(String(f.properties.lotId).toUpperCase()), c = r ? tone.colorOf(r) : '#B9C7CF'; return {color: shade(c), weight: 2, opacity: 1, fillColor: c, fillOpacity: .62}; };   // deja ver la imagen satelital debajo

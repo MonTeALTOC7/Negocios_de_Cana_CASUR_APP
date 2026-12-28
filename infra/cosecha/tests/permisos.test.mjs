@@ -11,20 +11,22 @@ test('API de Cosecha', async t => {
   const traer = async (who, desde = 0, lim = 200) => (await as(who, 'select cosecha_api.traer($1, $2) r', [desde, lim])).rows[0].r, estado = async who => (await as(who, 'select cosecha_api.estado() r')).rows[0].r;
   const total = async () => (await d.db.query('select count(*)::int n from cosecha.registros')).rows[0].n;
 
-  await t.test('sin sesión no se puede usar la API ni ver las tablas', async () => {
-    for (const sql of ['select cosecha_api.estado()', 'select cosecha_api.traer(0, 10)', `select cosecha_api.enviar('[]'::jsonb)`, 'select * from cosecha.registros', 'select * from cosecha.miembros', 'select * from cosecha.ajustes'])
+  await t.test('sin sesión se consulta por la API, pero no se escribe ni se ven las tablas', async () => {
+    assert.deepEqual(await estado(null), {protocolo: 2, miembro: false, ultimo: 0, cadena: '', registros: 0, publicado: null}); assert.deepEqual((await traer(null)).registros, []);
+    for (const sql of [`select cosecha_api.enviar('[]'::jsonb)`, 'select * from cosecha.registros', 'select * from cosecha.miembros', 'select * from cosecha.ajustes', 'select cosecha.rol()', `insert into cosecha.registros (id, clase, contenido, sha256, bytes, autor) values ('intruso-1', 'decisions', '{}', repeat('0', 64), 2, gen_random_uuid())`, `update cosecha.registros set contenido = '{}'`, 'delete from cosecha.registros'])
       await assert.rejects(as(null, sql), /permission denied/, sql);
   });
   await t.test('una cuenta con sesión no puede leer ni escribir las tablas directamente', async () => {
     for (const who of ['admin', 'consulta', 'sinAlta']) for (const sql of ['select * from cosecha.registros', 'select * from cosecha.miembros', `insert into cosecha.miembros (user_id, nombre, rol) values (gen_random_uuid(), 'Intruso', 'administrador')`, `update cosecha.miembros set rol = 'administrador'`, 'delete from cosecha.registros', 'select cosecha.rol()', `select cosecha.tope('total_bytes')`])
       await assert.rejects(as(who, sql), /permission denied/, who + ': ' + sql);
   });
-  await t.test('una cuenta de otro módulo, sin alta, no obtiene nada', async () => {
-    assert.deepEqual(await estado('sinAlta'), {protocolo: 1, miembro: false});
-    await assert.rejects(traer('sinAlta'), /no está autorizada/); await assert.rejects(enviar('sinAlta', []), /no está autorizada/);
+  await t.test('una cuenta de otro módulo o dada de baja consulta como cualquiera y no puede publicar', async () => {
+    for (const who of ['sinAlta', 'inactivo']) { const e = await estado(who); assert.equal(e.miembro, false); assert.equal(e.rol, undefined); assert.equal(e.tope_total, undefined); assert.deepEqual((await traer(who)).registros, []); await assert.rejects(enviar(who, []), /no está autorizada/); await assert.rejects(enviar(who, [wire('decisions', decision('estado', '90|01', 'final'))]), /no está autorizada/); }
+    assert.equal(await total(), 0);
   });
-  await t.test('una persona dada de baja pierde el acceso', async () => {
-    assert.equal((await estado('inactivo')).miembro, false); await assert.rejects(traer('inactivo'), /no está autorizada/);
+  await t.test('nadie puede hacerse pasar por otra persona ni darse de alta por la API', async () => {
+    await assert.rejects(as('sinAlta', `select set_config('request.jwt.claims', '{"role":"service_role"}', true), cosecha_api.enviar('[]'::jsonb)`), /no está autorizada/);
+    await assert.rejects(as('operador', `update cosecha.miembros set rol = 'administrador' where user_id = $1`, [d.ids.operador]), /permission denied/);
   });
   await t.test('el estado informa el rol y no expone identificadores', async () => {
     const e = await estado('operador'); assert.equal(e.rol, 'operador'); assert.equal(e.miembro, true);
@@ -64,8 +66,15 @@ test('API de Cosecha', async t => {
   await t.test('traer devuelve en orden, desde el cursor, y avisa si queda más', async () => {
     const a = await traer('operador', 0, 2); assert.equal(a.registros.length, 2); assert.equal(a.mas, true); assert.deepEqual(a.registros.map(x => x.seq), [1, 2]);
     const b = await traer('operador', a.hasta, 500); assert.equal(b.mas, false); assert.equal(b.registros[0].seq, 3); assert.equal(b.hasta, b.ultimo);
-    assert.deepEqual((await traer('operador', b.ultimo)).registros, []);
+    assert.deepEqual((await traer('operador', b.ultimo)).registros, []); assert.deepEqual(await traer(null, 0, 2), a, 'sin cuenta se recibe exactamente lo mismo');
+    let cadena = ''; for (const x of [...a.registros, ...b.registros]) assert.equal(x.cadena, cadena = sha(`${cadena}|${x.id}|${x.clase}|${x.sha256}`)); const e = await estado(null); assert.deepEqual([e.cadena, e.ultimo, e.registros], [cadena, b.ultimo, await total()]);
     for (const x of [...a.registros, ...b.registros]) assert.equal(sha(x.contenido), x.sha256);
+  });
+  await t.test('una publicación en varias tandas no se ve hasta que se cierra', async () => {
+    const abrir = async (recs, final) => (await as('admin', 'select cosecha_api.enviar($1::jsonb, $2, $3) r', [JSON.stringify(recs), 'Equipo', final])).rows[0].r, antes = await estado(null), [x, y] = [1, 2].map(i => wire('decisions', decision('estado', `89|0${i}`, 'final')));
+    await abrir([x], false); assert.deepEqual(await estado(null), antes, 'quien consulta sigue viendo lo anterior'); assert.deepEqual((await traer(null, antes.ultimo)).registros, []); assert.equal((await estado('admin')).recibido > antes.ultimo, true); assert.equal((await traer('admin', antes.ultimo)).registros.length, 1);
+    await abrir([y], true); const e = await estado(null); assert.equal(e.registros, antes.registros + 2); assert.deepEqual((await traer(null, antes.ultimo)).registros.map(r => r.id), [x.id, y.id]);
+    await assert.rejects(as('sinAlta', `select cosecha_api.enviar('[]'::jsonb, null, true)`), /no está autorizada/); await assert.rejects(as(null, 'select * from cosecha.publicado'), /permission denied/);
   });
   await t.test('lo recibido es el texto exacto que se envió', async () => {
     const raro = decision('alias', '90|ñandú «x»', '90|01', {data: {nota: 'línea\ncon "comillas" y ünicode 𝄞'}}), w = wire('decisions', raro); await enviar('admin', [w]);
@@ -92,6 +101,7 @@ test('API de Cosecha', async t => {
     const antes = await total(), mk = n => Array.from({length: 40}, (_, i) => wire('decisions', decision('estado', `${n}|${i}`, 'final'))), A = mk(93), B = mk(94), comun = mk(95);
     const [ra, rb] = await Promise.all([enviar('admin', [...A, ...comun]), enviar('admin2', [...comun, ...B])]);
     assert.equal(ra.agregados.length + rb.agregados.length, 120); assert.equal(ra.repetidos.length + rb.repetidos.length, 40); assert.equal(await total(), antes + 120);
+    const pub = await estado(null), rows = (await d.db.query('select id, clase, sha256, cadena, bytes, van_registros, van_bytes from cosecha.registros order by seq')).rows; let cadena = '', n = 0, b = 0; for (const x of rows) { cadena = sha(`${cadena}|${x.id}|${x.clase}|${x.sha256}`); n++; b += x.bytes; assert.deepEqual([x.cadena, Number(x.van_registros), Number(x.van_bytes)], [cadena, n, b]); } assert.deepEqual([pub.cadena, pub.registros], [cadena, n], 'una sola cadena, sin huecos');
     const seqs = (await d.db.query('select seq from cosecha.registros order by seq')).rows.map(r => Number(r.seq)); assert.equal(new Set(seqs).size, seqs.length);
   });
   await t.test('queda registrado quién envió, sin exponerlo por la API', async () => {

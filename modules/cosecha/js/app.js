@@ -1,7 +1,7 @@
 /* Cosecha · seguimiento de la zafra por lote. Datos privados de este equipo; el Maestro publicado es de solo lectura. */
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
-import {S, start, reload, loadMaestro, pickSeason, recompute, decide, decision, save as store, uid, db, onSave} from './state.js';
+import {S, READER, start, reload, loadMaestro, pickSeason, recompute, decide, decision, save as store, uid, db, onSave, hooks} from './state.js';
 import {finalizeSheet, finalizePreview, needsArea, areasSheet} from './views-board.js';
 import {createSync} from '../../../core/harvest/sync.js';
 import {SYNC} from '../../../core/harvest/sync-config.js';
@@ -23,7 +23,7 @@ import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.8.0';
+export const COSECHA_VERSION = '2.9.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -31,7 +31,7 @@ const HOST = (() => { try { return new URLSearchParams(location.search).get('en'
 if (HOST) document.documentElement.dataset.en = 'maestro';
 V.setHost(HOST);
 window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
-const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', revisar: 'hoy'};
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', publicar: 'datos', revisar: 'hoy'};
 let depth = history.state?.n || 0, listY = 0, listAt = '', paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
@@ -41,7 +41,7 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), mapa: () => M.mapa(), revisar: () => D.revisar()};
+const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), mapa: () => M.mapa(), revisar: () => D.revisar(), publicar: async () => D.publicar(await sync.own())};
 let turn = 0;
 /** La barra de lo elegido y las casillas de la pantalla, siempre de acuerdo. */
 function selection() {
@@ -72,23 +72,26 @@ async function paint(keep = false, top = 0) {
   if (route === 'mapa') { M.unmount(); await M.mount(); if (mine !== turn) return; } else M.unmount();
   document.documentElement.dataset.ready = route;
 }
-/* Sincronización: sola al abrir, al volver la conexión, al volver a la app, cada pocos minutos y después de guardar algo. */
-const sync = createSync({config: SYNC, store: db, validate: valid, version: COSECHA_VERSION});
-const mark = () => JSON.stringify([S.sync.signedIn, S.sync.role, S.sync.pending, S.sync.rejected, S.sync.last?.ok, S.sync.last?.error]);
+/* Datos oficiales: se comprueban solos al abrir la app, al entrar a Cosecha, al volver la conexión, al volver a la app, cada pocos minutos y después de
+   guardar algo. Preguntar cuesta unos bytes; se descarga nada más lo que falta. */
+const sync = createSync({config: SYNC, store: db, validate: valid});
+const mark = () => JSON.stringify([S.reader, S.sync.signedIn, S.sync.role, S.sync.approved, S.sync.pending, S.sync.rejected, S.sync.last?.ok, S.sync.last?.error, S.sync.received?.at]);
 const quiet = () => !D.hasPending() && !formOpen() && document.body.getAttribute('aria-busy') !== 'true';
-const onStatus = hash => ['', '#/hoy', '#/datos', '#/revisar'].includes(hash);
+const onStatus = hash => ['', '#/hoy', '#/datos', '#/revisar', '#/publicar'].includes(hash);
 async function cycle(manual = false) {
   if (!sync.configured || !S.calc) return null;   // antes de terminar de abrir no hay nada que repintar
   const before = mark(), r = await sync.run(); S.sync = await sync.status();
-  if (r.ok && r.got) await reload();
-  if (((r.ok && r.got) || manual || (before !== mark() && onStatus(location.hash))) && (manual || quiet())) await paint(true);
+  if (r.got || r.sent) await reload();
+  if ((r.got || manual || (before !== mark() && onStatus(location.hash))) && (manual || quiet())) await paint(true);
   document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind;
   return r;
 }
 let syncWait = 0;
 const soon = (ms = 1500) => { clearTimeout(syncWait); syncWait = setTimeout(() => void cycle().catch(() => {}), ms); };
-onSave(() => soon());
-window.addEventListener('online', () => soon(300));
+onSave(() => soon()); if (sync.configured) hooks.restore = ids => sync.restore(ids);
+window.addEventListener('online', () => soon(300)); window.addEventListener('offline', () => { if (sync.configured && S.calc && onStatus(location.hash) && quiet()) void paint(true); });
+// Integrada en el Maestro, la vista se esconde sin cerrarse: volver a verla también es entrar a Cosecha.
+if (sync.configured && 'IntersectionObserver' in window) new IntersectionObserver(l => { if (l.some(x => x.isIntersecting)) soon(300); }).observe(document.body);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(300); });
 setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) soon(0); }, 5 * 60 * 1000);
 window.CASUR_COSECHA_SYNC = () => cycle(true);
@@ -121,7 +124,7 @@ function subject(ctx, withDic = false, off = new Set()) {
   const ranged = kind === 'filtro' && !!(f.desde || f.hasta), inside = ranged ? rows.flatMap(r => V.inRange(r, f)) : null, picked = kind === 'filtro' ? V.filterText(withDic) : '', chosen = (kind === 'filtro' && (V.filterCount() > 0 || !!String(f.q || '').trim() || !!f.estado || !!f.aviso)) || kind === 'seleccion', loose = general && !off.size ? [...c.unmatched.values(), ...c.external.values()].flat() : [], out = loose.reduce((n, q) => n + q.tons, 0), ids = new Set(rows.map(r => r.id));
   // Un bloque de cargas mezcladas elegido a medias no tiene resultado: se dice qué falta.
   const cutOff = [...new Set(rows.filter(r => r.mixed && !r.mixed.lots.every(i => ids.has(i))).map(r => r.mixed))].map(x => `Al ${blockLabel(x.name, x.lots.map(i => c.rows.get(i)).filter(Boolean)).name.replace(/^B/, 'b')} le ${x.lots.filter(i => !ids.has(i)).length === 1 ? 'falta el lote' : 'faltan los lotes'} ${x.lots.filter(i => !ids.has(i)).map(i => plainLot(c.program.lots.get(i) || {lot: i.split('|')[1] || i})).join(', ')}: sus cargas están mezcladas y no se le atribuye un resultado`);
-  const note = [...cutOff, joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : '', ranged ? `Recibido en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} t` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} t de boletos sin conciliar` : ''].filter(Boolean).join(' · '), last = [...c.tickets.values()].reduce((x, q) => !q.excluded && q.ts > x ? q.ts : x, '');
+  const note = [...cutOff, joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : '', ranged ? `Recibido en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} Ton` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} Ton de boletos sin conciliar` : ''].filter(Boolean).join(' · '), last = [...c.tickets.values()].reduce((x, q) => !q.excluded && q.ts > x ? q.ts : x, '');
   return {ctx, kind, rows, one, title, note, general, ranged, loose: out, blocks: c.blocks, scopeNote: [off.size ? `${everyFarm.size - off.size} de ${everyFarm.size} fincas` : '', picked].filter(Boolean).join(' · '), farms: [...everyFarm], inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, withDic, hasDic: rows.some(r => reference.dic(r.lot) || r.lot.withheld), zafra: S.zafra, cut: c.cut, hour: c.cut && last.slice(0, 10) === c.cut.date ? last.slice(11, 16) : '', at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || [...rows.flatMap(r => r.tickets), ...loose]};
 }
 /** El estimado es el plan oficial; el reestimado de diciembre, no oficial, solo si se elige acá. */
@@ -141,7 +144,7 @@ async function informe(b) {
   const build = async (o, ref, {off, map, kids, annex}) => {
     chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', ref, map); const m = subject(ctx, !!ref, off), k = ref ? 'dic' : 'official', wait = m.R.pending;
     if (o === 'zafra') return SR.seasonReport(m.R, m, {k, loose: m.loose, blocks: m.blocks, curve: curve(m.rows, {loose: m.general && !off.size ? [...S.calc.unmatched.values(), ...S.calc.external.values()].flat() : [], start: S.calc.program.start, cut: S.calc.cut?.date})});
-    if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} t estimadas.`; }
+    if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} Ton estimadas.`; }
     return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, wide, annex: annex ? scaleOf(m) : null, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
   };
   const excelOf = async (o, ref, off, kids, annex) => { const s = subject(ctx, !!ref, off), m = {...s, kids, annex: annex ? scaleOf(s) : null}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
@@ -190,8 +193,11 @@ const ACTIONS = {
   async 'quitar-alias'(b) { await decide('alias', b.dataset.id, null); toast('Conciliación deshecha.'); },
   async 'borrar-bloque'(b) { if (!confirm('¿Quitar este bloque? Los lotes y sus boletos no cambian.')) return false; await decide('bloque', b.dataset.id, null); location.hash = '#/bloque'; },
   maestro(b) { const {kind, farm, lot} = b.dataset, ok = kind === 'historico' ? HOST?.openHistory(farm, lot) : kind === 'finca' ? HOST?.openFarm(farm) : HOST?.openLot(farm, lot); if (!ok) toast('No está en el Maestro de Lotes.'); return false; },
-  async sincronizar() { const r = await cycle(true); toast(!r ? 'La sincronización no está activa.' : r.ok ? (r.got || r.sent ? `Listo: ${r.got} recibidos y ${r.sent} enviados.` : 'Todo está al día.') : r.message || 'Iniciá sesión para sincronizar.', 6000); return false; },
-  async salir() { if (!confirm('¿Cerrar la sesión en este equipo? Los datos guardados no se borran.')) return false; await sync.signOut(); S.sync = await sync.status(); toast('Sesión cerrada.'); },
+  async sincronizar() { const r = await cycle(true); toast(!r ? 'La actualización automática no está activa.' : r.ok ? (r.hold ? 'Falta decidir qué hacer con lo que ya tenía este equipo.' : r.sent ? 'Publicado. Los demás equipos lo reciben solos.' : r.got ? 'Datos actualizados.' : 'Todo está al día.') : r.message, 6000); return false; },
+  async salir() { const n = S.sync.pending; if (!confirm(`¿Dejar de administrar en este equipo? Pasa a consulta y no se borra nada.${n ? ` Hay ${plural(n, 'cambio')} sin publicar: ${n === 1 ? 'queda guardado' : 'quedan guardados'} y sin uso.` : ''}`)) return false; await sync.signOut(); S.sync = await sync.status(); await reload(); toast('Este equipo quedó de consulta.'); },
+  /** Publica lo que el equipo ya tenía, o lo deja guardado aparte. Solo después de respaldarlo. */
+  async publicar(b) { const yes = b.dataset.value === 'si', n = (await sync.own()).length; if (!confirm(yes ? `¿Publicar ${plural(n, 'registro')}? Todos los equipos pasan a usar estos datos.` : `¿Dejar aparte ${plural(n, 'registro')} de este equipo? Se conservan guardados y se usa lo oficial.`)) return false;
+    busy(true); try { const r = await sync.settle(yes); S.sync = await sync.status(); await reload(); toast(!r.ok ? r.message : yes ? `Publicado: ${plural(r.sent, 'registro')}.` : 'Este equipo usa los datos oficiales.', 7000); if (r.ok) location.hash = '#/hoy'; } finally { busy(false); } },
   async resolver(b) { const d = S.calc.program.decisions.get(b.dataset.type + '|' + b.dataset.target), h = d?.conflict?.[Number(b.dataset.pick)]; if (!h) return; await decide(h.type, d.target, h.value, h.data ?? null); toast('Decisión guardada.'); },
   capa(b) { M.setLayer(b.dataset.value); for (const x of $$('[data-act=capa]')) x.setAttribute('aria-pressed', String(x === b)); return false; },
   async 'soltar-mapa'() { S.selected.clear(); }, async 'limpiar-mapa'() { S.filters = {}; },
@@ -216,13 +222,15 @@ const ACTIONS = {
   async reabrir(b) { const rows = (b.dataset.ids ? b.dataset.ids.split(',') : [...S.selected]).map(i => S.calc.rows.get(i)).filter(r => r?.manual?.value === 'final'); if (!rows.length || !confirm(rows.length === 1 ? '¿Reabrir este lote? El área guardada se conserva.' : `¿Reabrir ${rows.length} lotes? Las áreas guardadas se conservan.`)) return false; await store({decisions: rows.map(r => decision('estado', r.id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null}))}); toast(rows.length === 1 ? 'Lote reabierto.' : `${rows.length} lotes reabiertos.`); },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
 };
+/** Lo que cambia los datos oficiales: en un equipo de consulta no se ofrece y, si se intenta, no hace nada. */
+const WRITES = new Set(['estado', 'finalizar', 'aptitud', 'tramo', 'separar', 'quitar-area', 'reusar', 'deshacer', 'externo', 'quitar-alias', 'borrar-bloque', 'reabrir', 'areas', 'resolver']);
 // El navegador solo deja compartir justo después del toque: el paquete se prepara antes, al abrir la pantalla.
-const ready = async () => { const n = S.data.sources.length + S.data.loads.length + S.data.decisions.length; if (paintedPackage?.count !== n) paintedPackage = await D.makePackage(); return paintedPackage; };
-async function send(how) { const p = paintedPackage?.count === S.data.sources.length + S.data.loads.length + S.data.decisions.length ? paintedPackage : await ready(); if (await D.deliver(p, how)) { paintedPackage = null; void paint(true).then(prime); } }
-const prime = () => { if (/^#\/datos/.test(location.hash)) void ready().catch(() => {}); };
+const ready = async () => { const n = S.total; if (paintedPackage?.count !== n) paintedPackage = await D.makePackage(); return paintedPackage; };
+async function send(how) { const p = paintedPackage?.count === S.total ? paintedPackage : await ready(); if (await D.deliver(p, how)) { paintedPackage = null; void paint(true).then(prime); } }
+const prime = () => { if (/^#\/(datos|publicar)/.test(location.hash)) void ready().catch(() => {}); };
 window.addEventListener('hashchange', prime);
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return;
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return; if (S.reader && WRITES.has(b.dataset.act)) return void toast(READER, 6000);
   try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act) && !(b.dataset.act === 'ambito' && b.classList.contains('co-link'))); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
 });
 document.addEventListener('toggle', e => { const d = e.target, k = d.dataset?.farm; if (!k) return; S.openFarms[d.open ? 'add' : 'delete'](k); const body = d.open && d.dataset.kind ? d.querySelector('[data-body]') : null; if (body && !body.childElementCount) { body.innerHTML = V.boardBody(d.dataset.kind, d.dataset.key); selection(); } }, true);
@@ -243,7 +251,7 @@ document.addEventListener('keydown', e => {
   combo.at = (combo.at + (e.key === 'ArrowDown' ? 1 : -1) + combo.list.length) % combo.list.length; for (const li of e.target.parentElement.querySelectorAll('[data-i]')) { const on = Number(li.dataset.i) === combo.at; li.setAttribute('aria-selected', String(on)); if (on) li.scrollIntoView({block: 'nearest'}); } e.target.setAttribute('aria-activedescendant', 'coOpt' + combo.at); });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return;   // un segundo Enter no guarda dos veces
-  const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
+  const v = Object.fromEntries(new FormData(f)), kind = f.dataset.form; if (S.reader && kind !== 'sesion') return void toast(READER, 6000);
   busy(true); try {
     if (kind === 'finalizar') {
       const list = [...f.querySelectorAll('[data-fin]')].map(x => { const id = x.dataset.fin, full = v['m|' + id] === 'full'; return {id, ha: full ? Number(x.dataset.plan) : Number(String(v['ha|' + id] || '').replace(',', '.')), r: S.calc.rows.get(id)}; });
@@ -270,7 +278,7 @@ document.addEventListener('submit', async e => {
       if (twice) { toast(`El lote ${plainLot(twice[0].lot)} ya está en el bloque ${twice[1].name}.`, 6000); return; }
       const auto = old && changed && norm(v.name.trim()) === norm(old.name) && blockLabel(old.name, old.lots.map(i => S.calc.rows.get(i)).filter(Boolean)).sub === '' ? codesOf(rows) : v.name.trim();   // un nombre hecho con los códigos sigue a sus lotes
       await decide('bloque', id, {name: auto, lots, mixed: !!v.mixed}); savedForm = 'bloque|' + f.dataset.id; dirty = false; toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
-    if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; if (r.ok && r.got) await reload(); toast(r.ok ? 'Sesión iniciada. Este equipo queda al día solo.' : r.message || 'Sesión iniciada.', 6000); } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
+    if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; await reload(); toast(r.ok ? 'Este equipo administra los datos de Cosecha.' : r.message, 6000); if (r.hold) { location.hash = '#/publicar'; return; } } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
   } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + (err.message || ''), 9000); } finally { busy(false); }

@@ -13,6 +13,7 @@ export const load = (n = 2, from = 1000) => ({id: uid(), fileName: 'bascula-sint
 /** Base local de un equipo, en memoria, con la misma interfaz que core/harvest/db.js. */
 export function memoryStore(device = 'Equipo') {
   const data = {sources: [], loads: [], decisions: []}, meta = new Map([['device', device]]);
-  return {data, meta, getMeta: async k => structuredClone(meta.get(k) ?? null), setMeta: async (k, v) => { meta.set(k, structuredClone(v)); }, read: async () => structuredClone(data),
+  return {data, meta, getMeta: async k => structuredClone(meta.get(k) ?? null), setMeta: async (k, v) => { meta.set(k, structuredClone(v)); }, read: async () => structuredClone(data), readEvery: async () => structuredClone(data),
+    apply: async (recs, state, from) => { if ((meta.get('sync')?.cursor || 0) !== from) return null; let n = 0; for (const s of Object.keys(data)) for (const r of recs[s] || []) if (!data[s].some(x => x.id === r.id)) { data[s].push(structuredClone(r)); n++; } meta.set('sync', structuredClone(state)); return n; },
     add: async recs => { const added = {}; for (const s of Object.keys(data)) { added[s] = 0; for (const r of recs[s] || []) if (!data[s].some(x => x.id === r.id)) { data[s].push(structuredClone(r)); added[s]++; } } return added; }};
 }

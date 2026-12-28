@@ -57,7 +57,7 @@ test('conciliación: un resultado por lote y sumas iguales a las dos referencias
   assert.equal(all.find(x => x.lot.id === '801|02').kind, 'area'); near(all.find(x => x.lot.id === '802|02').change, -252);
 });
 test('el mapa colorea el avance contra la referencia elegida', () => {
-  const s = state(), r = s.rows.get('801|01'); assert.equal(advanceOf(r, 'oficial'), 'a'); assert.equal(advanceOf({...r, tons: 460}, 'oficial'), 'b'); assert.equal(advanceOf({...r, tons: 460}, 'ajuste'), 'c', '460 t: 71 % del plan y 92 % de diciembre');
+  const s = state(), r = s.rows.get('801|01'); assert.equal(advanceOf(r, 'oficial'), 'a'); assert.equal(advanceOf({...r, tons: 460}, 'oficial'), 'b'); assert.equal(advanceOf({...r, tons: 460}, 'ajuste'), 'c', '460 Ton: 71 % del plan y 92 % de diciembre');
   for (const key of ['oficial', 'ajuste']) { const {legend} = paint(producers(s), 'avance', key); assert.equal(legend.reduce((n, x) => n + x.lots, 0), producers(s).length); }
 });
 /** La finca 801 como si fuera de CASUR, con el lote 09 evaluado sin TCH y el 09A con estimación. */
@@ -75,7 +75,7 @@ test('cargas mezcladas y división sin distinguir van en un renglón conjunto, e
   const block = g.find(x => x.name === 'Bloque Mezcla'), pair = g.find(x => x.name === 'Lotes 09 y 09A'); assert.equal(block.rows.length, 2); near(block.real.tons, 97.15); near(pair.real.tons, 300); near(g.reduce((n, x) => n + (x.real.tons || 0), 0), compare(rows).real.tons);
   const half = compareUnits(rows.filter(r => r.id !== '801|02')).find(x => x.part); assert.equal(half.real.tons, null); assert.equal(half.name, 'Parte de Mezcla');
   for (const key of ['oficial', 'ajuste']) { const {keyOf, legend} = paint(rows, 'avance', key), share = versus(pair.rows, key).share, want = share < .5 ? 'a' : share < .9 ? 'b' : 'c'; assert.equal(keyOf(s.rows.get('801|09')), want); assert.equal(keyOf(s.rows.get('801|09A')), want); assert.equal(legend.reduce((n, x) => n + x.lots, 0), rows.length); }
-  assert.equal(advanceOf(s.rows.get('801|01'), 'ajuste'), 'conj', 'sin el resto del bloque no hay porcentaje'); for (const id of ['801|09', '801|09A']) assert.equal(changeOf(s.rows.get(id), rows), 'v1', '450 contra 558 t: baja 19 %');
+  assert.equal(advanceOf(s.rows.get('801|01'), 'ajuste'), 'conj', 'sin el resto del bloque no hay porcentaje'); for (const id of ['801|09', '801|09A']) assert.equal(changeOf(s.rows.get(id), rows), 'v1', '450 contra 558 Ton: baja 19 %');
 });
 test('en un bloque completo, el TCH del informe es el del bloque: sin todas las áreas no hay', () => {
   const s = state([dec('area', '801|01', 1.27)]), rows = ['801|01', '801|02'].map(i => s.rows.get(i)); near(compare(rows).real.tch.value, 50); assert.equal(compare(rows, {block: blockStatus(rows)}).real.tch, null);

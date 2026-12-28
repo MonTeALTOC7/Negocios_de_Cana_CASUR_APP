@@ -241,8 +241,8 @@ export function totals(list, byDate = false) {
   const xc = l => l.extra?.conflict || 0, xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
     group('plan', 'Plan oficial', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
-    group('pendiente', 'Planificados, aptitud pendiente de confirmar', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
-    group('excluida', 'Confirmados como no aptos', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
+    group('pendiente', 'Por confirmar para cosecha', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
+    group('excluida', 'Confirmados fuera de cosecha', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
     group('tramos', byDate ? 'Diferencia entre la logística cargada y el Maestro' : 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
     group('contradiccion', 'Área del plan que no concuerda con sus toneladas', bad, sum(bad, xc), 0),
     group('dic', 'Ajuste por el reestimado de diciembre', adj, sum(adj, l => l.target.area - A(l) - xa(l)), sum(adj, l => l.target.tons - T(l) - xt(l))),

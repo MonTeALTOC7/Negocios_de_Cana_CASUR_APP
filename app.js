@@ -1270,3 +1270,6 @@ function boot() {
   prepareProduccionDataIfNewer();
 }
 boot();
+
+// Datos de Cosecha al día desde que se abre la app. No demora el arranque ni lo afecta si falla.
+window.addEventListener('load', () => { import('./core/harvest/auto.js').then(m => m.keepFresh()).catch(() => {}); });

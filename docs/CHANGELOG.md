@@ -2,6 +2,16 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2 (en revisión)
+
+- **Cosecha 2.9.0 (MINOR):** ver `docs/COSECHA_2_9.md`.
+  - Avance abre con un resumen en tres grupos: avance de la zafra (toneladas y hectáreas), resultado de lo finalizado y seguimiento.
+  - «Aptitud pendiente de confirmar» pasa a «Lotes por confirmar para cosecha», con el motivo de cada lote y qué dice cada fuente.
+  - El informe para el productor dice Área (ha), Toneladas ingresadas y TCH. Toneladas se abrevia «Ton».
+  - **Preparada y sin activar:** los datos que carga la computadora principal llegan solos a los demás equipos, sin cuenta. Activarla requiere autorización: `infra/cosecha/README.md`.
+- **Maestro V1.13.2 (PATCH):** los mismos textos en el cuadro de Cosecha.
+- Sin cambios en fórmulas, importador, auditoría, datos oficiales, Visitas, Riego, Inventario, Supabase, Worker ni R2.
+
 ## App Maestra 1.26.0 · Cosecha 2.8.0 (27-Dic-2026, PR #119)
 
 - **Cosecha 2.8.0 (MINOR):** ver `docs/COSECHA_2_8.md`.

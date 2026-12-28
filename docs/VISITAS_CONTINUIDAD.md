@@ -14,6 +14,8 @@ Actualizado: 27-Dic-2026.
 27-Dic-2026): `docs/COSECHA_2_8.md`. Informe para el productor con área, toneladas y TCH reales, y detalle opcional de báscula conciliado. La sincronización
 sigue **sin activar**.
 
+**En revisión, sin publicar: App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2** (`docs/COSECHA_2_9.md`). La distribución automática de los datos viene **sin activar**.
+
 Publicación verificada: 423 archivos idénticos a `main`; en el sitio real, la actualización desde 1.25.0 pasó 35 de 35 y conservó los datos del equipo de
 prueba. Batería completa aprobada sobre `be2c25a8` (63 grupos, 1993 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
@@ -269,7 +271,7 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 |---|---|---|
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
-| Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
+| Activar la distribución automática de Cosecha | Código, migración propuesta y 62 pruebas en `infra/cosecha/`; pasos y reversión en su `README.md`. Desde la 2.9.0 consultar no necesita cuenta. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a quien administra y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí: A, el servidor; B, la PR de activación |
 | Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. En la publicación de la 1.25.0 pasó 35 de 35, sin que el Maestro volviera en Cosecha; ese camino se comprobó en local, también impidiendo la carga | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |
@@ -314,10 +316,9 @@ Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barr
 `cbaa65a` y 5 de 6 en `6c0e3b6`. Ahora el alto se fija al mostrar la barra: 6 de 6 aprobadas, contra 0 de 6 sin el cambio. Una comprobación nueva lo mide
 en el mismo instante del toque, sin depender de la velocidad del equipo.
 
-**Intermitencia ABIERTA de una prueba de Cosecha, causa probable identificada: `qa-cosecha`, «[paquete] dañado o ajeno».**
-Falló 1 vez de 9 el 26-Dic-2026, con tres suites en paralelo. Tras avisar del primer archivo, la pantalla se redibuja; si la prueba pone el segundo en el
-selector que se está reemplazando, nadie lo lee y se agota la espera. Reproducido forzando ese orden, también en el código anterior. No toca datos: el archivo
-se vuelve a elegir. No se cambió la prueba ni la app. Si aparece, guardar el registro antes de repetir.
+**Corregido en Cosecha 2.9.0: `qa-cosecha`, «[paquete] dañado o ajeno».** Falló 1 vez de 9 el 26-Dic-2026 y otra el 27-Dic-2026, en la batería de `2fd14d59`.
+Tras avisar del primer archivo, la pantalla se redibuja; la prueba ponía el segundo en el selector que se estaba reemplazando y nadie lo leía. Ahora espera el selector
+nuevo. Una persona no llega a hacerlo: el selector dura milésimas. La app no cambia.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.

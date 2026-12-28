@@ -129,7 +129,7 @@ export function entries(units, blocks = [], k = 'official') {
   return out;
 }
 /** Orden de una lista de renglones o fincas por su resultado. Lo que no tiene el dato va al final. */
-export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Var. TCH (%)', c => c.varTch], toneladas: ['Δ t', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
+export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Var. TCH (%)', c => c.varTch], toneladas: ['Δ Ton', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
 export function sorted(list, by) { const f = SORTS[by]?.[1]; return !f ? list : list.slice().sort((a, b) => { const x = f(a.c), y = f(b.c), no = v => v === null || v === undefined; return no(x) ? (no(y) ? 0 : 1) : no(y) ? -1 : x > y ? -1 : x < y ? 1 : 0; }); }
 /** Cómo va la zafra: la meta, lo recibido y lo que falta cortar. Lo pendiente es lo estimado de los lotes sin empezar; no es la meta menos lo recibido. */
 export function season(R, k = 'official', loose = 0) {

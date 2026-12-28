@@ -42,7 +42,7 @@ test('migración de Cosecha', async t => {
   });
   await t.test('la verificación de solo lectura aprueba todos los controles', () => {
     const out = psql(d.url, ['-f', path.resolve(PROPUESTAS, '../provision/02_verificacion.sql')]).trim().split('\n').filter(l => /\|[tf]$/.test(l));
-    assert.equal(out.length, 6); for (const l of out) assert.match(l, /\|t$/, l);
+    assert.equal(out.length, 7); for (const l of out) assert.match(l, /\|t$/, l);
   });
   await t.test('el alta de una persona usa su cuenta existente y se puede repetir', async () => {
     const alta = rol => psql(d.url, ['-v', 'correo=SIN.ALTA@cosecha.dev', '-v', 'nombre=Persona de prueba', '-v', 'rol=' + rol, '-f', path.resolve(PROPUESTAS, '../provision/01_miembro.sql')]);

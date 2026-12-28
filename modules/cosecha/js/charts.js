@@ -12,7 +12,7 @@ const legend = keys => `<span class="co-legend">${series().filter(([k]) => keys.
 const frame = (caption, tip, keys, body, y) => `<figure class="co-chart co-fig" aria-label="${esc(caption)}"><div class="co-chart__head"><output aria-live="polite">${tip}</output>${legend(keys)}</div><div class="co-plot"><div class="co-axis" aria-hidden="true">${y.ticks.slice().reverse().map(v => `<span>${compact(v)}</span>`).join('')}</div>${body}</div></figure>`;
 const every = n => n > 14 ? 4 : n > 8 ? 2 : 1;
 const xlabels = pts => `<div class="co-xlab" aria-hidden="true">${pts.map((p, i) => `<span${i % every(pts.length) ? ' data-minor' : ''}>${esc(p.info.byDate ? weekShort(p.info).replace('-', ' ') : String(p.week))}</span>`).join('')}</div>`;
-const line = (k, v) => v === null || v === undefined ? '' : ` · ${k} <b>${T(v)} t</b>`;
+const line = (k, v) => v === null || v === undefined ? '' : ` · ${k} <b>${T(v)} Ton</b>`;
 
 /** Barras por semana programada. */
 export function weekBars(c, {act = '', current = null} = {}) {

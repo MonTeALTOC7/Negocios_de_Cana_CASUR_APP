@@ -6,18 +6,18 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 27-Dic-2026.
+Actualizado: 28-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.26.0 · Maestro V1.13.1 · Cosecha 2.8.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #119, `main` `ae068a2`,
-27-Dic-2026): `docs/COSECHA_2_8.md`. Informe para el productor con área, toneladas y TCH reales, y detalle opcional de báscula conciliado. La sincronización
-sigue **sin activar**.
+**Publicado: App Maestra 1.27.0 · Maestro V1.13.2 · Cosecha 2.9.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #121, `main` `ce28496`,
+28-Dic-2026): `docs/COSECHA_2_9.md`. Resumen de la zafra en Avance, lotes por confirmar para cosecha y distribución automática de los datos, que sigue **sin activar**: § 6.
 
-**En revisión, sin publicar: App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2** (`docs/COSECHA_2_9.md`). La distribución automática de los datos viene **sin activar**.
+Publicación verificada: 426 archivos idénticos a `main`; en el sitio real, la actualización desde 1.26.0 pasó 35 de 35 y conservó los datos del equipo de
+prueba. Batería completa aprobada sobre `4a514272` (63 grupos, 2014 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
-Publicación verificada: 423 archivos idénticos a `main`; en el sitio real, la actualización desde 1.25.0 pasó 35 de 35 y conservó los datos del equipo de
-prueba. Batería completa aprobada sobre `be2c25a8` (63 grupos, 1993 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
+Anterior: App Maestra 1.26.0 · Cosecha 2.8.0 (PR #119, `ae068a2`, 27-Dic-2026): `docs/COSECHA_2_8.md`. Informe para el productor y detalle opcional de
+báscula. 35 de 35 en el sitio real.
 
 Anterior: App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (PR #117, `aa8b02e`, 27-Dic-2026): `docs/COSECHA_2_7.md`. Un renglón por bloque, ingresos con
 hora y fecha exacta del plan en la ficha del lote. 35 de 35 en el sitio real.
@@ -61,7 +61,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `ae068a2`: App Maestra 1.26.0 · Maestro V1.13.1 · Cosecha 2.8.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
+| Producción (PWA) | `main` `ce28496`: App Maestra 1.27.0 · Maestro V1.13.2 · Cosecha 2.9.0 · Visitas 1.22.1, publicada el 28-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -240,6 +240,9 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.27.0 (Cosecha 2.9.0), publicada:** la distribución automática no se probó contra el Supabase real. Antes de activarla, el propietario guarda un respaldo de su
+computadora. Sin verificar en teléfonos reales, en Microsoft Excel ni en papel.
 
 **De la 1.26.0 (Cosecha 2.8.0), publicada:** sin verificar en un teléfono real (Compartir varias imágenes), en Microsoft Excel ni en papel.
 

@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2 (en revisión)
+## App Maestra 1.27.0 · Cosecha 2.9.0 · Maestro V1.13.2 (28-Dic-2026, PR #121)
 
 - **Cosecha 2.9.0 (MINOR):** ver `docs/COSECHA_2_9.md`.
   - Avance abre con un resumen en tres grupos: avance de la zafra (toneladas y hectáreas), resultado de lo finalizado y seguimiento.

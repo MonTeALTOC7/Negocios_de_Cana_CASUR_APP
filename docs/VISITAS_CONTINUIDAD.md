@@ -10,14 +10,15 @@ Actualizado: 27-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.25.0 · Maestro V1.13.1 · Cosecha 2.7.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #117, `main` `aa8b02e`,
-27-Dic-2026): `docs/COSECHA_2_7.md`. Informes con un renglón por bloque y detalle opcional, bloques plegables, ingresos con hora y fecha exacta del plan en la
-ficha del lote. La sincronización sigue **sin activar**.
+**Publicado: App Maestra 1.26.0 · Maestro V1.13.1 · Cosecha 2.8.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #119, `main` `ae068a2`,
+27-Dic-2026): `docs/COSECHA_2_8.md`. Informe para el productor con área, toneladas y TCH reales, y detalle opcional de báscula conciliado. La sincronización
+sigue **sin activar**.
 
-**En revisión, sin publicar: App Maestra 1.26.0 · Cosecha 2.8.0** (`docs/COSECHA_2_8.md`).
+Publicación verificada: 423 archivos idénticos a `main`; en el sitio real, la actualización desde 1.25.0 pasó 35 de 35 y conservó los datos del equipo de
+prueba. Batería completa aprobada sobre `be2c25a8` (63 grupos, 1993 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
-Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.24.0 pasó 35 de 35 y conservó los datos del equipo de
-prueba. Batería completa aprobada sobre `e8407ad2` (63 grupos, 1988 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
+Anterior: App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (PR #117, `aa8b02e`, 27-Dic-2026): `docs/COSECHA_2_7.md`. Un renglón por bloque, ingresos con
+hora y fecha exacta del plan en la ficha del lote. 35 de 35 en el sitio real.
 
 Anterior: App Maestra 1.24.0 · Cosecha 2.6.0 (PR #115, `7ffadb2`, 27-Dic-2026): `docs/COSECHA_2_6.md`. Resultado solo de lotes finalizados con área
 confirmada, informe de zafra y mapas satelitales. 35 de 35 en el sitio real.
@@ -58,7 +59,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `aa8b02e`: App Maestra 1.25.0 · Maestro V1.13.1 · Cosecha 2.7.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
+| Producción (PWA) | `main` `ae068a2`: App Maestra 1.26.0 · Maestro V1.13.1 · Cosecha 2.8.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -237,6 +238,8 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.26.0 (Cosecha 2.8.0), publicada:** sin verificar en un teléfono real (Compartir varias imágenes), en Microsoft Excel ni en papel.
 
 **De la 1.25.0 (Cosecha 2.7.0), publicada:** un ingreso real a las 00:00 en punto se muestra sin hora, y si el plan trajera un lote en dos renglones con fechas
 distintas se usaría la primera; no hay casos en los datos publicados. Sin verificar en un teléfono real ni en papel.

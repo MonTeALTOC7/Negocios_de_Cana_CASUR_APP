@@ -1,6 +1,6 @@
 # Cosecha 2.7.0 · Informes compactos, ingresos con hora y ficha del lote
 
-**App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1.** Ninguna fórmula, base local, decisión guardada ni dato oficial cambia.
+**App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1.** Publicada el 27-Dic-2026 (PR #117, `main` `aa8b02e`). Ninguna fórmula, base local, decisión guardada ni dato oficial cambia.
 
 - **Detalle de bloques** (`preview.js`, `comparativeReport`, `executiveBook`): solo decide qué se dibuja. Nace apagado, salvo en el informe de un solo
   bloque. En el Excel, «Detalle» lleva un renglón por lote suelto o por bloque y los lotes de cada bloque van en «Bloques».

@@ -10,14 +10,15 @@ Actualizado: 27-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.24.0 · Maestro V1.13.0 · Cosecha 2.6.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #115, `main` `7ffadb2`,
-27-Dic-2026): `docs/COSECHA_2_6.md`. Resultado solo de lotes finalizados con área confirmada, bloques con su detalle, reportes según lo elegido,
-informe de zafra y mapas satelitales. La sincronización sigue **sin activar**.
+**Publicado: App Maestra 1.25.0 · Maestro V1.13.1 · Cosecha 2.7.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #117, `main` `aa8b02e`,
+27-Dic-2026): `docs/COSECHA_2_7.md`. Informes con un renglón por bloque y detalle opcional, bloques plegables, ingresos con hora y fecha exacta del plan en la
+ficha del lote. La sincronización sigue **sin activar**.
 
-**En revisión, sin publicar: App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1** (`docs/COSECHA_2_7.md`).
+Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.24.0 pasó 35 de 35 y conservó los datos del equipo de
+prueba. Batería completa aprobada sobre `e8407ad2` (63 grupos, 1988 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
-Publicación verificada: 422 archivos idénticos a `main`; en el sitio real, la actualización desde 1.23.0 pasó 35 de 35 y conservó los datos del equipo de
-prueba. Batería completa aprobada sobre `5002737f` (63 grupos, 1980 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
+Anterior: App Maestra 1.24.0 · Cosecha 2.6.0 (PR #115, `7ffadb2`, 27-Dic-2026): `docs/COSECHA_2_6.md`. Resultado solo de lotes finalizados con área
+confirmada, informe de zafra y mapas satelitales. 35 de 35 en el sitio real.
 
 Anterior: App Maestra 1.23.0 · Cosecha 2.5.0 (PR #113, `47ebf4c`, 27-Dic-2026): «Auditoría de báscula» en Datos. 35 de 35 en el sitio real.
 
@@ -55,7 +56,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `7ffadb2`: App Maestra 1.24.0 · Maestro V1.13.0 · Cosecha 2.6.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
+| Producción (PWA) | `main` `aa8b02e`: App Maestra 1.25.0 · Maestro V1.13.1 · Cosecha 2.7.0 · Visitas 1.22.1, publicada el 27-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -235,6 +236,9 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
+**De la 1.25.0 (Cosecha 2.7.0), publicada:** un ingreso real a las 00:00 en punto se muestra sin hora, y si el plan trajera un lote en dos renglones con fechas
+distintas se usaría la primera; no hay casos en los datos publicados. Sin verificar en un teléfono real ni en papel.
+
 **De la 1.24.0 (Cosecha 2.6.0), publicada:** sin verificar en Microsoft Excel, en el menú «Compartir» de un teléfono real ni la memoria de un iPhone con
 informes muy largos.
 Si una corrida de `qa-cosecha-maestro` se corta, queda abierto su PostgreSQL de prueba y la siguiente falla con `users_email_key`: hay que cerrarlo antes.
@@ -261,7 +265,7 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
 | Activar la sincronización de Cosecha | Código, migración propuesta y 50 pruebas en `infra/cosecha/`; pasos en su `README.md`. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a las personas y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí, en cada paso |
-| Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. Confirmarlo en la próxima publicación | No |
+| Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. En la publicación de la 1.25.0 pasó 35 de 35, sin que el Maestro volviera en Cosecha; ese camino se comprobó en local, también impidiendo la carga | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |
 | Fecha de la estimación en la imagen del Estimador TCH | `docs/COSECHA_1_0.md` § 5: exige actualizar un control del Release Gate que congela ese módulo | Sí |
@@ -295,7 +299,7 @@ corrige la app, la espera de la prueba o ambas; va en una PR de Visitas.
 Falló una vez (23/24) el 26-Dic-2026 en la batería completa de Cosecha 2.0.0 (`360baddb`), que no cambia Visitas ni `shared/`: el resultado de la
 búsqueda de finca (`[data-results] [data-farm]`) no apareció en 15 s. La suite sola pasó 7 de 7 veces seguidas en la misma máquina. No se investigó
 la causa ni se cambió la prueba. Si aparece, guardar el `.log` y el `resumen.json` antes de repetir.
-Segunda aparición (23/24) el 28-Dic-2026, en la batería de Cosecha 2.7.0 (`19bf36e`); la batería anterior, con la misma aplicación (`77036f7`), había aprobado
+Segunda aparición (23/24) el 27-Dic-2026, en la batería de Cosecha 2.7.0 (`19bf36e`); la batería anterior, con la misma aplicación (`77036f7`), había aprobado
 completa, y la suite sola pasó 4 de 4 después. Línea: `page.click: Timeout 15000ms exceeded … [data-results] [data-farm="993"]:not([data-pre])`. Sigue abierta: la
 investigación va en una PR de Visitas.
 

@@ -22,6 +22,8 @@
 Unitarias 624, `qa-cosecha` 90 (dos comprobaciones nuevas: detalle de bloques y plegado), `qa-cosecha-generacion` 11 (ficha del lote en 320, 360, 390 y
 1280 px), `qa-cosecha-app` 20 y `qa-cosecha-maestro` 30. No se verificó en un teléfono real, en Microsoft Excel ni en la impresión física.
 
+La prueba de actualización (`qa-modulos-actualizacion.cjs`) ya no falla cuando el Maestro vuelve en Cosecha: exige que haya cargado y compara el Resumen.
+
 ## Reversión
 
 `node tools/preparar-reversion.mjs 4d9b127 CARPETA 1.26.0 1.22.2`. Los datos se conservan.

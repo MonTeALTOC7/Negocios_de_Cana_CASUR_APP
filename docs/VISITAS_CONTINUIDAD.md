@@ -10,13 +10,11 @@ Actualizado: 28-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.27.0 · Maestro V1.13.2 · Cosecha 2.9.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #121, `main` `ce28496`,
-28-Dic-2026): `docs/COSECHA_2_9.md`. Resumen de la zafra en Avance, lotes por confirmar para cosecha y distribución automática de los datos, que sigue **sin activar**: § 6.
+**Publicado: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #123, `main` `1ecbd285`, 28-Dic-2026).
+Distribución automática habilitada. El servidor fue provisionado por Codex con autorización expresa: migración aditiva, una administración existente, ocho controles positivos y consulta pública HTTP 200 de estado y traer. Se conservó la lista anterior de esquemas expuestos y se agregó solo cosecha_api. La huella de las 32 tablas de public y visitas coincidió antes y después; Riego e Inventario respondieron HTTP 200 y Visitas mantuvo la exigencia de autenticación.
+Batería completa del candidato: 63 suites, 2022/2022; actualización y reversión locales 35/35. Sitio real: 427 archivos idénticos a main, actualización 1.27.0 → 1.28.0 35/35 (6 bases, 1063 registros sintéticos conservados). Run de QA 52363085256, PR #124 de prueba cerrada sin fusionar. Al habilitar el servicio no había registros de Cosecha publicados. Pendiente: primera publicación desde la computadora principal, con respaldo verificado; no se cargaron datos viejos ni de prueba.
 
-**En revisión: App Maestra 1.28.0 · Cosecha 2.9.1**, que activa la distribución automática de Cosecha. No se fusiona antes de preparar el servidor: `infra/cosecha/README.md`, pasos 1 a 6.
-
-Publicación verificada: 426 archivos idénticos a `main`; en el sitio real, la actualización desde 1.26.0 pasó 35 de 35 y conservó los datos del equipo de
-prueba. Batería completa aprobada sobre `4a514272` (63 grupos, 2014 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
+Anterior: App Maestra 1.27.0 · Cosecha 2.9.0 (PR #121, `ce28496`, 28-Dic-2026): `docs/COSECHA_2_9.md`. 426 archivos idénticos a main, actualización 35/35, batería 2014/2014.
 
 Anterior: App Maestra 1.26.0 · Cosecha 2.8.0 (PR #119, `ae068a2`, 27-Dic-2026): `docs/COSECHA_2_8.md`. Informe para el productor y detalle opcional de
 báscula. 35 de 35 en el sitio real.
@@ -63,11 +61,11 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `ce28496`: App Maestra 1.27.0 · Maestro V1.13.2 · Cosecha 2.9.0 · Visitas 1.22.1, publicada el 28-Dic-2026 |
+| Producción (PWA) | `main` `1ecbd285`: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1, publicada el 28-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
-| Supabase | Proyecto compartido `fbatjsbdybliradxjhdm`, esquemas `visitas` y `visitas_api`. Verificación de puesta en producción: 15/15. Lo comparten Riego e Inventario. Proyecto prohibido: `control-tarjetas-demo` |
+| Supabase | Proyecto compartido `fbatjsbdybliradxjhdm`, esquemas `visitas`, `visitas_api`, `cosecha` y `cosecha_api`. Verificación de puesta en producción de Visitas: 15/15; controles de activación de Cosecha: 8/8. Lo comparten Riego e Inventario. Proyecto prohibido: `control-tarjetas-demo` |
 | Worker | **`casur-visitas-14-qa`**: el nombre es histórico, pero **opera en producción** (`ENVIRONMENT=produccion`, `ACCEPT_DOCUMENTS=0`). No se renombra, porque cambiaría la URL configurada en los equipos. |
 | R2 | Bucket **`casur-visitas-originales-desarrollo`**: el nombre es histórico, pero es el **bucket de producción**. Los 176 originales de prueba se eliminaron. Se conservan 3 objetos ajenos a Visitas. Base de almacenamiento: 94.297 bytes. |
 | Puesta en cero | Hecha el 19-Dic-2026: se retiraron 70 registros de prueba. Los 8 perfiles sintéticos quedaron desactivados (no borrados). Único administrador activo: la cuenta personal del propietario. La PC y el teléfono fueron retirados y no hay registros ficticios posteriores. Se conservaron la auditoría, los contadores mensuales y la secuencia de cambios. |
@@ -243,8 +241,7 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**De la 1.27.0 (Cosecha 2.9.0), publicada:** la distribución automática no se probó contra el Supabase real. Antes de activarla, el propietario guarda un respaldo de su
-computadora. Sin verificar en teléfonos reales, en Microsoft Excel ni en papel.
+**De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; primera publicación de los datos reales y recepción en otros dispositivos aún pendientes. No se verificó una escritura real, ni en teléfonos reales, Microsoft Excel o papel.
 
 **De la 1.26.0 (Cosecha 2.8.0), publicada:** sin verificar en un teléfono real (Compartir varias imágenes), en Microsoft Excel ni en papel.
 
@@ -276,7 +273,7 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 |---|---|---|
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
-| Activar la distribución automática de Cosecha | Código, migración y 66 pruebas en `infra/cosecha/`; pasos y reversión en su `README.md`. El propietario pidió empezar la activación el 28-Dic-2026; la migración se verificó con PostgREST auténtico y la PR de la App 1.28.0 está en revisión. Desde la 2.9.0 consultar no necesita cuenta. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan, en este orden: aplicar la migración, dar de alta a quien administra, verificar, exponer `cosecha_api`, comprobar los otros módulos, publicar la App 1.28.0 y hacer la primera publicación desde la computadora principal | Sí: A, el servidor; B, la PR de activación |
+| Primera publicación de Cosecha | Infraestructura y App 1.28.0 activadas en producción el 28-Dic-2026. Falta publicar los datos reales, con respaldo verificado, desde la computadora principal y comprobar su recepción automática. Tope propio de 80 MB; vigilar cuota de transferencia compartida. | No se requiere nueva migración ni publicación de código |
 | Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. En la publicación de la 1.25.0 pasó 35 de 35, sin que el Maestro volviera en Cosecha; ese camino se comprobó en local, también impidiendo la carga | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |

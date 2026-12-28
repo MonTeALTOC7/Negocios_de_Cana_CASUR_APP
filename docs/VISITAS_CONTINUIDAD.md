@@ -316,10 +316,9 @@ Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barr
 `cbaa65a` y 5 de 6 en `6c0e3b6`. Ahora el alto se fija al mostrar la barra: 6 de 6 aprobadas, contra 0 de 6 sin el cambio. Una comprobación nueva lo mide
 en el mismo instante del toque, sin depender de la velocidad del equipo.
 
-**Intermitencia ABIERTA de una prueba de Cosecha, causa probable identificada: `qa-cosecha`, «[paquete] dañado o ajeno».**
-Falló 1 vez de 9 el 26-Dic-2026, con tres suites en paralelo. Tras avisar del primer archivo, la pantalla se redibuja; si la prueba pone el segundo en el
-selector que se está reemplazando, nadie lo lee y se agota la espera. Reproducido forzando ese orden, también en el código anterior. No toca datos: el archivo
-se vuelve a elegir. No se cambió la prueba ni la app. Si aparece, guardar el registro antes de repetir.
+**Corregido en Cosecha 2.9.0: `qa-cosecha`, «[paquete] dañado o ajeno».** Falló 1 vez de 9 el 26-Dic-2026 y otra el 27-Dic-2026, en la batería de `2fd14d59`.
+Tras avisar del primer archivo, la pantalla se redibuja; la prueba ponía el segundo en el selector que se estaba reemplazando y nadie lo leía. Ahora espera el selector
+nuevo. Una persona no llega a hacerlo: el selector dura milésimas. La app no cambia.
 
 **Límites de la batería:** solo se comprobó en Ubuntu 24.04. Las suites con PostgreSQL necesitan root. La instalación de los requisitos en un
 sistema vacío no está automatizada. Las pruebas no salen a internet: no comprueban los servicios reales de Supabase ni de Cloudflare.

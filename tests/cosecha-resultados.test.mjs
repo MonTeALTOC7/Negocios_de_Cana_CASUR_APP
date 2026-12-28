@@ -125,7 +125,7 @@ const T200 = [...F.TICKETS, [6003, '2026-12-23', '09:00', '802', '04', 'JCPRU05'
 test('comparativo: área, toneladas y TCH de un total salen de los mismos lotes; la caña sin estimación se informa aparte', () => {
   const R = results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), c = comparative({units: delivered(R, 'final')});
   has(c, {area: 10, tReal: 63.5, tchReal: 6.35, tEst: 650, dT: -586.5, extra: 200}, 'solo 801|01'); near(c.tReal / c.area, c.tchReal); assert.equal(c.rated, true); assert.equal(c.missing, null); assert.deepEqual(totalNotes(c), ['Sin estimación oficial: 200.00 Ton recibidas, que no entran en este comparativo.']);
-  const D = results(growers(state([], [...F.TICKETS, [6009, '2026-12-23', '09:00', '802', '02', 'JCPRU05', 50]]))), d = comparative({units: delivered(D)}, 'dic'); near(d.tReal, 153.15); assert.equal(d.extra, 50); assert.match(totalNotes(d, 'dic')[0], /^Sin estimación del reestimado: 50\.00 t/);
+  const D = results(growers(state([], [...F.TICKETS, [6009, '2026-12-23', '09:00', '802', '02', 'JCPRU05', 50]]))), d = comparative({units: delivered(D)}, 'dic'); near(d.tReal, 153.15); assert.equal(d.extra, 50); assert.match(totalNotes(d, 'dic')[0], /^Sin estimación del reestimado: 50\.00 Ton/);
 });
 test('comparativo: una finca cuyos lotes no tienen estimación muestra las toneladas que entregó, sin contarlas dos veces', () => {
   let c = farm(delivered(results(growers(state([...close('801|01', 10), ...close('802|04', 5)], T200))), 'final'), 'Finca Prueba Dos'); assert.deepEqual([c.area, c.tReal, c.extra, c.tEst, c.dT, c.varTch, c.rated], [5, 200, null, null, null, null, false]);

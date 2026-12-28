@@ -12,7 +12,10 @@ Actualizado: 28-Dic-2026.
 
 **Publicado: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #123, `main` `1ecbd285`, 28-Dic-2026).
 Distribución automática habilitada. El servidor fue provisionado por Codex con autorización expresa: migración aditiva, una administración existente, ocho controles positivos y consulta pública HTTP 200 de estado y traer. Se conservó la lista anterior de esquemas expuestos y se agregó solo cosecha_api. La huella de las 32 tablas de public y visitas coincidió antes y después; Riego e Inventario respondieron HTTP 200 y Visitas mantuvo la exigencia de autenticación.
-Batería completa del candidato: 63 suites, 2022/2022; actualización y reversión locales 35/35. Sitio real: 427 archivos idénticos a main, actualización 1.27.0 → 1.28.0 35/35 (6 bases, 1063 registros sintéticos conservados). Run de QA 52363085256, PR #124 de prueba cerrada sin fusionar. Al habilitar el servicio no había registros de Cosecha publicados. Pendiente: primera publicación desde la computadora principal, con respaldo verificado; no se cargaron datos viejos ni de prueba.
+Batería completa del candidato: 63 suites, 2022/2022; actualización y reversión locales 35/35. Sitio real: 427 archivos idénticos a main, actualización 1.27.0 → 1.28.0 35/35 (6 bases, 1063 registros sintéticos conservados). Run de QA 52363085256, PR #124 de prueba cerrada sin fusionar. Al habilitar el servicio no había registros de Cosecha publicados y no se cargaron datos viejos ni de prueba.
+
+**Primera publicación hecha el 28-Dic-2026** por el propietario, desde su computadora principal. La app no la permite sin un respaldo comprobado. El propietario informó que un teléfono mostró las
+mismas cifras. No se consultó el servidor para confirmarlo. Desde ahora la computadora principal es el origen oficial y los demás equipos solo consultan.
 
 Anterior: App Maestra 1.27.0 · Cosecha 2.9.0 (PR #121, `ce28496`, 28-Dic-2026): `docs/COSECHA_2_9.md`. 426 archivos idénticos a main, actualización 35/35, batería 2014/2014.
 
@@ -241,7 +244,8 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; primera publicación de los datos reales y recepción en otros dispositivos aún pendientes. No se verificó una escritura real, ni en teléfonos reales, Microsoft Excel o papel.
+**De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; la primera publicación de los datos reales y su recepción en un teléfono las hizo y las confirmó el propietario el 28-Dic-2026, sin registro automático. Falta ver que la próxima báscula se publique sola y llegue a los
+demás equipos, y el uso sin conexión en un teléfono real. Sin verificar: Compartir desde el teléfono, Microsoft Excel y papel.
 
 **De la 1.26.0 (Cosecha 2.8.0), publicada:** sin verificar en un teléfono real (Compartir varias imágenes), en Microsoft Excel ni en papel.
 
@@ -273,7 +277,7 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 |---|---|---|
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
-| Primera publicación de Cosecha | Infraestructura y App 1.28.0 activadas en producción el 28-Dic-2026. Falta publicar los datos reales, con respaldo verificado, desde la computadora principal y comprobar su recepción automática. Tope propio de 80 MB; vigilar cuota de transferencia compartida. | No se requiere nueva migración ni publicación de código |
+| Seguimiento de la distribución de Cosecha | Activa, con la primera publicación hecha el 28-Dic-2026. Confirmar que la próxima báscula se publique sola. Revisar en el panel de Supabase la transferencia del mes durante la primera semana (la comparten todos los módulos) y cada tanto el tamaño de la base; tope propio de 80 MB de contenido. El plan gratuito no hace respaldos: el propietario guarda los suyos desde Datos | No para mirar el panel; sí para cualquier lectura o cambio en el servidor |
 | Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. En la publicación de la 1.25.0 pasó 35 de 35, sin que el Maestro volviera en Cosecha; ese camino se comprobó en local, también impidiendo la carga | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |

@@ -2,6 +2,14 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.26.0 · Cosecha 2.8.0 (en revisión)
+
+- **Cosecha 2.8.0 (MINOR):** ver `docs/COSECHA_2_8.md`.
+  - El informe de un lote, un bloque, una selección o una finca abre con tres cifras: área, toneladas reales y TCH real. Lo estimado va una vez, en la tabla.
+  - «Incluir detalle de báscula», apagado por defecto: hojas aparte con los boletos, conciliadas con el informe; también en imagen, Compartir y Excel.
+  - Los informes y el Excel dicen «Diferencia» y «Variación TCH (%)». La vista previa ya no se sale del teléfono con un título largo.
+- Sin cambios en fórmulas, importador, auditoría, datos, Maestro, Visitas, Supabase, Worker ni R2.
+
 ## App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (27-Dic-2026, PR #117)
 
 - **Cosecha 2.7.0 (MINOR):** ver `docs/COSECHA_2_7.md`.

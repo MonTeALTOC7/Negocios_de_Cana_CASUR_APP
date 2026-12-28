@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (en revisión)
+## App Maestra 1.25.0 · Cosecha 2.7.0 · Maestro V1.13.1 (27-Dic-2026, PR #117)
 
 - **Cosecha 2.7.0 (MINOR):** ver `docs/COSECHA_2_7.md`.
   - Los informes generales traen cada bloque en un renglón. «Detalle de bloques» agrega sus lotes en la vista previa, imagen, PDF y Excel.

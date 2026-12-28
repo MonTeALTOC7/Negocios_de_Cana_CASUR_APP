@@ -6,7 +6,7 @@ Formato: [versión] — fecha · resumen.
 
 - **Distribución automática de Cosecha, activada:** lo que carga o decide la computadora principal llega solo a los demás equipos, sin cuenta. Ver `docs/COSECHA_2_9.md` e `infra/cosecha/README.md`.
   Funciona solo en la dirección publicada; una copia local o de prueba no llama al servicio.
-- Supabase provisionado por Codex con autorización del propietario: ocho controles positivos, lectura pública HTTP 200 y 32 tablas existentes idénticas. Sitio real: 427 archivos idénticos y actualización 35/35. Primera publicación de datos reales aún pendiente.
+- Supabase provisionado por Codex con autorización del propietario: ocho controles positivos, lectura pública HTTP 200 y 32 tablas existentes idénticas. Sitio real: 427 archivos idénticos y actualización 35/35. El propietario hizo la primera publicación de los datos reales el 28-Dic-2026.
 - **Cosecha 2.9.1 (PATCH):** Avance dice si todavía no hay datos publicados y si el equipo tiene datos que nadie más ve; «Dejar de administrar» cierra solo la sesión de ese equipo.
 - Maestro V1.13.2, Visitas 1.22.1 y los demás módulos no cambian.
 

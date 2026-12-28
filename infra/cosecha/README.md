@@ -81,7 +81,7 @@ Si la app publicada dice todo el tiempo «El servicio no respondió», revisar e
 
 ## Límites
 
-- El 28-Dic-2026 se verificó la lectura pública real de estado y traer tras la provisión autorizada; queda pendiente la primera publicación de datos reales. Antes se probó con PostgREST auténtico (13.0.7 y 14.12), el programa que usa Supabase para su API, y con PostgreSQL 15, 16 y 17 con un rol sin privilegios de administrador
+- El 28-Dic-2026 se verificó la lectura pública real de estado y traer tras la provisión autorizada; ese día el propietario hizo la primera publicación de los datos reales y confirmó su recepción en un teléfono. Antes se probó con PostgREST auténtico (13.0.7 y 14.12), el programa que usa Supabase para su API, y con PostgreSQL 15, 16 y 17 con un rol sin privilegios de administrador
   total, como el del panel. El emulador de las pruebas usa los mismos códigos de respuesta.
 - Tope propio de 80 MB **de contenido** y 3 MB por registro, sobre los 500 MB del plan gratuito. En disco ocupa más: 2.6 veces con decisiones cortas. Conviene mirar el tamaño de la base cada tanto. Medido con una báscula real: 1,146 boletos ocupan 292 KB; una zafra de 20,000, unos 5.0 MB.
 - La lectura es pública: cualquiera con la dirección puede pedir los datos. Un equipo nuevo descarga la zafra una vez y después solo lo nuevo.

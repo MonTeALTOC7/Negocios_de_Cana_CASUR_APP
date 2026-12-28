@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.26.0 · Cosecha 2.8.0 (en revisión)
+## App Maestra 1.26.0 · Cosecha 2.8.0 (27-Dic-2026, PR #119)
 
 - **Cosecha 2.8.0 (MINOR):** ver `docs/COSECHA_2_8.md`.
   - El informe de un lote, un bloque, una selección o una finca abre con tres cifras: área, toneladas reales y TCH real. Lo estimado va una vez, en la tabla.

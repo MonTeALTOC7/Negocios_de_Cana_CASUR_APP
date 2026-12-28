@@ -1,6 +1,6 @@
 # Cosecha 2.8.0 · Informe para el productor y detalle de báscula
 
-**App Maestra 1.26.0 · Cosecha 2.8.0.** Ninguna fórmula, base local, decisión guardada ni dato oficial cambia.
+**App Maestra 1.26.0 · Cosecha 2.8.0.** Publicada el 27-Dic-2026 (PR #119, `main` `ae068a2`). Ninguna fórmula, base local, decisión guardada ni dato oficial cambia.
 
 - **Indicadores:** en un lote, bloque, selección o finca con resultados finalizados son tres: área, toneladas reales y TCH real. La comparación con el
   estimado va solo en la tabla. Los informes de Zona 5, de CASUR y el de zafra conservan los suyos.

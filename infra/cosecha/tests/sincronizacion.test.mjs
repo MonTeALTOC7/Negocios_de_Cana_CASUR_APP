@@ -101,6 +101,12 @@ test('sincronización entre equipos', async t => {
     assert.deepEqual(tel.store.data.loads.filter(x => x.id === b1.id || x.id === b2.id).map(x => x.id), [b1.id, b2.id]);
     assert.equal(tel.store.data.loads.find(x => x.id === b2.id).tickets[0].tons, 21.5); assert.equal(tel.store.data.loads.find(x => x.id === b1.id).tickets[1].tons, 20);
   });
+  await t.test('dejar de administrar cierra solo la sesión de ese equipo: la cuenta es la misma de Visitas', async () => {
+    const http = (p, body, token) => fetch(config.url + p, {method: 'POST', headers: {apikey: config.key, 'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})}, body: JSON.stringify(body)}), entrar = async () => (await http('/auth/v1/token?grant_type=password', {email: USERS.admin2.email, password: d.passwords.admin2})).json(), sigue = async s => (await http('/auth/v1/token?grant_type=refresh_token', {refresh_token: s.refresh_token})).status;
+    const visitas = await entrar(), e = await equipo('admin2', 'Un rato'); await e.sync.signOut(); assert.equal(await sigue(visitas), 200, 'la otra sesión de la cuenta sigue abierta');
+    // Control: sin ese alcance el servicio cierra todas, así que la prueba lo notaría.
+    const otra = await entrar(), una = await entrar(); await http('/auth/v1/logout', {}, una.access_token); assert.equal(await sigue(otra), 400);
+  });
   await t.test('muchos registros viajan por páginas y lotes', async () => {
     const many = Array.from({length: 450}, (_, i) => decision('estado', `96|${i}`, 'final', {prev: null})); await pc.store.add({decisions: many});
     const r = await pc.sync.run(); assert.equal(r.sent, 450); const nuevo = await equipo(null, 'Equipo nuevo'); assert.equal((await nuevo.sync.run()).got, (await d.db.query('select count(*)::int n from cosecha.registros')).rows[0].n); assert.deepEqual(ids(nuevo.store), ids(pc.store));

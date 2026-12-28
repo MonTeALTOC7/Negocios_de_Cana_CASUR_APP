@@ -19,9 +19,9 @@ Un lote cosechado fuera del plan no entra en el porcentaje de área: se dice al 
 Es la misma regla de `program.js`: un lote del plan oficial que diciembre clasificó fuera de molienda o dejó con área cero. La alerta muestra productor, finca, lote, área, TCH y toneladas estimadas,
 clasificación de diciembre, motivo y las dos opciones que ya existían. No excluye nada, no cambia el plan y se puede volver atrás.
 
-## Datos que llegan solos (sin activar)
+## Datos que llegan solos
 
-`core/harvest/sync-config.js` está vacío: la app no llama a ningún servidor y trabaja como en la 2.8.0. Arquitectura, puesta en marcha y reversión: `infra/cosecha/README.md`.
+En la App 1.27.0 vienen sin activar: la app no llama a ningún servidor y trabaja como en la 2.8.0. La App 1.28.0 los activa (abajo). Arquitectura, puesta en marcha y reversión: `infra/cosecha/README.md`.
 
 - `sync.js`: consulta pública, descarga incremental, cadena de verificación y aplicación en una sola transacción. Publicar exige una cuenta dada de alta.
 - `official.js`: un equipo que no administra calcula solo con lo publicado; lo propio queda guardado aparte. `db.js` lo aplica también para la ficha del Maestro.
@@ -30,11 +30,35 @@ clasificación de diciembre, motivo y las dos opciones que ya existían. No excl
 - Un administrador con la sesión vencida sigue viendo y guardando lo suyo; se publica al volver a entrar.
 - Una revisión independiente encontró, antes de activar, carreras entre ventanas al entrar, publicar o salir, y que una publicación en varias tandas podía verse a medias. Corregido y con pruebas.
 
+### Activación (App 1.28.0 · Cosecha 2.9.1, en revisión)
+
+`core/harvest/sync-config.js` lleva la dirección del proyecto y su clave pública, la misma que ya usa Riego. **Solo funciona en la dirección publicada:** una copia local, de prueba o de otro sitio
+trabaja sin servicio, así que ninguna prueba puede leer ni escribir los datos reales. Se publica **después** de preparar el servidor; si se publicara antes, la app diría que el servicio no
+respondió y cada equipo seguiría con lo suyo.
+
+Antes de tocar el servidor se verificó la migración con PostgREST auténtico (13.0.7 y 14.12) y PostgreSQL 15, 16 y 17, con los permisos limitados del panel. El SQL de la migración no cambió. Se
+corrigió lo que lo acompaña: la reversión usaba órdenes que el panel no entiende y su orden dejaba sin API a todos los módulos; el alta no avisaba si el correo estaba mal; la verificación no
+detectaba un pegado sin la última línea.
+
+Una segunda revisión, sobre esta versión, encontró y se corrigió:
+
+- «Dejar de administrar» cerraba todas las sesiones de la cuenta, también la de Visitas en otros equipos. Ahora cierra solo la de ese equipo.
+- Con el servicio activo y nada publicado, Avance decía «Datos actualizados» y dejaba de avisar que el equipo tenía datos sin publicar. Ahora dice «Todavía no hay datos publicados» y cuántos datos
+  están solo ahí; un equipo de consulta con registros propios sin uso también lo dice en Avance.
+- En un equipo que nunca había abierto el Maestro, la comprobación al abrir la app no llegaba a hacerse: dependía de un archivo de Cosecha todavía sin preparar. Ese archivo pasó a `core/harvest/valid.js`.
+- La pantalla de primera publicación avisa que lo publicado es público, incluidos los textos que se escriben.
+- El apagado de emergencia no pasaba las pruebas. Ahora se prueban siempre los dos estados, activo y apagado.
+
+Consumo estimado: 20 equipos abiertos 10 horas por día hacen unas 144,000 consultas al mes, entre 0.2 y 0.4 GB de los 5 GB del plan.
+
+Pruebas de la 1.28.0: unitarias 632, `backend-cosecha` 66 y `qa-cosecha-maestro` 37, que ahora recorre la configuración real con el servicio atendido por un servidor local. Reversión:
+`node tools/preparar-reversion.mjs aa78acb CARPETA 1.29.0 1.22.2`.
+
 ## Pruebas
 
-Unitarias 630, `qa-cosecha` 93, `qa-cosecha-app` 20, `qa-cosecha-generacion` 11, `backend-cosecha` 62 y `qa-cosecha-maestro` 35. Esta última levanta una computadora que administra, un teléfono y una tableta
+De la 1.27.0: unitarias 630, `qa-cosecha` 93, `qa-cosecha-app` 20, `qa-cosecha-generacion` 11, `backend-cosecha` 62 y `qa-cosecha-maestro` 35. Esta última levanta una computadora que administra, un teléfono y una tableta
 sin cuenta y otro equipo con datos propios, contra PostgreSQL local. No se probó contra el Supabase real, en teléfonos reales, en Microsoft Excel ni en papel.
 
 ## Reversión
 
-`node tools/preparar-reversion.mjs 734690b CARPETA 1.28.0 1.22.2`. Los datos se conservan.
+La vigente es la de la sección «Activación». Mientras lo publicado era la 1.27.0 valía `node tools/preparar-reversion.mjs 734690b CARPETA 1.28.0 1.22.2`; con la 1.28.0 publicada ese número ya no sirve. Los datos se conservan.

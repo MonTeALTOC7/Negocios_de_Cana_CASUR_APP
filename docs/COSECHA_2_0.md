@@ -86,18 +86,18 @@ No se usa «el último cambio gana» para esas decisiones. Solo el nombre y la l
 
 ### Operación de infraestructura que requiere autorización
 
-Nada de esto se ejecutó. Pasos exactos, en `infra/cosecha/README.md`:
+El orden vigente es el de `infra/cosecha/README.md`: el alta y la verificación van **antes** de exponer la API. Resumen:
 
 1. Aplicar `infra/cosecha/supabase/propuestas/20261226000100_cosecha_sync.sql` en el proyecto compartido. Es aditiva y se detiene si los esquemas ya existen.
-2. Agregar `cosecha_api` a los esquemas expuestos por la API, **conservando los actuales**.
-3. Dar de alta a cada persona con `provision/01_miembro.sql`.
-4. Verificar con `provision/02_verificacion.sql` (solo lectura, sin identificadores).
+2. Dar de alta a quien administra con `provision/01_miembro.sql`.
+3. Verificar con `provision/02_verificacion.sql` (solo lectura, sin identificadores).
+4. Agregar `cosecha_api` a los esquemas expuestos por la API, **conservando los actuales**, y comprobar los otros módulos.
 5. Completar `core/harvest/sync-config.js` con la dirección del proyecto y su clave pública, y publicar esa versión.
 
 | Aspecto | Detalle |
 |---|---|
 | Costo | US$0. Usa el plan gratuito actual; tope propio de 80 MB sobre 500 MB |
-| Efecto en otros módulos | Ninguno en sus tablas, funciones o permisos. El paso 2 cambia un ajuste del proyecto que comparten todos: si al editarlo se quita un esquema existente, Visitas, Riego o Inventario dejan de responder. Por eso se agrega, no se reemplaza, y se verifica después |
+| Efecto en otros módulos | Ninguno en sus tablas, funciones o permisos. El paso 4 cambia un ajuste del proyecto que comparten todos: si al editarlo se quita un esquema existente, o se expone uno que no existe, Visitas, Riego o Inventario dejan de responder. Por eso se agrega, no se reemplaza, y se verifica después |
 | Riesgo de espacio | La base es compartida. El tope de 80 MB evita que Cosecha la llene |
 | Reversión | `…cosecha_sync.rollback.sql` elimina solo esos dos esquemas y se niega a hacerlo si hay registros, salvo confirmación expresa. Los datos de cada equipo siguen en el equipo. Vaciar `sync-config.js` apaga la sincronización sin tocar el servidor |
 | Sin verificar | El servicio real de Supabase. Las pruebas usan PostgreSQL 16 local y un emulador de la API |

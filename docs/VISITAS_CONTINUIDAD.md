@@ -13,6 +13,8 @@ Actualizado: 28-Dic-2026.
 **Publicado: App Maestra 1.27.0 · Maestro V1.13.2 · Cosecha 2.9.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #121, `main` `ce28496`,
 28-Dic-2026): `docs/COSECHA_2_9.md`. Resumen de la zafra en Avance, lotes por confirmar para cosecha y distribución automática de los datos, que sigue **sin activar**: § 6.
 
+**En revisión: App Maestra 1.28.0 · Cosecha 2.9.1**, que activa la distribución automática de Cosecha. No se fusiona antes de preparar el servidor: `infra/cosecha/README.md`, pasos 1 a 6.
+
 Publicación verificada: 426 archivos idénticos a `main`; en el sitio real, la actualización desde 1.26.0 pasó 35 de 35 y conservó los datos del equipo de
 prueba. Batería completa aprobada sobre `4a514272` (63 grupos, 2014 comprobaciones). La huella del servidor no se comparó: no se pidió la lectura.
 
@@ -102,8 +104,8 @@ La etapa UX05 está publicada, salvo lo que se indica:
 - **Cosecha: `modules/cosecha/` y `core/harvest/`**, dentro del Maestro desde 2.0.0. Mapa del código en `docs/COSECHA_2_0.md` § 2.
   - `core/harvest/maestro-source.js`: arma el plan desde la generación vigente del Maestro. No guarda nada.
   - `modules/produccion/js/cosecha-panel.js`: monta Cosecha como vista del Maestro y conecta las fichas en los dos sentidos.
-  - `core/harvest/sync.js` y `sync-config.js`: sincronización; vacía la configuración, no llama a ningún servidor.
-  - `infra/cosecha/`: migración propuesta, alta de personas, emulador y pruebas. **Sin aplicar.**
+  - `core/harvest/sync.js` y `sync-config.js`: sincronización. Funciona solo en la dirección publicada; en cualquier otra no llama a ningún servidor.
+  - `infra/cosecha/`: migración, alta, verificación y reversión para el panel, emulador y pruebas. Estado: § 6.
   - Pruebas: `tools/qa-cosecha-maestro.cjs` (recorrido integral), `tools/qa-cosecha*.cjs`, `tests/cosecha-*.test.mjs`.
 - **Cliente: `modules/visitas/`** (PWA en módulos ES, sin dependencias externas)
   - `js/store.js`: IndexedDB `casur-visitas` v5.
@@ -274,7 +276,7 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 |---|---|---|
 | Respaldo oficial en la proyección técnica | Indicar en pantalla qué lotes de productores usan el dato oficial porque diciembre trae el TCH en blanco. Hoy no hay ninguno; hacerlo antes de cargar un archivo que lo traiga | Sí |
 | Fecha del estimado en el Estimador TCH | Su imagen y su comparación dicen «Estimado oficial zafra 26/27» sin fecha. Un control del Release Gate congela ese módulo | Sí, también para el control |
-| Activar la distribución automática de Cosecha | Código, migración propuesta y 62 pruebas en `infra/cosecha/`; pasos y reversión en su `README.md`. Desde la 2.9.0 consultar no necesita cuenta. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan: aplicar la migración, exponer `cosecha_api`, dar de alta a quien administra y publicar `core/harvest/sync-config.js` con la dirección y la clave pública | Sí: A, el servidor; B, la PR de activación |
+| Activar la distribución automática de Cosecha | Código, migración y 66 pruebas en `infra/cosecha/`; pasos y reversión en su `README.md`. El propietario pidió empezar la activación el 28-Dic-2026; la migración se verificó con PostgREST auténtico y la PR de la App 1.28.0 está en revisión. Desde la 2.9.0 consultar no necesita cuenta. Espacio medido el 25-Dic-2026: 26 MB usados de 500 MB; tope propio de 80 MB. Faltan, en este orden: aplicar la migración, dar de alta a quien administra, verificar, exponer `cosecha_api`, comprobar los otros módulos, publicar la App 1.28.0 y hacer la primera publicación desde la computadora principal | Sí: A, el servidor; B, la PR de activación |
 | Prueba de actualización: «después · produccion abre igual» | Causa identificada en la revisión de Cosecha 2.7.0: la prueba visita Cosecha al final y el Maestro puede volver en esa vista después de actualizar, que es lo correcto; se comparaba contra el Resumen. Ahora, si vuelve en Cosecha, exige que Cosecha haya cargado y después compara el Resumen. En la publicación de la 1.25.0 pasó 35 de 35, sin que el Maestro volviera en Cosecha; ese camino se comprobó en local, también impidiendo la carga | No |
 | Imagen satelital real en el reporte de lote | Verla una vez publicada: el entorno de pruebas no llega al proveedor de mosaicos (`docs/COSECHA_2_3.md` § 5) | No |
 | Lote 277 del plan oficial | Trae 2.90 ha con 1,809.12 t: el área no concuerda. Falta que Programación confirme el dato (`docs/COSECHA_2_2.md` § 3) | Sí, para cambiar el dato |

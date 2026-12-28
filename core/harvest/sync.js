@@ -130,9 +130,10 @@ export function createSync({config, store, validate, fetch: f = (...a) => fetch(
     await edit(() => { Object.assign(state, {session: keep(r.data), approved: state.admin && state.approved, admin: true}); }); if (running) await running; const out = await run();
     if (out.kind === 'permiso') { await signOut(); throw fail('permiso'); } return out;
   }
+  /** Cierra solo la sesión de este equipo: la cuenta es la misma de Visitas y sin «local» el servicio la cerraría en todos lados. */
   async function signOut() {
     const s = await edit(() => { const old = state.session; Object.assign(state, {session: null, role: null, name: null, admin: false, approved: false}); return old; }); emit();
-    if (s) try { await http('/auth/v1/logout', {token: s.access}); } catch { /* sin conexión: la sesión local ya se cerró */ }
+    if (s) try { await http('/auth/v1/logout?scope=local', {token: s.access}); } catch { /* sin conexión: la sesión local ya se cerró */ }
   }
   /** Decide qué hacer con lo que el equipo ya tenía: publicarlo o dejarlo aparte, guardado y sin uso. */
   async function settle(publish) { await edit(async () => { if (!state.admin) throw fail('permiso'); if (!publish) state.aside = [...new Set([...state.aside, ...(await own()).map(x => x.rec.id)])]; state.approved = true; }); if (running) await running; return run(); }

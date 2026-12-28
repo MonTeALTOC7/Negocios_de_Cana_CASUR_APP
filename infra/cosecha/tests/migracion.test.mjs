@@ -13,6 +13,8 @@ const huella = async db => (await db.query(`select n.nspname || '.' || c.relname
   + '\n' + (await db.query(`select rolname || ':' || rolsuper::text || rolbypassrls::text || rolcreaterole::text as x from pg_roles where rolname !~ '^pg_' order by 1`)).rows.map(r => r.x).join('\n')
   + '\n' + (await db.query(`select coalesce(string_agg(defaclrole::regrole::text || ':' || defaclnamespace::text || ':' || defaclobjtype::text || ':' || defaclacl::text, E'\n' order by 1), '') as x from pg_default_acl`)).rows[0].x;
 const psql = (url, args) => execFileSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-q', '-t', '-A', ...args], {stdio: 'pipe'}).toString();
+// Los textos se envían enteros en una sola consulta, como hace el editor SQL del panel.
+const texto = f => fs.readFileSync(path.resolve(PROPUESTAS, `../provision/${f}.sql`), 'utf8'), REVERSION = fs.readFileSync(path.join(PROPUESTAS, '20261226000100_cosecha_sync.rollback.sql'), 'utf8'), retirada = REVERSION.replace("api_retirada constant text := 'no'", "api_retirada constant text := 'si'");
 
 test('migración de Cosecha', async t => {
   const d = await startDatabase({port: 54371, migrate: false}); t.after(() => d.stop());
@@ -42,21 +44,32 @@ test('migración de Cosecha', async t => {
   });
   await t.test('la verificación de solo lectura aprueba todos los controles', () => {
     const out = psql(d.url, ['-f', path.resolve(PROPUESTAS, '../provision/02_verificacion.sql')]).trim().split('\n').filter(l => /\|[tf]$/.test(l));
-    assert.equal(out.length, 7); for (const l of out) assert.match(l, /\|t$/, l);
+    assert.equal(out.length, 8); for (const l of out) assert.match(l, /\|t$/, l);
   });
   await t.test('el alta de una persona usa su cuenta existente y se puede repetir', async () => {
-    const alta = rol => psql(d.url, ['-v', 'correo=SIN.ALTA@cosecha.dev', '-v', 'nombre=Persona de prueba', '-v', 'rol=' + rol, '-f', path.resolve(PROPUESTAS, '../provision/01_miembro.sql')]);
-    assert.match(alta('consulta'), /consulta\|t/); assert.match(alta('operador'), /operador\|t/);
+    for (const rol of ['consulta', 'operador']) assert.equal((await d.db.query(texto('01_miembro').replace('EL_CORREO', ' SIN.ALTA@cosecha.dev ').replace("v_rol constant text := 'administrador'", `v_rol constant text := '${rol}'`))).at(-1).rows[0].resultado, 'Alta correcta');
     assert.equal((await d.db.query('select count(*)::int n from cosecha.miembros where user_id = $1', [d.ids.sinAlta])).rows[0].n, 1);
     assert.equal((await asUser(d.url, d.ids.sinAlta, 'select cosecha_api.estado() r')).rows[0].r.rol, 'operador');
     await d.db.query('delete from cosecha.miembros where user_id = $1', [d.ids.sinAlta]);
   });
-  await t.test('la reversión se niega si hay registros y no se confirma', async () => {
-    assert.throws(() => psql(d.url, ['-f', path.join(PROPUESTAS, '20261226000100_cosecha_sync.rollback.sql')]), /Hay 1 registros/);
+  await t.test('el alta avisa si el correo no existe o quedó sin reemplazar, y no agrega a nadie', async () => {
+    const n = async () => (await d.db.query('select count(*)::int n from cosecha.miembros')).rows[0].n, antes = await n();
+    await assert.rejects(d.db.query(texto('01_miembro')), /Alta NO realizada/); await assert.rejects(d.db.query(texto('01_miembro').replace('EL_CORREO', 'nadie@cosecha.dev')), /Alta NO realizada/); assert.equal(await n(), antes);
+  });
+  await t.test('la verificación detecta un pegado sin la última línea', async () => {
+    await d.db.query('begin; revoke execute on function cosecha_api.enviar(jsonb, text, boolean) from authenticated'); const {rows} = await d.db.query(texto('02_verificacion')); await d.db.query('rollback');
+    assert.deepEqual(rows.filter(r => r.ok === false).map(r => r.control), ['con cuenta se puede enviar']);
+  });
+  await t.test('los textos para el panel no usan órdenes de psql', () => {
+    for (const s of [fs.readFileSync(MIGRACION, 'utf8'), REVERSION, texto('01_miembro'), texto('02_verificacion')]) assert.doesNotMatch(s, /^\s*\\|:'/m);
+  });
+  await t.test('la reversión se niega si cosecha_api sigue expuesto o si hay registros sin confirmar', async () => {
+    await assert.rejects(d.db.query(REVERSION), /primero quitá cosecha_api de Exposed schemas/);
+    await assert.rejects(d.db.query(retirada), /hay 1 registros de Cosecha/);
     assert.equal((await d.db.query(`select count(*)::int n from pg_namespace where nspname in ('cosecha', 'cosecha_api')`)).rows[0].n, 2);
   });
   await t.test('la reversión confirmada quita solo cosecha y cosecha_api', async () => {
-    psql(d.url, ['-v', 'confirmar=si', '-f', path.join(PROPUESTAS, '20261226000100_cosecha_sync.rollback.sql')]);
+    const r = await d.db.query(retirada.replace("confirmacion constant text := 'no'", "confirmacion constant text := 'BORRAR REGISTROS'")); assert.equal(r.at(-1).rows[0].resultado, 'Cosecha retirada');
     assert.equal((await d.db.query(`select count(*)::int n from pg_namespace where nspname in ('cosecha', 'cosecha_api')`)).rows[0].n, 0);
     assert.equal(await huella(d.db), antes); assert.equal(await datos(), datosAntes);
   });

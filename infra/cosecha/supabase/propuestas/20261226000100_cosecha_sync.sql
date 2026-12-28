@@ -3,9 +3,9 @@
 -- ningún otro esquema (public, Riego, Inventario, visitas), no cambia roles, permisos por defecto, extensiones ni parámetros.
 -- Aborta sin cambios si «cosecha» o «cosecha_api» ya existen. Reversión: 20261226000100_cosecha_sync.rollback.sql.
 --
--- Después de aplicar:
---   · exponer «cosecha_api» en la API CONSERVANDO los esquemas ya expuestos (Settings → API → Exposed schemas). «cosecha» NO se expone;
---   · dar de alta a quien administra (supabase/provision/01_miembro.sql). Quien solo consulta no necesita cuenta.
+-- Después de aplicar, en este orden (infra/cosecha/README.md, pasos 3 a 6): dar de alta a quien administra (01_miembro.sql), verificar
+-- (02_verificacion.sql) y recién entonces exponer «cosecha_api», conservando los esquemas ya expuestos. «cosecha» NO se expone.
+-- Quien solo consulta no necesita cuenta.
 --
 -- Modelo
 --   · Los registros de Cosecha (archivos fuente, cargas de báscula y decisiones) son inmutables: solo se agregan. El servidor guarda

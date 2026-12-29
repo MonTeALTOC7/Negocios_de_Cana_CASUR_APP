@@ -23,7 +23,7 @@ import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
 
-export const COSECHA_VERSION = '2.11.0';
+export const COSECHA_VERSION = '2.11.1';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */

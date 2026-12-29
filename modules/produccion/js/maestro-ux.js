@@ -33,18 +33,18 @@ window.CASUR_SCREEN_WORDS = (() => {
     'Lectura por riego, grupo de tenencia y etapa de corte. Para profundizar, buscá un productor/hacienda o CodLote.': 'Por riego, tenencia y etapa de corte. Buscá una finca para ver su detalle.',
     'Vista ejecutiva antes de seleccionar una zona: consolida área, TCH ponderado y KATM por zona de producción y zafra. Sirve para detectar dónde cae o mejora la productividad.': null,
     'Resumen Histórico de Zafras CASUR': 'Zafras por zona', 'Histórico de Producción SIAGRI.': null, 'Deslizá horizontalmente para ver más zafras →': 'Deslizá para ver más zafras →', 'ponderado por área': null, 'ponderado por toneladas': null,
-    'Km pond. vigente': 'Distancia (km)', 'Km actual': 'Distancia (km)', 'Km vigente': 'Distancia (km)', 'Referencia actual ponderada por área vigente; no corresponde a la zafra': 'Distancia actual, no la de esa zafra',
+    'Lectura sugerida:': null, 'Km pond. vigente': 'Distancia (km)', 'Km actual': 'Distancia (km)', 'Km vigente': 'Distancia (km)', 'Referencia actual ponderada por área vigente; no corresponde a la zafra': 'Distancia actual, no la de esa zafra',
     'Área vigente · Cronológico SIAGRI': 'Distancia actual', 'Referencia vigente SIAGRI': 'Distancia actual', 'Fuente: Cronológico SIAGRI vigente': 'Distancia actual',
     'Geometrías oficiales CASUR · EPSG:4326 · vista por finca, encuadres independientes.': null, 'Cobertura por finca · detalle técnico': 'Lotes en el mapa',
     'Referencia geográfica CASUR': 'Mapa', 'Referencia agrícola CASUR': 'Negocios de Caña · CASUR', 'Cobertura espacial completa': 'Todos los lotes tienen polígono', 'Cargando geometría publicada…': 'Cargando el mapa…', 'Cronológico vigente': 'Datos actuales', 'Est. 26/27': 'TCH oficial 26/27',
     'El polígono pertenece a la referencia histórica, pero este lote no figura en el Cronológico vigente.': 'Este lote ya no está en el Maestro: se muestra su límite anterior.', 'Este lote no figura en el Cronológico vigente y no tiene polígono en la referencia geográfica actual.': 'Este lote ya no está en el Maestro ni tiene polígono en el mapa.',
     'Generación local aprobada': 'Este equipo usa datos cargados acá, no los publicados', 'Usar datos oficiales': 'Usar los publicados', 'Usar generación local guardada': 'Seguir con los de este equipo',
   }));
-  const RULES = [[/^Est\. (\d\d\/\d\d)$/, 'TCH oficial $1'], [/^Cobertura cartográfica completa del inventario cargado\.$/, 'Todos los lotes tienen polígono.'], [/^(\d+) lotes del inventario cargado sin geometría\.$/, '$1 lotes sin polígono.'], [/ · Contexto cartográfico; no incluido en los indicadores\.?/, ' · Lote no seleccionado'], [/ · Contexto cartográfico$/, ' · Lote no seleccionado'],
+  const RULES = [[/^Est\. (\d\d\/\d\d)$/, 'TCH oficial $1'], [/^Sin mapa base: polígonos.*$/, 'Sin imagen de fondo: se ven los límites de los lotes.'], [/^Cobertura cartográfica completa del inventario cargado\.$/, 'Todos los lotes tienen polígono.'], [/^(\d+) lotes del inventario cargado sin geometría\.$/, '$1 lotes sin polígono.'], [/ · Contexto cartográfico; no incluido en los indicadores\.?/, ' · Lote no seleccionado'], [/ · Contexto cartográfico$/, ' · Lote no seleccionado'],
     [/ · Históricas? fuera del inventario cargado \(conservad[ao]s en el análisis\): /, ' · De zafras anteriores, ya no están en el Maestro: '], [/^Cronológico SIAGRI · referencia cargada.*$/, null], [/ · Código hacienda: (\S+) · CodLote: \S+$/, ' · Finca $1'], [/ · Fuente: Cronológico SIAGRI vigente$/, ' · Distancia actual'],
     [/^Análisis cronológico y referencia geográfica · (\d+) de (\d+) lotes actuales con polígono$/, '$1 de $2 lotes con polígono'], [/^Resumen consolidado de los lotes marcados, conservando la búsqueda, los filtros y las sugerencias del Cronológico\. Cosecha propuesta: .*$/, 'Resumen de los lotes elegidos.'],
     [/^Generación local conservada\..*$/, 'Hay datos publicados más nuevos que los de este equipo.'], [/ · Decisión operativa CASUR$/, '']];
-  const HINT = /SIAGRI|EPSG|benchmark|semáforo|geometr|cartogr|geográfica|agrícola CASUR|espacial|excluyendo|sin maquila|ejecutiva|Fuente Rto|CodLote|Km |ponderad|vigente|inventario cargado|Est\. \d|horizontalmente|Lectura|Históricos? de|Histórico de Zafras|cartográfico|detalle técnico|Generación local|datos oficiales|generación local|Resumen consolidado|Decisión operativa/;
+  const HINT = /SIAGRI|EPSG|benchmark|semáforo|geometr|cartogr|geográfica|agrícola CASUR|espacial|excluyendo|sin maquila|ejecutiva|Fuente Rto|CodLote|Km |ponderad|vigente|inventario cargado|Est\. \d|horizontalmente|Lectura|Históricos? de|Histórico de Zafras|cartográfico|detalle técnico|Generación local|datos oficiales|generación local|Resumen consolidado|Decisión operativa|Sin mapa base/;
   return text => { if (typeof text !== 'string' || !HINT.test(text)) return text; const t = text.trim(); if (EXACT.has(t)) return EXACT.get(t); for (const [re, to] of RULES) if (re.test(t)) return to === null ? null : t.replace(re, to); return text; };
 })();
 (() => {
@@ -52,7 +52,7 @@ window.CASUR_SCREEN_WORDS = (() => {
   const attr = (n, a) => { const v = n.getAttribute(a); if (v) { const t = screen(words(v)) ?? words(v); if (t !== v) n.setAttribute(a, t); } };
   const textOf = n => { const v = n.nodeValue; if (v && v.length < 4000 && !skip(n.parentElement)) { const w = words(v), t = screen(w); if (t === null) hide(n.parentElement); else if (t !== v) n.nodeValue = t; } };
   // El renglón se oculta entero; los datos del documento siguen ahí. Una nota partida en «Fuente:» y su texto es un solo renglón.
-  const hide = p => { const box = p?.tagName === 'B' ? p.parentElement : p; if (box && !box.hidden) box.hidden = true; };
+  const hide = p => { const box = p?.closest('.zone-hist-card:has(> .zone-hist-note)') || (p?.tagName === 'B' ? p.parentElement : p); if (box && !box.hidden) box.hidden = true; };
   // Las sugerencias de un buscador (datalist) son texto a la vista aunque vivan en el atributo value de cada opción. Solo se cambia el
   // rótulo: el código del lote, que va antes del primer « · », queda igual y es lo único que el motor lee al elegir.
   const fix = n => { if (n.nodeType === 3) return textOf(n); if (n.nodeType !== 1 || skip(n)) return;
@@ -234,7 +234,7 @@ window.CASUR_AMBITO = (() => {
     const wrap=el('div','ux15-plan'),table=el('table','ux05-table ux13-table ux15-plan-table'),thead=el('thead'),hr=el('tr');
     ['Mes','Lotes','Área (ha)','Toneladas','% t','Mec. / Man.','Edad (meses)'].forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+([2,4,5,6].includes(i)?' ux05-desktop':'');hr.append(th);});thead.append(hr);table.append(thead);
     const tbody=el('tbody');table.append(tbody);
-    const line=(title,f,onOpen,tag='td')=>{const tr=el('tr','ux05-row'),key=el(tag==='th'?'th':'td','ux05-key');key.append(el('span','',title),el('small','ux05-mobile-metrics',[fmt(f.area)+' ha',share(f.tons),f.mech||f.man?'Mec. '+fmt(f.mech,0)+' / Man. '+fmt(f.man,0):null].filter(Boolean).join(' · ')));
+    const line=(title,f,onOpen,tag='td')=>{const tr=el('tr','ux05-row'),key=el(tag==='th'?'th':'td','ux05-key');key.append(el('span','',title),el('small','ux05-mobile-metrics',[fmt(f.area)+' ha',f.mech||f.man?'Mec. '+fmt(f.mech,0)+' / Man. '+fmt(f.man,0):null].filter(Boolean).join(' · ')));
       if(onOpen){tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',title+'. Ver lotes');tr.onclick=onOpen;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpen();}};}
       tr.append(key,el('td','ux05-num',fmt(f.lots,0)),el('td','ux05-num ux05-desktop',fmt(f.area)),el('td','ux05-num ux05-value',fmt(f.tons,0)),el('td','ux05-num ux05-desktop',share(f.tons)),el('td','ux05-num ux05-desktop',f.mech||f.man?fmt(f.mech,0)+' / '+fmt(f.man,0):dash),el('td','ux05-num ux05-desktop',Number.isFinite(f.age)?fmt(f.age,1):dash));return tr;};
     const open=(title,list)=>()=>openDrawer('Plan de cosecha · '+title,directory(list.map(x=>x.r),true));
@@ -369,7 +369,7 @@ window.CASUR_AMBITO = (() => {
         const mine=sameOf(pool),myTch=own?mine.tch:summary.estimateTch,myTons=own?mine.tons:summary.estimateTons;
         const ex=mine.ex,exS=seasonLabel(ex.season),dTch=Number.isFinite(myTch)&&Number.isFinite(ex.tch)?myTch-ex.tch:null,dTon=Number.isFinite(myTons)&&ex.lots?myTons-ex.ton:null,sg=(v,d=2)=>v==null?dash:(v>=0?'+':'')+fmt(v,d);
         const cmpWrap=el('div','ux15-compare'),matrix=el('table','ux-matrix ux15-compare-stats'),mh=el('tr'),mb=el('tbody'),mt=el('thead');matrix.setAttribute('aria-label','Comparación con '+exS+' ejecutado');
-        ['','Estimado '+(summary.estimateSeason||''),'Real '+exS.slice(1),'Diferencia'].forEach((x,i)=>{const th=el(i?'th':'td','',x);if(i)th.scope='col';mh.append(th);});mt.append(mh);
+        ['','Estimado','Real '+exS.slice(1),'Diferencia'].forEach((x,i)=>{const th=el(i?'th':'td','',x);if(i)th.scope='col';mh.append(th);});mt.append(mh);
         [['TCH',fmt(myTch),fmt(ex.tch),sg(dTch),dTch],['Toneladas',myTons==null?dash:fmt(myTons,0),ex.lots?fmt(ex.ton,0):dash,sg(dTon,0),dTon]].forEach(([k,a,b,c,d])=>{const tr=el('tr'),th=el('th','',k),last=el('td','',c);th.scope='row';if(d!=null)last.dataset.sign=d>=0?'up':'down';tr.append(th,el('td','',a),el('td','',b),last);mb.append(tr);});matrix.append(mt,mb);
         cmpWrap.append(el('h4','',own?'Contra '+exS.slice(1)+', en los mismos lotes':'Contra la zafra '+exS.slice(1)),matrix,el('p','ux15-compare-note',ex.lots?'Real '+exS.slice(1)+': '+fmt(ex.lots,0)+(ex.lots===1?' lote':' lotes')+', '+fmt(ex.area)+' ha cosechadas.':'Sin cosecha '+exS.slice(1)+' en este ámbito.'));overview.append(cmpWrap);
         const notes=[];// UX13 P2: with Destino the table already reports Semilla as «No aplica».
@@ -408,7 +408,7 @@ window.CASUR_AMBITO = (() => {
       const pct=n=>activeAreaInScope>0?fmt(n/activeAreaInScope*100)+' %':'N/D';
       const tableNode=el('table','ux05-table ux13-table '+(estimate?'ux05-estimate':'ux05-area')),thead=el('thead'),hdr=el('tr');
       const exSeason=seasonLabel(lotIndex().latest).slice(1),totalTons=estimate?sumOf(items,itemsOpts).estimateTons:null;
-      (estimate?['Grupo',own?'Área reest. (ha)':'Área est. (ha)','Ton. est. (t)','% t','TCH est.','TCH '+exSeason,'Δ TCH']:['Categoría','Área (ha)','Participación (%)']).forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+(estimate&&[1,2,3,5].includes(i)?' ux05-desktop':'');hdr.append(th);});
+      (estimate?['Grupo',own?'Área reest. (ha)':'Área est. (ha)','Ton. est. (t)','% t','TCH est.','TCH '+exSeason,'Δ TCH']:['Categoría','Área (ha)','% del área']).forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+(estimate&&[1,2,3,5].includes(i)?' ux05-desktop':'');hdr.append(th);});
       thead.append(hdr);tableNode.append(thead);const tbody=el('tbody');tableNode.append(tbody);
       let displayedArea=0;
       // status: 'na' = no participa en molienda (semilla); 'pending' = molienda sin estimado utilizable.
@@ -432,7 +432,7 @@ window.CASUR_AMBITO = (() => {
           if(!na){
             const partial=activeArea!=null&&Math.abs(activeArea-(area||0))>=0.005;
             if(lots!=null)key.append(el('small','ux13-note ux13-desktop-note',suertes(lots)+(partial?' · '+fmt(activeArea)+' ha activas':'')));
-            key.append(el('small','ux05-mobile-metrics',[fmt(tons,0)+' t',fmt(area)+' ha',tonShare(tons)].filter(Boolean).join(' · ')));
+            key.append(el('small','ux05-mobile-metrics',fmt(tons,0)+' t · '+fmt(area)+' ha'));
           }
           if(reasons?.length)key.append(el('small','ux13-note',reasons.join(' · ')));
           const cell=(cls,value)=>{const td=el('td',cls,value);if(na)td.classList.add('ux13-muted');return td;};
@@ -863,7 +863,7 @@ window.CASUR_AMBITO = (() => {
   /* Tabla de comparación que se lee igual en teléfono y en computadora: las columnas que se comparan (estimado, real y su diferencia) quedan
      siempre alineadas con su encabezado; las demás pasan, en teléfono, a un renglón gris debajo del nombre. */
   const asMatrix=(table,wide,subOf)=>{table.classList.add('ux-matrix');const mark=tr=>{[...tr.children].forEach((c,i)=>c.classList.toggle('ux-wide',wide.includes(i)));};
-    [...table.querySelectorAll('thead tr')].forEach(mark);[...table.querySelectorAll('tbody tr,tfoot tr')].forEach(tr=>{if(tr.children.length<3)return;mark(tr);const name=tr.children[wide.includes(0)?1:0];if(!name.querySelector('.ux-sub'))name.append(el('small','ux-sub',subOf([...tr.children].map(c=>c.textContent.trim()))));});return table;};
+    [...table.querySelectorAll('thead tr')].forEach(mark);[...table.querySelectorAll('tbody tr,tfoot tr')].forEach(tr=>{mark(tr);if(tr.classList.contains('ux14-hist-only'))return;const name=tr.children[wide.includes(0)?1:0];if(!name.querySelector('.ux-sub'))name.append(el('small','ux-sub',subOf([...tr.children].map(c=>c.textContent.trim()))));});return table;};
   // Contextual return: after opening a farm from Zonas, a chip at the top of the target view returns to the
   // same zone and tab (state lives in the zone selects and CASUR_ZONE_SCOPE).
   function ux14Return(sectionId,label,tab){
@@ -898,11 +898,12 @@ window.CASUR_AMBITO = (() => {
     const f=ux14Break(el('figure','ux14-card ux14-lines')),cap=el('figcaption','',title);if(note)cap.append(infoTip(note));f.append(cap);
     const vals=series.flatMap(s=>s.values).filter(v=>Number.isFinite(v));if(!vals.length){f.append(el('p','ux14-meta','Sin datos para el ámbito seleccionado.'));return f;}
     const lo0=Math.min(...vals),hi0=Math.max(...vals),pad=(hi0-lo0)*0.12||Math.abs(hi0)*0.1||1,lo=Math.max(0,lo0-pad),hi=hi0+pad;
-    const W=640,H=220,l=48,r=18,t=12,b=28,X=i=>l+(seasons.length>1?i*(W-l-r)/(seasons.length-1):(W-l-r)/2),Y=v=>t+(hi-v)*(H-t-b)/(hi-lo||1);
+    // En teléfono el dibujo se arma a su ancho real: reducir uno de escritorio dejaba los ejes ilegibles.
+    const W=innerWidth<700?Math.max(260,innerWidth-64):640,H=W<640?200:220,l=W<640?34:48,r=18,t=12,b=28,every=Math.ceil(seasons.length*40/(W-l-r)),X=i=>l+(seasons.length>1?i*(W-l-r)/(seasons.length-1):(W-l-r)/2),Y=v=>t+(hi-v)*(H-t-b)/(hi-lo||1);
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');svg.setAttribute('aria-label',title);
     const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!=null)n.textContent=text;svg.append(n);return n;};
     for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;add('line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),class:'ux14-grid-line'});add('text',{x:l-6,y:Y(v)+4,'text-anchor':'end',class:'ux14-axis'},fmt(v,unit==='ha'||unit==='t'?0:0));}
-    seasons.forEach((z,i)=>add('text',{x:X(i),y:H-8,'text-anchor':'middle',class:'ux14-axis'},String(z).padStart(4,'0').replace(/(..)(..)/,'$1/$2')));
+    seasons.forEach((z,i)=>(seasons.length-1-i)%every===0&&add('text',{x:X(i),y:H-8,'text-anchor':'middle',class:'ux14-axis'},String(z).padStart(4,'0').replace(/(..)(..)/,'$1/$2')));
     series.forEach(sr=>{const pts=sr.values.map((v,i)=>Number.isFinite(v)?`${X(i).toFixed(1)},${Y(v).toFixed(1)}`:null);let d='';pts.forEach((p,i)=>{if(p)d+=(d&&pts[i-1]?' L':' M')+p;});
       add('path',{d:d.trim(),class:'ux14-line','data-series':sr.name,stroke:riegoColor(sr.name)});sr.values.forEach((v,i)=>{if(Number.isFinite(v)){const c=add('circle',{cx:X(i),cy:Y(v),r:3,class:'ux14-dot','data-series':sr.name,fill:riegoColor(sr.name)});const tt=document.createElementNS(ns,'title');tt.textContent=sr.name+' · '+seasonLabel(seasons[i])+': '+fmt(v)+' '+unit;c.append(tt);}});});
     const leg=el('div','ux14-legend');series.forEach(sr=>{const sw=swatch(riegoColor(sr.name),sr.name==='Total'?7:18);if(sr.name==='Total'){const dash2=el('span');dash2.style.width='7px';dash2.style.background=riegoColor('Total');sw.append(dash2);}sw.classList.add('ux14-line-swatch');sw.dataset.series=sr.name;const last=[...sr.values].reverse().find(v=>Number.isFinite(v));leg.append(sw,el('span','',sr.name+(last!=null?' '+fmt(last):'')));});
@@ -985,9 +986,9 @@ window.CASUR_AMBITO = (() => {
         const inCasur=x=>A.of(x.z)==='casur',addZone=x=>{line(tb,'',x.z,x,()=>openZone(x.z)).dataset.zone=x.z;};
         figs.filter(inCasur).forEach(addZone);if(figs.some(inCasur))line(tb,'ux14-ambito','CASUR (zonas 1, 2 y 3)',group('CASUR'),()=>openZone('CASUR')).dataset.ambito='casur';
         figs.filter(x=>!inCasur(x)).forEach(addZone);line(foot,'ux14-zone-total','Todo CASUR',{zc:c,zh:h,d:h.tch!=null&&c.estimateTch!=null?c.estimateTch-h.tch:null}).dataset.ambito='todo';
-        data.histZones.filter(hz=>!zones.some(z=>zoneNumber(z)===zoneNumber(hz))).forEach(hz=>{const tr=el('tr','ux14-hist-only'),name=el('td'),link=presentation(button(hz,()=>openHistory(hz)));link.className='ux14-farm-link';name.append(link,el('span','ux14-print-name',hz));tr.dataset.zone=hz;
-          const note=el('td','ux14-only-note','solo Histórico');note.colSpan=6;tr.append(name,note);tb.append(tr);});
-        asMatrix(t,[1,2,3],v=>v[3]+' t · '+v[2]+' ha · '+v[1]+' lotes');const w=el('div','ux14-table');w.append(t);list.append(w);if(root.dataset.ux14Export!=='all'){const apart=presentation(el('div','ux-apart-list'));apart.append(...apartNotes());list.append(apart);}root.append(list);
+        // Zonas que ya no tienen caña: no llevan estimado, así que no son un renglón de esta tabla. Se entra a su historia desde acá.
+        const gone=data.histZones.filter(hz=>!zones.some(z=>zoneNumber(z)===zoneNumber(hz))),past=gone.length?presentation(el('p','ux-past-zones','Solo en el Histórico: ')):null;gone.forEach(hz=>{const b=button(hz,()=>openHistory(hz));b.className='ux14-farm-link';b.dataset.zone=hz;past.append(b);});
+        asMatrix(t,[1,2,3],v=>v[3]+' t · '+v[2]+' ha · '+v[1]+' lotes');const w=el('div','ux14-table');w.append(t);list.append(w);if(root.dataset.ux14Export!=='all'){const apart=presentation(el('div','ux-apart-list'));apart.append(...apartNotes());if(past)apart.append(past);list.append(apart);}root.append(list);
       }else{
         compRow.append(ux14Compare('TCH '+exe.slice(1)+' vs estimado '+est.slice(1),'por tipo de riego',['Total',...types].map(s=>[s,{exe:histFigures(data,zone,s).tch,est:(s==='Total'?c:cronoFigures(cronoSubset(data,zone,s),ref)).estimateTch}]),pairS));
         const farms=[...new Map(rows.map(r=>[String(r.code),r])).keys()].map(code=>{const fr=rows.filter(r=>String(r.code)===code),f=cronoFigures(fr,ref,{farms:[code],zone}),p=window.CRONO_DATA.producers.find(x=>String(x.code)===code),act=fr.filter(r=>activeAreaOf(r)>0),aa=act.reduce((n,r)=>n+activeAreaOf(r),0),dist=aa?act.reduce((n,r)=>n+(Number(r.distancia)||0)*activeAreaOf(r),0)/aa:null,hh=histFigures(data,zone,sys,code);return {code,name:p?.name||code,f,dist,h:hh,d:hh.tch!=null&&f.estimateTch!=null?f.estimateTch-hh.tch:null};});
@@ -1196,6 +1197,16 @@ window.CASUR_AMBITO = (() => {
     schedule();
   }
 
+  /* Selección múltiple: el resumen original suma siempre la estimación oficial. Con otra referencia elegida se muestran las cifras de esa
+     referencia para los mismos lotes; al volver a la oficial, las originales. El informe no lee esta pantalla. */
+  function paintMultiEstimate(){
+    const host=byId('cronoContent'),kpis=host?.querySelector('.crono-multi-kpis');if(!kpis)return;const ref=viewRef('cronologico');if((kpis.dataset.reference||'octubre')===ref)return;kpis.dataset.reference=ref;
+    const rows=window.CASUR_CRONO_SELECTION.capture().keys.map(k=>{const [code,lot]=k.split('::');return window.CRONO_DATA.producers.find(p=>String(p.code)===code)?.details.find(r=>String(r.suerte)===lot);}).filter(Boolean),s=refSummary(rows,ref),own=new Map(rows.map(r=>[String(r.codLote),refLot(r,ref)]));
+    const put=(n,value)=>{if(!n)return;n.dataset.official??=n.textContent;n.textContent=ref==='octubre'?n.dataset.official:value;},note=window.CASUR_ESTIMATE_PERIOD.caption(ref);
+    put(kpis.querySelector('.estimate strong'),fmt(s.estimateTch));put(kpis.querySelector('.estimate em'),note);put(kpis.querySelector('.tons strong'),s.estimateLots?fmt(s.estimateTons)+' t':'N/D');put(kpis.querySelector('.tons em'),fmt(s.estimateLots,0)+' lotes · '+fmt(s.estimateArea)+' ha');
+    host.querySelectorAll('.crono-multi-result-table tbody tr').forEach(tr=>{const e=own.get(tr.children[1]?.textContent.trim());put(tr.children[6],e?fmt(e.tch):dash);put(tr.children[7],e?fmt(e.tons)+' t':dash);});
+  }
+  document.addEventListener('casur-estimate-view',paintMultiEstimate);
   function installIteration03() {
     if(!byId('cronoMultiCount')){setTimeout(installIteration03,100);return;}
     const host=byId('cronoContent'),input=byId('cronoQ'),box=byId('cronoSuggestions');
@@ -1257,6 +1268,7 @@ window.CASUR_AMBITO = (() => {
       // Plan Z26/27 (#67): the harvest-plan KPI names its season, on screen and in exports.
       const planLabel='Fecha para cosecha '+season();
       host.querySelectorAll('.casur-proposal-kpi > .label').forEach(n=>{if(/^Fecha para cosecha$/.test(n.textContent.trim()))n.textContent=planLabel;});
+      paintMultiEstimate();
       // Selección múltiple: la fecha de cada lote es la del plan de cosecha, no la que traía el aforo.
       const planned=window.CASUR_DECEMBER;if(planned?.hasPlan?.())host.querySelectorAll('.crono-multi-result-table tbody tr').forEach(tr=>{const code=tr.children[1]?.textContent.trim(),small=tr.children[3]?.querySelector('small');if(!small)return;const p=planned.plan(code),text=p?.day?'Programado: '+window.CASUR_CRONO_PARTICIPATION.formatDate(p.day)+(p.cutType?' · '+p.cutType:''):'Sin programar';if(small.textContent!==text)small.textContent=text;});
       if(root&&host.dataset.geoScope==='lot'){
@@ -1351,7 +1363,8 @@ window.CASUR_AMBITO = (() => {
     const title = home.querySelector('h2'); if (title) title.textContent = 'Resumen de producción';
     const subtitle = home.querySelector('.hero-copy p'); if (subtitle) { subtitle.id = 'maestroSummarySeason'; subtitle.textContent = 'Zafra vigente'; }
     const summary = document.createElement('section'); summary.id = 'maestroSummary'; summary.setAttribute('aria-label', 'Indicadores del Cronológico vigente'); summary.setAttribute('aria-busy', 'true');
-    summary.innerHTML = '<div class="maestro-kpis"></div><div id="maestroAmbitos"></div><details class="maestro-population"></details>';
+    summary.innerHTML = '<div class="maestro-kpis"></div><div class="ux-resumen-row"><section id="maestroAmbitos"></section><div class="ux-resumen-side"><div id="maestroDashboardContent"></div><details class="maestro-population"></details></div></div>';
+    summary.querySelector('.maestro-population').open = innerWidth >= 1100;   // en escritorio hay lugar para verla sin tocar nada
     home.querySelector('#moduleAccess')?.before(summary);
     const hero=document.createElement('div');hero.className='maestro-summary-hero';
     const copy=home.querySelector('.hero-copy');if(copy){copy.before(hero);hero.append(copy);}
@@ -1363,7 +1376,7 @@ window.CASUR_AMBITO = (() => {
       ['clock','TCH anterior Z25/26','maestroPreviousTch','','Toneladas por hectárea cosechadas en la zafra 25/26.']
     ].map(([symbol,label,id,smallId,help],i)=>`<article class="maestro-kpi ${i===0?'maestro-kpi-primary':''}"><div class="maestro-kpi-icon">${icon(symbol)}</div><div class="maestro-kpi-copy"><span ${i===0?'id="maestroTonsLabel"':i===1?'id="maestroTchLabel"':''}>${label}</span> <button type="button" class="maestro-info" popovertarget="maestro-help-${i}" aria-label="Definición de ${label}">${icon('info')}</button><strong id="${id}">—</strong>${smallId?`<small id="${smallId}"></small>`:''}</div><div id="maestro-help-${i}" popover class="maestro-help"><b>${label}</b><p>${help}</p><button type="button" popovertarget="maestro-help-${i}" popovertargetaction="hide">Cerrar</button></div></article>`).join('');
     summary.querySelector('.maestro-population').innerHTML='<summary>Molienda, semilla y cobertura</summary><div class="maestro-population-detail"><span>Molienda <b id="maestroMillingArea"></b> · <b id="maestroMilling"></b> lotes</span><span>Semilla <b id="maestroSeedArea"></b> · <b id="maestroSeed"></b> lotes</span><span>Catálogo <b id="maestroCatalog"></b></span><span id="maestroCoverage"></span><span id="maestroPending"></span><div id="maestroComposition" aria-label="Composición del área activa: molienda y semilla"></div></div>';
-    const dashboard=document.createElement('section');dashboard.id='maestroDashboard';dashboard.dataset.panel='area';dashboard.innerHTML='<nav class="ux09-hub-actions" aria-label="Accesos de consulta"></nav><div id="maestroDashboardContent"></div>';
+    const dashboard=document.createElement('section');dashboard.id='maestroDashboard';dashboard.dataset.panel='area';dashboard.innerHTML='<nav class="ux09-hub-actions" aria-label="Accesos de consulta"></nav>';
     summary.after(dashboard);
     const hub=dashboard.querySelector('.ux09-hub-actions');
     const hubCard=(title,description,iconName,action)=>{const card=button('',action),glyph=el('span','ux09-hub-icon'),copy=el('span','ux09-hub-copy');glyph.innerHTML=icon(iconName);copy.append(el('strong','',title),el('small','',description));card.append(glyph,copy,el('span','ux09-hub-arrow','›'));return card;};
@@ -1535,7 +1548,7 @@ window.CASUR_ESTIMATE_PERIOD = (() => {
     for (const o of list) { const b = el('button', '', NAMES[o.key]); b.type = 'button'; b.dataset.ref = o.key; b.setAttribute('aria-pressed', String(o.key === ref)); if (o.key !== 'octubre') b.append(' ', el('em', '', o.off || 'No oficial')); if (o.off) { b.disabled = true; b.title = 'Diciembre se reestimó solo para productores (zona 5).'; } b.onclick = () => setView(o.key); seg.append(b); }
     const wrap = el('span', 'ux14-info-wrap'), info = el('button', 'ux14-info', 'i'), tip = el('div', 'maestro-help ux14-tip'); info.type = 'button'; info.setAttribute('aria-label', 'De dónde sale el estimado'); info.setAttribute('popovertarget', id); tip.id = id; tip.setAttribute('popover', ''); tip.append(el('p', '', origin(ref) + (exports ? ' Los informes salen con la estimación oficial.' : ''))); wrap.append(info, tip);
     row.append(el('span', 'casur-ref-name', 'Estimado'), seg, wrap); n.replaceChildren(row);
-    if (boxes.length) { const more = el('div', 'casur-ref-report'); more.append(el('span', '', 'Sumar al informe')); for (const k of boxes) { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.dataset.extra = k; c.checked = includes(kind, k); c.setAttribute('aria-label', `Incluir ${NAMES[k]} en el informe`); c.onchange = () => include(kind, c.checked, k); l.append(c, el('span', '', NAMES[k])); more.append(l); } n.append(more); }
+    if (boxes.length) { const more = el('div', 'casur-ref-report'); more.append(el('span', '', 'En el informe')); for (const k of boxes) { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.dataset.extra = k; c.checked = includes(kind, k); c.setAttribute('aria-label', `Incluir ${NAMES[k]} en el informe`); c.onchange = () => include(kind, c.checked, k); l.append(c, el('span', '', NAMES[k])); more.append(l); } n.append(more); }
   }
   // Mientras el Maestro termina de cargar puede faltar el formato de fechas: no se deja un renglón vacío, se intenta de nuevo.
   let waiting = 0; const ready = () => { try { parts(); return !!window.CRONO_DATA?.producers; } catch { return false; } };

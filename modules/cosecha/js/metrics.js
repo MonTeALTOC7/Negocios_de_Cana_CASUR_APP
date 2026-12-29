@@ -20,13 +20,13 @@ export function trips(tickets) {
   return {tickets: n, tons: n ? tons : null, perTicket: n ? tons / n : null, cages: cages.size, others: others.size, reliable: n > 0 && !unknown, loads: unknown ? null : loads.size, perLoad: n && !unknown ? tons / loads.size : null, unknown, double: [...loads.values()].filter(l => l.length > 1).length, keys: loads};
 }
 
-/** De qué zona es un boleto cuyo lote no se reconoce: la de su hacienda, si se conoce. Sirve para sumarlo donde corresponde, sin adivinar el lote. */
+/** De qué zona es un boleto cuyo lote no se reconoce: la de su hacienda, si se conoce; «casur» si la hacienda reparte lotes entre las zonas 1, 2 y 3. Sirve para sumarlo donde corresponde, sin adivinar el lote. */
 export function ticketScope(program, farm) {
-  const f = canonicalFarm(farm); let mine = null; for (const l of program.lots.values()) { if (l.farm === f) { const z = scopeOf(l); if (mine && mine !== z) return null; mine = z; } else if (!l.farm && !mine && scopeOf(l) === 'intercambio' && String(l.code || '').startsWith(f)) return 'intercambio'; } return mine;
+  const f = canonicalFarm(farm); let mine = null; for (const l of program.lots.values()) { if (l.farm === f) { const z = scopeOf(l); if (mine && mine !== z) { if (![mine, z].every(x => x === 'casur' || AMBITOS.casur.zones.includes(x))) return null; mine = 'casur'; } else mine = z; } else if (!l.farm && !mine && scopeOf(l) === 'intercambio' && String(l.code || '').startsWith(f)) return 'intercambio'; } return mine;
 }
 /** Boletos sin lote, repartidos para un ámbito. `mine`: caña de sus zonas, o de zona desconocida en Todo CASUR, que falta conciliar. Lo externo y el intercambio nunca suman. */
 export function looseOf(calc, key) {
-  const un = [...calc.unmatched.values()].flat(), out = [...calc.external.values()].flat(), zones = AMBITOS[key]?.zones; return {mine: zones ? un.filter(t => zones.includes(t.scope) || (key === 'todo' && !t.scope)) : [], exchange: un.filter(t => t.scope === 'intercambio'), external: out};
+  const un = [...calc.unmatched.values()].flat(), out = [...calc.external.values()].flat(), zones = AMBITOS[key]?.zones; return {mine: zones ? un.filter(t => zones.includes(t.scope) || (t.scope === 'casur' && ['casur', 'todo'].includes(key)) || (key === 'todo' && !t.scope)) : [], exchange: un.filter(t => t.scope === 'intercambio'), external: out};
 }
 /** Todo el estado calculado a partir de lo guardado. No modifica nada. */
 /** `since`: cuenta solo las entregas desde ese día. El estado de cada lote se sigue decidiendo con todas. */

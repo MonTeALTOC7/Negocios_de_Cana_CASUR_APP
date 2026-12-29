@@ -277,8 +277,8 @@ html[data-modo=consulta] :is([data-act=estado],[data-act=finalizar],[data-act=ap
 .co-listdo{flex-wrap:nowrap}.co-phonedo{flex-wrap:nowrap;gap:6px;flex:none}@media(min-width:900px){.co-phonedo{display:none}}
 @media(min-width:980px){.co-counts{grid-template-columns:repeat(3,auto)}.co-counts a{padding:0 6px;gap:5px}}@media(min-width:980px) and (max-width:1400px){.co-counts b{font-size:17px}.co-counts span{font-size:12px}.co-counts span::before{width:7px;height:7px;margin-right:4px}}
 /* En pantallas angostas el nombre de la finca baja a otro renglón antes que cortarse */
-@media(max-width:429px){.co-line .co-name{display:block;white-space:normal;line-height:1.25}.co-line .co-name span{white-space:normal;overflow:visible}}
-@media(max-width:429px){.co-line .co-name i{margin-left:.3em}}.co-follow .co-link{text-align:left}
+@media(max-width:699px){.co-line .co-name{display:block;white-space:normal;overflow:visible;line-height:1.25}.co-line .co-name span{white-space:normal;overflow:visible}.co-line .co-name i{display:inline-block;white-space:nowrap}}
+@media(max-width:699px){.co-line .co-name i{margin-left:.3em}}.co-follow .co-link{text-align:left}
 @media(max-width:339px){.co-prog[data-k=ton] dd{font-size:18px}.co-prog dl{gap:6px}.co-refs small{font-size:11px;letter-spacing:-.02em}}
 @media(min-width:980px) and (max-width:1239px){.co-counts{grid-template-columns:repeat(3,minmax(0,1fr))}.co-counts a{grid-auto-flow:row;align-content:center;justify-items:center;gap:0;padding:0 2px}.co-counts b{font-size:16px}}
 /* Las cifras se ajustan al ancho de su tarjeta: a fin de zafra tienen seis dígitos en las dos columnas */
@@ -286,3 +286,10 @@ html[data-modo=consulta] :is([data-act=estado],[data-act=finalizar],[data-act=ap
 .co-res table :is(td,tbody th){font-size:clamp(11.5px,3.85cqi,17px);padding-left:clamp(3px,1.6cqi,8px)}.co-res table tbody th{font-size:clamp(11.5px,3.5cqi,14.5px);padding-left:0}.co-res table thead th{font-size:clamp(11.5px,3.4cqi,13px)}
 @media(min-width:1240px) and (max-width:1599px){.co-counts{gap:5px}.co-counts a{padding:0 3px;gap:3px}.co-counts b{font-size:16px}.co-counts span{font-size:12px;letter-spacing:-.015em}.co-counts span::before{margin-right:3px}}
 @media(max-width:339px){.co-res table :is(td,tbody th,thead th){font-size:11px;letter-spacing:-.02em;padding-left:3px}.co-res table :is(tbody th,thead td){padding-left:0}.co-res .co-v--arrow::before{content:none!important}}
+/* Pendientes en teléfono: el nombre usa todo el ancho que dejan sus toneladas */
+@media(max-width:699px){.co-rt[data-cols=pendiente] .co-rt__r{grid-template-columns:44px minmax(0,1fr) auto}.co-rt[data-cols=pendiente] .co-rt__n{grid-column:1/3}.co-rt[data-cols=pendiente] .co-rt__r>span[data-at=lead]{grid-column:3}.co-rt[data-cols=pendiente] .co-rt__g>summary::after{grid-column:3}
+  .co-rt__r:is(.co-rt__r--lot,.co-rt__r--total) .co-twin i{background:var(--hairline-strong)}.co-fin-btn{bottom:7px}.co-rt__r--lot:has(.co-fin-btn){padding-bottom:12px}.co-rt__r--lot:has(.co-fin-btn) .co-rt__m{margin-top:3px}
+  .co-sum p>a,.co-main>p.co-small>a,#aparte .co-link{display:inline-block;padding:13px 6px;margin:-13px -6px}}
+@media(max-width:374px){.co-strip dd{font-size:14px;overflow-wrap:normal}.co-half .co-table--tight :is(td,th){font-size:12px;padding-left:3px;padding-right:0}}
+@media(min-width:375px) and (max-width:699px){.co-cmp thead th{overflow-wrap:normal}}
+@media(min-width:900px) and (max-width:1199px){.co-half{grid-template-columns:minmax(0,1fr)}}

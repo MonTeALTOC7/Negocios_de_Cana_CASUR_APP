@@ -5,7 +5,7 @@ import {S} from './state.js';
 import {$, seg} from './ui.js';
 import {filtered, scopeBarHtml, refBar, refOf, lotName, code, pill, filterText, filterCount, scopeTitle} from './views.js';
 import {picker} from './views-board.js';
-import {compare, unitsOf, choices, NAMES} from './compare.js';
+import {compare, unitsOf, choices, effective, NAMES} from './compare.js';
 import {OFFICIAL} from '../../../core/harvest/program.js';
 import {LAYERS, BY_REF, paint, legendText, inkOn, shade} from './map-layers.js';
 const t = v => num(v);
@@ -34,7 +34,7 @@ const legend = () => { const box = $('#coLegend'); if (box && tone) box.innerHTM
 function card(id) {
   const box = $('#coMapLot'), r = shown?.get(id); if (!box) return; picked = r ? id : '';
   if (!r) { box.hidden = true; return; }
-  const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), ref = refOf(kin), c = compare(kin, {ref}), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} Ton<small>${s}</small>`;
+  const l = r.lot, kin = (r.mixed ? r.mixed.lots : r.joint?.pending ? [r.id, r.joint.with] : [r.id]).map(i => S.calc.rows.get(i)).filter(Boolean), ref = effective(refOf([...shown.values()]), kin), c = compare(kin, {ref}), joint = kin.length > 1 ? unitsOf(kin)[0].name : '', v = (x, s) => x.tons === null ? '—' : `${t(x.tons)} Ton<small>${s}</small>`;
   box.hidden = false; box.innerHTML = `<div class="co-row co-row--between"><div><h2>${lotName(l)}</h2><p class="co-muted co-small">${esc(weekText(l.week))}${l.front ? ' · Frente ' + esc(l.front) : ''}${l.cutType ? ' · ' + esc(l.cutType) : ''}</p></div>${pill(r)}</div>${joint ? `<p><span class="co-tag">${esc(joint)}: resultado conjunto</span></p>` : ''}
   <dl class="co-strip"><div><dt>${NAMES[ref].plan}</dt><dd>${v(c.est, `${pct(c.est.share)} recibido`)}</dd></div>${ref === OFFICIAL ? '' : `<div><dt>${NAMES[OFFICIAL].plan}</dt><dd>${v(c.official, `${pct(c.official.share)} recibido`)}</dd></div>`}<div><dt>Real</dt><dd>${c.real.tons === null ? '—' : `${t(c.real.tons)} Ton`}</dd></div></dl>
   <div class="co-row"><a class="co-btn co-btn--main" href="#/lote/${encodeURIComponent(r.id)}">Ver el lote</a><label class="co-check">${picker(kin, joint || lotName(l))}<span>${kin.length > 1 ? 'Elegir el conjunto' : 'Elegir'}</span></label></div>`;

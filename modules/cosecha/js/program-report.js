@@ -19,7 +19,9 @@ const natural = (a, b) => String(a).localeCompare(String(b), 'es', {numeric: tru
 export function programModel(rows, {title, zafra, at, group = 'semana', selection = false, planDate = null, withDic = false}) {
   // Un lote recién separado sigue la programación del que salió.
   const dic = withDic, all = new Map(rows.map(r => [r.id, r.lot])), from = l => dic && !l.plan && !l.week && reference.dic(l) && all.get(l.splitFrom) || null;
-  const list = rows.filter(r => (r.lot.plan || r.lot.montelimar || (dic && (r.lot.week ? reference.dic(r.lot) : from(r.lot)))) && r.lot.aptitude !== 'excluida').map(r => { const l = from(r.lot) ? {...r.lot, week: from(r.lot).week, front: r.lot.front || from(r.lot).front, cutType: r.lot.cutType || from(r.lot).cutType} : r.lot, e = planned(l, dic); return {id: r.id, row: l === r.lot ? r : {...r, lot: l}, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, weekLabel: weekName(l.week), byDate: !!l.week?.byDate, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
+  // Un lote que cosecha Montelimar y no está en el plan de CASUR va aparte y no suma; solo se lista si no hay otros.
+  const scheduled = l => l.plan || (dic && (l.week || l.montelimar ? reference.dic(l) : from(l))), away = rows.filter(r => r.lot.montelimar && !scheduled(r.lot) && r.lot.aptitude !== 'excluida'), alone = away.length > 0 && !rows.some(r => scheduled(r.lot)), other = alone || !away.length ? null : {lots: away.length, area: sum(away, r => r.lot.montelimar.area), tons: sum(away, r => r.lot.montelimar.tons)};
+  const list = rows.filter(r => (scheduled(r.lot) || (alone && r.lot.montelimar)) && r.lot.aptitude !== 'excluida').map(r => { const l = from(r.lot) ? {...r.lot, week: from(r.lot).week, front: r.lot.front || from(r.lot).front, cutType: r.lot.cutType || from(r.lot).cutType} : r.lot, e = planned(l, dic); return {id: r.id, row: l === r.lot ? r : {...r, lot: l}, farm: l.name || 'Sin nombre', farmKey: farmOf(l), lot: l.lot || l.code || '', week: l.week?.week ?? null, weekLabel: weekName(l.week), byDate: !!l.week?.byDate, from: l.week?.from || null, to: l.week?.to || null, day: l.week?.day || null, front: l.front || '', cut: l.cutType || '', area: e?.area ?? null, tch: e?.tch ?? null, tons: e?.tons ?? null}; });
   // Lo que se decidió no cosechar no se le programa a nadie; se dice cuánto es, para que cuadre con el plan.
   const out = rows.filter(r => r.lot.plan && r.lot.aptitude === 'excluida'), left = {lots: out.length, tons: sum(out, r => planned(r.lot, dic)?.tons)};
   const order = (a, b) => (a.week ?? 999) - (b.week ?? 999) || natural(a.farm, b.farm) || natural(a.lot, b.lot);
@@ -27,7 +29,7 @@ export function programModel(rows, {title, zafra, at, group = 'semana', selectio
   for (const x of list.slice().sort(by === 'finca' ? (a, b) => natural(a.farm, b.farm) || order(a, b) : order)) { const k = by === 'finca' ? x.farmKey : x.week ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
   const weeks = [...new Set(list.map(x => x.week).filter(w => w !== null))].sort((a, b) => a - b), span = w => list.find(x => x.week === w && x.from);
   const total = l => { const area = sum(l, x => x.area), tons = sum(l, x => x.tons); return {lots: l.length, area, tons, tch: area > 0 && l.every(x => x.tons !== null) ? tons / area : dic ? (a => a > 0 ? tons / a : null)(sum(l.filter(x => x.tons !== null), x => x.area)) : null}; };
-  return {title, zafra, at, planDate, left, base: dic ? 'dic' : 'plan', by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : items[0].weekLabel, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
+  return {title, zafra, at, planDate, left, other, base: dic ? 'dic' : 'plan', by, many, selection, lots: list, groups: [...groups].map(([key, items]) => ({key, label: by === 'finca' ? items[0].farm : key === '' ? 'Sin semana programada' : items[0].weekLabel, range: by === 'semana' && items[0].from ? `${date(items[0].from)} al ${date(items[0].to)}` : '', items, total: total(items)})),
     total: total(list), weeks, first: weeks.length ? span(weeks[0])?.from || null : null, last: weeks.length ? span(weeks.at(-1))?.to || null : null, tone: paint(list.map(x => x.row), 'semana')};
 }
 /**
@@ -85,9 +87,10 @@ export async function programPages(m, shapes = []) {
     }
     y += 8;
   }
-  if (y + (m.left.lots ? 90 : 60) > bottom) { start(false); }
-  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff'); if (m.left.lots) text(`No incluye ${plural(m.left.lots, 'lote')} marcado${m.left.lots === 1 ? '' : 's'} «No se cosecha»${m.left.tons ? `: ${num(m.left.tons)} Ton` : ''}.`, P, y + 76, 18, C.faint);
-  y += m.left.lots ? 90 : 62; const foot = pages.length === 1 ? Math.min(H, Math.ceil(y) + 70) : H; if (pages.length === 1) [pages[0]] = crop(pages[0], foot);   // una sola página mide lo que ocupa
+  const extra = [m.left.lots ? `No incluye ${plural(m.left.lots, 'lote')} marcado${m.left.lots === 1 ? '' : 's'} «No se cosecha»${m.left.tons ? `: ${num(m.left.tons)} Ton` : ''}.` : '', m.other ? `Aparte, lo cosecha Montelimar: ${plural(m.other.lots, 'lote')} · ${num(m.other.area)} ha · ${num(m.other.tons)} Ton.` : ''].filter(Boolean);
+  if (y + 60 + extra.length * 30 > bottom) { start(false); }
+  box(P, y, W - 2 * P, 50, C.petrol, 8); text(`Total · ${plural(m.total.lots, 'lote')}`, P + 16, y + 33, 22, '#fff', 700); numbers(m.total, y + 33, 700, '#fff'); extra.forEach((x, i) => text(x, P, y + 76 + i * 26, 18, C.faint));
+  y += extra.length ? 64 + extra.length * 26 : 62; const foot = pages.length === 1 ? Math.min(H, Math.ceil(y) + 70) : H; if (pages.length === 1) [pages[0]] = crop(pages[0], foot);   // una sola página mide lo que ocupa
   pages.forEach((p, i) => { g = p.getContext('2d'); g.fillStyle = C.line; g.fillRect(P, foot - 60, W - 2 * P, 2); text('Negocios de Caña · CASUR', P, foot - 28, 18, C.soft, 600); if (pages.length > 1) text(`Página ${i + 1} de ${pages.length}`, W - P, foot - 28, 18, C.soft, 600, 'right'); });
   return pages;
 }

@@ -111,10 +111,11 @@ test('octubre es el único que se llama oficial, haya o no un plan; el plan nunc
 });
 test('diciembre sin día en el archivo se dice solo con su mes', () => { assert.equal(dayOrMonth('2026-12'), 'Diciembre 2026'); assert.equal(dayOrMonth('2026-12-21'), '21-Dic-2026'); });
 test('la programación para productores usa el plan de cosecha; el reestimado reemplaza las cifras solo si se elige', () => {
-  // El 803|10 lo cosecha Montelimar: no está en el plan y trae sus 400 t de la otra hoja. Se mira aparte para que lo demás cuadre con el plan.
-  const all = producers(state()), rows = all.filter(r => !r.lot.montelimar), o = {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}, off = programModel(rows, o), dic = programModel(rows, {...o, withDic: true}), find = (m, id) => m.lots.find(x => x.id === id);
+  // El 803|10 lo cosecha Montelimar: no está en el plan y trae sus 400 t de la otra hoja. Va aparte en el informe y no suma: el total es el del plan.
+  const all = producers(state()), rows = all, o = {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}, off = programModel(rows, o), dic = programModel(rows, {...o, withDic: true}), find = (m, id) => m.lots.find(x => x.id === id);
   assert.equal(off.base, 'plan'); near(off.total.tons, 5236.9); near(find(off, '801|01').tons, 650); near(find(off, '802|02').tons, 252); assert.equal(find(off, '801|09A'), undefined, 'el lote nuevo no está en el plan de cosecha');
-  assert.equal(dic.base, 'dic'); near(dic.total.tons, 3458.5); near(find(dic, '801|01').tons, 500); assert.equal(find(dic, '802|02').tons, null, 'no apta: sin toneladas'); assert.equal(find(dic, '801|09A').week, 7, 'el lote separado sigue la semana del que salió'); near(find(programModel(all, o), '803|10').tons, 400);
+  assert.equal(dic.base, 'dic'); near(dic.total.tons, 3458.5); near(find(dic, '801|01').tons, 500); assert.equal(find(dic, '802|02').tons, null, 'no apta: sin toneladas'); assert.equal(find(dic, '801|09A').week, 7, 'el lote separado sigue la semana del que salió'); assert.equal(find(off, '803|10'), undefined); assert.deepEqual([off.other, dic.other], [{lots: 1, area: 5, tons: 400}, {lots: 1, area: 5, tons: 400}]); assert.equal(off.lots.length, 9); near(off.total.area, 82.91);
+  const alone = programModel(all.filter(r => r.id === '803|10'), o); near(find(alone, '803|10').tons, 400, 'pedido solo, se lista'); assert.equal(alone.other, null);
 });
 test('las entregas anteriores al inicio se cuentan siempre y se pueden dejar afuera sin perderlas', () => {
   const args = {sources: [op, plan], maestro, zafra, decisions: [dec('area', '801|01', 1.27), dec('estado', '801|01', 'final')], loads: state().active}, all = compute(args), late = compute({...args, since: '2026-12-21'}), tons = s => compare(every(s)).real.tons;
@@ -127,5 +128,5 @@ test('el filtro de entregas no cambia estados, pendientes ni cierres', () => {
   const one = s => compare([s.rows.get('803|01')]); near(one(all).est.pending, 0); near(one(late).est.pending, 0); assert.equal(one(all).closed.lots, 1); assert.equal(one(late).closed.lots, 0, 'con entregas afuera no se mide un cierre');
 });
 test('la programación dice cuánto dejó afuera por decisión, para que cuadre con el plan', () => {
-  const s = state([dec('aptitud', '802|02', 'excluir')]), m = programModel(producers(s).filter(r => !r.lot.montelimar), {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}); assert.deepEqual(m.left, {lots: 1, tons: 252}); near(m.total.tons + m.left.tons, 5236.9);
+  const s = state([dec('aptitud', '802|02', 'excluir')]), m = programModel(producers(s), {title: 'Productores', zafra, at: '2026-12-26T12:00:00Z'}); assert.deepEqual(m.left, {lots: 1, tons: 252}); near(m.total.tons + m.left.tons, 5236.9);
 });

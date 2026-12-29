@@ -259,3 +259,14 @@ test('un grupo que no se puede separar y al que le falta un estimado no da porce
   // Los demás lotes sí se miden, sin la caña ni el estimado de ese grupo: 801|02, 33.65 de 1,400.
   const more = pick(['801|01', '?|88001', '801|02']), w = compare(more).est; near(w.base, 1400); near(w.share, 33.65 / 1400); near(season(results(more)).share, 33.65 / 1400);
 });
+test('un bloque pendiente al que le falta un estimado sale del divisor igual en el resumen y en las tablas', async () => {
+  const {compare} = await import('../modules/cosecha/js/compare.js');
+  // 802|01 (reestimado 450 t) mezclado con 802|02 (no apta, sin reestimado), todavía sin caña. Diciembre: 3,458.50 − 450 = lo que se puede medir.
+  const rows = growers(state([dec('bloque', 'b8', {name: 'Mz', lots: ['802|01', '802|02'], mixed: true})])), one = rows.find(r => r.id === '802|01').lot.dic, Z = season(results(rows), 'dic'), c = compare(rows, {ref: 'dic'}).est, tons = one.tons ?? one.area * one.tch;
+  near(Z.goal, 3458.5); near(Z.base, 3458.5 - tons); near(Z.share, c.share, 'un solo porcentaje'); near(Z.share, 153.15 / (3458.5 - tons));
+});
+test('un boleto sin lote de una hacienda con lotes en dos zonas de CASUR cuenta en CASUR y en Todo CASUR; si cruza de ámbito, solo en Todo', async () => {
+  const {ticketScope, looseOf} = await import('../modules/cosecha/js/metrics.js'), lot = (farm, zone, code) => [farm + code, {farm, zone, code, app: {area: 1, tch: 1, tons: 1}, plan: null}];
+  const P = {lots: new Map([lot('2', '1-Sur', '201'), lot('2', '2-Centro', '202'), lot('7', '1-Sur', '701'), lot('7', '5-Productores', '702'), lot('9', '3-Norte', '901')])}; assert.deepEqual(['2', '7', '9', '55'].map(f => ticketScope(P, f)), ['casur', null, 'norte', null]);
+  const calc = {unmatched: new Map([['x', [{tons: 100, scope: 'casur'}, {tons: 7, scope: null}, {tons: 3, scope: 'norte'}]]]), external: new Map()}, sum = k => looseOf(calc, k).mine.reduce((n, q) => n + q.tons, 0); assert.deepEqual(['productores', 'casur', 'todo'].map(sum), [0, 103, 110]);
+});

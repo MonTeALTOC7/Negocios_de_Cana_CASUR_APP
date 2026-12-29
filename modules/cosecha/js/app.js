@@ -135,8 +135,10 @@ const why = e => e?.name === 'QuotaExceededError' ? 'El equipo no tiene espacio.
 const FILE = {'': 'Comparativo', final: 'Finalizados', cosecha: 'En_cosecha', zafra: 'Ejecutivo_zafra', programacion: 'Programacion'};
 /** Reportes de lo que se está viendo o de lo elegido, sin preguntar lo que la app ya sabe: un lote finalizado da su resultado, uno en cosecha su
     seguimiento, uno pendiente su programación, y lo mezclado va en secciones. Solo una zona entera ofrece además los informes por estado y el de zafra. */
+/** El estimado marcado en la pantalla: la ficha de un lote o de un bloque resuelve con sus propios lotes; lo demás, con el ámbito. */
+const seenRef = ctx => /^(lote|bloque):/.test(ctx) ? S.ref : V.refOf();
 async function informe(b) {
-  const ctx = b.dataset.ctx, base = subject(ctx, S.ref), wide = (ctx === 'ambito' || (ctx === 'filtro' && !base.partial)) && !V.scope().startsWith('finca:'), any = delivered(base.R).length > 0, plan = base.rows.filter(r => wide || r.manual?.value !== 'final'), P = programBuilder(plan, base.title, base.partial), withPlan = P.lots > 0;
+  const ctx = b.dataset.ctx, base = subject(ctx, seenRef(ctx)), wide = (ctx === 'ambito' || (ctx === 'filtro' && !base.partial)) && !V.scope().startsWith('finca:'), any = delivered(base.R).length > 0, plan = (wide && V.scope() === 'todo' ? [...new Set([...V.planRows(), ...base.rows])] : base.rows).filter(r => wide || r.manual?.value !== 'final'), P = programBuilder(plan, base.title, base.partial), withPlan = P.lots > 0;
   const options = [...(any || wide ? [['', wide ? 'Comparativo' : 'Resultado']] : []), ...(wide ? [['final', 'Finalizados'], ['cosecha', 'En cosecha'], ['zafra', 'Zafra']] : []), ...(withPlan ? [['programacion', 'Programación']] : [])];
   if (!options.length) { toast('Todavía no tiene programación ni entregas.'); return false; }
   const only = base.R.active.count === 0 ? 'Resultado' : base.R.final.count === 0 ? 'Seguimiento' : 'Comparativo'; if (!wide && options[0][0] === '') options[0][1] = only; let chosen = options[0][0]; const drawn = new Map();
@@ -150,7 +152,7 @@ async function informe(b) {
     return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, wide, annex: annex ? scaleOf(m) : null, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
   };
   const excelOf = async (o, ref, off, kids, annex) => { const s = subject(ctx, ref, off), m = {...s, kids, annex: annex ? scaleOf(s) : null}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
-  await preview({title: base.title, name: ref => R.fileName(subject(ctx, ref), chosen === '' && !wide ? only : FILE[chosen]), dual: REFERENCE(base), initial: base.ref, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, annex: !wide && base.tickets.length ? false : null, excel: excelOf}); return false;
+  await preview({title: base.title, name: ref => R.fileName(subject(ctx, chosen === 'programacion' ? OFFICIAL : ref), chosen === '' && !wide ? only : FILE[chosen]), dual: REFERENCE(base), initial: base.ref, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, annex: !wide && base.tickets.length ? false : null, excel: excelOf}); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 /** ¿Lo que se informa es un solo bloque? Entonces su detalle va por defecto. */
@@ -173,7 +175,7 @@ function programBuilder(rows, scope, selection) {
 async function excel(b) {
   const ctx = b.dataset.ctx;
   document.querySelector('dialog.co-sheet')?.close();
-  busy(true); try { const m = subject(ctx, S.ref); m.kids = blockDetail(m); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
+  busy(true); try { const m = subject(ctx, seenRef(ctx)); m.kids = blockDetail(m); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { if (AMBITOS[v]) S.root = v; else if (AMBITOS[S.scope]) S.root = S.scope; S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await db.setMeta('ambito2', v); };
 const ACTIONS = {

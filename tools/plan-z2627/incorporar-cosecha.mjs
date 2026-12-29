@@ -1,5 +1,6 @@
-// Incorpora a la generación del Maestro (Cronológico) el plan oficial de cosecha y la estimación de diciembre. Es el mismo mecanismo de
-// build-aforo-z2627.cjs: los Excel NO se versionan, se leen de rutas locales, se validan y se escribe una generación nueva con sus huellas.
+// Incorpora a la generación del Maestro (Cronológico) el plan de cosecha y la estimación de diciembre. El plan programa la
+// cosecha; el estimado oficial es el aforo de octubre, que esta herramienta no toca. Es el mismo mecanismo de build-aforo-z2627.cjs: los
+// Excel NO se versionan, se leen de rutas locales, se validan y se escribe una generación nueva con sus huellas.
 // Los campos vigentes de Cronológico (área, aforo, fecha y corte de cada lote) y el Histórico no cambian: se agrega el bloque «harvest».
 //
 // Uso: node tools/plan-z2627/incorporar-cosecha.mjs PLAN.xlsx DICIEMBRE.xlsx --control CONTROL.json --salida CARPETA
@@ -42,7 +43,7 @@ for (const f of files) {
   for (const [k, rows] of Object.entries(got.parts)) { if (parts[k]) fail(`La parte «${k}» viene en más de un archivo.`); parts[k] = rows; }
   start = got.start || start; zafras.push([path.basename(f), got.zafra]); issues.push(...got.issues.map(i => ({file: path.basename(f), ...i}))); sources.push({parts: Object.keys(got.parts), sha256: sha(bytes)});
 }
-if (!parts.plan) fail('Falta el plan oficial de cosecha.'); if (!parts.maestro) fail('Falta la estimación de diciembre (hoja Cronologico).');
+if (!parts.plan) fail('Falta el plan de cosecha.'); if (!parts.maestro) fail('Falta la estimación de diciembre (hoja Cronologico).');
 
 /* ---------- Control: qué entra y con qué totales ---------- */
 const control = JSON.parse(fs.readFileSync(opt.control, 'utf8')), size = rows => ({lots: rows.length, area: Math.round(rows.reduce((n, r) => n + (r.area || 0), 0) * 100) / 100, tons: Math.round(rows.reduce((n, r) => n + (r.tons || 0), 0) * 100) / 100});
@@ -69,8 +70,8 @@ crono.meta = {...crono.meta, dataVersion: opt.version, previousDataVersion: prev
 /* ---------- Comparación con lo publicado ---------- */
 const build = c => { const v = buildMaestroView(c); return buildProgram({base: maestroSources(v), maestro: maestroReader(v).list(), aforo: {date: v.aforoDate, season: v.estimateSeason}, zafra: season}); };
 const old = build({...crono, harvest: undefined, meta: {...crono.meta, dataVersion: previous}}), now = build(crono), all = [...now.lots.values()], before = [...old.lots.values()], r2 = v => v === null || v === undefined ? null : Math.round(v * 100) / 100;
-const totals = l => { const s = sumReference(l, 'oficial'); return {lots: s.lots, area: r2(s.area), tons: r2(s.tons), tch: r2(s.tch)}; }, casur = l => l.filter(x => !['montelimar', 'intercambio'].includes(scopeOf(x))), prod = l => l.filter(x => scopeOf(x) === 'productores');
-const dic = sumReference(all, 'dic'), got = {plan: totals(all), planSinIntercambio: totals(casur(all)), productores: totals(prod(all)), diciembre: {lots: dic.lots, area: r2(dic.area), tons: r2(dic.tons)}, evaluados: all.filter(l => l.inDecember).length};
+const totals = l => { const s = sumReference(l, 'plan'); return {lots: s.lots, area: r2(s.area), tons: r2(s.tons), tch: r2(s.tch)}; }, own = l => l.filter(x => !['montelimar', 'intercambio'].includes(scopeOf(x))), prod = l => l.filter(x => scopeOf(x) === 'productores');
+const dic = sumReference(all, 'dic'), got = {plan: totals(all), planSinIntercambio: totals(own(all)), productores: totals(prod(all)), diciembre: {lots: dic.lots, area: r2(dic.area), tons: r2(dic.tons)}, evaluados: all.filter(l => l.inDecember).length};
 const differ = []; for (const l of all) { const o = old.lots.get(l.id); if (!l.plan && !o?.plan) continue; const row = {lote: l.code, solo: !o?.plan ? 'plan nuevo' : !l.plan ? 'Maestro' : undefined}; for (const k of ['area', 'tch', 'tons']) { const a = o?.plan?.[k], b = l.plan?.[k]; if (Math.abs((a || 0) - (b || 0)) > 0.005) row[k] = [r2(a), r2(b)]; } const a = o?.week?.day, b = l.week?.day; if (a !== b) row.fecha = [a || null, b || null]; if (Object.keys(row).filter(k => row[k] !== undefined).length > 1) differ.push(row); }
 const summary = {version: opt.version, anterior: previous, inicioDeZafra: seasonStart, maestroPublicado: {total: totals(before), productores: totals(prod(before))}, incorporado: got, partesAdicionales: extra, hojasQueQuedanAfuera: omitted, lotesQueCambian: differ.length, soloEnElPlan: differ.filter(d => d.solo === 'plan nuevo').length, soloEnElMaestro: differ.filter(d => d.solo === 'Maestro').length, conFechaDistinta: differ.filter(d => d.fecha).length, avisos: issues.length};
 
@@ -79,6 +80,8 @@ const bad = [], want = (name, a, b) => { for (const f of ['lots', 'area', 'tons'
 for (const k of ['plan', 'productores', 'diciembre']) want(k, control[k], got[k]);
 for (const k of Object.keys(control.partes || {})) if (extra[k]) want('partes.' + k, control.partes[k], extra[k]); else bad.push(`partes.${k}: el control la pide y los archivos no la traen`);
 if (control.evaluados !== got.evaluados) bad.push(`evaluados: ${got.evaluados} ≠ ${control.evaluados ?? 'falta en el control'}`);
+// El estimado oficial es el aforo de octubre: incorporar un plan no lo puede mover.
+const aforo = l => { const s = sumReference(l, 'octubre'); return {lots: s.lots, area: r2(s.area), tons: r2(s.tons)}; }; want('aforo de octubre', aforo(before), aforo(all));
 fs.mkdirSync(path.join(opt.salida, 'data'), {recursive: true}); fs.writeFileSync(path.join(opt.salida, 'comparacion.json'), JSON.stringify({...summary, controles: bad.length ? bad : 'todos coinciden', lotes: differ, avisos: issues}, null, 1) + '\n');
 console.log(JSON.stringify(summary, null, 2)); if (bad.length) fail('Los totales no coinciden con el control; no se escribe ningún dato:\n  ' + bad.join('\n  '));
 

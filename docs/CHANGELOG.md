@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.30.1 · Cosecha 2.11.1 (29-Dic-2026, sin publicar)
+## App Maestra 1.30.1 · Cosecha 2.11.1 (29-Dic-2026, PR #133)
 
 - **Cosecha 2.11.1 (PATCH), solo la exportación a Excel:**
   - «Detalle por lote», «En cosecha» y «Pendientes» traen siempre una fila por lote, con CodLote, Lote y Bloque por separado y las toneladas que SIAGRI registró en cada uno. Nada se reparte entre lotes.

@@ -10,7 +10,12 @@ Actualizado: 29-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.29.0 · Maestro V1.14.0 · Cosecha 2.10.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #127, `main` `043e9c3`, 29-Dic-2026): `docs/COSECHA_2_10.md`.
+**Publicado: App Maestra 1.29.1 · Maestro V1.14.0 · Cosecha 2.10.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #129, `main` `6b0b092`, 29-Dic-2026).
+«Diferencia TCH» en el resumen de los reportes comparativos. El propietario pidió solo las verificaciones pertinentes y autorizó publicar sin la batería completa: `qa-cosecha` 108/108, unitarias 663/663 y Release Gate aprobado.
+Sitio real: 428 archivos idénticos a main; actualización 1.29.0 → 1.29.1 34/35, con los datos conservados (7 bases y 1061 registros sintéticos). La que falló, «antes · produccion abre», es de la 1.29.0, antes de
+fusionar: no se completó la descarga de un recurso y la app ofreció «Reintentar». Después de actualizar el Maestro abrió con y sin conexión, y en cuatro equipos nuevos abrió en 4 a 6 s sin errores. No se registró qué recurso falló.
+
+Anterior: App Maestra 1.29.0 · Maestro V1.14.0 · Cosecha 2.10.0 (PR #127, `main` `043e9c3`, 29-Dic-2026): `docs/COSECHA_2_10.md`.
 El estimado oficial es el aforo de octubre, con tres ámbitos por zona. Autorizada con la caña de intercambio aparte, sin sumar, y los 62 lotes sin plan dentro del oficial.
 Batería completa del commit autorizado: 63 suites, 2076/2076. Sitio real: 428 archivos idénticos a main; actualización 1.28.0 → 1.29.0 35/35 (7 bases y 1061 registros sintéticos conservados); en un equipo nuevo, Maestro y Cosecha dan
 los totales de control a 390 y 1280 px. No se consultaron los registros del servidor.
@@ -69,7 +74,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `043e9c3`: App Maestra 1.29.0 · Maestro V1.14.0 · Cosecha 2.10.0 · Visitas 1.22.1, publicada el 29-Dic-2026 |
+| Producción (PWA) | `main` `6b0b092`: App Maestra 1.29.1 · Maestro V1.14.0 · Cosecha 2.10.1 · Visitas 1.22.1, publicada el 29-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |

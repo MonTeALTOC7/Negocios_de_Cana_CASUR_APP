@@ -57,7 +57,7 @@ async function paint(keep = false, top = 0) {
   if (!S.calc) return;   // todavía abriendo: la primera pantalla se pinta al terminar
   const mine = ++turn, [path, q = ''] = (location.hash.replace(/^#\/?/, '') || 'hoy').split('?'), [name, id] = path.split('/'), route = ROUTES[name] ? name : 'hoy', y = window.scrollY; let html;
   try { html = await ROUTES[route](id ? decodeURIComponent(id) : null, new URLSearchParams(q)); }
-  catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${String(e.message).replace(/[<&]/g, '')}</p><div><a class="co-btn" href="#/hoy">Ir a Avance</a></div></section>`; }
+  catch (e) { console.error('[Cosecha]', e); html = `<section class="co-card co-card--err" role="alert"><h2>No se pudo abrir esta pantalla</h2><p>Tus datos no se modificaron. ${why(e).replace(/[<&]/g, '') || 'Volvé a intentar; si sigue, cerrá la app y abrila de nuevo.'}</p><div><a class="co-btn" href="#/hoy">Ir a Avance</a></div></section>`; }
   if (mine !== turn) return;
   if (route === 'lotes' && q) history.replaceState(history.state, '', '#/lotes');   // el filtro de «Avance» se aplica una vez; después mandan los que elija la persona
   // Guardar una decisión repinta la pantalla: lo que se estaba escribiendo en otro formulario se conserva.
@@ -130,6 +130,8 @@ function subject(ctx, want = OFFICIAL, off = new Set()) {
 /** Los estimados que cubren lo que se informa. Sale primero el que se está viendo en pantalla: el oficial, salvo que se haya elegido otro. */
 const REFERENCE = m => m.refs.length > 1 ? m.refs.map(k => [k, NAMES[k].pick]) : null;
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** Lo que se le dice a la persona de un error: el motivo que escribió la app o la falta de espacio. Lo técnico queda en la consola. */
+const why = e => e?.name === 'QuotaExceededError' ? 'El equipo no tiene espacio.' : e?.constructor === Error ? String(e.message || '') : '';
 const FILE = {'': 'Comparativo', final: 'Finalizados', cosecha: 'En_cosecha', zafra: 'Ejecutivo_zafra', programacion: 'Programacion'};
 /** Reportes de lo que se está viendo o de lo elegido, sin preguntar lo que la app ya sabe: un lote finalizado da su resultado, uno en cosecha su
     seguimiento, uno pendiente su programación, y lo mezclado va en secciones. Solo una zona entera ofrece además los informes por estado y el de zafra. */
@@ -233,7 +235,7 @@ window.addEventListener('hashchange', prime);
 window.addEventListener('storage', e => { if (e.key === 'casur-referencia' && readRef() !== S.ref) { S.ref = readRef(); void paint(true); } });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault(); if (document.body.getAttribute('aria-busy') === 'true') return; if (S.reader && WRITES.has(b.dataset.act)) return void toast(READER, 6000);
-  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act) && !(b.dataset.act === 'ambito' && b.classList.contains('co-link'))); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + (err.message || ''), 9000); }
+  try { if (await ACTIONS[b.dataset.act](b) !== false) await paint(!['cancelar', 'omitir'].includes(b.dataset.act) && !(b.dataset.act === 'ambito' && b.classList.contains('co-link'))); } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo. ' + why(err), 9000); }
 });
 document.addEventListener('toggle', e => { const d = e.target, k = d.dataset?.farm; if (!k) return; S.openFarms[d.open ? 'add' : 'delete'](k); const body = d.open && d.dataset.kind ? d.querySelector('[data-body]') : null; if (body && !body.childElementCount) { body.innerHTML = V.boardBody(d.dataset.kind, d.dataset.key); selection(); } }, true);
 // La casilla de una finca está dentro de su renglón: elegirla no lo abre ni lo cierra.
@@ -283,7 +285,7 @@ document.addEventListener('submit', async e => {
     if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; await reload(); toast(r.ok ? 'Este equipo administra los datos de Cosecha.' : r.message, 6000); if (r.hold) { location.hash = '#/publicar'; return; } } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
     if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
-  } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + (err.message || ''), 9000); } finally { busy(false); }
+  } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + why(err), 9000); } finally { busy(false); }
 });
 const filter = e => { const n = e.target; if (n.matches('[data-combo]')) { comboShow(n, n.value); return; } if (n.matches('[data-audit]')) { S.audit = {...S.audit, [n.name]: n.value}; $('#auditoria').innerHTML = A.auditResults(); return; } if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
 document.addEventListener('input', e => { const fin = e.target.closest?.('[data-fin]'); if (fin) return finalizePreview(fin); if (e.target.type === 'search') { clearTimeout(wait); wait = setTimeout(() => filter(e), 160); } else filter(e); });

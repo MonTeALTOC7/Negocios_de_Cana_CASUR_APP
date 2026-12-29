@@ -135,8 +135,9 @@ export function entries(units, blocks = [], k = OFFICIAL) {
 export const SORTS = {finca: ['Finca', null], tch: ['TCH real', c => c.tchReal], variacion: ['Var. TCH (%)', c => c.varTch], toneladas: ['Δ Ton', c => c.dT], ultimo: ['Último ingreso', c => c.last]};
 export function sorted(list, by) { const f = SORTS[by]?.[1]; return !f ? list : list.slice().sort((a, b) => { const x = f(a.c), y = f(b.c), no = v => v === null || v === undefined; return no(x) ? (no(y) ? 0 : 1) : no(y) ? -1 : x > y ? -1 : x < y ? 1 : 0; }); }
 /** Cómo va la zafra: lo estimado, lo recibido y lo que falta cortar. Lo pendiente es lo estimado de los lotes sin empezar; no es lo estimado menos lo recibido.
-    `got` es toda la caña recibida; el porcentaje y el saldo usan solo la de lotes con estimado (`counted`): lo demás se dice en `extra` y no infla el avance. */
+    `got` es toda la caña recibida; el porcentaje y el saldo usan solo la de lotes con estimado (`counted`): lo demás se dice en `extra` y no infla el avance.
+    Un grupo que no se puede separar y al que le falta un estimado tampoco se mide: ni su caña ni su estimado entran en el porcentaje. */
 export function season(R, k = OFFICIAL, loose = 0) {
-  const all = R.all[known(k)], goal = all?.tons ?? null, got = (R.all.tons ?? 0) + loose, wait = comparative(R.pending, k), had = R.units.filter(u => u.tons !== null), counted = sum(had.filter(u => u[k]), u => u.tons);
-  return {key: k, goal, area: all?.area ?? null, tch: all?.tch ?? null, got, counted, extra: got - counted, share: ratio(goal === null ? null : counted, goal), left: goal === null ? null : goal - counted, result: comparative(R.final, k), open: comparative(R.active, k), waiting: wait, lots: {final: R.final.lots, active: R.active.lots, pending: R.pending.lots}};
+  const all = R.all[known(k)], goal = all?.tons ?? null, got = (R.all.tons ?? 0) + loose, wait = comparative(R.pending, k), had = R.units.filter(u => u.tons !== null), counted = sum(had.filter(u => u[k] && !u[k].apart), u => u.tons), base = goal === null ? null : goal - sum(had.filter(u => u[k]?.apart), u => u[k].tons);
+  return {key: k, goal, area: all?.area ?? null, tch: all?.tch ?? null, got, counted, extra: got - counted, share: ratio(base === null ? null : counted, base), left: goal === null ? null : goal - counted, result: comparative(R.final, k), open: comparative(R.active, k), waiting: wait, lots: {final: R.final.lots, active: R.active.lots, pending: R.pending.lots}};
 }

@@ -11,7 +11,7 @@ import * as PR from './program-report.js';
 import {preview} from './preview.js';
 import {$, $$, ICON, toast, busy, save, setTheme, sheet} from './ui.js';
 import {date, civil, num, plural} from '../../../core/harvest/format.js';
-import {norm, scopeOf, AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
+import {norm, reference, scopeOf, AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
 import {onlyDecember, curve, choices, effective, NAMES} from './compare.js';
 import {results as summarize, delivered, comparative, blockLabel, codesOf, entries} from './results.js';
@@ -159,14 +159,14 @@ const bookOf = (m, X) => R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve
 async function conciliacion() { busy(true); try { save(`Conciliacion_${(AMBITOS[S.recon.scope] || AMBITOS.productores).name.replace(/\s+/g, '_')}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
 async function programacion(ctx) {
-  const [kind, id] = ctx.split(/:(.*)/s), rows = kind === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : kind === 'bloque' ? V.blockRows(id).rows : kind === 'filtro' ? V.filtered() : ctx === 'mapa' ? M.mapRows() : V.planRows(), sel = kind === 'seleccion' || kind === 'bloque' || (ctx === 'mapa' && S.selected.size > 0) || (kind === 'filtro' && rows.length < V.scopeRows().length);
+  const [kind, id] = ctx.split(/:(.*)/s), rows = kind === 'seleccion' ? [...S.selected].map(i => S.calc.rows.get(i)).filter(Boolean) : kind === 'bloque' ? V.blockRows(id).rows : kind === 'filtro' ? V.filtered() : ctx === 'mapa' ? M.mapRows() : [...new Set([...V.planRows(), ...V.scopeRows()])], sel = kind === 'seleccion' || kind === 'bloque' || (ctx === 'mapa' && S.selected.size > 0) || (kind === 'filtro' && rows.length < V.scopeRows().length);
   const P = programBuilder(rows, V.scopeTitle(), sel); if (!P.lots) { toast('No hay lotes programados en lo que estás viendo.'); return; }
-  await preview({title: 'Programación de cosecha · ' + P.title, name: () => `Programacion_${P.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}_${date(civil())}`, build: (o, ref, {map}) => P.build(o, map), map: true, options: P.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
+  await preview({title: 'Programación de cosecha · ' + P.title, dual: rows.some(r => reference.plan(r.lot)) && choices(rows).includes('dic') ? [['', NAMES.plan.plan], ['dic', NAMES.dic.pick]] : null, refsLabel: 'Toneladas de la programación', name: ref => `Programacion_${P.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')}${sel ? '_seleccion' : ''}${ref ? '_reestimado' : ''}_${date(civil())}`, build: (o, ref, {map}) => P.build(o, map, ref), map: true, options: P.many ? [['semana', 'Por semana'], ['finca', 'Por finca']] : []});
 }
-/** Páginas de programación de unos lotes, con su mapa por semana. Los polígonos se buscan una sola vez. */
+/** Páginas de programación de unos lotes, con su mapa por semana. Los polígonos se buscan una vez por referencia. */
 function programBuilder(rows, scope, selection) {
-  const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : scope, at = new Date().toISOString(), probe = PR.programModel(rows, {title, zafra: S.zafra, at}); let drawn = null;
-  return {title, lots: probe.lots.length, many: probe.many, async build(group, map = true) { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection, planDate: S.calc.program.parts.plan?.source.planDate || null}); if (map && !drawn) try { drawn = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { drawn = []; } return PR.programPages(m, map ? drawn : []); }};
+  const names = [...new Set(rows.filter(r => r.lot.week || r.lot.plan).map(r => plainName(r.lot)))], title = names.length === 1 ? names[0] : scope, at = new Date().toISOString(), probe = PR.programModel(rows, {title, zafra: S.zafra, at}), drawn = {};
+  return {title, lots: probe.lots.length, many: probe.many, async build(group, map = true, ref = '') { const m = PR.programModel(rows, {title, zafra: S.zafra, at, group, selection, planDate: S.calc.program.parts.plan?.source.planDate || null, withDic: ref === 'dic'}); if (map && !drawn[ref]) try { drawn[ref] = (await M.shapes(m.lots.map(x => x.row), 'semana')).shapes; } catch { drawn[ref] = []; } return PR.programPages(m, map ? drawn[ref] : []); }};
 }
 async function excel(b) {
   const ctx = b.dataset.ctx;

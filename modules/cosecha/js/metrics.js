@@ -145,14 +145,14 @@ export function clusters(rows, key) {
  * El cumplimiento compara conjuntos iguales: los lotes que no se pueden separar (cargas mezcladas, división sin distinguir, o dos lotes
  * con un solo renglón) entran juntos o no entran, y la caña sin referencia se informa aparte.
  */
+/** ¿Todo el grupo tiene esa referencia? A un grupo inseparable no le puede faltar ninguna; un renglón único cubre a los dos lotes divididos. */
+export const complete = (unit, key) => unit.some(r => reference[key](r.lot)) && unit.every(r => reference[key](r.lot) || r.unitedBy[key].some(id => unit.some(x => x.id === id && reference[key](x.lot))));
 export function versus(rows, key) {
   const ref = r => reference[key](r.lot), units = clusters(rows, key);
   const total = sumReference(rows.map(r => r.lot), key), out = {real: 0, base: 0, pending: 0, compared: 0}, outside = {lots: 0, tons: 0}, apart = {lots: 0, tons: 0}; let any = false;
   for (const {unit, missing} of units) {
-    const real = sum(unit, r => r.tons), got = unit.some(r => r.tons !== null), refs = unit.map(ref), covered = refs.filter(Boolean), base = sum(covered, e => e.tons);
-    // A un grupo inseparable no le puede faltar ninguna estimación; un renglón único cubre a los dos lotes divididos.
-    const complete = unit.every((r, i) => refs[i] || r.unitedBy[key].some(id => unit.some(x => x.id === id && ref(x))));
-    if (missing || !covered.length || !complete) { const box = missing ? apart : outside; if (got || (missing && covered.length)) { box.lots += got ? unit.filter(r => r.tons !== null).length : unit.length; box.tons += real; } continue; }
+    const real = sum(unit, r => r.tons), got = unit.some(r => r.tons !== null), covered = unit.map(ref).filter(Boolean), base = sum(covered, e => e.tons);
+    if (missing || !complete(unit, key)) { const box = missing ? apart : outside; if (got || (missing && covered.length)) { box.lots += got ? unit.filter(r => r.tons !== null).length : unit.length; box.tons += real; } continue; }
     any ||= got; out.real += real; out.base += base; out.compared += unit.length;
     const pool = unit.filter(r => expectedLot(r) || r.tons !== null || r.omitted); if (!(pool.length && pool.every(r => r.manual?.value === 'final'))) out.pending += Math.max(0, base - real);
   }

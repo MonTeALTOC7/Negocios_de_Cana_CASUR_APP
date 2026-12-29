@@ -2,7 +2,7 @@
    se eligen. La caña real es una sola y no cambia al cambiar de referencia. Motor puro, el mismo para pantalla, mapa y reportes. */
 import {reference, norm, scopeOf, outOfPlan, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {addDays, daysBetween, num} from '../../../core/harvest/format.js';
-import {versus, clusters, areaProgress, measured, groupRows, farmOf} from './metrics.js';
+import {versus, clusters, complete, areaProgress, measured, groupRows, farmOf} from './metrics.js';
 
 /** Cómo se llama cada fuente en pantallas y reportes. Solo octubre es oficial; el plan programa la cosecha y no se presenta como estimado. */
 export const NAMES = {
@@ -17,11 +17,11 @@ export const choices = rows => REFERENCES.filter(k => rows.some(r => reference[k
 export const effective = (ref, rows) => ref !== OFFICIAL && choices(rows).includes(ref) ? ref : OFFICIAL;
 /** Avisos de un total (results.js, `comparative`): los mismos en el tablero, el PDF, la imagen y el Excel. */
 export const totalNotes = (c, k = OFFICIAL) => [c.extra ? `Sin ${NAMES[k].low}: ${num(c.extra, 2)} Ton recibidas, que no entran en este comparativo.` : '', c.missing ? `Falta confirmar el área de ${c.missing.lots} ${c.missing.lots === 1 ? 'lote finalizado' : 'lotes finalizados'} (${num(c.missing.tons, 2)} Ton): no ${c.missing.lots === 1 ? 'entra' : 'entran'} en el resultado.` : '', c.partly ? `Bloque incompleto (${num(c.partly.tons, 2)} Ton): faltan lotes que comparten su caña y no se le atribuye un resultado.` : '', c.windowed ? `Con el filtro de entregas, ${c.windowed.lots} ${c.windowed.lots === 1 ? 'lote finalizado no muestra' : 'lotes finalizados no muestran'} resultado.` : ''].filter(Boolean);
-/** Avance de un conjunto contra una referencia: caña y estimado de los mismos lotes. La caña de lotes sin esa referencia queda en `out`, y la de un bloque
-    mezclado o una división a la que le falta un lote no se atribuye. */
+/** Avance de un conjunto contra una referencia: caña y estimado de los mismos lotes. La caña sin esa referencia queda en `out` —también la de un grupo que no se
+    puede separar si a uno de sus lotes le falta—, y la de un bloque mezclado o una división a la que le falta un lote no se atribuye. */
 export function against(rows, key) {
   const v = versus(rows, key); if (v.tons === null) return {...v, out: sum(rows, r => r.tons)}; let real = 0, base = v.tons, out = 0, got = false;
-  for (const {unit, missing} of clusters(rows, key)) { const tons = sum(unit, r => r.tons), has = unit.some(r => reference[key](r.lot)); if (missing) { base -= sum(unit, r => reference[key](r.lot)?.tons); continue; } if (!has) { out += tons; continue; } real += tons; got ||= some(unit); }
+  for (const {unit, missing} of clusters(rows, key)) { const tons = sum(unit, r => r.tons); if (missing || !complete(unit, key)) { base -= sum(unit, r => reference[key](r.lot)?.tons); if (!missing) out += tons; continue; } real += tons; got ||= some(unit); }
   return {...v, real, base, out, share: base > 0 ? real / base : null, diff: base > 0 && got ? real - base : null, pending: base > 0 ? v.pending ?? Math.max(0, base - real) : null};
 }
 /** Entregas de lotes que diciembre dejó sin producción, por motivo. Ya están dentro de Real: se muestran además por separado. */

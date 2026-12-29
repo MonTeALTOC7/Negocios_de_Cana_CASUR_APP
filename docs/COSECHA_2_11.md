@@ -21,7 +21,7 @@ dependencias nuevas. Vale para comparativo, productor, zafra, detalle de báscul
 - Sin conexión funciona: las tipografías se guardan con el Maestro.
 - Si faltara una tipografía o una letra no estuviera en ella, el PDF sale como antes, con cada página en imagen.
 
-Tamaño de un informe de tres páginas con mapa satelital y 58 boletos: 1.2 MB, contra unos 3.7 MB. Sin mapa satelital, 0.15 MB.
+Tamaño de un informe de tres páginas con mapa satelital y 58 boletos: 1.0 MB, contra unos 3.7 MB. Sin mapa satelital, 0.15 MB.
 
 ## Límites
 

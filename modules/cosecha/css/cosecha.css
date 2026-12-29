@@ -275,3 +275,14 @@ html[data-modo=consulta] :is([data-act=estado],[data-act=finalizar],[data-act=ap
 @media(max-width:374px){.co-cmp table{font-size:12px;letter-spacing:-.02em}.co-cmp :is(td,th){padding-left:1px;padding-right:1px}.co-cmp thead th{font-size:11px}.co-cmp tbody th{white-space:normal}.co-mx .co-v--arrow::before{content:none!important}.co-mx :is(th,td){font-size:12.5px;padding-left:4px}.co-mx thead th{font-size:12px}}
 /* En teléfono, el informe y el Excel de la lista van junto a «Elegir»: la fila del buscador general no se repite en Lotes */
 .co-listdo{flex-wrap:nowrap}.co-phonedo{flex-wrap:nowrap;gap:6px;flex:none}@media(min-width:900px){.co-phonedo{display:none}}
+@media(min-width:980px){.co-counts{grid-template-columns:repeat(3,auto)}.co-counts a{padding:0 6px;gap:5px}}@media(min-width:980px) and (max-width:1400px){.co-counts b{font-size:17px}.co-counts span{font-size:12px}.co-counts span::before{width:7px;height:7px;margin-right:4px}}
+/* En pantallas angostas el nombre de la finca baja a otro renglón antes que cortarse */
+@media(max-width:429px){.co-line .co-name{display:block;white-space:normal;line-height:1.25}.co-line .co-name span{white-space:normal;overflow:visible}}
+@media(max-width:429px){.co-line .co-name i{margin-left:.3em}}.co-follow .co-link{text-align:left}
+@media(max-width:339px){.co-prog[data-k=ton] dd{font-size:18px}.co-prog dl{gap:6px}.co-refs small{font-size:11px;letter-spacing:-.02em}}
+@media(min-width:980px) and (max-width:1239px){.co-counts{grid-template-columns:repeat(3,minmax(0,1fr))}.co-counts a{grid-auto-flow:row;align-content:center;justify-items:center;gap:0;padding:0 2px}.co-counts b{font-size:16px}}
+/* Las cifras se ajustan al ancho de su tarjeta: a fin de zafra tienen seis dígitos en las dos columnas */
+.co-prog,.co-res{container-type:inline-size}.co-prog dl{gap:6px}.co-prog[data-k=ton] dd{font-size:clamp(15px,6.6cqi,28px)}.co-prog[data-k=area] dd{font-size:clamp(14px,5.4cqi,21px)}
+.co-res table :is(td,tbody th){font-size:clamp(11.5px,3.85cqi,17px);padding-left:clamp(3px,1.6cqi,8px)}.co-res table tbody th{font-size:clamp(11.5px,3.5cqi,14.5px);padding-left:0}.co-res table thead th{font-size:clamp(11.5px,3.4cqi,13px)}
+@media(min-width:1240px) and (max-width:1599px){.co-counts{gap:5px}.co-counts a{padding:0 3px;gap:3px}.co-counts b{font-size:16px}.co-counts span{font-size:12px;letter-spacing:-.015em}.co-counts span::before{margin-right:3px}}
+@media(max-width:339px){.co-res table :is(td,tbody th,thead th){font-size:11px;letter-spacing:-.02em;padding-left:3px}.co-res table :is(tbody th,thead td){padding-left:0}.co-res .co-v--arrow::before{content:none!important}}

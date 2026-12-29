@@ -162,9 +162,9 @@ export async function home() {
 }
 /** Lo que hay que saber para leer estos totales. */
 function scopeNotes(rows, s, Z, ref) {
-  const off = rows.filter(r => outOfPlan(r.lot, S.calc.program)), o = sumReference(off.map(r => r.lot), ref), un = looseOf(S.calc, s).mine;
+  const off = rows.filter(r => outOfPlan(r.lot, S.calc.program)), o = sumReference(off.map(r => r.lot), ref), un = looseOf(S.calc, s).mine, bare = rows.filter(r => r.lot.plan && !reference[ref](r.lot) && !r.lot.withheld);
   const plan = Z.goal === null ? sumReference(rows.map(r => r.lot), 'plan') : null;
-  return [plan?.lots ? `Sin ${NAMES[ref].low}. En el plan de cosecha: ${plural(plan.lots, 'lote')} · ${t(plan.area)} ha · ${t(plan.tons)} Ton programadas.` : '', off.length ? `<a href="#/lotes?base=sinplan">${plural(off.length, 'lote')}</a>${o.tons === null ? '' : ` (${T(o.tons)} Ton)`} no ${off.length === 1 ? 'está' : 'están'} en el plan de cosecha.` : '', Z.goal !== null && Z.extra > 0.005 ? `${T(Z.extra)} Ton ingresadas no cuentan en el avance: ${[Z.extra - sum(un, q => q.tons) > 0.005 ? `son de lotes sin ${NAMES[ref].low}` : '', un.length ? 'faltan conciliar' : ''].filter(Boolean).join(' o ')}.` : ''].filter(Boolean);
+  return [plan?.lots ? `Sin ${NAMES[ref].low}. En el plan de cosecha: ${plural(plan.lots, 'lote')} · ${t(plan.area)} ha · ${t(plan.tons)} Ton programadas.` : '', off.length ? `<a href="#/lotes?base=sinplan">${plural(off.length, 'lote')}</a>${o.tons === null ? '' : ` (${T(o.tons)} Ton)`} no ${off.length === 1 ? 'está' : 'están'} en el plan de cosecha.` : '', Z.goal !== null && ref === OFFICIAL && bare.length ? `<a href="#/lotes?base=sinoct">${plural(bare.length, 'lote')}</a> del plan (${T(sum(bare, r => r.lot.plan.tons))} Ton) sin estimado oficial.` : '', Z.goal !== null && Z.extra > 0.005 ? `${T(Z.extra)} Ton ingresadas no cuentan en el avance: ${[Z.extra - sum(un, q => q.tons) > 0.005 ? `son de lotes sin ${NAMES[ref].low}` : '', un.length ? 'faltan conciliar' : ''].filter(Boolean).join(' o ')}.` : ''].filter(Boolean);
 }
 /** Caña que no pertenece a ninguna zona: se informa aparte y no suma en los ámbitos. */
 function aside(s) {

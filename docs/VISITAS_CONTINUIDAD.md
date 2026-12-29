@@ -6,9 +6,12 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 28-Dic-2026.
+Actualizado: 29-Dic-2026.
 
 ## 1. Estado actual
+
+**En revisión, sin publicar: App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0** (`docs/COSECHA_2_10.md`). El estimado oficial pasa a ser el aforo de octubre, con tres ámbitos por zona.
+Requiere autorización del propietario para la PR y el commit concretos.
 
 **Publicado: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #123, `main` `1ecbd285`, 28-Dic-2026).
 Distribución automática habilitada. El servidor fue provisionado por Codex con autorización expresa: migración aditiva, una administración existente, ocho controles positivos y consulta pública HTTP 200 de estado y traer. Se conservó la lista anterior de esquemas expuestos y se agregó solo cosecha_api. La huella de las 32 tablas de public y visitas coincidió antes y después; Riego e Inventario respondieron HTTP 200 y Visitas mantuvo la exigencia de autenticación.
@@ -244,6 +247,9 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
+**De la 1.29.0 (Cosecha 2.10.0), sin publicar:** dos decisiones del propietario, sobre la caña de intercambio (50 lotes, aparte por ahora) y los 62 lotes con estimado que el plan no incluye (`docs/COSECHA_2_10.md` § 3).
+Diferencias anteriores del motor del Maestro, sin investigar: TCH 25/26 entre pantallas y entre ficha e informe de finca (§ 7 del mismo documento). Sin verificar en un teléfono real, en Compartir, en Microsoft Excel ni en papel.
+
 **De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; la primera publicación de los datos reales y su recepción en un teléfono las hizo y las confirmó el propietario el 28-Dic-2026, sin registro automático. Falta ver que la próxima báscula se publique sola y llegue a los
 demás equipos, y el uso sin conexión en un teléfono real. Sin verificar: Compartir desde el teléfono, Microsoft Excel y papel.
 
@@ -266,7 +272,8 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 - El Maestro sigue diciendo «Suerte» en los Excel y plantillas del motor original, en la etiqueta del mapa, en los mensajes de importación y en el
   convertidor. Riego, TCH, Insumos, Labores y Visitas no se tocaron.
 - En Zonas, los recuadros de indicadores del motor original y el resumen productivo de la ficha de finca siguen con el aforo de octubre.
-- 62 lotes de molienda sin plan oficial y 52 lotes del plan fuera del catálogo activo: posible desajuste de códigos, sin investigar.
+- Aclarado el 29-Dic-2026: no hay desajuste de códigos. Los 62 lotes de molienda sin plan son de la Zona Norte y el plan de CASUR no los incluye; los 52 del plan fuera del catálogo son 50 de caña de
+  intercambio y 2 de Investigación (`docs/COSECHA_2_10.md` § 3).
 - `qa-cosecha-maestro` falló dos veces de forma intermitente en «la computadora inicia sesión y carga el plan…», una de ellas sin los cambios de
   esta versión. Sin causa identificada. Si aparece, guardar el registro antes de repetir.
 - La imagen satelital se verificó contra el servicio real el 27-Dic-2026, en imagen y PDF. Los términos de Esri para mapas estáticos permiten usarla en

@@ -1419,3 +1419,5 @@ body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > 
   .casur-maestro-premium:not(.print-export) .context-explorer .ux05-table.ux05-estimate :is(th,td):first-child { width:32%!important; }
 }
 @media screen { .casur-maestro-premium:not(.print-export) .executive-panel p { font-weight:400; line-height:1.5; } }
+/* En tableta y teléfono se toca con el dedo: 44 px. */
+@media (pointer:coarse) { .casur-ref-seg button { min-height:44px; } }

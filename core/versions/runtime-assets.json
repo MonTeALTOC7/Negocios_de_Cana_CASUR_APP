@@ -1,6 +1,6 @@
 {
   "appVersion": "1.28.0",
-  "releaseId": "1.28.0-319447377466c20a",
+  "releaseId": "1.28.0-f486a04dc92f7aea",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "28882e77922298d3e850088557453684589057dacecda013d21ea2c8101d92ac",
@@ -52,9 +52,9 @@
     "master/convertidor/js/vendor/exceljs.min.js": "7e49da68588e250dbb8bba190d2caa8ab3787cc0284bda1d8b2f805c4df742c9",
     "master/convertidor/js/vendor/xlsx.full.min.js": "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41",
     "master/convertidor/tests.html": "4994471d9187517339fde5490b77200fa46e8bf652d04a6a1a9a278268d41b46",
-    "modules/cosecha/css/cosecha.css": "61f4ca04da00496c098c02ab31fe49c3f0165c549c7502363e147ba664acfb28",
+    "modules/cosecha/css/cosecha.css": "8c900245900082c5aeb1083f636e07e3ba4858444bf1e53ce6272a546674ce3a",
     "modules/cosecha/index.html": "dd37ec5ec2d5c115e8bbbfacc9041558252ac494e1cfc89e8fee40748bbc15de",
-    "modules/cosecha/js/app.js": "f3bed54a9b83d9fda1c46e06e7b3938a28589e1de6213366f7a7a1c7bccc0937",
+    "modules/cosecha/js/app.js": "ea5451077c35cf8d8b29e700a051d9aaf178cbb591d7c79a53c057d2ef05855a",
     "modules/cosecha/js/audit.js": "5f5571cf0c57ec50eed8ca392e9be839c66fd9c81f9e528dc1ec8b7a6706867b",
     "modules/cosecha/js/charts.js": "d89e9e868083306e55b74d3ca01abc039945fc356b44c1bbad10cebd455a0392",
     "modules/cosecha/js/compare.js": "b65226da3a972e251f84cb82927fd83cdfe830e8e54876cd55517746793c471a",
@@ -76,7 +76,7 @@
     "modules/cosecha/js/views-board.js": "5f626ec807ac4e93336ff928d34055bd9b13497474c06e06b0ac695d63509113",
     "modules/cosecha/js/views-data.js": "0467af53221b9cef0c1ef1c2d617d71a1a6615e1ce44637929df6386267bec0c",
     "modules/cosecha/js/views-map.js": "c077dcfddbbc562a7f1b79fac4b8f0b073c72e107861061223e61807915a341e",
-    "modules/cosecha/js/views.js": "4665411996757e687a5d12f8c501618fc11303f684052e58685cf8567cc864fd",
+    "modules/cosecha/js/views.js": "21c0ae886d1c64255b66fb9616f3be69e3aa3d2672f13c2b05d06e84899c39d5",
     "modules/cosecha/js/weighing.js": "3e610c8c9160b7c969e35732249516fbacb2a78acc1455af17f93a320c517ff7",
     "modules/cosecha/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/insumos/404.html": "47d6b60882715cbbe4e818383690bab52c29b0f6e44731de0590b963573720bd",

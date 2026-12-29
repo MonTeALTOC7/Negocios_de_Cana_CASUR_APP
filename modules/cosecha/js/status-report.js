@@ -54,13 +54,19 @@ function header(g, w, m, logo, first, annex) {
 function footer(pages, w, h, from = 0, of = pages.length) { pages.forEach((cv, i) => { const p = pen(cv.getContext('2d')); p.rule(P, h - 54, w - 2 * P, C.line, 2); p.text('Negocios de Caña · CASUR', P, h - 26, {size: 15, color: C.soft, weight: 600}); if (of > 1) p.text(`Página ${from + i + 1} de ${of}`, w - P, h - 26, {size: 15, color: C.soft, weight: 600, align: 'right'}); }); }
 
 /* ---------- Bloques de página ---------- */
-/** Franja de indicadores: una sola caja, con una celda por cifra. `tone`: valor con signo y flecha. */
+/** Ancho de cada indicador según su contenido: el mismo tamaño de cifra para todos —el mayor con el que caben— y lo que sobra, repartido en proporción. */
+function measure(p, cells, w) {
+  let size = 28, need = []; do { size--; need = cells.map(c => 26 + Math.max(p.width(c.label, 14.5, 600), p.width(c.value, size, 700) + (c.diff !== undefined && c.final ? 7 + 10 * Math.max(1, size / 18) : 0))); } while (size > 14 && need.reduce((n, x) => n + x, 0) > w);
+  const sum = need.reduce((n, x) => n + x, 0); return {size, wide: need.map(x => x * w / sum)};
+}
+/** Franja de indicadores: una sola caja, con una celda por cifra. `diff`: valor con signo y flecha · `fluid`: cada celda mide lo que su contenido pide · `unit`: unidad debajo del valor. */
 function strip(g, cells, x, y, w, h = 90) {
-  const p = pen(g), lead = cells.some(c => c.big), unit = w / cells.reduce((n, c) => n + (c.w || 1), 0); let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
-  cells.forEach((c, i) => { const cw = unit * (c.w || 1), cx = next; next += cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const ls = lead ? 16.5 : 14.5, lab = p.wrap(c.label, cw - 24, ls, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + (lead ? 32 : 24) + k * 16, {size: ls, color: C.faint, weight: 600}));
-    const v = String(c.value), size = p.fit(v, cw - 28 - (c.diff !== undefined && c.final ? 30 : 0), c.big ? 50 : h > 100 ? 34 : 27, 14), by = y + h - (lead ? 24 : 18), k = Math.max(1, size / 18);
+  const p = pen(g), fluid = cells.some(c => c.fluid) ? measure(p, cells, w) : null, lead = cells.some(c => c.big), unit = w / cells.reduce((n, c) => n + (c.w || 1), 0); let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
+  cells.forEach((c, i) => { const cw = fluid ? fluid.wide[i] : unit * (c.w || 1), cx = next; next += cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const ls = lead ? 16.5 : 14.5, lab = p.wrap(c.label, cw - (fluid ? 14 : 24), ls, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + (lead ? 32 : 24) + k * 16, {size: ls, color: C.faint, weight: 600}));
+    const v = String(c.value), size = fluid ? fluid.size : p.fit(v, cw - 28 - (c.diff !== undefined && c.final ? 30 : 0), c.big ? 50 : h > 100 ? 34 : 27, 14), by = y + h - (fluid ? 33 : lead ? 24 : 18), k = Math.max(1, size / 18);
     if (c.diff !== undefined) { const live = none(c.diff) || Math.abs(c.diff) < 0.005 || !c.final, color = live ? C.ink : c.diff > 0 ? C.up : C.down; let tx = cx + 14; if (!live) { p.arrow(tx, by - 3 * k, c.diff > 0, color, k); tx += 10 * k + 7; } p.text(v, tx, by, {size, color, weight: 700}); }
-    else p.text(v, cx + 14, by, {size, color: c.color || C.ink, weight: 700}); });
+    else p.text(v, cx + 14, by, {size, color: c.color || C.ink, weight: 700});
+    if (c.unit) p.text(c.unit, cx + 14, by + 20, {size: 14.5, color: C.faint, weight: 600}); });
   return y + h + 22;
 }
 const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente'};
@@ -130,7 +136,7 @@ async function portrait(m, rows, build, annex = null) {
 const REF = (k, m) => `${NAMES[k].plan}${k !== 'dic' && m.aforo ? ` del ${date(m.aforo)}` : ''}${NAMES[k].tag ? ', no oficial' : ''}`, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
 /** Lo que un productor quiere saber primero: cuánto entregó y cuánto rindió. La comparación con el estimado va en la tabla. */
 const producerCells = c => [{label: 'Área (ha)', value: T(c.area), w: .8}, {label: 'Toneladas ingresadas', value: T(c.tReal), big: 1, color: C.petrol, w: 1.2}, {label: 'TCH', value: T(c.tchReal), big: 1, color: C.petrol}];
-const resultCells = c => [{label: 'Área finalizada (ha)', value: T(c.area)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas reales', value: T(c.tReal)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Diferencia (Ton)', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'Variación TCH (%)', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
+const resultCells = c => [{label: 'Área finalizada', value: T(c.area), unit: none(c.area) ? '' : 'ha', fluid: true}, {label: 'Ton. estimadas', value: T(c.tEst)}, {label: 'Ton. reales', value: T(c.tReal)}, {label: 'Diferencia Ton.', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Diferencia TCH', value: D(c.dTch), diff: c.dTch, final: c.rated}, {label: 'Variación TCH', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
 const openCells = c => [{label: 'Área (ha)', value: T(c.area)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas recibidas', value: T(c.tReal)}, {label: '% recibido', value: SH(c.share)}, {label: 'Primer ingreso', value: brief(c.first), w: 1.35}, {label: 'Último ingreso', value: brief(c.last), w: 1.35}];
 const lots = n => plural(n, 'lote');
 /** Renglones del detalle: cada finca, sus lotes y bloques, y debajo de un bloque sus lotes. */

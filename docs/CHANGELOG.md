@@ -2,6 +2,13 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.30.0 · Cosecha 2.11.0 (29-Dic-2026, sin publicar)
+
+- **Cosecha 2.11.0 (MINOR):** ver `docs/COSECHA_2_11.md`.
+  - PDF con texto y vectores reales: se busca, se selecciona y se copia. Pesa cerca de un tercio con mapa satelital.
+  - Informe para el productor con ilustraciones y cifras más grandes. Detalle de báscula con «Boleto/Jaula». Encabezado «Est. Oct-26».
+- Sin cambios en cálculos, datos, paginación, imagen para compartir, sincronización ni otros módulos. Sin dependencias nuevas.
+
 ## App Maestra 1.29.1 · Cosecha 2.10.1 (29-Dic-2026, PR #129)
 
 - **Cosecha 2.10.1 (PATCH):** el resumen superior de los reportes comparativos agrega «Diferencia TCH», con el mismo resultado del consolidado de lotes finalizados. Sus ocho indicadores van en una fila, cada uno del ancho que

@@ -1,7 +1,7 @@
 /* Comparativo de la zafra: lo real (báscula) contra una referencia productiva a la vez. Octubre es la oficial; el optimista y el reestimado de diciembre
    se eligen. La caña real es una sola y no cambia al cambiar de referencia. Motor puro, el mismo para pantalla, mapa y reportes. */
 import {reference, norm, scopeOf, outOfPlan, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
-import {addDays, daysBetween, num} from '../../../core/harvest/format.js';
+import {addDays, date, daysBetween, num} from '../../../core/harvest/format.js';
 import {versus, clusters, complete, areaProgress, measured, groupRows, farmOf} from './metrics.js';
 
 /** Cómo se llama cada fuente en pantallas y reportes. Solo octubre es oficial; el plan programa la cosecha y no se presenta como estimado. */
@@ -11,6 +11,8 @@ export const NAMES = {
   dic: {plan: 'Reestimado Dic.', short: 'Reest. Dic.', low: 'reestimado de diciembre', pick: 'Reestimado Dic.', tag: 'No oficial'},
   plan: {plan: 'Plan de cosecha', short: 'Plan', low: 'plan de cosecha', tag: ''}};
 export const DIC = NAMES.dic;
+/** Con qué se compara, en el encabezado de un informe: corto, con su mes y, si no es el oficial, dicho. `aforo`: fecha del aforo · `zafra`: '26/27'. */
+export const refLabel = (k, {aforo = null, zafra = ''} = {}) => { const month = aforo ? ' ' + date(aforo).slice(3, 7) + aforo.slice(2, 4) : ''; return k === 'dic' ? `Reest. Dic-${String(zafra).slice(0, 2)}, no oficial` : k === 'optimista' ? `Est. optimista${month}, no oficial` : month ? `Est.${month}` : 'Est. oficial'; };
 /** Las referencias que se pueden elegir para unos lotes. Diciembre solo donde todos los lotes con estimado son de productores: no se completa con otra zona. */
 export const choices = rows => REFERENCES.filter(k => rows.some(r => reference[k](r.lot)) && (k !== 'dic' || rows.every(r => !r.lot.app || scopeOf(r.lot) === 'productores')));
 /** La elegida, si vale para esos lotes; si no, la oficial. */

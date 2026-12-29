@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.30.0 · Cosecha 2.11.0 (29-Dic-2026, sin publicar)
+## App Maestra 1.30.0 · Cosecha 2.11.0 (29-Dic-2026, PR #131)
 
 - **Cosecha 2.11.0 (MINOR):** ver `docs/COSECHA_2_11.md`.
   - PDF con texto y vectores reales: se busca, se selecciona y se copia. Pesa cerca de un tercio con mapa satelital.

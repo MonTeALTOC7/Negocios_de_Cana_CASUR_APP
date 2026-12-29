@@ -124,3 +124,4 @@ node tools/preparar-reversion.mjs 19d717d CARPETA 1.30.0 1.22.2
 ```
 
 Publica el código anterior con un número mayor. No toca las bases locales ni el servidor. La clave `ambito2` queda guardada y la versión anterior la ignora; los registros no cambian de formato.
+Comprobada en local: 34 de 35. La que no pasa, «produccion abre igual», compara el largo del texto del Resumen contra el de la 1.29.0, que es más extenso. El Resumen revertido es idéntico, letra por letra, al de la 1.28.0.

@@ -47,7 +47,7 @@ En la 1.19.0, verificado sobre el sitio real: los 417 archivos publicados son id
 equipo y abre los módulos con y sin conexión (35 de 35); en un equipo nuevo, Cosecha muestra los totales de control en teléfono y computadora. Los
 registros del servidor no se consultaron. La batería completa se aprobó sobre el commit autorizado `25214ad3` (63 grupos, 1927 comprobaciones).
 
-**Queda abierto un fallo intermitente de una prueba de actualización** (`compat-1.20.0-c`): § 6.
+El fallo intermitente de una prueba de actualización (`compat-1.20.0-c`) ya tiene causa: § 6.
 
 Visitas opera en **producción** desde el 19-Dic-2026, Zafra 2026/2027, con un único usuario operativo y registros reales. Lo que
 queda fuera de alcance figura en `docs/VISITAS_RUTA_USO_PERSONAL.md`.
@@ -295,18 +295,14 @@ Pasó con la 1.22.0 (Visitas 1.22.1). Hasta corregir la prueba, no usar un núme
 | Fechas de la zafra | Nada que desarrollar: la aplicación las pide al usar «Zafra actual» y las guarda en ese equipo | No |
 | Aceptación definitiva de la puesta en producción | Que el propietario la confirme; recién entonces se elimina el respaldo temporal (`infra/visitas/operacion/GUIA_WORK.md`, paso 12) | Sí |
 
-**Fallo intermitente ABIERTO, causa no identificada: `compat-1.20.0-c`, comprobación C4b.**
+**Causa identificada el 29-Dic-2026: C4b de `qa-visitas-compat` (`compat-1.20.0-c` el 25-Dic-2026 y `compat-1.19.0-c` el 29-Dic-2026).**
 
-
-- **Qué pasó:** el 25-Dic-2026, en una corrida completa sobre `b2e2c79`, el aviso de actualización no apareció en 60 s. C5 también falló en esa corrida.
-- **Qué no se sabe:** si es de la prueba o de la aplicación (`core/updates/pwa-update.js` y `sw.js`). En ese control la versión instalada
-  sigue funcionando.
-- **Qué se intentó:** no se reprodujo en 38 repeticiones de esa sección, 20 de ellas con carga adicional, ni en las tres corridas completas siguientes.
-  Recargar la página mientras se instala la versión nueva no lo provoca (6 de 6 mostraron el aviso).
-- **Qué se cambió:** solo el diagnóstico. Si vuelve a ocurrir, la línea `FAIL` dice en qué estado quedó el actualizador. Además C5 ya no hereda
-  el teléfono «lleno» que deja C4b al cortarse. **Nada de eso lo corrige.**
-- **Si vuelve a ocurrir:** conservar el `.log` y el `resumen.json` antes de repetir, informar las dos corridas y agregar acá la línea `FAIL`.
-- **No se da por resuelto porque deje de aparecer:** hay que identificar la causa y tener una prueba que la reproduzca.
+- **Qué pasaba:** el aviso de actualización no aparecía en 60 s. La segunda vez el diagnóstico mostró que no había ninguna versión en espera y que la instalada seguía sana.
+- **Causa:** al abrir, la app consulta `sw.js`. Si esa consulta sigue en curso cuando se pide otra, el navegador las une: hay un solo pedido, que trae la versión vieja, y nadie ve la recién publicada. Con la
+  máquina cargada la prueba caía en esa ventana, porque prepara la versión siguiente mientras el servidor local no puede responder.
+- **Cómo se reproduce:** `node tools/qa-aviso-simultaneo.cjs CARPETA_VERSION`. Demora 4 s la respuesta de `sw.js`: el aviso no aparece, y con la consulta siguiente sí.
+- **En un teléfono:** la versión instalada sigue funcionando y el aviso sale en la consulta siguiente (cada 5 minutos, al volver a la app o al recuperar la señal). No afecta datos. La app no cambia.
+- **Qué se corrigió:** la prueba deja terminar la consulta en curso antes de publicar. La exigencia y el plazo son los mismos.
 
 **Fallo intermitente ABIERTO, causa identificada y sin corregir: `qa-visitas-ux06`, «Un cambio de datos mientras se consulta…».**
 Falló una vez (23/24) el 25-Dic-2026 en la batería de Cosecha, que no cambia Visitas ni esa prueba. La prueba toca la pestaña «Suertes» sin

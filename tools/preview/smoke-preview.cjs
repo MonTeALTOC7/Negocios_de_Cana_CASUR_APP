@@ -1,5 +1,5 @@
 // CASUR · Prueba de navegador de una preview: SHA, generación de datos, fecha efectiva del aforo,
-// cabecera «Cron DD-MMM-AAAA», PWA controlada por el Service Worker y reapertura sin conexión.
+// fecha de los datos en Novedades («datos del DD-MMM-AAAA»), PWA controlada por el Service Worker y reapertura sin conexión.
 //   node tools/preview/smoke-preview.cjs <URL app> <sha> <dataVersion> <aforoISO> <generadoISO>
 const {chromium} = require('playwright');
 const [base, sha, dataVersion, aforo, generated] = process.argv.slice(2);
@@ -16,7 +16,7 @@ const fmt = iso => `${iso.slice(8, 10)}-${MES[Number(iso.slice(5, 7)) - 1]}-${is
     const ready = () => p.waitForFunction(() => { const w = document.querySelector('#mFrame')?.contentWindow; return w && w.CASUR_PRODUCTION_READY && w.CRONO_DATA?.meta?.dataVersion; }, null, {timeout: 300000});
     const info = () => p.frames().find(f => f.url().includes('/modules/produccion/')).evaluate(() => ({
       gen: CRONO_DATA.meta.dataVersion, aforo: CRONO_DATA.meta.tchEst2627EffectiveDate,
-      header: [...document.querySelectorAll('*')].filter(e => e.children.length === 0 && /^Cron \d/.test(e.textContent)).map(e => e.textContent)[0] || null}));
+      news: /datos del (\S+)$/.exec(document.getElementById('productionDataProvenance')?.textContent || '')?.[1] || null}));
     await ready(); const online = await info();
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, {timeout: 120000});
     await p.waitForTimeout(3000); await ctx.setOffline(true); await p.reload({waitUntil: 'domcontentloaded'}); await ready();
@@ -24,7 +24,7 @@ const fmt = iso => `${iso.slice(8, 10)}-${MES[Number(iso.slice(5, 7)) - 1]}-${is
     for (const [k, v] of Object.entries({online, offline})) {
       if (v.gen !== dataVersion) throw Error(`${width}px ${k}: generación ${v.gen}`);
       if (v.aforo !== aforo) throw Error(`${width}px ${k}: aforo ${v.aforo}`);
-      if (v.header !== 'Cron ' + fmt(generated)) throw Error(`${width}px ${k}: cabecera ${v.header}`);
+      if (v.news !== fmt(generated)) throw Error(`${width}px ${k}: fecha de los datos en Novedades ${v.news}`);
     }
     if (errs.length) throw Error(`${width}px errores de página: ${errs.join(' | ')}`);
     results.push({width, online, offline}); await ctx.close();

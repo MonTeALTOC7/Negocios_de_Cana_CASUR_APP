@@ -32,7 +32,7 @@ if (header && release) {
   title.id = 'productionNewsTitle'; title.textContent = 'Novedades de la app';
   dialog.append(title);
   // Las últimas entregas bastan para saber qué cambió; el historial completo queda en core/versions/versions.js y docs/CHANGELOG.md.
-  for (const item of PRODUCTION_RELEASES.slice(0, 4)) {
+  for (const item of PRODUCTION_RELEASES.slice(0, 3)) {
     const section = document.createElement('section');
     const name = document.createElement('p'); name.className = 'production-news-date'; name.textContent = `Versión ${item.moduleVersion}${item.publishedAt ? ` · ${item.publishedAt}` : ''}`; section.append(name);
     const list = document.createElement('ul');

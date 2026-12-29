@@ -1409,3 +1409,9 @@ body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > 
   body.casur-maestro-premium:not(.print-export) #cronoContent .ficha-band h2 { font-size:17px!important; overflow-wrap:normal; } .ux13-explorer .ux09-forecast-stats dd { font-size:15px; } .context-lot-tabs button { font-size:12px!important; padding-left:4px!important; padding-right:4px!important; min-width:0!important; }
 }
 @media screen and (max-width:560px) { .ux-ambitos-table { table-layout:fixed; } .ux-ambitos-table thead th:nth-child(4) { width:52px; } .ux-ambitos-table thead th:nth-child(5) { width:88px; } .ux15-compare-stats :is(th,td):first-child { width:26%; } .context-lot-tabs { display:grid!important; grid-template-columns:repeat(3,minmax(0,1fr)); } }
+/* Tableta: siete columnas no entran parejas; la participación en toneladas se deja para computadora. */
+@media screen and (min-width:768px) and (max-width:1000px) {
+  .casur-maestro-premium:not(.print-export) .context-explorer .ux05-table.ux05-estimate :is(th,td):nth-child(4) { display:none!important; } .casur-maestro-premium:not(.print-export) .context-explorer .ux05-table.ux05-estimate thead th { white-space:normal; line-height:1.2; }
+  .casur-maestro-premium:not(.print-export) .context-explorer .ux05-table.ux05-estimate :is(th,td):first-child { width:32%!important; }
+}
+@media screen { .casur-maestro-premium:not(.print-export) .executive-panel p { font-weight:400; line-height:1.5; } }

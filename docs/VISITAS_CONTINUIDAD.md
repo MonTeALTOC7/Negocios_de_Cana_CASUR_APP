@@ -248,7 +248,7 @@ bash tools/release-gate-local.sh origin/main
 ## 6. Pendientes
 
 **De la 1.29.0 (Cosecha 2.10.0), sin publicar:** dos decisiones del propietario, sobre la caña de intercambio (50 lotes, aparte por ahora) y los 62 lotes con estimado que el plan no incluye (`docs/COSECHA_2_10.md` § 3).
-Diferencias anteriores del motor del Maestro, sin investigar: TCH 25/26 entre pantallas y entre ficha e informe de finca (§ 7 del mismo documento). Sin verificar en un teléfono real, en Compartir, en Microsoft Excel ni en papel.
+Quedan tres lotes con TCH 25/26 en cero en el buscador y en el total de Resumen del Maestro (§ 7 del mismo documento). Sin verificar en un teléfono real, en Compartir, en Microsoft Excel ni en papel.
 
 **De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; la primera publicación de los datos reales y su recepción en un teléfono las hizo y las confirmó el propietario el 28-Dic-2026, sin registro automático. Falta ver que la próxima báscula se publique sola y llegue a los
 demás equipos, y el uso sin conexión en un teléfono real. Sin verificar: Compartir desde el teléfono, Microsoft Excel y papel.

@@ -3,7 +3,7 @@
    etiqueta, valor y unidad; la trazabilidad de cada cifra vive aquí, en las pruebas y en la documentación técnica:
    - Panel oficial del informe (#cronoPrintPanel / #printPanel): KPI y tablas oficiales, leídos tal cual (no se recalculan).
    - TCH y toneladas oficiales Z26/27: el estimado de octubre (columnas AD/AE), vía la tabla oficial del Cronológico. Siempre.
-   - TCH anterior Z25/26: Histórico (ejecutado). Finca = mainEntities().latest.tch; suerte = APP_DATA.lotCompact por código
+   - TCH anterior Z25/26: Histórico (ejecutado). Finca y selección = CASUR_PREVIOUS.of(lotes): toneladas ÷ área de los lotes activos con dato, la misma de la pantalla; suerte = APP_DATA.lotCompact por código
      de lote exacto, zafra más reciente. Sin registro histórico → «—» (nunca se sustituye por la columna TCH del aforo).
    - Fecha para cosecha / tipo de corte / edad proyectada: el plan de cosecha incorporado; solo si no hay ninguno, el que trae el
      Cronológico (BE/BF, r.plan). El plan no aporta ninguna cifra de producción.
@@ -80,7 +80,7 @@
     // Cada fila oficial se identifica por su código de lote exacto (<b> de la primera celda), letras incluidas (99302A).
     const col = Object.fromEntries(T.heads.map((h, i) => [h, i])), off = new Map(T.rows.map((r, i) => [cellText(T.nodes[i].children[0].querySelector('b')) || r[0], r]));
     if (rows.some(r => !off.has(String(r.codLote)))) throw new Error('Un lote del catálogo no aparece en la tabla oficial.');
-    const ent = (window.mainEntities?.() || []).find(e => String(e.code) === String(code)), part = r => O().participation(r);
+    const part = r => O().participation(r), tchPrev = window.CASUR_PREVIOUS.of(rows).tch;   // los mismos lotes de la ficha y de Estimados
     const first = off.get(String(rows[0]?.codLote)) || [];
     const d = new E.Doc(A, {title: 'Cronológico de Finca', subject: p.name + ' · Código ' + p.code, consulta: now(), estimate: estimate(codesOf(rows), {farms: [String(p.code)]}),
       lines: ['Zona ' + (first[col['Zona']] || rows[0]?.zona || '—') + ' · Tenencia ' + (first[col['Tenencia']] || rows[0]?.tenencia || '—')]});
@@ -89,7 +89,7 @@
     const [kT, kQ] = seasonKpis(est, fmt(S.estimateTch), tV);
     d.add(kpis([
       {label: 'Área activa de la finca', value: aV, unit: aU}, kT,
-      {label: 'TCH anterior Z' + latestL(), value: fmt(ent?.latest?.tch), unit: 't/ha', accent: C.gold},
+      {label: 'TCH anterior Z' + latestL(), value: fmt(tchPrev), unit: 't/ha', accent: C.gold},
       {label: 'Edad actual', value: ageV, unit: 'meses'}], 4));
     d.add(kpis([kQ, {label: 'Distancia', value: dV, unit: dU}, null, null].filter(Boolean), 4, true));
     const refs = addRefs(d, rows, est, [String(p.code)]), on = extrasFor(codesOf(rows), {farms: [String(p.code)]});
@@ -104,11 +104,11 @@
       out.push({section: label + ' · ' + fmt(list.length, 0) + (list.length === 1 ? ' lote' : ' lotes') + (label === 'Inactivas' ? '' : ' · ' + fmt(list.reduce((n, r) => n + (part(r).activeArea || 0), 0)) + ' ha')});
       list.forEach(r => { const o = off.get(String(r.codLote)), h = histTch(r.codLote);
         const line = [r.suerte || '—', bare(o[col['Área']]), o[col['Variedad']], o[col['# de Corte'] ?? col['Corte']], o[col['Tipo de riego']], r.renovacion && !r.fSiembra ? 'Renovación' : fmt(ageOf(r)), o[col['Fecha corte/siembra']],
-          h ? fmt(h.tch) : '—', o[col['TCH est. ' + est]], ...schedule(r)];
+          h ? fmt(h.tch) : '—', part(r).usable ? o[col['TCH est. ' + est]] : '—', ...schedule(r)];
         out.push(putRefs(line, 9, on, r)); });
     });
     const cols = [{label: 'Lote', w: 0.55, bold: true}, {label: 'Área (ha)', w: 0.66, align: 'right'}, {label: 'Variedad', w: 1.02}, {label: '# de cortes', w: 0.5, align: 'right'}, {label: 'Tipo de riego', w: 0.86}, {label: 'Edad (meses)', w: 0.6, align: 'right'},
-        {label: 'Fecha corte/siembra', w: 0.86}, {label: 'TCH anterior Z' + latestL(), w: 0.7, align: 'right'}, {label: 'TCH oficial Z' + est, w: 0.7, align: 'right'}, {label: 'Fecha para cosecha', w: 0.86}, {label: 'Tipo de corte', w: 1.05}], total = ['Total', fmt(S.inventoryArea), null, null, null, ageV !== '—' ? ageV : null, null, fmt(ent?.latest?.tch), fmt(S.estimateTch), null, null];
+        {label: 'Fecha corte/siembra', w: 0.86}, {label: 'TCH anterior Z' + latestL(), w: 0.7, align: 'right'}, {label: 'TCH oficial Z' + est, w: 0.7, align: 'right'}, {label: 'Fecha para cosecha', w: 0.86}, {label: 'Tipo de corte', w: 1.05}], total = ['Total', fmt(S.inventoryArea), null, null, null, ageV !== '—' ? ageV : null, null, fmt(tchPrev), fmt(S.estimateTch), null, null];
     d.add(table({title: 'Detalle de lotes', size: 7, columns: withRefs(cols, 9, on), rows: out, total: totalRefs(total, 9, on, refs)}));
     return {doc: d, name: ext => E.fileName('Cronologico', p.name, null, ext), check: {december: refs, suertes: rows.length, placed: out.filter(r => !r.section).length, map: mp}};
   }
@@ -123,7 +123,7 @@
     d.newPage('portrait');
     const po = planOf(lot), fk = K['Fecha para cosecha ' + est] || {}, [aV, aU] = split(K['Área activa']?.value), [ageV] = split(K['Edad actual']?.value);
     d.add(kpis([
-      {label: 'TCH oficial Z' + est, value: K['TCH Estim. Z' + est]?.value || '—', unit: 't/ha', accent: C.blue},
+      {label: 'TCH oficial Z' + est, value: (O().participation(r).usable && K['TCH Estim. Z' + est]?.value) || '—', unit: O().participation(r).usable ? 't/ha' : '', accent: C.blue},
       {label: 'Fecha para cosecha', value: hasPlan() ? schedule(r)[0] : fk.value || '—', accent: C.petrol},
       {label: 'Área', value: aV, unit: aU},
       {label: 'Edad actual', value: ageV, unit: 'meses'}], 4));
@@ -222,14 +222,12 @@
   const sumBy = (list, f) => list.reduce((n, x) => n + (Number(f(x)) || 0), 0);
   const wavg = (list, v, w) => { let a = 0, b = 0; list.forEach(x => { const vv = v(x), ww = w(x); if (vv != null && Number.isFinite(Number(vv)) && ww > 0) { a += vv * ww; b += ww; } }); return b ? a / b : null; };
   const zoneShort = z => String(z || '').replace(/^\s*\d+\s*-\s*/, '').replace(/^ZONA\s+/i, '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'Todas';
-  // TCH ejecutado (Histórico) de la zafra más reciente para un conjunto de códigos de lote: toneladas ÷ área.
-  const histTchOf = codes => { const set = new Set(codes.map(String)), z = latestZ(); let t = 0, a = 0; lots().forEach(l => { if (!set.has(String(l[0]))) return; const x = (l[11] || []).find(y => y[0] === z); if (x) { t += x[2] || 0; a += x[1] || 0; } }); return a ? t / a : null; };
   const SUERTE_COLS = (est, first = 'Lote') => [{label: first, w: 0.55, bold: true}, {label: 'Área (ha)', w: 0.66, align: 'right'}, {label: 'Variedad', w: 1.02}, {label: '# de cortes', w: 0.5, align: 'right'}, {label: 'Tipo de riego', w: 0.86}, {label: 'Edad (meses)', w: 0.6, align: 'right'},
     {label: 'Fecha corte/siembra', w: 0.86}, {label: 'TCH anterior Z' + latestL(), w: 0.7, align: 'right'}, {label: 'TCH oficial Z' + est, w: 0.7, align: 'right'}, {label: 'Fecha para cosecha', w: 0.86}, {label: 'Tipo de corte', w: 1.05}];
   // Fila de lote construida desde el registro del aforo (mismas reglas que la tabla oficial del Cronológico).
   const suerteRow = (r, est) => { const pr = O().participation(r), f = P().forecastForRow ? P().forecastForRow(r, est) : {tch: r.tchEst2627}, h = histTch(r.codLote);
     return [r.suerte || '—', fmt(pr.activeArea || 0), r.variedad || '—', r.corte || '—', r.tipoRiego || '—', r.renovacion && !r.fSiembra ? 'Renovación' : fmt(ageOf(r)), date(r.fBase || r.fUltCte || r.fSiembra),
-      h ? fmt(h.tch) : '—', pr.activeArea > 0 ? fmt(f?.tch) : fmt(0), ...schedule(r)]; };
+      h ? fmt(h.tch) : '—', pr.usable ? fmt(f?.tch) : '—', ...schedule(r)]; };
 
   // ======================= Cronológico múltiple =======================
   // Selección exacta del usuario (CASUR_CRONO_SELECTION: claves «código::suerte»), agrupada por finca y lote.
@@ -239,7 +237,7 @@
     if (!list.length) throw new Error('No hay lotes seleccionados.');
     const rows = list.map(x => x.r), S = P().summary(rows), part = r => O().participation(r), act = rows.filter(r => part(r).activeArea > 0);
     const farms = [...new Map(list.map(x => [String(x.p.code), x.p])).values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
-    const age = wavg(act, ageOf, r => part(r).activeArea), dist = wavg(act, r => r.distancia, r => part(r).activeArea), tchAnt = histTchOf(rows.map(r => r.codLote));
+    const age = wavg(act, ageOf, r => part(r).activeArea), dist = wavg(act, r => r.distancia, r => part(r).activeArea), tchAnt = window.CASUR_PREVIOUS.of(rows).tch;
     const d = new E.Doc(A, {title: 'Cronológico · Selección múltiple', subject: fmt(farms.length, 0) + (farms.length === 1 ? ' finca' : ' fincas') + ' · ' + fmt(rows.length, 0) + (rows.length === 1 ? ' lote' : ' lotes'), consulta: now(), estimate: estimate(codesOf(rows), {farms: farms.filter(p => list.filter(x => String(x.p.code) === String(p.code)).length === (p.details || []).length).map(p => String(p.code))}),
       lines: []});
     // Selección por finca: completa si se eligieron todas sus lotes; colores iguales en las fichas y en el mapa.

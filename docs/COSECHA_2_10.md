@@ -85,9 +85,19 @@ que incluía a los productores, pasa a «Todo CASUR». La clave vieja no se toca
 En un bloque de cargas mezcladas, si a uno de sus lotes le faltaba el estimado, Avance dividía toda la caña del bloque entre el estimado del otro lote y podía mostrar más de 100 %.
 Las tablas ya decían «sin porcentaje». Ahora todas coinciden: esa caña y ese estimado quedan fuera del porcentaje y se informan aparte. No hay ningún caso en los datos publicados.
 
+Otros, encontrados en la revisión de esta versión:
+
+- «Compartir programación» de Todo CASUR no se podía preparar con el mapa puesto. Fallaba igual en la 1.28.0.
+- La ficha de un lote de cargas mezcladas decía «0.0 %» con caña ya recibida. Ahora dice «—»: su resultado es el del bloque.
+- En el Maestro, el TCH de la zafra pasada de una finca contaba como cero los lotes sin dato y daba tres valores según la pantalla. Ahora es toneladas ÷ área de los lotes activos con dato, igual en la ficha, Estimados,
+  la selección múltiple y sus informes. El informe Histórico sigue midiendo todo lo cosechado en la zafra.
+- Los lotes sin estimado oficial mostraban «0.00»; ahora, «—».
+- En Zonas, las barras del TCH estimado no eran proporcionales a su cifra.
+
 ## 7. Límites
 
-- Diferencias que ya existían en el motor original y no se tocaron: el TCH 25/26 es 64.08 en Resumen y 63.94 en Zonas; en la finca de código 6 es 66.55 en la ficha y 82.11 en su informe; la edad del mapa sale de otra columna que la de la ficha. Sin investigar.
+- Diferencias que ya existían en el motor original y no se tocaron: el TCH 25/26 general es 64.08 en Resumen y 63.94 en Zonas, porque
+  cuentan lotes distintos, y el de Resumen incluye como cero tres lotes sin dato (8.26 ha); el buscador muestra «0.00 TCH» en esos tres lotes (606, 607 y 3802); la edad del mapa sale de otra columna que la de la ficha.
 - Fuera de la batería y sin ejecutar: `qa-maestro-*`, `qa-plan-z2627`, `qa-informes*` y `qa-crono-aforo`, que ya estaban desactualizadas. No cuentan como aprobadas.
 - 12 lotes de productores que diciembre clasificó como no aptos (3,505.20 Ton) siguen en el estimado oficial hasta que se decida su cosecha.
 - Sin verificar en un teléfono real, en el menú Compartir, en Microsoft Excel ni en papel.
@@ -99,10 +109,10 @@ Todas usan datos inventados o los datos publicados contra una cuenta hecha sin e
 | Suite | Antes | Ahora | Qué agrega |
 |---|---|---|---|
 | Unitarias (`tests/`) | 632 | 663 | Las cuatro fuentes en los tres ámbitos y las cuatro zonas; ninguna completa a otra; grupo sin un estimado; plan con y sin lotes |
-| Maestro (`modules/produccion/tests`) | 212 | 230 | Estimado oficial, ámbitos, intercambio aparte, lote 88001 |
+| Maestro (`modules/produccion/tests`) | 212 | 231 | Estimado oficial, ámbitos, intercambio aparte, lote 88001 |
 | `qa-cosecha` | 93 | 108 | Selector, ámbitos, migración de la elección anterior, siete anchos, tarjeta de teléfono, vista previa, informes por referencia, cifras de fin de zafra |
 | `qa-cosecha-app` (390 y 1280) | 20 + 20 | 21 + 21 | Referencia compartida entre Maestro y Cosecha; 88001 en fichas e informes; totales de control |
-| `qa-cosecha-generacion` | 11 | 15 | Datos publicados del Maestro con cada referencia |
+| `qa-cosecha-generacion` | 11 | 17 | Datos publicados del Maestro con cada referencia |
 | `qa-cosecha-maestro` | 37 | 37 | La sincronización entre computadora, teléfono y tableta, con la regla nueva |
 
 Las comprobaciones que fijaban el plan como oficial se reescribieron con las cifras de octubre, sin quitar exigencias. El resultado de la batería completa está en la PR.

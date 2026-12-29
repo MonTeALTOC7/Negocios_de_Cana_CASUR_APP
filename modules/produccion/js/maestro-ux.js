@@ -71,6 +71,20 @@ window.CASUR_SCREEN_WORDS = (() => {
 })();
 /* Ámbitos de gestión: los mismos de Cosecha (core/harvest/program.js, AMBITOS; una prueba comprueba que coinciden). La clave vacía es
    Todo CASUR, «CASUR» son las zonas 1, 2 y 3, y cualquier otra es una zona suelta. La caña de intercambio no está en ninguno. */
+/* Zafra anterior ejecutada (Histórico, sin maquila) de unos lotes del catálogo: toneladas ÷ área de los que tienen dato. Es una sola cuenta para la
+   ficha de finca, Estimados, la selección múltiple y sus informes. El TCH del Maestro trae 0 donde no hay dato y no se promedia: un faltante no es cero. */
+window.CASUR_PREVIOUS = (() => {
+  let cache=null;
+  function index(){const lots=window.APP_DATA?.lotCompact||[];if(cache?.src!==lots){const latest=Math.max(0,...lots.flatMap(l=>(l[11]||[]).map(x=>x[0])));cache={src:lots,latest,map:new Map(lots.map(l=>[String(l[0]),l]))};}return cache;}
+  function figures(rows){const {map,latest}=index(),seen=new Set();let area=0,ton=0,lots=0;
+    (rows||[]).forEach(r=>{const k=String(r.codLote);if(seen.has(k))return;seen.add(k);const l=map.get(k);if(!l||/MAQUILA/i.test(l[2]||''))return;const x=(l[11]||[]).find(q=>q[0]===latest);if(x&&x[1]>0){area+=x[1];ton+=x[2];lots++;}});
+    return {area,ton,lots,tch:area?ton/area:null,season:latest};}
+  // De una finca o una selección se miden los lotes activos, los mismos de Estimados. Si ninguno está activo, los que se están viendo.
+  const scope=rows=>{const active=(rows||[]).filter(r=>window.CASUR_OPERATIONAL_IMPORT.participation(r).activeArea>0);return active.length?active:rows||[];};
+  // El TCH de un lote: el del Maestro; si ahí viene en 0, el del Histórico; si tampoco lo tiene, no hay dato.
+  const lot=r=>Number(r?.tch)>0?Number(r.tch):figures([r]).tch;
+  return Object.freeze({index,figures,of:rows=>figures(scope(rows)),lot,status:v=>v==null?'Sin dato':v<45?'Crítico':v<70?'Medio':'Alto',tone:v=>v==null?'warn':v<45?'bad':v<70?'warn':'good'});
+})();
 window.CASUR_AMBITO = (() => {
   const zoneOf = z => String(z || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*\d+\s*-\s*/, '').replace(/^zona\s+/, '').trim();
   const GROUPS = {productores: {name: 'Productores', hint: 'Zona 5', zones: ['productores']}, casur: {name: 'CASUR', hint: 'Zonas 1, 2 y 3', zones: ['sur', 'centro', 'norte']}, todo: {name: 'Todo CASUR', hint: 'Zonas 1, 2, 3 y 5', zones: ['sur', 'centro', 'norte', 'productores']}};
@@ -215,22 +229,20 @@ window.CASUR_AMBITO = (() => {
   }
   // Executed Z25/26 of the SAME suertes (Histórico lotCompact by código de lote, Maquila excluded): the comparison
   // population of Estimados. It can differ slightly from Zonas, which follows the Histórico zone of each lot.
-  let lotIndexCache=null;
-  function lotIndex(){const lots=window.APP_DATA?.lotCompact||[];if(lotIndexCache?.src!==lots){const latest=Math.max(0,...lots.flatMap(l=>(l[11]||[]).map(x=>x[0])));lotIndexCache={src:lots,latest,map:new Map(lots.map(l=>[String(l[0]),l]))};}return lotIndexCache;}
-  function execFigures(rows){const {map,latest}=lotIndex(),seen=new Set();let area=0,ton=0,lots=0;
-    (rows||[]).forEach(r=>{const k=String(r.codLote);if(seen.has(k))return;seen.add(k);const l=map.get(k);if(!l||/MAQUILA/i.test(l[2]||''))return;const x=(l[11]||[]).find(q=>q[0]===latest);if(x&&x[1]>0){area+=x[1];ton+=x[2];lots++;}});
-    return {area,ton,lots,tch:area?ton/area:null,season:latest};}
+  const lotIndex=()=>window.CASUR_PREVIOUS.index(),execFigures=rows=>window.CASUR_PREVIOUS.figures(rows);
   // Plan mensual de cosecha. La fecha, el tipo de corte y la edad son SIEMPRE las del plan de cosecha; las toneladas, las de la referencia a
   // la vista. La fecha que trae el aforo solo se usa si no hay ningún plan incorporado: difiere del plan en casi todos los lotes.
   const MONTHS=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  function harvestPlanTable(rows,ref='octubre'){
+  function harvestPlanTable(rows,ref='octubre',scope=OWN){
     const D=window.CASUR_DECEMBER,planned0=!!D?.hasPlan?.();
     const schedule=r=>{if(!planned0)return {iso:r.plan?.date?.iso,cut:r.plan?.cut||'',age:r.plan?.calculatedAge};const p=D.plan(String(r.codLote));return {iso:p?.day,cut:p?.cutType||'',age:p?.age};};
     const usable=rows.map(r=>{const e=refLot(r,ref);return e?{r,f:{area:e.area||0,tons:e.tons||0,...schedule(r)}}:null;}).filter(Boolean),planned=usable.filter(x=>x.f.iso),loose=usable.filter(x=>!x.f.iso),map=new Map();
     planned.forEach(x=>{const k=x.f.iso.slice(0,7);if(!map.has(k))map.set(k,[]);map.get(k).push(x);});
     const fig=list=>{const area=list.reduce((n,x)=>n+x.f.area,0),tons=list.reduce((n,x)=>n+x.f.tons,0),aged=list.filter(x=>Number.isFinite(x.f.age)),aa=aged.reduce((n,x)=>n+x.f.area,0);
       return {lots:list.length,area,tons,mech:list.filter(x=>/MEC/i.test(x.f.cut)).length,man:list.filter(x=>/MANUAL/i.test(x.f.cut)).length,age:aa?aged.reduce((n,x)=>n+x.f.age*x.f.area,0)/aa:null};};
-    const all=fig(usable),label=k=>MONTHS[Number(k.slice(5,7))-1]+'-'+k.slice(0,4),share=t=>all.tons>0?fmt(t/all.tons*100,1)+' %':dash;
+    // Lotes del reestimado que el catálogo no tiene (los recién separados): no traen fecha en el plan y van en su renglón, para que el TOTAL cierre.
+    const outside=(()=>{if(ref!=='diciembre')return null;const s=refSummary(rows,ref,scope),x=fig(usable),lots=s.estimateLots-x.lots;return lots>0?{lots,area:s.estimateArea-x.area,tons:s.estimateTons-x.tons,mech:0,man:0,age:null}:null;})();
+    const all=(x=>outside?{...x,lots:x.lots+outside.lots,area:x.area+outside.area,tons:x.tons+outside.tons}:x)(fig(usable)),label=k=>MONTHS[Number(k.slice(5,7))-1]+'-'+k.slice(0,4),share=t=>all.tons>0?fmt(t/all.tons*100,1)+' %':dash;
     const wrap=el('div','ux15-plan'),table=el('table','ux05-table ux13-table ux15-plan-table'),thead=el('thead'),hr=el('tr');
     ['Mes','Lotes','Área (ha)','Toneladas','% t','Mec. / Man.','Edad (meses)'].forEach((x,i)=>{const th=el('th','',x);th.scope='col';if(i>0)th.className='ux05-num'+([2,4,5,6].includes(i)?' ux05-desktop':'');hr.append(th);});thead.append(hr);table.append(thead);
     const tbody=el('tbody');table.append(tbody);
@@ -239,8 +251,9 @@ window.CASUR_AMBITO = (() => {
       tr.append(key,el('td','ux05-num',fmt(f.lots,0)),el('td','ux05-num ux05-desktop',fmt(f.area)),el('td','ux05-num ux05-value',fmt(f.tons,0)),el('td','ux05-num ux05-desktop',share(f.tons)),el('td','ux05-num ux05-desktop',f.mech||f.man?fmt(f.mech,0)+' / '+fmt(f.man,0):dash),el('td','ux05-num ux05-desktop',Number.isFinite(f.age)?fmt(f.age,1):dash));return tr;};
     const open=(title,list)=>()=>openDrawer('Plan de cosecha · '+title,directory(list.map(x=>x.r),true));
     [...map.keys()].sort().forEach(k=>{const list=map.get(k),tr=line(label(k),fig(list),open(label(k),list));tr.dataset.month=k;tbody.append(tr);});
-    if(!usable.length){wrap.append(el('p','ux05-empty','Sin lotes con estimado en este ámbito.'));return wrap;}
+    if(!usable.length&&!outside){wrap.append(el('p','ux05-empty','Sin lotes con estimado en este ámbito.'));return wrap;}
     if(loose.length){const tr=line('Sin programar',fig(loose),open('Sin programar',loose));tr.dataset.month='';tr.classList.add('ux-unplanned');tbody.append(tr);}
+    if(outside){const tr=line('Lotes que no están en el Maestro',outside,null);tr.dataset.month='fuera';tr.classList.add('ux-unplanned','casur-ref-outside');tbody.append(tr);}
     const foot=el('tfoot'),total=line('TOTAL',all,null);total.className='ux06-area-total';foot.append(total);table.append(foot);wrap.append(table);
     const p=el('p','pilot-hint','Tocá un mes para ver sus lotes. Las toneladas son las del estimado elegido, no las programadas.'+(ref==='octubre'?'':' No oficial.'));wrap.append(p);
     return wrap;
@@ -403,7 +416,7 @@ window.CASUR_AMBITO = (() => {
       // Zona → Finca → Suerte: visible trail while the ranking is inside one category (e.g. a zone).
       if(estimate&&mode==='farms'&&state.category&&state.category!=='__all__'){const nav=el('nav','ux15-trail');nav.setAttribute('aria-label','Ruta del análisis');nav.append(button(label==='Zona'?'Zonas':label,()=>{state.mode='general';state.category=null;state.detailField=null;state.detailValue=null;render();}),el('span','','›'),el('b','',state.category),el('span','','›'),el('span','','Fincas'+(state.detailValue?' · '+state.detailValue:'')));compact.append(nav);}
       const itemsOpts=items===pool?scopeOpts:(!farm&&!state.scope.length&&field==='zona'&&state.category&&state.category!=='__all__'&&!(mode==='farms'&&state.detailValue)?{farms:null,zone:state.category}:OWN);
-      if(estimate&&mode==='plan'){compact.append(harvestPlanTable(items,ref));content.append(compact);done();return;}
+      if(estimate&&mode==='plan'){compact.append(harvestPlanTable(items,ref,itemsOpts));content.append(compact);done();return;}
       const activeAreaInScope=agroGroups(items,'zona').reduce((sum,group)=>sum+group.area,0);
       const pct=n=>activeAreaInScope>0?fmt(n/activeAreaInScope*100)+' %':'N/D';
       const tableNode=el('table','ux05-table ux13-table '+(estimate?'ux05-estimate':'ux05-area')),thead=el('thead'),hdr=el('tr');
@@ -467,7 +480,7 @@ window.CASUR_AMBITO = (() => {
             const s=sumOf(own?everyOf(items,key,g.key):members.get(g.key)||[],groupOpts(key,g.key,itemsOpts)),seedOnly=s.millingLots===0&&s.seedLots>0;
             if(seedOnly)status='na';else if(applied&&s.millingLots>0&&s.estimateLots===0)status='pending';
             if(seedOnly)note=fmt(g.area)+' ha activas · '+suertes(g.lots)+(/semilla/i.test(g.key)?'':' · semilla');
-            else{if(s.seedLots>0)reasons.push('incluye semilla '+fmt(s.seedArea)+' ha');if(applied&&s.pendingMillingLots>0&&status!=='pending'&&!own)reasons.push(fmt(s.pendingMillingArea)+' ha '+REF_NONE[ref]);if(status==='pending')note=fmt(g.area)+' ha activas · '+suertes(g.lots);}
+            else{if(s.seedLots>0)reasons.push('semilla aparte: '+fmt(s.seedArea)+' ha');if(applied&&s.pendingMillingLots>0&&status!=='pending'&&!own)reasons.push(fmt(s.pendingMillingArea)+' ha '+REF_NONE[ref]);if(status==='pending')note=fmt(g.area)+' ha activas · '+suertes(g.lots);}
           }
           row({title:g.key,area:estimate?g.estimateArea:g.area,tons:g.estimateTons,tch:g.estimateTch,share:pct(g.area),lots:g.lots,cmp:estimate?cmpOf(own?everyOf(items,key,g.key):members.get(g.key),g.estimateTch):null,note,status,reasons,activeArea:estimate?g.area:null,tooltip:'Área activa '+fmt(g.area)+' ha',onOpen:()=>{
             if(farm){drillToLots(g.key);return;}
@@ -503,7 +516,7 @@ window.CASUR_AMBITO = (() => {
     board.setObjective=key=>{state.objective=key;if(farm){state.scope=[];if(key==='directory')state.directoryQuery='';}state.category=null;state.detailField=null;state.detailValue=null;state.expanded=false;objective.querySelector('select').value=key;render();};board.refresh=render;render();return board;
   }
   function showOriginalTable(table){
-    const marker=document.createComment('original report table');table.before(marker);const wasHidden=table.classList.contains('premium-original-analysis');table.classList.remove('premium-original-analysis');const content=el('div','context-technical');content.append(el('p','','Deslizá para ver todas las columnas.'),table);openDrawer('Todos los datos',content,()=>{marker.replaceWith(table);if(wasHidden)table.classList.add('premium-original-analysis');});
+    const marker=document.createComment('original report table');table.before(marker);const wasHidden=table.classList.contains('premium-original-analysis');table.classList.remove('premium-original-analysis');const content=el('div','context-technical');content.append(el('p','','Deslizá para ver todas las columnas. TCH est. y Ton. est. son del estimado oficial de octubre.'),table);openDrawer('Todos los datos',content,()=>{marker.replaceWith(table);if(wasHidden)table.classList.add('premium-original-analysis');});
   }
   function showGroupLots(rows,title){openDrawer('Lotes · '+title,directory(rows,true));}
 
@@ -1203,10 +1216,29 @@ window.CASUR_AMBITO = (() => {
     const host=byId('cronoContent'),kpis=host?.querySelector('.crono-multi-kpis');if(!kpis)return;const ref=viewRef('cronologico');if((kpis.dataset.reference||'octubre')===ref)return;kpis.dataset.reference=ref;
     const rows=window.CASUR_CRONO_SELECTION.capture().keys.map(k=>{const [code,lot]=k.split('::');return window.CRONO_DATA.producers.find(p=>String(p.code)===code)?.details.find(r=>String(r.suerte)===lot);}).filter(Boolean),s=refSummary(rows,ref),own=new Map(rows.map(r=>[String(r.codLote),refLot(r,ref)]));
     const put=(n,value)=>{if(!n)return;n.dataset.official??=n.textContent;n.textContent=ref==='octubre'?n.dataset.official:value;},note=window.CASUR_ESTIMATE_PERIOD.caption(ref);
-    put(kpis.querySelector('.estimate strong'),fmt(s.estimateTch));put(kpis.querySelector('.estimate em'),note);put(kpis.querySelector('.tons strong'),s.estimateLots?fmt(s.estimateTons)+' t':'N/D');put(kpis.querySelector('.tons em'),fmt(s.estimateLots,0)+' lotes · '+fmt(s.estimateArea)+' ha');
+    put(kpis.querySelector('.estimate strong'),fmt(s.estimateTch));put(kpis.querySelector('.estimate em'),note);put(kpis.querySelector('.tons strong'),s.estimateLots?fmt(s.estimateTons)+' t':'N/D');const fresh=ref==='diciembre'?window.CASUR_DECEMBER?.references(rows.map(r=>String(r.codLote)),OWN).fresh||[]:[];
+    put(kpis.querySelector('.tons em'),fmt(s.estimateLots,0)+(s.estimateLots===1?' lote':' lotes')+' · '+fmt(s.estimateArea)+' ha'+(fresh.length?' · incluye '+(fresh.length===1?'el lote nuevo ':'los lotes nuevos ')+fresh.join(', '):''));
     host.querySelectorAll('.crono-multi-result-table tbody tr').forEach(tr=>{const e=own.get(tr.children[1]?.textContent.trim());put(tr.children[6],e?fmt(e.tch):dash);put(tr.children[7],e?fmt(e.tons)+' t':dash);});
   }
   document.addEventListener('casur-estimate-view',paintMultiEstimate);
+  /* Un faltante no es cero. El motor original escribe 0.00 donde el Maestro no trae el estimado (semilla, sin caña, baja rentabilidad) o el TCH de la zafra
+     anterior, y lo promedia. Acá se corrige lo que se ve, con la misma cuenta de Estimados; los datos y el motor no cambian. */
+  let lotsByCode=null;
+  function repairMissing(host){
+    const producers=window.CRONO_DATA?.producers||[];if(lotsByCode?.src!==producers)lotsByCode={src:producers,map:new Map(producers.flatMap(p=>p.details).map(r=>[String(r.codLote),r]))};
+    const P=window.CASUR_PREVIOUS,put=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;},zero=n=>/^0(\.0+)?(\s*t)?$/.test(n?.textContent.trim()||'');
+    const previous=(cell,state,r)=>{if(!cell||Number(r.tch)>0)return;const v=P.lot(r),n=cell.querySelector('.tch-val')||cell,s=state&&(state.querySelector('.detail-status,.pill,span')||state);put(n,v==null?dash:fmt(v));if(n!==cell)n.className='tch-val '+P.tone(v);
+      if(s&&s.textContent.trim()!==P.status(v)){s.textContent=P.status(v);['good','warn','bad','neu'].forEach(t=>s.classList.remove(t));s.classList.add(P.tone(v));}};
+    host.querySelectorAll('table').forEach(table=>{const heads=[...table.querySelectorAll('thead th')].map(h=>h.textContent.trim()),est=heads.findIndex(h=>/^TCH est\./.test(h));if(est<0)return;
+      const ton=heads.findIndex(h=>/^Ton\. est\./.test(h)),tch=heads.findIndex(h=>/^TCH( real 25\/26| anterior.*)?$/.test(h)),state=heads.findIndex(h=>/^Estado( TCH 25\/26)?$/.test(h));
+      table.querySelectorAll('tbody tr').forEach(tr=>{const r=lotsByCode.map.get(tr.querySelector('b')?.textContent.trim());if(!r)return;
+        if(!partOf(r).usable)[est,ton].forEach(i=>{const c=tr.children[i];if(zero(c)){put(c,dash);c.classList.add('casur-no-estimate');c.classList.remove('casur-estimate-cell');}});
+        previous(tr.children[tch],tr.children[state],r);});});
+    const kpi=re=>[...host.querySelectorAll('.kpis .kpi,.crono-multi-kpis .kpi')].filter(k=>re.test(k.querySelector('.label')?.textContent.trim()||'')).map(k=>k.querySelector('strong')),scope=host.dataset.geoScope;
+    if(host.querySelector('.crono-multi-kpis')){const rows=window.CASUR_CRONO_SELECTION.capture().keys.map(k=>{const [code,lot]=k.split('::');return producers.find(p=>String(p.code)===code)?.details.find(r=>String(r.suerte)===lot);}).filter(Boolean),v=P.of(rows).tch;kpi(/^TCH real 25\/26/).forEach(n=>put(n,fmt(v)));}
+    else if(scope==='farm'){const rows=producers.find(p=>String(p.code)===byId('cronoProducerSelect')?.value)?.details;if(rows)kpi(/^TCH Z Ant/i).forEach(n=>put(n,(v=>v==null?dash:fmt(v))(P.of(rows).tch)));}
+    else if(scope==='lot'){const r=lotsByCode.map.get(String(host.dataset.geoLotId));if(r){if(!(Number(r.tch)>0))kpi(/^TCH Z Ant/i).forEach(n=>{const v=P.lot(r),t=n.querySelector('.tch-val')||n;put(t,v==null?dash:fmt(v));if(t!==n)t.className='tch-val '+P.tone(v);});if(!partOf(r).usable)kpi(/^TCH Estim/i).forEach(n=>{if(zero(n))put(n,dash);});}}
+  }
   function installIteration03() {
     if(!byId('cronoMultiCount')){setTimeout(installIteration03,100);return;}
     const host=byId('cronoContent'),input=byId('cronoQ'),box=byId('cronoSuggestions');
@@ -1231,6 +1263,7 @@ window.CASUR_AMBITO = (() => {
     let farmMap=null,mapRoot=null;
     const refresh=()=>{
       if(mapRoot&&!mapRoot.isConnected){farmMap?.destroy();farmMap=null;mapRoot=null;}
+      repairMissing(host);
       const general=host.querySelector('.crono-general-kpis');
       if(general&&!host.querySelector('.maestro-general-hero')){
         const hero=document.createElement('div');hero.className='maestro-general-hero no-print export-excluded';hero.dataset.exportExclude='true';const h=document.createElement('h2');h.textContent='Cronológico General';const p=document.createElement('p');p.textContent='Área y estimados · Zafra '+season();hero.append(h,p);general.before(hero);
@@ -1245,7 +1278,7 @@ window.CASUR_AMBITO = (() => {
         const scopeSummary=window.CASUR_CRONO_PARTICIPATION.summary(producer.details),overview=presentation(el('section','ux09-farm-overview'));
         const original=root.querySelector('.kpis'),sourceKpi=pattern=>[...original.querySelectorAll('.kpi')].find(k=>pattern.test(k.querySelector('.label')?.textContent||'')),readKpi=pattern=>sourceKpi(pattern)?.querySelector('strong')?.textContent.trim()||'N/D';
         const knownArea=producer.details.some(r=>r.sourcePresence==='present'&&[r.inventoryArea,r.area].every(v=>v===null||v===undefined||String(v).trim()===''||!Number.isFinite(Number(v))))?null:producer.details.reduce((sum,r)=>sum+window.CASUR_OPERATIONAL_IMPORT.participation(r).activeArea,0);
-        const metrics=el('dl','ux09-farm-metrics');[['Área activa',fmt(knownArea)+' ha'],['TCH oficial Z'+(scopeSummary.estimateSeason||'N/D'),fmt(scopeSummary.estimateTch)+' t/ha'],['TCH zafra pasada Z25/26',readKpi(/TCH.*Ant/i)+' t/ha'],['Edad ponderada',readKpi(/Edad ponderada/i)]].forEach(([label,value])=>{const item=el('div',/^TCH oficial/.test(label)?'ux-est-dup':'');item.append(el('dt','',label),el('dd','',value));metrics.append(item);});overview.append(el('h3','','Datos de la finca'),metrics);
+        const metrics=el('dl','ux09-farm-metrics');[['Área activa',fmt(knownArea)+' ha'],['TCH oficial Z'+(scopeSummary.estimateSeason||'N/D'),fmt(scopeSummary.estimateTch)+' t/ha'],['TCH zafra pasada Z25/26',(v=>v==null?dash:fmt(v)+' t/ha')(window.CASUR_PREVIOUS.of(producer.details).tch)],['Edad ponderada',readKpi(/Edad ponderada/i)]].forEach(([label,value])=>{const item=el('div',/^TCH oficial/.test(label)?'ux-est-dup':'');item.append(el('dt','',label),el('dd','',value));metrics.append(item);});overview.append(el('h3','','Datos de la finca'),metrics);
         // UX13: concise farm composition instead of «Detalle complementario» paragraphs.
         const composition=el('section','ux13-composition');composition.setAttribute('aria-label','Composición de la finca');composition.append(el('h4','','Composición de la finca'));
         const compositionTotal=(scopeSummary.millingArea||0)+(scopeSummary.seedArea||0),shareOf=a=>compositionTotal>0?fmt(a/compositionTotal*100,1)+' %':'N/D',track=el('div','ux13-composition-bar'),legend=el('ul','ux13-composition-legend');track.setAttribute('aria-hidden','true');

@@ -41,7 +41,7 @@
   {"nombre": "qa-cosecha", "total": 108, "seg": 190, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-app-390", "total": 21, "seg": 40, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-app.cjs", "{SALIDA}", "390"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-app-1280", "total": 21, "seg": 40, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-app.cjs", "{SALIDA}", "1280"], "necesita": ["node", "chromium"]},
-  {"nombre": "qa-cosecha-generacion", "total": 15, "seg": 30, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-generacion.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},
+  {"nombre": "qa-cosecha-generacion", "total": 17, "seg": 30, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-generacion.cjs", "{SALIDA}"], "necesita": ["node", "chromium"]},
   {"nombre": "qa-cosecha-maestro", "total": 37, "seg": 150, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-cosecha-maestro.cjs", "{SALIDA}"], "necesita": ["node", "chromium", "postgres", "infra"]},
   {"nombre": "compat-1.22.0-ab", "total": 12, "seg": 19, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-compat.cjs", "{SALIDA}", "d170e2d", "a,b"], "necesita": ["node", "chromium", "postgres", "infra", "git"], "commits": ["d170e2d"]},
   {"nombre": "compat-1.22.0-c", "total": 7, "seg": 23, "formato": "casur", "cmd": ["node", "{REPO}/tools/qa-visitas-compat.cjs", "{SALIDA}", "d170e2d", "c"], "necesita": ["node", "chromium", "postgres", "infra", "git"], "commits": ["d170e2d"], "no_aplica_si_version": "1.22.0"},

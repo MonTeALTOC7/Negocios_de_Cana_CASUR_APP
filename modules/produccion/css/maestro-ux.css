@@ -1421,3 +1421,15 @@ body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > 
 @media screen { .casur-maestro-premium:not(.print-export) .executive-panel p { font-weight:400; line-height:1.5; } }
 /* En tableta y teléfono se toca con el dedo: 44 px. */
 @media (pointer:coarse) { .casur-ref-seg button { min-height:44px; } }
+/* Barras de comparación: la cifra va en su propia columna, así el largo de cada barra corresponde a su valor. */
+.ux14-compare .ux14-bar:not(.ux14-key) { display:grid; grid-template-columns:minmax(0,1fr) 108px; }
+@media (max-width:560px) { .ux14-compare .ux14-group { grid-template-columns:minmax(0,1fr); gap:2px; margin:9px 0; } .ux14-compare .ux14-group > b { grid-row:auto; } }
+@media screen and (max-width:374px) {
+  .casur-maestro-premium:not(.print-export) .ux15-compare-stats thead :is(th,td) { font-size:11.5px; white-space:normal; vertical-align:bottom; } .ux15-compare-stats :is(th,td) { padding-left:4px; } .ux15-compare-stats :is(th,td):last-child { width:28%; } .ux15-compare-stats tbody td { font-size:11.5px; letter-spacing:-.01em; }
+  .casur-maestro-premium:not(.print-export) #cronoContent .premium-ficha-restored .ficha-band .ux-lot-id { padding-right:92px; }
+}
+.ux15-plan-table .casur-ref-outside .ux05-key > span { white-space:normal; }
+@media screen and (max-width:374px) {
+  .ux15-compare-stats { table-layout:auto!important; } .casur-maestro-premium:not(.print-export) .ux15-compare-stats :is(thead,tbody) :is(th,td) { font-size:11px; padding-left:2px; padding-right:2px; width:auto!important; letter-spacing:-.01em; }
+  .casur-maestro-premium:not(.print-export) .ux15-plan-table th { font-size:11px!important; letter-spacing:-.02em; padding-left:3px; padding-right:6px; } .casur-maestro-premium:not(.print-export) .ux15-plan-table th:nth-child(4) { width:70px!important; }
+}

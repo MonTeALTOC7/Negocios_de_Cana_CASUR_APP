@@ -78,7 +78,7 @@ check("estimados 26/27 conservan nulos", () => {
   }
 });
 
-check("plan oficial de cosecha y reestimado de diciembre: totales de control y campos autorizados", () => {
+check("plan de cosecha y reestimado de diciembre: totales de control y campos autorizados", () => {
   if (!cosecha) { assert.equal(cronologico.harvest, undefined); return; }
   const H = cronologico.harvest, sum = (rows, f) => Math.round(rows.reduce((n, r) => n + (f(r) || 0), 0) * 100) / 100, P = H.parts.plan, M = H.parts.maestro, own = P.filter(r => r.category === "CASUR"), swap = P.filter(r => r.category !== "CASUR");
   const zone = new Map(records.map(r => [String(r.codLote).toUpperCase(), r.zona])), growers = own.filter(r => /productores/i.test(r.zone || zone.get(r.code) || "")), dic = M.filter(r => r.estimates.dic?.tons > 0);

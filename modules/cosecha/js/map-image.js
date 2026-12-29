@@ -2,13 +2,14 @@
    puede obtener la imagen, se dibuja el contorno y se dice: nunca se hace pasar una cosa por la otra. */
 import {num} from '../../../core/harvest/format.js';
 import {inkOn, shade} from './map-layers.js';
+import {record, nativePdf} from './pdf.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0);
 export const image = src => new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 export const logoOf = () => image(new URL('../../../shared/assets/brand/casur-logo.png', import.meta.url).href);
 export const fonts = () => Promise.all(['400', '600', '700'].map(w => document.fonts.load(`${w} 30px Inter`))).catch(() => {});
 /** Lienzo de w × h unidades con `k` píxeles por unidad: el doble da una página A4 a 300 puntos por pulgada. */
-export function canvas(w, h, k = 1) { const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); const g = cv.getContext('2d'); g.scale(k, k); g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); cv.k = k; return [cv, g]; }
+export function canvas(w, h, k = 1) { const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); const g = cv.getContext('2d'); g.scale(k, k); g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); cv.k = k; record(cv, g); return [cv, g]; }
 /** Recorta una página a la altura que ocupa. */
 export function crop(cv, h) { const k = cv.k || 1, [out, g] = canvas(cv.width / k, h, k); g.drawImage(cv, 0, 0, cv.width / k, cv.height / k); out.photo = cv.photo; return [out, g]; }
 /** Píxeles por unidad según lo largo del informe: máxima nitidez hasta seis páginas, sin agotar la memoria de un teléfono en los muy largos. */
@@ -82,8 +83,8 @@ export function mapHeight(shapes, w, low = 380, high = 660) {
 }
 /** Mapa de un reporte con su marco, su escala y su fuente. Devuelve si lleva imagen satelital. */
 export async function mapBox(cv, g, shapes, x, y, w, h) {
-  const sat = await satelliteMap(g, shapes, x, y, w, h).catch(() => false);
-  if (sat) cv.photo = true; else {
+  g.hold = true; const sat = await satelliteMap(g, shapes, x, y, w, h).catch(() => false); g.hold = false;   // en el PDF, la imagen satelital con sus lotes, su escala y su atribución es una sola imagen
+  if (sat) { cv.photo = true; g.snap(x, y, w, h); } else {
     const mpp = drawMap(g, shapes, x, y, w, h), note = 'Sin imagen satelital: se muestra el contorno de los lotes.'; g.font = '400 15px Inter, sans-serif'; const nw = g.measureText(note).width;
     g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(x + 12, y + h - 36, nw + 18, 26); g.fillStyle = '#475569'; g.textAlign = 'left'; g.fillText(note, x + 21, y + h - 18);
     if (mpp) { const meters = niceBar(mpp * 220), bw = meters / mpp, bx = x + w - 24 - bw, by = y + h - 22; g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(bx - 12, by - 28, bw + 24, 40); g.fillStyle = '#1E293B'; g.fillRect(bx, by, bw, 4); g.fillRect(bx, by - 6, 2, 10); g.fillRect(bx + bw - 2, by - 6, 2, 10); g.font = '600 16px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(meters >= 1000 ? `${num(meters / 1000, 0)} km` : `${meters} m`, bx + bw / 2, by - 9); }
@@ -97,9 +98,11 @@ export function stack(list) { const pages = list.map(p => p.short || p); if (pag
 /** La imagen para compartir: PNG para tablas; JPEG de alta calidad si lleva imagen satelital, que en PNG pesaría varias veces más. */
 export async function pictureOf(cv) { return cv.photo ? {blob: await blobOf(cv, 'image/jpeg', 0.92), ext: 'jpg', type: 'image/jpeg'} : {blob: await blobOf(cv, 'image/png'), ext: 'png', type: 'image/png'}; }
 
-/* ---------- PDF: cada página es su imagen, al tamaño exacto ---------- */
+/* ---------- PDF ---------- */
+/** Con texto y vectores (pdf.js). Si no se puede, cada página es su imagen, al tamaño exacto: nadie se queda sin su PDF. */
+export const pdfOf = (pages, options) => nativePdf(pages, options).catch(e => { console.warn('[Cosecha] PDF en imagen:', e.message); return picturePdf(pages, options); });
 const blobOf = (cv, type, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(Error('No se pudo generar la página.')), type, q));
-export async function pdfOf(pages, {title = 'Cosecha CASUR', widthPt = 595.28} = {}) {
+export async function picturePdf(pages, {title = 'Cosecha CASUR', widthPt = 595.28} = {}) {
   const enc = new TextEncoder(), parts = [], offsets = []; let size = 0;
   const push = d => { const u = typeof d === 'string' ? enc.encode(d) : d; parts.push(u); size += u.length; }, obj = (n, body) => { offsets[n] = size; push(`${n} 0 obj\n`); for (const b of [].concat(body)) push(b); push('\nendobj\n'); };
   const safe = String(title).normalize('NFD').replace(/[^\x20-\x7E]/g, '').replace(/[()\\]/g, ' ');

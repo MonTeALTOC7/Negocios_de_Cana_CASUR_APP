@@ -4,7 +4,8 @@
 import {num, signed, date, arrival, arrivalText, civil, plural} from '../../../core/harvest/format.js';
 import {weekShort, OFFICIAL} from '../../../core/harvest/program.js';
 import {byFarm, byZone, comparative, delivered, entries, season, shown, SOFT} from './results.js';
-import {NAMES, totalNotes} from './compare.js';
+import {NAMES, totalNotes, refLabel} from './compare.js';
+import {icon, WIDE} from './report-icons.js';
 import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight} from './map-image.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', mid: '#1F5564', band: '#E6EEF1', bg: '#F5F8FA', up: '#1B7A47', down: '#B3372B', same: '#475569', green: '#6FA92F', real: '#1B6F8A', plan: '#8FA3AE'};
@@ -61,9 +62,9 @@ function measure(p, cells, w) {
 }
 /** Franja de indicadores: una sola caja, con una celda por cifra. `diff`: valor con signo y flecha · `fluid`: cada celda mide lo que su contenido pide · `unit`: unidad debajo del valor. */
 function strip(g, cells, x, y, w, h = 90) {
-  const p = pen(g), fluid = cells.some(c => c.fluid) ? measure(p, cells, w) : null, lead = cells.some(c => c.big), unit = w / cells.reduce((n, c) => n + (c.w || 1), 0); let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
-  cells.forEach((c, i) => { const cw = fluid ? fluid.wide[i] : unit * (c.w || 1), cx = next; next += cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const ls = lead ? 16.5 : 14.5, lab = p.wrap(c.label, cw - (fluid ? 14 : 24), ls, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + (lead ? 32 : 24) + k * 16, {size: ls, color: C.faint, weight: 600}));
-    const v = String(c.value), size = fluid ? fluid.size : p.fit(v, cw - 28 - (c.diff !== undefined && c.final ? 30 : 0), c.big ? 50 : h > 100 ? 34 : 27, 14), by = y + h - (fluid ? 33 : lead ? 24 : 18), k = Math.max(1, size / 18);
+  const p = pen(g), fluid = cells.some(c => c.fluid) ? measure(p, cells, w) : null, unit = w / cells.reduce((n, c) => n + (c.w || 1), 0); let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
+  cells.forEach((c, i) => { const cw = fluid ? fluid.wide[i] : unit * (c.w || 1), cx = next; next += cw; if (i) p.rule(cx, y + 12, 1.5, C.line, h - 24); const lab = p.wrap(c.label, cw - (fluid ? 14 : 24), 14.5, 600).slice(0, 2); lab.forEach((l, k) => p.text(l, cx + 14, y + 24 + k * 16, {size: 14.5, color: C.faint, weight: 600}));
+    const v = String(c.value), size = fluid ? fluid.size : p.fit(v, cw - 28 - (c.diff !== undefined && c.final ? 30 : 0), h > 100 ? 34 : 27, 14), by = y + h - (fluid ? 33 : 18), k = Math.max(1, size / 18);
     if (c.diff !== undefined) { const live = none(c.diff) || Math.abs(c.diff) < 0.005 || !c.final, color = live ? C.ink : c.diff > 0 ? C.up : C.down; let tx = cx + 14; if (!live) { p.arrow(tx, by - 3 * k, c.diff > 0, color, k); tx += 10 * k + 7; } p.text(v, tx, by, {size, color, weight: 700}); }
     else p.text(v, cx + 14, by, {size, color: c.color || C.ink, weight: 700});
     if (c.unit) p.text(c.unit, cx + 14, by + 20, {size: 14.5, color: C.faint, weight: 600}); });
@@ -116,6 +117,7 @@ async function portrait(m, rows, build, annex = null) {
   await fonts(); const logo = await logoOf(), pages = [], S = {bottom: H - 74, g: null, y: 0, extra: false, next() { const [cv, g] = canvas(W, H, density(S.extra ? annex.rows : rows)); cv.annex = S.extra; pages.push(cv); S.cv = cv; S.g = g; S.y = header(g, W, m, logo, pages.length === 1, S.extra); }};
   S.next(); S.words = (s, {size = 15.5, color = C.faint, weight = 400} = {}) => { const lines = pen(S.g).wrap(s, IW, size, weight); if (S.y + lines.length * (size + 6) > S.bottom) S.next(); lines.forEach(l => { pen(S.g).text(l, P, S.y + size, {size, color, weight}); S.y += size + 6; }); S.y += 8; };
   S.heading = (s, side = '', room = 190) => { if (S.y + room > S.bottom) S.next(); const p = pen(S.g); p.text(s, P, S.y + 22, {size: 21, color: C.petrol, weight: 700}); if (side) p.text(side, W - P, S.y + 22, {size: 16, color: C.soft, weight: 600, align: 'right'}); S.y += 36; };
+  S.trio = cells => { if (S.y + 122 > S.bottom) S.next(); S.y = trio(S.g, cells, P, S.y, IW); };
   S.strip = (cells, h = 90) => { if (S.y + h > S.bottom) S.next(); S.y = strip(S.g, cells, P, S.y, IW, h); };
   /** Mapa proporcionado: ocupa lo que sus lotes necesitan dentro del lugar libre; solo pasa de página si no queda uno legible. */
   S.map = async (shapes, legend = []) => { if (!shapes?.length) return; const want = mapHeight(shapes, IW, 400, 680), extra = legend.length ? 38 : 8; let room = S.bottom - S.y - extra; if (room < Math.min(want, 340)) { S.next(); room = S.bottom - S.y - extra; } const h = Math.min(want, room);
@@ -133,9 +135,17 @@ async function portrait(m, rows, build, annex = null) {
 }
 
 /* ---------- Informes ---------- */
-const REF = (k, m) => `${NAMES[k].plan}${k !== 'dic' && m.aforo ? ` del ${date(m.aforo)}` : ''}${NAMES[k].tag ? ', no oficial' : ''}`, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
+const REF = refLabel, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
 /** Lo que un productor quiere saber primero: cuánto entregó y cuánto rindió. La comparación con el estimado va en la tabla. */
-const producerCells = c => [{label: 'Área (ha)', value: T(c.area), w: .8}, {label: 'Toneladas ingresadas', value: T(c.tReal), big: 1, color: C.petrol, w: 1.2}, {label: 'TCH', value: T(c.tchReal), big: 1, color: C.petrol}];
+const producerCells = c => [{icon: 'campo', label: 'Área cosechada', value: T(c.area), unit: 'ha'}, {icon: 'camion', label: 'Toneladas ingresadas', value: T(c.tReal), unit: 'Ton'}, {icon: 'cana', label: 'TCH', value: T(c.tchReal), unit: 'Ton/ha'}];
+/** Los tres indicadores del productor: ilustración, rótulo y cifra con su unidad. Cada celda mide según su contenido y las cifras llevan el mismo tamaño. */
+function trio(g, cells, x, y, w, h = 122) {
+  const p = pen(g), PAD = 20, GAP = 20, side = c => WIDE[c.icon] + GAP, unit = c => c.value === '—' ? 0 : 8 + p.width(c.unit, 18, 600); let size = 55, need = []; do { size--; need = cells.map(c => 2 * PAD + side(c) + Math.max(p.width(c.label, 16.5, 600), p.width(c.value, size, 700) + unit(c))); } while (size > 26 && need.reduce((n, v) => n + v, 0) > w);
+  const spare = (w - need.reduce((n, v) => n + v, 0)) / cells.length; let next = x; g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x + .75, y + .75, w - 1.5, h - 1.5, 8); g.stroke();
+  cells.forEach((c, i) => { const cw = need[i] + spare, left = next + PAD + spare / 2, tx = left + side(c); if (i) p.rule(next, y + 16, 1.5, C.line, h - 32); next += cw; icon(g, c.icon, left, y + (h - 84) / 2);
+    p.text(c.label, tx, y + 40, {size: 16.5, color: C.soft, weight: 600}); const vw = p.text(c.value, tx, y + 92, {size, color: C.petrol, weight: 700}); if (c.value !== '—') p.text(c.unit, tx + vw + 8, y + 92, {size: 18, color: C.faint, weight: 600}); });
+  return y + h + 22;
+}
 const resultCells = c => [{label: 'Área finalizada', value: T(c.area), unit: none(c.area) ? '' : 'ha', fluid: true}, {label: 'Ton. estimadas', value: T(c.tEst)}, {label: 'Ton. reales', value: T(c.tReal)}, {label: 'Diferencia Ton.', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Diferencia TCH', value: D(c.dTch), diff: c.dTch, final: c.rated}, {label: 'Variación TCH', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
 const openCells = c => [{label: 'Área (ha)', value: T(c.area)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas recibidas', value: T(c.tReal)}, {label: '% recibido', value: SH(c.share)}, {label: 'Primer ingreso', value: brief(c.first), w: 1.35}, {label: 'Último ingreso', value: brief(c.last), w: 1.35}];
 const lots = n => plural(n, 'lote');
@@ -159,7 +169,7 @@ export function comparativeReport(R, m, {which = '', k = OFFICIAL, zones = null,
     if (solo && !fin.length) { ficha(S, solo, k); return void await S.map(shapes); }
     const softNote = l => kids && l.some(e => e.kids.some(x => x.c.ref)) ? SOFT : '', notes = (c, extraNote = '') => [...totalNotes(c, k), extraNote].filter(Boolean).forEach(n => S.words(n));
     if (fin.length) {
-      if (wide && !solo) S.strip(resultCells(tot)); else { if (act.length || wait.length) S.heading('Resultado de lotes finalizados'); S.strip(producerCells(tot), 122); } const bz = zones ? byZone(fin, zones) : [], groups = byFarm(fin), total = {name: 'TOTAL FINALIZADO', c: tot};
+      if (wide && !solo) S.strip(resultCells(tot)); else { if (act.length || wait.length) S.heading('Resultado de lotes finalizados'); S.trio(producerCells(tot)); } const bz = zones ? byZone(fin, zones) : [], groups = byFarm(fin), total = {name: 'TOTAL FINALIZADO', c: tot};
       if (bz.length > 1) { S.heading('Consolidado por zona', 'Lotes finalizados'); table(S, {first: 'Zona', cols: RESULT, rows: bz.map(z => ({name: z.name, sub: lots(z.lots), c: comparative(z, k)})), total}); }
       if (groups.length > 1) { S.heading('Consolidado por finca', 'Lotes finalizados'); table(S, {first: 'Finca', cols: RESULT, rows: groups.map(f => ({name: f.name, sub: lots(f.lots), c: comparative(f, k)})), total}); }
       const ef = entries(fin, blocks, k); if (groups.length > 1 || wide && (act.length || wait.length)) S.heading('Detalle por lote y bloque', 'Lotes finalizados'); table(S, {first: groups.length > 1 ? 'Finca / lote' : 'Lote / bloque', cols: RESULT, rows: detail(fin, blocks, k, named, kids), total: ef.length > 1 ? total : null}); notes(tot, softNote(ef));
@@ -174,9 +184,9 @@ export function comparativeReport(R, m, {which = '', k = OFFICIAL, zones = null,
 const MAX_TICKETS = 1000;
 /** Detalle de báscula: resumen, subtotales por lote y las entregas en orden de llegada, con su total conciliado contra el informe. No lleva ningún estimado. */
 function scaleSheets(S, w) {
-  const X = v => num(v, w.decimals), many = w.farms.length > 1, B = n => plural(n, 'boleto'), cages = n => none(n) ? '—' : num(n, 0), side = x => `${B(x.n)} · ${X(x.tons)} Ton`;
-  S.strip([{label: 'Boletos', value: num(w.n, 0), w: .75}, {label: 'Toneladas netas', value: X(w.tons), w: 1.05}, ...(w.cages ? [{label: 'Jaulas distintas', value: cages(w.cages), w: .8}] : []), ...(w.others && !w.unknown ? [{label: 'Otros transportes', value: num(w.others, 0), w: .8}] : []), {label: 'Promedio (Ton/boleto)', value: T(w.mean), w: .95}, {label: 'Primer ingreso', value: full(w.first), w: 1.5}, {label: 'Último ingreso', value: full(w.last), w: 1.5}]);
-  if (w.lots.length > 1) { S.heading('Subtotales por lote'); const row = (name, x, level) => ({name, level, c: x}); table(S, {dense: true, first: many ? 'Finca / lote' : 'Lote', cols: [{l: 'Boletos', t: c => num(c.n, 0)}, {l: 'Toneladas netas', bold: 1, t: c => X(c.tons)}, {l: 'Promedio (Ton/boleto)', t: c => T(c.mean)}, ...(w.cages ? [{l: 'Jaulas distintas', t: c => cages(c.cages)}] : []), {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}],
+  const X = v => num(v, w.decimals), many = w.farms.length > 1, B = n => plural(n, 'boleto'), side = x => `${B(x.n)} · ${X(x.tons)} Ton`;
+  S.strip([{label: 'Boleto/Jaula', value: num(w.n, 0), w: .8}, {label: 'Toneladas ingresadas', value: X(w.tons), w: 1.15}, {label: 'Promedio (Ton/Boleto)', value: T(w.mean), w: 1.15}, {label: 'Primer ingreso', value: full(w.first), w: 1.5}, {label: 'Último ingreso', value: full(w.last), w: 1.5}]);
+  if (w.lots.length > 1) { S.heading('Subtotales por lote'); const row = (name, x, level) => ({name, level, c: x}); table(S, {dense: true, first: many ? 'Finca / lote' : 'Lote', cols: [{l: 'Boleto/Jaula', t: c => num(c.n, 0)}, {l: 'Toneladas ingresadas', bold: 1, t: c => X(c.tons)}, {l: 'Promedio (Ton/Boleto)', t: c => T(c.mean)}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}],
     rows: w.farms.flatMap(f => [...(many ? [{section: f.farm, side: side(f)}] : []), ...w.lots.filter(l => l.farm === f.farm).map(l => row('Lote ' + l.lot, l, 1))]), total: {name: 'TOTAL', c: w}}); }
   if (w.n <= MAX_TICKETS) {
     S.bottom -= 70;   // lugar para la conciliación: no queda sola en otra hoja
@@ -185,9 +195,9 @@ function scaleSheets(S, w) {
       rows: many ? w.farms.flatMap(f => [{section: f.farm, side: side(f)}, ...f.list.map(one)]) : w.days.length > 1 ? w.days.flatMap(d => [{section: date(d.day), side: side(d)}, ...d.list.map(one)]) : w.list.map(one), total: {name: `TOTAL · ${B(w.n)}`, c: {tons: w.tons}}});
     S.bottom += 70;
   } else S.words(`Son ${B(w.n)}: acá van el resumen y los subtotales. La lista completa está en el Excel de este informe.`, {size: 17, color: C.ink, weight: 600});
-  const parts = w.ranged ? [] : [[w.done, 'de lotes finalizados'], [w.open, 'de lotes en cosecha'], [w.aside, 'de lotes que el informe deja fuera de sus totales']].filter(x => x[0]).map(([v, l]) => `${X(v)} Ton ${l}`), split = parts.length > 1 || !!w.aside;
-  S.words(w.matches ? `Conciliado con el informe: ${X(w.tons)} Ton, ${split ? `son ${parts.join(', ').replace(/, ([^,]*)$/, ' y $1')}` : w.ranged ? 'igual a lo recibido en las fechas elegidas' : 'igual a las toneladas del informe principal'}.` : `No coincide con el informe: el detalle suma ${X(w.tons)} Ton y el informe ${X(w.total)} Ton.`, w.matches ? {weight: 600, color: C.petrol} : {weight: 700, color: C.down});
-  if (w.unknown) S.words(`${B(w.unknown)} sin jaula ni transporte: no se informa un total de jaulas.`);
+  S.words(w.matches ? 'Conciliado con el informe de báscula' : `No coincide con el informe: el detalle suma ${X(w.tons)} Ton y el informe ${X(w.total)} Ton.`, w.matches ? {weight: 600, color: C.petrol} : {weight: 700, color: C.down});
+  if (w.aside) S.words(`${X(w.aside)} Ton son de lotes que el informe deja fuera de sus totales.`);
+  if (w.unknown) S.words(`${B(w.unknown)} sin jaula ni transporte registrado en báscula.`);
 }
 /** Un lote en cosecha o pendiente: estado, área y recepción, y su tabla de TCH y toneladas en grande. Muestra lo recibido, sin resultado. */
 function ficha(S, e, k) {

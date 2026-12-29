@@ -1,6 +1,6 @@
 /* Detalle de báscula de un informe: los boletos vigentes que forman sus toneladas, en orden de llegada. Motor puro.
-   En SIAGRI cada guía es un boleto y dice en qué jaula llegó (o en qué camión, si no fue en jaula). Una misma jaula entrega varias veces: por eso se
-   cuentan jaulas distintas y nunca se igualan boletos, jaulas y viajes. El reporte trae una sola cifra de peso, las toneladas de caña. */
+   En SIAGRI cada guía es un boleto y dice en qué jaula llegó (o en qué camión, si no fue en jaula). Cada boleto es una entrega: si una
+   jaula vuelve, cuenta otra vez, y el camión directo cuenta como un boleto. «Boleto/Jaula» es la cantidad de boletos. El reporte trae una sola cifra de peso, las toneladas de caña. */
 import {trips, isCage} from './metrics.js';
 import {comparative, delivered} from './results.js';
 import {OFFICIAL} from '../../../core/harvest/program.js';

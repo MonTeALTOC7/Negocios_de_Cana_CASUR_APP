@@ -1,6 +1,6 @@
 # Cosecha 2.11.0 · PDF con texto real e informe para el productor
 
-**App Maestra 1.30.0 · Cosecha 2.11.0.** Pedido del propietario del 29-Dic-2026. No cambia ningún cálculo, dato, tabla ni paginación.
+**App Maestra 1.30.0 · Cosecha 2.11.0.** Pedido del propietario del 29-Dic-2026. Publicada ese día (PR #131, `main` `161aa50`). No cambia ningún cálculo, dato, tabla ni paginación.
 
 ## Qué cambia
 

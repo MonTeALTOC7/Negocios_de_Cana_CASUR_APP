@@ -10,7 +10,11 @@ Actualizado: 29-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.29.1 · Maestro V1.14.0 · Cosecha 2.10.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #129, `main` `6b0b092`, 29-Dic-2026).
+**Publicado: App Maestra 1.30.0 · Maestro V1.14.0 · Cosecha 2.11.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #131, `main` `161aa50`, 29-Dic-2026): `docs/COSECHA_2_11.md`.
+PDF de Cosecha con texto real, informe del productor con ilustraciones y Boleto/Jaula. Batería completa del commit autorizado: 63 suites, 2078/2078. Sitio real: 430 archivos idénticos a main; actualización 1.29.1 → 1.30.0 35/35
+(7 bases y 1065 registros sintéticos conservados); el PDF sale con texto real con y sin conexión.
+
+Anterior: App Maestra 1.29.1 · Cosecha 2.10.1 (PR #129, `main` `6b0b092`, 29-Dic-2026).
 «Diferencia TCH» en el resumen de los reportes comparativos. El propietario pidió solo las verificaciones pertinentes y autorizó publicar sin la batería completa: `qa-cosecha` 108/108, unitarias 663/663 y Release Gate aprobado.
 Sitio real: 428 archivos idénticos a main; actualización 1.29.0 → 1.29.1 34/35, con los datos conservados (7 bases y 1061 registros sintéticos). La que falló, «antes · produccion abre», es de la 1.29.0, antes de
 fusionar: no se completó la descarga de un recurso y la app ofreció «Reintentar». Después de actualizar el Maestro abrió con y sin conexión, y en cuatro equipos nuevos abrió en 4 a 6 s sin errores. No se registró qué recurso falló.
@@ -74,7 +78,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `6b0b092`: App Maestra 1.29.1 · Maestro V1.14.0 · Cosecha 2.10.1 · Visitas 1.22.1, publicada el 29-Dic-2026 |
+| Producción (PWA) | `main` `161aa50`: App Maestra 1.30.0 · Maestro V1.14.0 · Cosecha 2.11.0 · Visitas 1.22.1, publicada el 29-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -253,6 +257,8 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.30.0 (Cosecha 2.11.0), publicada:** el PDF nativo no se abrió en un teléfono real ni en Adobe Acrobat, y no se probó Compartir ni la impresión.
 
 **De la 1.29.0 (Cosecha 2.10.0), publicada:** la caña de intercambio va aparte y los 62 lotes sin plan siguen en el oficial (`docs/COSECHA_2_10.md` § 3); revisarlo cuando entren los primeros boletos de intercambio, desde el 28-Ene-2027.
 Quedan tres lotes con TCH 25/26 en cero en el buscador y en el total de Resumen del Maestro (§ 7 del mismo documento). Sin verificar en un teléfono real, en Compartir, en Microsoft Excel ni en papel.

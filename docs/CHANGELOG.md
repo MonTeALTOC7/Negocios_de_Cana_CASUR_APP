@@ -2,10 +2,10 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0 (29-Dic-2026, sin publicar)
+## App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0 (29-Dic-2026, PR #127)
 
 - **Estimado oficial = aforo de octubre** en Maestro y Cosecha. Optimista y Reestimado Dic. se eligen y se rotulan «no oficial»; ninguna fuente completa a otra. Ver `docs/COSECHA_2_10.md`.
-- **Tres ámbitos:** Productores (zona 5), CASUR (zonas 1, 2 y 3) y Todo CASUR. La caña de intercambio va aparte, sin sumar, hasta que el propietario decida.
+- **Tres ámbitos:** Productores (zona 5), CASUR (zonas 1, 2 y 3) y Todo CASUR. La caña de intercambio va aparte, sin sumar.
 - El plan de cosecha se conserva completo para semanas, frentes y programación, y deja de llamarse estimado oficial.
 - **Cosecha 2.10.0 (MINOR):** tarjetas por finca y reportes a pantalla completa en teléfono; Avance con lo real y lo estimado a la vista; conciliación de las cuatro fuentes; textos sin jerga técnica.
   Corrige un porcentaje mayor de 100 % en bloques mezclados con un lote sin estimado.

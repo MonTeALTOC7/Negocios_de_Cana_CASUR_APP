@@ -10,10 +10,12 @@ Actualizado: 29-Dic-2026.
 
 ## 1. Estado actual
 
-**En revisión, sin publicar: App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0** (`docs/COSECHA_2_10.md`). El estimado oficial pasa a ser el aforo de octubre, con tres ámbitos por zona.
-Requiere autorización del propietario para la PR y el commit concretos.
+**Publicado: App Maestra 1.29.0 · Maestro V1.14.0 · Cosecha 2.10.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #127, `main` `043e9c3`, 29-Dic-2026): `docs/COSECHA_2_10.md`.
+El estimado oficial es el aforo de octubre, con tres ámbitos por zona. Autorizada con la caña de intercambio aparte, sin sumar, y los 62 lotes sin plan dentro del oficial.
+Batería completa del commit autorizado: 63 suites, 2076/2076. Sitio real: 428 archivos idénticos a main; actualización 1.28.0 → 1.29.0 35/35 (7 bases y 1061 registros sintéticos conservados); en un equipo nuevo, Maestro y Cosecha dan
+los totales de control a 390 y 1280 px. No se consultaron los registros del servidor.
 
-**Publicado: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #123, `main` `1ecbd285`, 28-Dic-2026).
+Anterior: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 (PR #123, `main` `1ecbd285`, 28-Dic-2026).
 Distribución automática habilitada. El servidor fue provisionado por Codex con autorización expresa: migración aditiva, una administración existente, ocho controles positivos y consulta pública HTTP 200 de estado y traer. Se conservó la lista anterior de esquemas expuestos y se agregó solo cosecha_api. La huella de las 32 tablas de public y visitas coincidió antes y después; Riego e Inventario respondieron HTTP 200 y Visitas mantuvo la exigencia de autenticación.
 Batería completa del candidato: 63 suites, 2022/2022; actualización y reversión locales 35/35. Sitio real: 427 archivos idénticos a main, actualización 1.27.0 → 1.28.0 35/35 (6 bases, 1063 registros sintéticos conservados). Run de QA 52363085256, PR #124 de prueba cerrada sin fusionar. Al habilitar el servicio no había registros de Cosecha publicados y no se cargaron datos viejos ni de prueba.
 
@@ -67,7 +69,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `1ecbd285`: App Maestra 1.28.0 · Maestro V1.13.2 · Cosecha 2.9.1 · Visitas 1.22.1, publicada el 28-Dic-2026 |
+| Producción (PWA) | `main` `043e9c3`: App Maestra 1.29.0 · Maestro V1.14.0 · Cosecha 2.10.0 · Visitas 1.22.1, publicada el 29-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -247,7 +249,7 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**De la 1.29.0 (Cosecha 2.10.0), sin publicar:** dos decisiones del propietario, sobre la caña de intercambio (50 lotes, aparte por ahora) y los 62 lotes con estimado que el plan no incluye (`docs/COSECHA_2_10.md` § 3).
+**De la 1.29.0 (Cosecha 2.10.0), publicada:** la caña de intercambio va aparte y los 62 lotes sin plan siguen en el oficial (`docs/COSECHA_2_10.md` § 3); revisarlo cuando entren los primeros boletos de intercambio, desde el 28-Ene-2027.
 Quedan tres lotes con TCH 25/26 en cero en el buscador y en el total de Resumen del Maestro (§ 7 del mismo documento). Sin verificar en un teléfono real, en Compartir, en Microsoft Excel ni en papel.
 
 **De la 1.28.0 (Cosecha 2.9.1), publicada:** API pública real verificada sin sesión; la primera publicación de los datos reales y su recepción en un teléfono las hizo y las confirmó el propietario el 28-Dic-2026, sin registro automático. Falta ver que la próxima báscula se publique sola y llegue a los

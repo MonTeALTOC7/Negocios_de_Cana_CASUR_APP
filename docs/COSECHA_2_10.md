@@ -1,6 +1,6 @@
 # Cosecha 2.10.0 y Maestro V1.14.0 · Estimado oficial de octubre, tres ámbitos y teléfono
 
-**App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0.** Pedido del propietario del 28-Dic-2026. Sin publicar: requiere su autorización.
+**App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0.** Pedido del propietario del 28-Dic-2026. Publicada el 29-Dic-2026 (PR #127, `main` `043e9c3`).
 No cambia ningún dato oficial, boleto, guía, cierre, bloque ni área confirmada. Tampoco Supabase, el Worker, R2 ni el esquema de las bases locales.
 
 ## 1. Qué había antes
@@ -59,6 +59,8 @@ que incluía a los productores, pasa a «Todo CASUR». La clave vieja no se toca
 | **Plan de cosecha** | **936** | **603,499.02** |
 
 ### Dos decisiones del propietario
+
+La publicación se autorizó con las dos como están abajo.
 
 1. **Caña de intercambio.** 50 lotes, 551.44 ha y 49,689.08 Ton del plan. No pertenece a las zonas 1, 2, 3 ni 5, no tiene estimado de octubre y todavía no trae boletos; su primera fecha programada es
    el 28-Ene-2027. En esta versión va **aparte**: se ve en «Todo CASUR», en su propio renglón y en el Programa, y no suma en ningún ámbito. Alternativas: agregar un renglón «Total molido» que la sume, o sumarla

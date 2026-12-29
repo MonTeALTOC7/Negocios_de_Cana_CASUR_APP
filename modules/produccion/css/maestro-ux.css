@@ -1298,7 +1298,10 @@ body.casur-maestro-premium:not(.print-export) #cronoZoneSection.ux14-on #cronoZo
   .casur-ref-row { display:grid; grid-template-columns:minmax(0,1fr) auto; } .casur-ref-name { display:none; } .casur-ref-seg { grid-template-columns:minmax(0,.75fr) minmax(0,.95fr) minmax(0,1.3fr); }
   .casur-ref-seg button { min-height:44px; padding:2px; font-size:clamp(12px,3.4vw,13.5px); white-space:nowrap; overflow:hidden; } .casur-ref-seg button em { display:block; font-size:11.5px; }
   .casur-ref-report { justify-content:space-between; gap:0 8px; } .casur-ref-report > span { font-size:12.5px; }
+  /* Compacto: las casillas miden 44 px y sus últimos 10 ocupan el margen del renglón. */
+  .casur-estimate-period { gap:0; } .casur-ref-seg { padding:0; } .casur-ref-seg button { border-radius:9px; } .casur-ref-report { margin-bottom:-10px; }
 }
+@media (min-width:900px) { .casur-estimate-period:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:0 28px; } }
 @media print { .casur-estimate-period { display:none!important; } }
 body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > .casur-estimate-period { grid-row:5; grid-column:1/-1; }
 /* El área que responde al dedo es de 44 px aunque el icono sea chico. */

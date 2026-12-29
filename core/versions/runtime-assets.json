@@ -1,6 +1,6 @@
 {
   "appVersion": "1.28.0",
-  "releaseId": "1.28.0-b872a4d72437bf05",
+  "releaseId": "1.28.0-f6a3b108d47ca225",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "28882e77922298d3e850088557453684589057dacecda013d21ea2c8101d92ac",
@@ -106,7 +106,7 @@
     "modules/produccion/assets/negocios-de-cana.webp": "e2fb8e606a08aa60c233bf6a7dd33a15dbb598c8ca87bbd097b2d4f26353a767",
     "modules/produccion/css/casur-upgrade.css": "74384729d32c8bde707888125f919315e47040bf87454889980ff6bb95af63dd",
     "modules/produccion/css/harvest-layer.css": "ef51f8dedd62e7b61fad9425d182d220a48a4a9d847106715ddcece388e38f25",
-    "modules/produccion/css/maestro-ux.css": "d63f6c9621def3682c4a35568737712096e0b76a857424a5daf872d7997e5686",
+    "modules/produccion/css/maestro-ux.css": "8beb7fd85be481a5b6fe160a52f7b94f54c27035b90e7a782b7c9eafe398d374",
     "modules/produccion/favicon.png": "4de01c177e2b63f20b8013bb5e4f58a500bbbcd816193d2388a70b9c8fc2b2de",
     "modules/produccion/icon-192.png": "f1fd3cb04a25b802be6668330fd25d414b976d9ecd3ed2b1ba48963911956098",
     "modules/produccion/icon-512.png": "54c808784b136dbd73be9cd2ab556f3076d5d643b03d0edac0b0ee43a08b4081",

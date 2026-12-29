@@ -1,6 +1,6 @@
 {
   "appVersion": "1.29.0",
-  "releaseId": "1.29.0-4393c1ebf0f92502",
+  "releaseId": "1.29.0-f319b29c432a85c7",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "28882e77922298d3e850088557453684589057dacecda013d21ea2c8101d92ac",
@@ -72,7 +72,7 @@
     "modules/cosecha/js/tickets.js": "72746261652b5877647d2270acec426f0670aa091e93366d629aff0c0abb1260",
     "modules/cosecha/js/ui.js": "39d249ec1aedb1636b4f22113b5d3ca2882296fb346f4607eeb0699651f35ec6",
     "modules/cosecha/js/views-audit.js": "dccefef353bf3af291e4d946ea05d952432a9f7ce29b34860288c1369ffa77f2",
-    "modules/cosecha/js/views-avance.js": "97a175eefff3cc578cfdade55cdc803c5b4e12f494a8d8f40d8873b7e7b5f8da",
+    "modules/cosecha/js/views-avance.js": "b4c4e57e2cafb2c8bb599cd033641143fb57490eb1a8c7699d5c21502989f911",
     "modules/cosecha/js/views-board.js": "5f626ec807ac4e93336ff928d34055bd9b13497474c06e06b0ac695d63509113",
     "modules/cosecha/js/views-data.js": "0467af53221b9cef0c1ef1c2d617d71a1a6615e1ce44637929df6386267bec0c",
     "modules/cosecha/js/views-map.js": "c077dcfddbbc562a7f1b79fac4b8f0b073c72e107861061223e61807915a341e",

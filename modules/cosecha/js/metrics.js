@@ -1,5 +1,5 @@
 /* Seguimiento por lote y por bloque: estado, avance, área cosechada, TCH real, boletos, cargas y jaulas. Motor puro. */
-import {resolveLot, decided, sumCurrent, sumReference, reference, scopeOf, currentDecisions, buildProgram, milling} from '../../../core/harvest/program.js';
+import {resolveLot, decided, sumCurrent, sumReference, reference, unitedBy, scopeOf, currentDecisions, buildProgram, milling, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 
@@ -46,7 +46,7 @@ export function compute({sources = [], base = [], loads = [], decisions = [], ma
   const mixedOf = id => blocks.find(b => b.mixed && b.lots.includes(id)) || null;
   const farmsPending = pendingFarms;
   const ctx = {program, map, byLot, every, shared, cutFor, mixedOf, jointOf, farmsPending}, rows = new Map();
-  for (const l of program.lots.values()) if (l.plan || l.montelimar || l.inDecember || every.has(l.id)) rows.set(l.id, lotStatus(l, ctx));
+  for (const l of program.lots.values()) if (l.app || l.plan || l.montelimar || l.inDecember || every.has(l.id)) rows.set(l.id, lotStatus(l, ctx));
   const complete = active.filter(l => l.scope !== 'parcial'), cut = (complete.length ? complete : active).reduce((b, l) => !b || l.cut.date > b.date || (l.cut.date === b.date && b.incomplete && !l.cut.incomplete) ? {...l.cut, load: l.id, loadedAt: l.loadedAt, fileName: l.fileName, scope: l.scope} : b, null);
   return {since, before, zafra, program, tickets, active, rows, unmatched, external, blocks, cut, lastLoadedAt: active.reduce((m, l) => l.loadedAt > m ? l.loadedAt : m, '') || null, shared};
 }
@@ -90,9 +90,9 @@ function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, join
   if (sharedLoads) { t.reliable = false; t.perLoad = null; t.sharedLoads = sharedLoads; }
   if (l.montelimar && !mine) notes.push('Lo cosecha Montelimar: no se espera en la báscula de CASUR.'); if (l.montelimar && mine) notes.push('Está programado con Montelimar y tiene ingresos en CASUR: revisar.');
   const whole = !mixed && !joint?.pending, base = whole ? l.current?.tons ?? null : null,   // sin comparación por lote si las toneladas son de varios
-    united = l.plan ? l.splitTo.filter(id => !program.lots.get(id)?.plan) : l.splitFrom && program.lots.get(l.splitFrom)?.plan ? [l.splitFrom] : [], kept = !!l.covered || l.splitTo.some(id => program.lots.get(id)?.covered);   // el plan oficial tiene un solo renglón para los dos lotes que antes eran uno
+    joined = Object.fromEntries([...REFERENCES, 'plan'].map(k => [k, unitedBy(l, k, program.lots)])), united = [...new Set([...joined.octubre, ...joined.plan])];   // el aforo y el plan tienen un solo renglón para los dos lotes que antes eran uno
   return {id: l.id, lot: l, tickets, omitted, lastSeen: pool.at(-1)?.ts || null, sharedWith, trips: t, tons, cut, suggestion, state, manual, closedOn, late, recheck, joint, mixed, harvested, area: areaD, tch, tchWhy, timing, first, last: tickets.at(-1)?.ts || null, notes,
-    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, united, kept};
+    diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, unitedBy: joined, united};
 }
 
 /** Bloque de uno o varios lotes: totales sobre totales. Nunca se promedian los TCH ni se reparten toneladas. */
@@ -118,10 +118,12 @@ export function blockStatus(rows) {
     diff: est.length && base !== null && whole ? estTons - base : null, share: tons !== null && base > 0 && whole && (est.length || !out.length) ? estTons / base : null, noEstimate: {lots: out.length, tons: sum(out, r => r.tons), estimated: sum(need.filter(r => !known(r) && isNum(r.lot.current?.tons)), r => r.lot.current.tons)}, away: {lots: away.length, tons: sum(away, r => r.lot.current.tons)}, partial: mixedOut.length ? 'Faltan lotes de un bloque con cargas mezcladas' : pendingJoint.length ? 'Falta el otro lote de una división pendiente de conciliar' : '',
     first: tickets.reduce((m, x) => !m || x.ts < m ? x.ts : m, null), last: tickets.reduce((m, x) => !m || x.ts > m ? x.ts : m, null), states: rows.reduce((o, r) => { o[r.state] = (o[r.state] || 0) + 1; return o; }, {})};
 }
-/** Lotes que no se pueden medir por separado contra una referencia: cargas mezcladas, división sin distinguir o un solo renglón para dos lotes. `missing`: falta alguno. */
+/** ¿El lote se espera cosechar? Tiene estimado oficial o está en el plan. */
+export const expectedLot = r => !!(r.lot.app || r.lot.plan);
+/** Lotes que no se pueden medir por separado contra una referencia: cargas mezcladas, división sin distinguir o un solo renglón para dos lotes. Sin `key`, contra cualquiera. `missing`: falta alguno. */
 export function clusters(rows, key) {
   const have = new Map(rows.map(r => [r.id, r])), seen = new Set(), units = [];
-  const links = r => [...(r.mixed?.lots || []), ...(r.joint?.pending ? [r.joint.with] : []), ...(key === 'oficial' || (key === 'ajuste' && r.kept) ? r.united || [] : [])];
+  const links = r => [...(r.mixed?.lots || []), ...(r.joint?.pending ? [r.joint.with] : []), ...(key ? r.unitedBy[key] : r.united)];
   for (const r of rows) {
     if (seen.has(r.id)) continue; const unit = [], queue = [r.id]; let missing = false; seen.add(r.id);
     while (queue.length) { const x = have.get(queue.pop()); if (!x) { missing = true; continue; } unit.push(x); for (const id of links(x)) if (!seen.has(id)) { seen.add(id); queue.push(id); } else if (!have.has(id)) missing = true; }
@@ -130,37 +132,39 @@ export function clusters(rows, key) {
   return units;
 }
 /**
- * Báscula contra una sola referencia («oficial» o «dic»). Los totales de la referencia son los del archivo, sin quitar ningún lote.
+ * Báscula contra una sola referencia (octubre, optimista, dic o el plan). Los totales de la referencia son los del archivo, sin quitar ningún lote.
  * El cumplimiento compara conjuntos iguales: los lotes que no se pueden separar (cargas mezcladas, división sin distinguir, o dos lotes
- * con un solo renglón oficial) entran juntos o no entran, y la caña sin referencia se informa aparte.
+ * con un solo renglón) entran juntos o no entran, y la caña sin referencia se informa aparte.
  */
 export function versus(rows, key) {
-  const ref = r => reference[key](r.lot), units = clusters(rows, key), one = r => key === 'oficial' || (key === 'ajuste' && r.kept);
+  const ref = r => reference[key](r.lot), units = clusters(rows, key);
   const total = sumReference(rows.map(r => r.lot), key), out = {real: 0, base: 0, pending: 0, compared: 0}, outside = {lots: 0, tons: 0}, apart = {lots: 0, tons: 0}; let any = false;
   for (const {unit, missing} of units) {
     const real = sum(unit, r => r.tons), got = unit.some(r => r.tons !== null), refs = unit.map(ref), covered = refs.filter(Boolean), base = sum(covered, e => e.tons);
-    // Con diciembre, a un grupo inseparable no le puede faltar ninguna estimación. En el oficial, el renglón único cubre a los dos lotes divididos.
-    const complete = covered.length === unit.length || (unit.every((r, i) => refs[i] || (one(r) && r.united.some(id => unit.some(x => x.id === id && ref(x))))));
+    // A un grupo inseparable no le puede faltar ninguna estimación; un renglón único cubre a los dos lotes divididos.
+    const complete = unit.every((r, i) => refs[i] || r.unitedBy[key].some(id => unit.some(x => x.id === id && ref(x))));
     if (missing || !covered.length || !complete) { const box = missing ? apart : outside; if (got || (missing && covered.length)) { box.lots += got ? unit.filter(r => r.tons !== null).length : unit.length; box.tons += real; } continue; }
     any ||= got; out.real += real; out.base += base; out.compared += unit.length;
-    const pool = unit.filter(r => r.lot.plan || r.tons !== null || r.omitted); if (!(pool.length && pool.every(r => r.manual?.value === 'final'))) out.pending += Math.max(0, base - real);
+    const pool = unit.filter(r => expectedLot(r) || r.tons !== null || r.omitted); if (!(pool.length && pool.every(r => r.manual?.value === 'final'))) out.pending += Math.max(0, base - real);
   }
   const ok = out.compared > 0 && total.tons !== null;
   return {...total, real: out.real, base: out.base, share: ok && out.base > 0 ? out.real / out.base : null, diff: ok && any ? out.real - out.base : null, pending: ok ? out.pending : null, outside, apart};
 }
 export const farmOf = l => l.farm || l.farmKey || l.name || '';
-/** Hectáreas de una lista sin contar dos veces la tierra: el renglón oficial del lote dividido ya cubre al lote nuevo. */
-export const landArea = rows => { const ids = new Map(rows.map(r => [r.id, r])); return sum(rows.filter(r => r.lot.plan || !r.united.some(id => ids.get(id)?.lot.plan)), r => r.lot.plan?.area ?? r.lot.dic?.area ?? r.lot.current?.area); };
+/** Área de un lote: la del aforo oficial; si no lo tiene, la del plan, la de diciembre o la última conocida. */
+export const areaOf = l => l.app?.area ?? l.plan?.area ?? l.dic?.area ?? l.current?.area ?? null;
+/** Hectáreas de una lista sin contar dos veces la tierra: el renglón del lote dividido ya cubre al lote nuevo. */
+export const landArea = rows => { const ids = new Set(rows.map(r => r.id)); return sum(rows.filter(r => expectedLot(r) || !r.united.some(id => ids.has(id))), r => areaOf(r.lot)); };
 /** Agrupa filas para el desglose. Un lote nuevo por división sin programa propio acompaña al lote del que salió. */
 export function groupRows(rows, by) {
   const all = new Map(rows.map(r => [r.id, r.lot])), of = {zona: l => scopeOf(l), finca: l => farmOf(l) || null, frente: l => l.front || null, semana: l => l.week?.week ?? null, corte: l => l.cutType || null, condicion: l => l.condition || null}[by], out = new Map();
   for (const r of rows) { const home = r.lot.splitFrom && !r.lot.plan && all.get(r.lot.splitFrom) || r.lot, k = of(home) ?? ''; if (!out.has(k)) out.set(k, []); out.get(k).push(r); }
   return out;
 }
-/** Área cosechada registrada contra el área oficial. Es un avance distinto del de toneladas y solo cuenta áreas medidas o indicadas. */
-export function areaProgress(rows) {
-  const done = rows.filter(r => r.harvested), area = sum(rows, r => reference.oficial(r.lot)?.area), harvested = sum(done, r => r.harvested), inPlan = sum(done.filter(r => r.lot.plan || r.united.some(id => rows.some(x => x.id === id && x.lot.plan))), r => r.harvested);   // el porcentaje solo cuenta tierra del plan oficial
-  return {harvested: done.length ? harvested : null, lots: done.length, missing: rows.filter(r => r.tons !== null && !r.harvested).length, official: area || null, share: done.length && area > 0 ? inPlan / area : null};
+/** Área cosechada registrada contra el área de una referencia. Es un avance distinto del de toneladas y solo cuenta áreas medidas o indicadas. */
+export function areaProgress(rows, key = OFFICIAL) {
+  const done = rows.filter(r => r.harvested), has = r => !!reference[key](r.lot), area = sum(rows, r => reference[key](r.lot)?.area), harvested = sum(done, r => r.harvested), inside = sum(done.filter(r => has(r) || r.unitedBy[key].some(id => rows.some(x => x.id === id && has(x)))), r => r.harvested);   // el porcentaje solo cuenta tierra con estimado
+  return {harvested: done.length ? harvested : null, lots: done.length, missing: rows.filter(r => r.tons !== null && !r.harvested).length, goal: area || null, share: done.length && area > 0 ? inside / area : null};
 }
 /** Ingresos por día. */
 export function byDay(tickets) {
@@ -172,5 +176,5 @@ export {currentDecisions};
 export function measured(rows) {
   const set = rows.filter(r => r.harvested && !r.omitted && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) && rows.some(x => x.mixed?.id === r.mixed.id && x.tons !== null) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
   // Es final solo si no queda ningún otro lote por cosechar, medir o cerrar en lo que se está viendo.
-  if (b.tch?.confirmed && rows.some(r => !inside.has(r) && (r.lot.plan || r.tons !== null))) return {...b, tch: {...b.tch, confirmed: false}, tchWhy: 'Provisional'}; return b;
+  if (b.tch?.confirmed && rows.some(r => !inside.has(r) && (expectedLot(r) || r.tons !== null))) return {...b, tch: {...b.tch, confirmed: false}, tchWhy: 'Provisional'}; return b;
 }

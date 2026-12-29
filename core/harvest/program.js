@@ -1,5 +1,8 @@
-/* Programa de cosecha por lote. Cada fuente se conserva aparte: plan oficial de CASUR (TCH y toneladas oficiales), estimación técnica
-   de diciembre (productores), antecedentes y proyección técnica. La proyección nunca reemplaza al plan oficial.
+/* Lotes de la zafra. Cada fuente se conserva aparte y ninguna completa a otra:
+     octubre ..... aforo del 12-Oct-2026: el estimado OFICIAL de producción de la zafra
+     optimista ... escenario optimista del mismo aforo, no oficial
+     dic ......... reestimado de diciembre, no oficial: solo los lotes que trae (productores)
+     plan ........ plan de cosecha: semanas, frentes y toneladas programadas. Es logística: no mide producción
    Motor puro, sin pantalla ni almacenamiento: lo comparten el Maestro y el módulo Cosecha.
    Ninguna fuente se sobrescribe: los archivos se guardan tal como llegaron y las decisiones van aparte. */
 import {canonicalFarm, canonicalLot, identityKey} from '../shared-data/maestro-central.js';
@@ -119,14 +122,18 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   const index = (code, id) => { const c = cleanCode(code); if (c && !byCode.has(c)) byCode.set(c, id); };
   const lotOf = (id, seed) => {
     if (!lots.has(id)) lots.set(id, {id, farm: null, lot: null, code: null, name: null, zone: null, variety: null, irrigation: null, inMaestro: false, maestroArea: null,
-      oct: null, dic: null, estimates: {}, classification: null, plan: null, tramos: [], montelimar: null, front: null, week: null, cutType: null, condition: null, splitFrom: null, splitTo: []});
+      app: null, optimistic: null, oct: null, dic: null, estimates: {}, classification: null, plan: null, tramos: [], montelimar: null, front: null, week: null, cutType: null, condition: null, splitFrom: null, splitTo: []});
     const l = lots.get(id); for (const [k, v] of Object.entries(seed)) if (l[k] === null || l[k] === undefined) l[k] = v; return l;
   };
   for (const r of maestro) {
     const l = lotOf(r.key, {farm: r.identity.farmCode, lot: r.identity.lot, code: cleanCode(r.identity.lotCode), name: r.farm.name, zone: r.farm.zone, variety: r.attributes?.variety, irrigation: r.attributes?.irrigationType});
     l.inMaestro = true; l.maestroArea = isNum(r.attributes?.area) ? r.attributes.area : null; index(r.identity.lotCode, r.key);
     const season = r.estimate?.season ?? aforo.season;   // un aforo de otra zafra no estima esta
-    if (r.estimate?.status === 'usable' && isNum(r.estimate.tch) && (!zafra || !season || season === zafra)) l.app = {area: l.maestroArea, tch: r.estimate.tch, tons: isNum(r.estimate.tons) ? r.estimate.tons : null};
+    // La misma cuenta de Cronológico: área de molienda por TCH. El optimista no trae área propia: es otro TCH para la misma tierra.
+    if (r.estimate?.status === 'usable' && isNum(r.estimate.tch) && (!zafra || !season || season === zafra)) {
+      const area = isNum(r.areas?.milling) ? r.areas.milling : l.maestroArea, of = (tch, tons) => ({area, tch, tons: isNum(area) ? area * tch : isNum(tons) ? tons : null}), up = r.layers?.forecastOptimistic;
+      l.app = of(r.estimate.tch, r.estimate.tons); if (isNum(up?.tch) && (!zafra || !up.season || up.season === zafra)) l.optimistic = of(up.tch, up.tons);
+    }
   }
   for (const r of parts.maestro?.rows || []) {
     const id = identityKey(canonicalFarm(r.farm), canonicalLot(r.lot)), l = lotOf(id, {farm: canonicalFarm(r.farm), lot: canonicalLot(r.lot), code: cleanCode(r.code), name: r.name, zone: r.zone, variety: r.variety});
@@ -175,11 +182,9 @@ export function buildProgram({sources = [], base = [], decisions = [], maestro =
   for (const l of lots.values()) if (!l.farm && l.name && l.code) { const f = farms.get(norm(l.name)); if (f?.size === 1 && l.code.startsWith([...f][0])) l.farmKey = [...f][0]; }
   detectSplits(lots);
   for (const l of lots.values()) finishLot(l, map, parts, aforo, byDate ? weekOf : null);
-  // Con diciembre incorporado, los lotes de CASUR fuera de productores que no evaluó conservan su plan en el comparativo.
-  if ([...lots.values()].some(l => usable(l.dicState))) for (const l of lots.values()) l.keepsPlan = !!l.plan && !l.plan.noEstimate && !usable(l.dicState) && !l.withheld && scopeOf(l) !== 'productores';
-  // Un lote separado de otro no suma aparte si el original conserva el plan: ese renglón ya cubre la tierra de los dos. Si el original quedó sin reajuste, tampoco se compara solo.
-  for (const l of lots.values()) { const p = !l.plan && l.splitFrom ? lots.get(l.splitFrom) : null; l.covered = !!p?.keepsPlan; l.unpaired = !!p?.plan && !p.keepsPlan && !usable(p.dicState) && !p.withheld; }
-  return {zafra, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()], byDate), idOf, canon};
+  // Un lote separado de otro no se compara solo si diciembre no resolvió el original: el aforo de los dos es un único renglón.
+  for (const l of lots.values()) { const p = !l.app && l.splitFrom ? lots.get(l.splitFrom) : null; l.unpaired = !!p?.app && !usable(p.dicState) && !p.withheld; }
+  return {zafra, aforo, lots, byCode, parts, start, byDate, decisions: map, totals: totals([...lots.values()], byDate), idOf, canon};
 }
 
 /** División de un lote: «09» + «09A» en diciembre suman el área que octubre tenía en «09» solo. No se inventa: la suma debe cerrar. */
@@ -215,14 +220,14 @@ function finishLot(l, map, parts, aforo, weekOf) {
   l.tramoArea = l.tramos.length ? sum(l.tramos, t => t.area) : null; l.matchesMaestro = l.tramoArea !== null && isNum(l.maestroArea) ? Math.abs(l.tramoArea - l.maestroArea) <= 0.02 : null;
   l.extra = l.plan && l.tramos.length ? {area: sum(l.tramos, t => t.area) - (l.plan.area || 0), tons: sum(l.tramos, t => t.tons) - (l.plan.tons || 0), tramos: weekOf ? l.tramos.length - 1 : l.tramos.filter(t => !t.inPlan).length, conflict: l.plan.conflict ? (l.tramos.find(t => t.inPlan)?.area ?? l.plan.area) - l.plan.area : 0} : null;
   // Aptitud: un lote planificado que diciembre no clasifica para molienda queda a la espera de la decisión.
-  const doubt = !!l.plan && (unfit || l.withheld), d = decided(map, 'aptitud', l.id);
+  const doubt = !!(l.plan || l.app) && (unfit || l.withheld), d = decided(map, 'aptitud', l.id);
   l.aptitude = !doubt && !d ? 'apta' : d?.value === 'incluir' ? 'incluida' : d?.value === 'excluir' ? 'excluida' : doubt ? 'pendiente' : 'apta';
   l.aptitudeReason = !doubt ? null : unfit ? l.classification : 'Área cero';
   l.aptitudeConflict = unfit && (l.dic?.tch > 0 || l.dic?.tons > 0);   // no apto con producción: se avisa y el dato queda como vino
   l.aptitudeDecision = d;
   l.target = target(l);
 }
-/** Proyección técnica del lote (no es la meta oficial): diciembre si es válido; si no, conserva las toneladas del plan. Null si no participa o está pendiente. */
+/** Proyección técnica del plan (no es el estimado oficial): diciembre si es válido; si no, conserva las toneladas del plan. Null si no participa o está pendiente. */
 function target(l) {
   if (!l.plan || l.aptitude === 'pendiente' || l.aptitude === 'excluida') return null;
   if (usable(l.dicState)) { const e = withTons(l.dic); return {area: e.area ?? l.plan.area, tch: e.tch, tons: e.tons, basis: 'dic'}; }
@@ -230,7 +235,7 @@ function target(l) {
   return {area, tch: l.extra && area > 0 ? tons / area : l.plan.tch, tons, basis: 'plan'};
 }
 
-/** Diferencia entre plan oficial y proyección técnica, paso a paso: cada renglón es verificable y la suma cierra.
+/** Diferencia entre el plan de cosecha y su proyección técnica, paso a paso: cada renglón es verificable y la suma cierra.
     «lots» son los lotes que toca el renglón; «dLots» y «dTramos», cuántos lotes y tramos suma o resta. Un tramo más no es un lote más. */
 export function totals(list, byDate = false) {
   const plan = list.filter(l => l.plan), group = (key, label, items, area, tons, dLots = 0, dTramos = 0) => ({key, label, lots: items.length, dLots, dTramos, area, tons, ids: items.map(l => l.id)});
@@ -240,7 +245,7 @@ export function totals(list, byDate = false) {
   const parents = new Map(plan.map(l => [l.id, l])), fresh = list.filter(l => l.splitFrom && !l.plan && parents.has(l.splitFrom) && parents.get(l.splitFrom).target?.basis !== 'plan'), split = fresh.filter(l => usable(l.dicState) && l.aptitude !== 'excluida' && (!l.aptitudeConflict || l.aptitude === 'incluida'));
   const xc = l => l.extra?.conflict || 0, xa = l => l.extra?.area || 0, xt = l => l.extra?.tons || 0;
   const steps = [
-    group('plan', 'Plan oficial', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
+    group('plan', 'Plan de cosecha', plan, sum(plan, A), sum(plan, T), plan.length, sum(plan, rowsOf)),
     group('pendiente', 'Por confirmar para cosecha', pend, -sum(pend, A), -sum(pend, T), -pend.length, -sum(pend, rowsOf)),
     group('excluida', 'Confirmados fuera de cosecha', out, -sum(out, A), -sum(out, T), -out.length, -sum(out, rowsOf)),
     group('tramos', byDate ? 'Diferencia entre la logística cargada y el Maestro' : 'Tramos que el archivo del plan no incluye', tr, sum(tr, l => xa(l) - xc(l)), sum(tr, xt), 0, sum(tr, l => l.extra.tramos)),
@@ -259,24 +264,36 @@ export function totals(list, byDate = false) {
     unscheduled: list.filter(l => !l.plan && !l.montelimar && !parents.has(l.splitFrom) && l.inDecember && l.dicState === 'valido' && (!l.aptitudeConflict || l.aptitude === 'incluida')).map(l => l.id), conflicts: list.filter(l => l.aptitudeConflict).map(l => l.id)};
 }
 /** ¿Diciembre redujo el área oficial? En un lote dividido se compara con la suma de sus partes. */
-export const reducedArea = (l, lots) => !!l.plan && isNum(l.dic?.area) && l.dic.area + sum(l.splitTo.map(i => lots.get(i)).filter(x => !x.plan), x => x.dic?.area) < l.plan.area - 0.005;
-/** Referencias con las que se compara la báscula. La oficial es el plan tal como vino; diciembre, solo donde trae un TCH válido. */
+export const reducedArea = (l, lots) => !!l.app && isNum(l.dic?.area) && l.dic.area + sum(l.splitTo.map(i => lots.get(i)).filter(x => !x.app), x => x.dic?.area) < l.app.area - 0.005;
+/** El estimado oficial de producción y las tres referencias que se pueden elegir. El plan no es una de ellas: programa la cosecha. */
+export const OFFICIAL = 'octubre', REFERENCES = ['octubre', 'optimista', 'dic'];
+/** Lo que cada fuente dice de un lote: {area, tch, tons}, o null si no lo trae. Un dato que falta queda sin dato: nunca se toma de otra fuente. */
 export const reference = {
-  oficial: l => l.plan && !l.plan.noEstimate ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
+  octubre: l => l.app || null,
+  optimista: l => l.optimistic || null,
   dic: l => usable(l.dicState) ? withTons(l.dic) : null,
-  /** Expectativa de diciembre: el reajuste donde lo hay; en CASUR, el plan oficial donde diciembre no trae uno. A un productor nunca se le completa. */
-  ajuste: l => l.covered ? null : usable(l.dicState) ? withTons(l.dic) : l.keepsPlan ? reference.oficial(l) : null,
+  plan: l => l.plan && !l.plan.noEstimate ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null,
 };
-/** Ámbito de un lote: productores, una zona de CASUR, caña de intercambio o Montelimar. */
+/** Los lotes que una fuente cuenta en un solo renglón con este: antes de dividirse eran uno. Diciembre ya los trae separados. */
+export function unitedBy(l, key, lots) {
+  if (key === 'dic') return []; const has = x => !!x && !!reference[key](x);
+  return has(l) ? l.splitTo.filter(id => !has(lots.get(id))) : l.splitFrom && has(lots.get(l.splitFrom)) ? [l.splitFrom] : [];
+}
+/** Zona de un lote (sur, centro, norte, productores) o «intercambio», que no pertenece a ninguna. Quién lo cosecha no cambia su zona. */
 export function scopeOf(l) {
   if (l.plan && /intercambio/.test(norm(l.plan.category))) return 'intercambio';
-  if (!l.plan && l.montelimar) return 'montelimar';
+  if (!l.plan && !l.app && l.montelimar) return 'montelimar';
   const z = norm(l.zone).replace(/^\d+\s*-\s*/, ''); return z || 'otros';
 }
+/** Ámbitos de gestión: los mismos en Maestro y Cosecha. La caña de intercambio queda fuera de los tres y se muestra aparte. */
+export const AMBITOS = {productores: {name: 'Productores', hint: 'Zona 5', zones: ['productores']}, casur: {name: 'CASUR', hint: 'Zonas 1, 2 y 3', zones: ['sur', 'centro', 'norte']}, todo: {name: 'Todo CASUR', hint: 'Zonas 1, 2, 3 y 5', zones: ['sur', 'centro', 'norte', 'productores']}};
+export const inAmbito = (l, key) => AMBITOS[key].zones.includes(scopeOf(l));
+/** Tiene estimado oficial y el plan de cosecha no lo programa. Solo se puede decir cuando hay un plan incorporado o cargado. */
+export const outOfPlan = (l, program) => !!l.app && !l.plan && !!program?.parts.plan && !program.parts.plan.source.derived;
 /** Totales de una referencia sobre una lista de lotes: el TCH es toneladas entre área, nunca un promedio de TCH. */
 export function sumReference(list, key) {
   const ok = list.map(l => [l, reference[key](l)]).filter(x => x[1]), area = sum(ok, x => x[1].area), tons = sum(ok, x => x[1].tons);
-  return {lots: ok.length, area, tons: ok.length ? tons : null, tch: ok.length === 1 ? ok[0][1].tch : area > 0 ? tons / area : null, conflict: key === 'oficial' ? ok.filter(x => x[0].plan.conflict).length : 0};
+  return {lots: ok.length, area, tons: ok.length ? tons : null, tch: ok.length === 1 ? ok[0][1].tch : area > 0 ? tons / area : null, conflict: key === 'plan' ? ok.filter(x => x[0].plan.conflict).length : 0};
 }
 /** Suma de estimaciones vigentes; TCH ponderado por área y cobertura por mes. */
 export function sumCurrent(list) {

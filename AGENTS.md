@@ -65,8 +65,8 @@ Antes de fusionar se comprueba que `core/`, `modules/`, `shared/`, `master/`, `p
 
 ## Trampas conocidas
 
-- **Fallo intermitente abierto:** `compat-1.20.0-c` (C4b), sin causa identificada. Si aparece, seguí la continuidad § 6: guardar el registro
-  antes de repetir. No lo des por resuelto porque la repetición pase.
+- **Fallos intermitentes:** los conocidos y su causa están en la continuidad § 6. Si aparece uno, guardá el registro antes de repetir y no lo des
+  por resuelto porque la repetición pase.
 - El Release Gate no tiene Chromium y omite las pruebas que lo usan: no reemplaza a la batería completa.
 - `sha256` de una foto es la huella del archivo de la nube; `originalSha256`, la del original. Confundirlas puede borrar un original.
 - Las versiones 1.10.0 en adelante conviven: un formato nuevo exige que todos los equipos sepan leerlo (`formats.js`).

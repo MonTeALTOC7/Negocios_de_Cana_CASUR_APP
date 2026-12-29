@@ -3,8 +3,8 @@
    la que se haya importado en el Módulo técnico) y nunca se guarda, se respalda ni se envía a otro equipo.
 
    Dos niveles, según lo que traiga la generación:
-   1. Los campos por lote de Cronológico: área de molienda, TCH y toneladas (aforo oficial), fecha para cosecha y tipo de corte.
-   2. El bloque «harvest», cuando la generación lo incorpora: el plan oficial y la estimación de diciembre tal como vienen en sus
+   1. Los campos por lote de Cronológico: área de molienda, TCH y toneladas (el aforo, que es el estimado oficial), fecha para cosecha y tipo de corte.
+   2. El bloque «harvest», cuando la generación lo incorpora: el plan de cosecha y el reestimado de diciembre tal como vienen en sus
       archivos (semana, frente, secuencia, condición, tramos). Lo escribe tools/plan-z2627/incorporar-cosecha.mjs. */
 import {date} from './format.js';
 
@@ -29,11 +29,12 @@ export function maestroSources(view) {
   }
   return out;
 }
-/** De dónde sale la referencia oficial y de qué fecha es: una línea, para pantallas y reportes. */
-export function officialNote(program) {
+/** De qué fecha es el plan de cosecha, para la programación. */
+export function planNote(program) {
   const s = program?.parts.plan?.source; if (!s) return '';
-  if (s.derived) return [s.aforoDate ? `Estimado del ${date(s.aforoDate)}` : 'Estimado del Maestro de Lotes', s.planDate ? `programación del ${date(s.planDate)}` : ''].filter(Boolean).join(' · ');
-  return s.base ? `Plan oficial de cosecha${s.planDate ? ` del ${date(s.planDate)}` : ''}` : '';
+  return s.planDate ? `${s.derived ? 'Programación' : 'Plan de cosecha'} del ${date(s.planDate)}` : s.base ? 'Plan de cosecha' : '';
 }
+/** De qué fecha es cada referencia productiva. */
+export function referenceDate(program, key) { return key === 'dic' ? program?.parts.maestro?.source.decemberDate || null : program?.aforo?.date || null; }
 /** Fecha del programa que se está usando, para el pie de la programación. */
 export const planDateOf = program => { const s = program?.parts.plan?.source; return s?.base && s.planDate ? s.planDate : null; };

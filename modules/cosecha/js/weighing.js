@@ -3,6 +3,7 @@
    cuentan jaulas distintas y nunca se igualan boletos, jaulas y viajes. El reporte trae una sola cifra de peso, las toneladas de caña. */
 import {trips, isCage} from './metrics.js';
 import {comparative, delivered} from './results.js';
+import {OFFICIAL} from '../../../core/harvest/program.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), natural = (a, b) => String(a).localeCompare(String(b), 'es', {numeric: true});
 const span = l => ({first: l[0]?.ts || null, last: l.at(-1)?.ts || null});
@@ -11,7 +12,7 @@ const span = l => ({first: l[0]?.ts || null, last: l.at(-1)?.ts || null});
  * @param k referencia del informe: decide qué lotes entran en sus totales
  * @param inRange toneladas recibidas en las fechas elegidas, si el informe tiene ese filtro: el detalle es solo de esas entregas
  */
-export function weighing(tickets, R, {nameOf = q => ({farm: q.name || '', lot: q.lot}), inRange = null, k = 'official'} = {}) {
+export function weighing(tickets, R, {nameOf = q => ({farm: q.name || '', lot: q.lot}), inRange = null, k = OFFICIAL} = {}) {
   const list = [...new Map(tickets.filter(q => !q.excluded).map(q => [q.guide, {...q, at: nameOf(q)}])).values()].sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : natural(a.guide, b.guide)), T = trips(list), tons = T.tons || 0;
   const group = key => { const m = new Map(); for (const q of list) { const k = key(q); if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return [...m.values()]; };
   const stat = l => ({n: l.length, tons: sum(l, q => q.tons), mean: sum(l, q => q.tons) / l.length, cages: cagesOf(l), ...span(l)});

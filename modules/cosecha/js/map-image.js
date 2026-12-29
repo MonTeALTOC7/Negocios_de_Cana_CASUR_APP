@@ -21,9 +21,11 @@ const merc = (lon, lat, z) => { const n = 256 * 2 ** z, s = Math.sin(lat * Math.
 /** Un mosaico se pide una sola vez por sesión: cambiar de reporte o de referencia no vuelve a descargarlo. */
 const memory = new Map();
 function tile(z, x, y) { const url = TILES.replace('{z}', z).replace('{x}', x).replace('{y}', y); if (!memory.has(url)) { if (memory.size > 400) memory.delete(memory.keys().next().value); memory.set(url, Promise.race([image(url), new Promise(ok => setTimeout(() => ok(null), 9000))]).then(i => { if (!i) memory.delete(url); return i; })); } return memory.get(url); }
+/** Oeste, sur, este y norte. Con todos los lotes son miles de vértices: pasarlos como argumentos de Math.min desborda la pila. */
+function bounds(pts) { let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity; for (const [x, y] of pts) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; } return [w, s, e, n]; }
 export async function satelliteMap(g, shapes, x, y, w, h) {
   const pts = shapes.flatMap(s => rings(s.feature.geometry).flatMap(p => p[0])); if (!pts.length || !navigator.onLine) return false;
-  const lon = pts.map(p => p[0]), lat = pts.map(p => p[1]), box = [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)];
+  const box = bounds(pts);
   // Encuadre: el lote ocupa hasta el 80 % del espacio. Se pide el nivel de mosaicos igual o más fino y se reduce, para no perder nitidez.
   const [a18, b18] = merc(box[0], box[3], 18), [c18, d18] = merc(box[2], box[1], 18), fit = Math.min(w * .84 / Math.max(1, c18 - a18), h * .86 / Math.max(1, d18 - b18)), dense = g.getTransform().a || 1, z = Math.max(10, Math.min(18, Math.ceil(18 + Math.log2(fit * dense)))), k = Math.min(1.5, fit * 2 ** (18 - z)), T = 256 * k;
   const at = (lo, la) => merc(lo, la, z).map(v => v * k), [ax, ay] = at(box[0], box[3]), [bx, by] = at(box[2], box[1]), ox = (ax + bx) / 2 - w / 2, oy = (ay + by) / 2 - h / 2, jobs = [];
@@ -74,8 +76,9 @@ function drawMap(g, shapes, x, y, w, h, {label = s => s.row.lot.lot || '', font 
 const niceBar = meters => { const steps = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000]; return steps.filter(s => s <= meters).pop() || 50; };
 /** Alto natural de un mapa para un ancho, según la forma de sus lotes. */
 export function mapHeight(shapes, w, low = 380, high = 660) {
-  const pts = shapes.flatMap(s => rings(s.feature.geometry).flatMap(p => p[0])); if (!pts.length) return low; const lon = pts.map(p => p[0]), lat = pts.map(p => p[1]), mid = (Math.min(...lat) + Math.max(...lat)) / 2 * Math.PI / 180;
-  return Math.round(Math.max(low, Math.min(high, w * (Math.max(...lat) - Math.min(...lat)) / Math.max(1e-6, (Math.max(...lon) - Math.min(...lon)) * Math.cos(mid)))));
+  const pts = shapes.flatMap(s => rings(s.feature.geometry).flatMap(p => p[0])); if (!pts.length) return low;
+  const [w0, s0, w1, s1] = bounds(pts), mid = (s0 + s1) / 2 * Math.PI / 180;
+  return Math.round(Math.max(low, Math.min(high, w * (s1 - s0) / Math.max(1e-6, (w1 - w0) * Math.cos(mid)))));
 }
 /** Mapa de un reporte con su marco, su escala y su fuente. Devuelve si lleva imagen satelital. */
 export async function mapBox(cv, g, shapes, x, y, w, h) {

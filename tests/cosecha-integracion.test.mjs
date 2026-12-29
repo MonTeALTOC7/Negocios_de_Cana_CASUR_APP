@@ -112,15 +112,18 @@ test('capas del mapa: una entrada de leyenda por valor, con su cantidad de lotes
   assert.deepEqual(paint(rows, 'corte').legend.map(e => e.label), ['Manual', 'Mecánico', 'Sin tipo de corte']);
   assert.equal(paint([], 'semana').legend.length, 0);
 });
-test('avance del lote: contra diciembre si es válido y, si no, contra el plan oficial; sin referencia no se inventa un porcentaje', () => {
-  const plan = {area: 10, tch: 100, tons: 1000}, lot = extra => ({plan, dicState: 'falta', dic: null, ...extra});
-  assert.equal(advanceOf({lot: lot(), tons: null}), 'sin'); assert.equal(advanceOf({lot: lot(), tons: 400}), 'a'); assert.equal(advanceOf({lot: lot(), tons: 700}), 'b'); assert.equal(advanceOf({lot: lot(), tons: 1000}), 'c'); assert.equal(advanceOf({lot: lot(), tons: 1200}), 'd');
-  assert.equal(advanceOf({lot: lot({dicState: 'valido', dic: {area: 10, tch: 50, tons: 500}}), tons: 500}), 'c', 'diciembre reemplaza al plan como referencia'); assert.equal(advanceOf({lot: {plan: null, dicState: 'falta'}, tons: 50}), 'nr');
+test('avance del lote: contra octubre, que es el oficial, salvo que se elija otra referencia; sin estimado no se inventa un porcentaje', () => {
+  // Octubre 1,000 t · plan 800 t · diciembre 500 t · optimista 1,200 t, en 10 ha. El plan nunca decide el color.
+  const none = {octubre: [], optimista: [], dic: [], plan: []}, app = {area: 10, tch: 100, tons: 1000}, at = (tons, extra = {}) => ({id: '1|01', tons, state: 'sin', united: [], unitedBy: none, lot: {app, plan: {area: 10, tch: 80, tons: 800}, optimistic: null, dicState: 'falta', dic: null, splitTo: [], ...extra}});
+  assert.equal(advanceOf(at(null)), 'sin'); assert.equal(advanceOf(at(400)), 'a', '400 de 1,000; contra el plan sería la mitad'); assert.equal(advanceOf(at(700)), 'b'); assert.equal(advanceOf(at(1000)), 'c'); assert.equal(advanceOf(at(1200)), 'd');
+  const dic = {dicState: 'valido', dic: {area: 10, tch: 50, tons: 500}, optimistic: {area: 10, tch: 120, tons: 1200}}; assert.equal(advanceOf(at(500, dic)), 'b', 'tener diciembre no cambia la referencia'); assert.equal(advanceOf(at(500, dic), 'dic'), 'c', 'se elige'); assert.equal(advanceOf(at(500, dic), 'optimista'), 'a');
+  assert.equal(advanceOf(at(50, {app: null})), 'nr', 'solo con el plan no hay porcentaje'); assert.equal(advanceOf(at(50), 'dic'), 'nr', 'diciembre no se completa con octubre');
 });
 test('la rampa de semanas va de frío a cálido y el texto contrasta con su fondo', () => {
   assert.match(ramp(0), /^#[0-9a-f]{6}$/); assert.notEqual(ramp(0), ramp(1)); assert.equal(ramp(-1), ramp(0)); assert.equal(ramp(2), ramp(1)); assert.equal(inkOn('#FFFFFF'), '#12252D'); assert.equal(inkOn('#143A46'), '#FFFFFF');
 });
-const prow = (farm, lot, week, ref, extra = {}) => ({id: `${farm}|${lot}`, tons: null, state: 'sin', lot: {farm, name: 'Finca ' + farm, lot, code: farm + lot, week: week ? {week, from: `2026-12-${20 + week}`, to: `2026-12-${26 + week}`} : null, front: 'F1', cutType: 'Mecánico', plan: ref, dicState: 'falta', dic: null, aptitude: 'apta', ...extra}});
+// El aforo de cada lote es distinto del plan a propósito: la programación lleva las cifras del plan.
+const prow = (farm, lot, week, ref, extra = {}) => ({id: `${farm}|${lot}`, tons: null, state: 'sin', lot: {farm, name: 'Finca ' + farm, lot, code: farm + lot, week: week ? {week, from: `2026-12-${20 + week}`, to: `2026-12-${26 + week}`} : null, front: 'F1', cutType: 'Mecánico', plan: ref, app: ref && {area: ref.area + 1, tch: 90, tons: (ref.area + 1) * 90}, dicState: 'falta', dic: null, aptitude: 'apta', ...extra}});
 test('programación para productores: por semana o por finca, con totales que cierran y TCH como toneladas entre área', () => {
   const rows = [prow('1', '01', 2, {area: 10, tch: 80, tons: 800}), prow('1', '02', 1, {area: 5, tch: 60, tons: 300}), prow('2', '01', 1, {area: 4, tch: 50, tons: 200}), prow('2', '09', 3, {area: 6, tch: 70, tons: 420}, {aptitude: 'excluida'}), prow('3', '01', null, null)];
   const m = programModel(rows, {title: 'Productores', zafra: '26/27', at: '2026-12-26T12:00:00Z'});
@@ -130,7 +133,7 @@ test('programación para productores: por semana o por finca, con totales que ci
   const f = programModel(rows, {title: 'Productores', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(f.by, 'finca'); assert.deepEqual(f.groups.map(g => [g.label, g.items.map(x => x.lot)]), [['Finca 1', ['02', '01']], ['Finca 2', ['01']]]);
   const one = programModel(rows.slice(0, 2), {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z', group: 'finca'}); assert.equal(one.by, 'semana', 'una sola finca siempre va por semana'); assert.equal(one.many, false);
 });
-test('la programación sale con el plan oficial; con diciembre elegido no restaura el área oficial ni inventa toneladas para un lote no apto', () => {
+test('la programación sale con el plan de cosecha; con diciembre elegido no restaura el área del plan ni inventa toneladas para un lote no apto', () => {
   const dic = prow('1', '01', 1, {area: 10, tch: 80, tons: 800}, {dicState: 'valido', dic: {area: 7, tch: 60, tons: 420}}), out = prow('1', '02', 1, {area: 5, tch: 60, tons: 300}, {aptitude: 'excluida'}), o = {title: 'Finca 1', zafra: '26/27', at: '2026-12-26T12:00:00Z'};
   const off = programModel([dic, out], o); assert.equal(off.lots.length, 1); assert.equal(off.lots[0].area, 10); assert.equal(off.total.tons, 800);
   const m = programModel([dic, out], {...o, withDic: true}); assert.equal(m.lots.length, 1); assert.equal(m.lots[0].area, 7); assert.equal(m.lots[0].tons, 420); assert.equal(m.total.tons, 420);

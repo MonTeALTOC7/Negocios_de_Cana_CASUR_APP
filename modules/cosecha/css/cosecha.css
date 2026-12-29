@@ -260,7 +260,8 @@ html[data-modo=consulta] :is([data-act=estado],[data-act=finalizar],[data-act=ap
 @media(max-width:899px){html[data-ready=lotes] .co-scope .co-combo:not([data-on]){display:none}html[data-ready=lotes] .co-scope .co-combo:not([data-on])+.co-scope__do{grid-column:1/-1;justify-content:flex-end;display:none}}
 /* En teléfono la barra de lo elegido queda cerca del pulgar, sobre la navegación */
 @media(max-width:899px){#selbar{position:fixed;top:auto;left:0;right:0;bottom:calc(55px + env(safe-area-inset-bottom));z-index:29}html:not([data-elegidos="0"]) .co-main{padding-bottom:142px}.co-selbar .co-btn{min-height:44px}.co-selbar>.co-btn{width:44px}}
-.co-range{white-space:nowrap}@media(max-width:374px){.co-range{white-space:normal}}
+.co-range{white-space:nowrap}@media(max-width:429px){.co-range{font-size:12px;letter-spacing:-.01em}}@media(max-width:374px){.co-range{white-space:normal}}
+.co-headinfo{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}.co-headinfo .co-info{position:static;color:var(--ink-soft);width:44px;height:44px;margin:-10px 0}.co-headinfo p{grid-column:1/-1}
 @media(max-width:429px){.co-more{display:none}}
 @media(min-width:700px) and (max-width:1019px){.co-rt__h:not(.co-rt__h--group)>span[data-s]{font-size:0}.co-rt__h:not(.co-rt__h--group)>span[data-s]::after{content:attr(data-s);font-size:12px}}
 @media(min-width:760px) and (max-width:979px){.co-sum__box[data-g=seguimiento] .co-follow>div{flex-direction:column;align-items:flex-start;gap:2px}.co-sum__box[data-g=seguimiento] .co-follow dd{text-align:left}}

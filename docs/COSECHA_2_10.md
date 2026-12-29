@@ -98,9 +98,9 @@ Todas usan datos inventados o los datos publicados contra una cuenta hecha sin e
 
 | Suite | Antes | Ahora | Qué agrega |
 |---|---|---|---|
-| Unitarias (`tests/`) | 632 | 661 | Las cuatro fuentes en los tres ámbitos y las cuatro zonas; ninguna completa a otra; grupo sin un estimado; plan con y sin lotes |
+| Unitarias (`tests/`) | 632 | 663 | Las cuatro fuentes en los tres ámbitos y las cuatro zonas; ninguna completa a otra; grupo sin un estimado; plan con y sin lotes |
 | Maestro (`modules/produccion/tests`) | 212 | 230 | Estimado oficial, ámbitos, intercambio aparte, lote 88001 |
-| `qa-cosecha` | 93 | 104 | Selector, ámbitos, migración de la elección anterior, siete anchos, tarjeta de teléfono, vista previa, informes por referencia, cifras de fin de zafra |
+| `qa-cosecha` | 93 | 108 | Selector, ámbitos, migración de la elección anterior, siete anchos, tarjeta de teléfono, vista previa, informes por referencia, cifras de fin de zafra |
 | `qa-cosecha-app` (390 y 1280) | 20 + 20 | 21 + 21 | Referencia compartida entre Maestro y Cosecha; 88001 en fichas e informes; totales de control |
 | `qa-cosecha-generacion` | 11 | 15 | Datos publicados del Maestro con cada referencia |
 | `qa-cosecha-maestro` | 37 | 37 | La sincronización entre computadora, teléfono y tableta, con la regla nueva |

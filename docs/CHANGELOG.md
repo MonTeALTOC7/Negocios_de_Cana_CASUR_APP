@@ -2,6 +2,11 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.29.1 · Cosecha 2.10.1 (29-Dic-2026, sin publicar)
+
+- **Cosecha 2.10.1 (PATCH):** el resumen superior de los reportes comparativos agrega «Diferencia TCH», con el mismo resultado del consolidado de lotes finalizados. Sus ocho indicadores van en una fila, cada uno del ancho que
+  pide su contenido; el ancho del reporte no cambia. Sin cambios en cálculos, tablas, mapas, paginación, informes de tres indicadores ni otros módulos.
+
 ## App Maestra 1.29.0 · Cosecha 2.10.0 · Maestro V1.14.0 (29-Dic-2026, PR #127)
 
 - **Estimado oficial = aforo de octubre** en Maestro y Cosecha. Optimista y Reestimado Dic. se eligen y se rotulan «no oficial»; ninguna fuente completa a otra. Ver `docs/COSECHA_2_10.md`.

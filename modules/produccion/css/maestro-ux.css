@@ -1301,7 +1301,8 @@ body.casur-maestro-premium:not(.print-export) #cronoZoneSection.ux14-on #cronoZo
   /* Compacto: las casillas miden 44 px y sus últimos 10 ocupan el margen del renglón. */
   .casur-estimate-period { gap:0; } .casur-ref-seg { padding:0; } .casur-ref-seg button { border-radius:9px; } .casur-ref-report { margin-bottom:-10px; }
 }
-@media (min-width:900px) { .casur-estimate-period:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:0 28px; } }
+@media (min-width:900px) { .casur-estimate-period:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:0 20px; } .casur-ref-report { gap:0 12px; } }
+@media (min-width:900px) and (max-width:1279px) { .casur-ref-seg button { padding:4px 9px; } .casur-ref-seg { gap:1px; } .casur-ref-row { gap:6px; } .casur-estimate-period:not([hidden]) { column-gap:10px; } .casur-ref-report { column-gap:9px; } }
 @media print { .casur-estimate-period { display:none!important; } }
 body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > .casur-estimate-period { grid-row:5; grid-column:1/-1; }
 /* El área que responde al dedo es de 44 px aunque el icono sea chico. */

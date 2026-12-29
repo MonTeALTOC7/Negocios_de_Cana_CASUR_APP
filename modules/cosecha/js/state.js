@@ -1,12 +1,15 @@
 /* Datos en memoria: lo guardado en este equipo + el Maestro publicado (solo lectura). */
-import {nameReference} from './compare.js';
 import * as db from '../../../core/harvest/db.js';
 import {loadMaestroCentral} from '../../../core/shared-data/maestro-central.js';
 import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil, daysBetween} from '../../../core/harvest/format.js';
-import {SEASONAL, supersedes} from '../../../core/harvest/program.js';
+import {SEASONAL, supersedes, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', mapRef: 'oficial', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', ref: OFFICIAL, root: 'productores', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
+/** Estimado con el que se compara. Se comparte con el Maestro en esta pestaña y no se guarda: al abrir la app siempre es el oficial. */
+const REF = 'casur-referencia';
+export const readRef = () => { try { const v = sessionStorage.getItem(REF); return REFERENCES.includes(v) ? v : OFFICIAL; } catch { return OFFICIAL; } };
+export function setRef(k) { S.ref = REFERENCES.includes(k) ? k : OFFICIAL; try { sessionStorage.setItem(REF, S.ref); } catch { /* sin almacenamiento: vale en esta pantalla */ } }
 export const uid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 /** Lee la generación vigente del Maestro. Devuelve si cambió: el Módulo técnico puede importar otra con Cosecha abierta. */
 export async function loadMaestro() {
@@ -22,14 +25,15 @@ export async function start() {
   if (!S.device) { S.device = `${matchMedia('(pointer: coarse)').matches ? 'Teléfono' : 'Computadora'} ${uid().slice(0, 4).toUpperCase()}`; await db.setMeta('device', S.device); }
   await loadMaestro();
   await pickSeason();
-  S.scope = await db.getMeta('ambito') || S.scope;
+  // Hasta la 2.9.1 «casur» quería decir todo, con productores. El ámbito guardado se traduce y el nuevo va en otra clave: una versión anterior sigue leyendo la suya.
+  const old = await db.getMeta('ambito'); S.scope = await db.getMeta('ambito2') || {casur: 'todo', propia: 'todo'}[old] || old || S.scope; S.ref = readRef();
   await reload();
 }
 /** Lo que se usa para calcular: en un equipo de consulta, solo lo publicado. `own`: registros propios que se conservan sin usarse. */
 export async function reload() { const x = await db.readOfficial(); S.data = x.data; S.reader = x.reader; S.own = x.own; S.total = count() + x.own; document.documentElement.dataset.modo = x.reader ? 'consulta' : 'edicion'; recompute(); }
 export const calculate = data => compute({...data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});
 export function recompute() {
-  const old = S.calc?.program; S.calc = calculate({...S.data, since: S.since}); const now = S.calc.program; nameReference(now);
+  const old = S.calc?.program; S.calc = calculate({...S.data, since: S.since}); const now = S.calc.program;
   // Las semanas por fecha se numeran desde la primera: si cambia el inicio, la semana elegida se traslada a la del mismo lunes.
   if (!old || (old.byDate === now.byDate && old.start === now.start)) return;
   const move = v => { if (v === null || v === undefined || v === '' || !old.start || !now.start) return null; const n = Number(v) + daysBetween(now.start, old.start) / 7; return Number.isInteger(n) && [...S.calc.rows.values()].some(r => r.lot.week?.week === n) ? n : null; };

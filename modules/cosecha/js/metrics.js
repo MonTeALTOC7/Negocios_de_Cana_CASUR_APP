@@ -1,5 +1,6 @@
 /* Seguimiento por lote y por bloque: estado, avance, área cosechada, TCH real, boletos, cargas y jaulas. Motor puro. */
-import {resolveLot, decided, sumCurrent, sumReference, reference, unitedBy, scopeOf, currentDecisions, buildProgram, milling, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
+import {resolveLot, decided, sumCurrent, sumReference, reference, unitedBy, scopeOf, currentDecisions, buildProgram, milling, OFFICIAL, REFERENCES, AMBITOS} from '../../../core/harvest/program.js';
+import {canonicalFarm} from '../../../core/shared-data/maestro-central.js';
 import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 
@@ -19,6 +20,14 @@ export function trips(tickets) {
   return {tickets: n, tons: n ? tons : null, perTicket: n ? tons / n : null, cages: cages.size, others: others.size, reliable: n > 0 && !unknown, loads: unknown ? null : loads.size, perLoad: n && !unknown ? tons / loads.size : null, unknown, double: [...loads.values()].filter(l => l.length > 1).length, keys: loads};
 }
 
+/** De qué zona es un boleto cuyo lote no se reconoce: la de su hacienda, si se conoce. Sirve para sumarlo donde corresponde, sin adivinar el lote. */
+export function ticketScope(program, farm) {
+  const f = canonicalFarm(farm); let mine = null; for (const l of program.lots.values()) { if (l.farm === f) { const z = scopeOf(l); if (mine && mine !== z) return null; mine = z; } else if (!l.farm && !mine && scopeOf(l) === 'intercambio' && String(l.code || '').startsWith(f)) return 'intercambio'; } return mine;
+}
+/** Boletos sin lote, repartidos para un ámbito. `mine`: caña de sus zonas, o de zona desconocida en Todo CASUR, que falta conciliar. Lo externo y el intercambio nunca suman. */
+export function looseOf(calc, key) {
+  const un = [...calc.unmatched.values()].flat(), out = [...calc.external.values()].flat(), zones = AMBITOS[key]?.zones; return {mine: zones ? un.filter(t => zones.includes(t.scope) || (key === 'todo' && !t.scope)) : [], exchange: un.filter(t => t.scope === 'intercambio'), external: out};
+}
 /** Todo el estado calculado a partir de lo guardado. No modifica nada. */
 /** `since`: cuenta solo las entregas desde ese día. El estado de cada lote se sigue decidiendo con todas. */
 export function compute({sources = [], base = [], loads = [], decisions = [], maestro = [], aforo = {}, zafra, since = null}) {
@@ -28,7 +37,7 @@ export function compute({sources = [], base = [], loads = [], decisions = [], ma
     if (t.excluded) continue;
     const r = resolveLot(program, t.farm, t.lot), box = r.external ? external : r.known ? byLot : unmatched; t.lotId = r.id; const day = String(t.ts || '').slice(0, 10);
     if (box === byLot) { if (!every.has(r.id)) every.set(r.id, []); every.get(r.id).push(t); }
-    if (box === unmatched) pendingFarms.add(t.farm);
+    t.scope = r.known && !r.external ? null : r.external ? 'externa' : ticketScope(program, t.farm); if (box === unmatched) pendingFarms.add(t.farm);
     if (program.start && day && day < program.start) { before.tickets++; before.tons += t.tons; if (!before.from || day < before.from) before.from = day; }
     if (since && day < since) continue;
     if (!box.has(r.id)) box.set(r.id, []); box.get(r.id).push(t);

@@ -2,9 +2,9 @@
    salen el PDF y la imagen. Todas las cifras vienen de results.js: las mismas de la pantalla y del Excel.
    Todo texto se mide antes de dibujarse: se achica o se parte en renglones; nada se encima ni se recorta. */
 import {num, signed, date, arrival, arrivalText, civil, plural} from '../../../core/harvest/format.js';
-import {weekShort} from '../../../core/harvest/program.js';
+import {weekShort, OFFICIAL} from '../../../core/harvest/program.js';
 import {byFarm, byZone, comparative, delivered, entries, season, shown, SOFT} from './results.js';
-import {NAME, DIC, totalNotes} from './compare.js';
+import {NAMES, totalNotes} from './compare.js';
 import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight} from './map-image.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', mid: '#1F5564', band: '#E6EEF1', bg: '#F5F8FA', up: '#1B7A47', down: '#B3372B', same: '#475569', green: '#6FA92F', real: '#1B6F8A', plan: '#8FA3AE'};
@@ -51,7 +51,7 @@ function header(g, w, m, logo, first, annex) {
   let y = 94 + (lines.length - 1) * lh2 + 28; for (const l of p.wrap(m.sub || '', room, 17)) { p.text(l, x, y, {size: 17, color: C.soft}); y += 23; }
   const end = Math.max(36 + lh + 14, y - 5, 130); p.rule(P, end, w - 2 * P, C.petrol, 4); p.rule(P, end + 4, w - 2 * P, C.green, 2); return end + 26;
 }
-function footer(pages, w, h, from = 0, of = pages.length) { pages.forEach((cv, i) => { const p = pen(cv.getContext('2d')); p.rule(P, h - 54, w - 2 * P, C.line, 2); p.text('CASUR · Negocios de Caña', P, h - 26, {size: 15, color: C.soft, weight: 600}); if (of > 1) p.text(`Página ${from + i + 1} de ${of}`, w - P, h - 26, {size: 15, color: C.soft, weight: 600, align: 'right'}); }); }
+function footer(pages, w, h, from = 0, of = pages.length) { pages.forEach((cv, i) => { const p = pen(cv.getContext('2d')); p.rule(P, h - 54, w - 2 * P, C.line, 2); p.text('Negocios de Caña · CASUR', P, h - 26, {size: 15, color: C.soft, weight: 600}); if (of > 1) p.text(`Página ${from + i + 1} de ${of}`, w - P, h - 26, {size: 15, color: C.soft, weight: 600, align: 'right'}); }); }
 
 /* ---------- Bloques de página ---------- */
 /** Franja de indicadores: una sola caja, con una celda por cifra. `tone`: valor con signo y flecha. */
@@ -65,9 +65,9 @@ function strip(g, cells, x, y, w, h = 90) {
 }
 const STATE = {final: 'Finalizado', cosecha: 'En cosecha', pendiente: 'Pendiente'};
 /** Columnas de cada tabla. `group`: encabezado doble · `v`: cifra con signo; en un resultado definitivo lleva color y flecha · `bold`: destacada. */
-const RESULT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'Estimado', group: 'TCH', w: .95, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Real', group: 'TCH', w: .95, bold: 1, t: c => T(c.tchReal) + soft(c, c.tchReal)}, {l: 'Diferencia', group: 'TCH', w: 1.2, t: c => D(c.dTch), v: c => c.dTch}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Reales', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: 'Diferencia', group: 'TONELADAS', w: 1.35, t: c => D(c.dT), v: c => c.dT}, {l: 'Variación TCH (%)', w: 1.2, t: c => PC(c.varTch), v: c => c.varTch}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
-const OPEN = worked => [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, ...(worked ? [{l: 'Área trabajada', w: 1, t: c => T(c.worked)}] : []), {l: 'TCH estimado', w: 1, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Recibidas', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: '% recibido', group: 'TONELADAS', w: 1.05, t: c => SH(c.share) + soft(c, c.share)}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
-const WAIT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'TCH estimado', w: 1, t: c => T(c.tchEst) + (c.backup ? ' †' : '')}, {l: 'Toneladas estimadas', w: 1.25, bold: 1, t: c => T(c.tEst)}, {l: 'Semana', w: 1, t: (c, r) => r.week || ''}, {l: 'Frente', w: .8, t: (c, r) => r.front || ''}, {l: 'Corte', w: 1.2, t: (c, r) => r.cut || ''}];
+const RESULT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'Estimado', group: 'TCH', w: .95, t: c => T(c.tchEst)}, {l: 'Real', group: 'TCH', w: .95, bold: 1, t: c => T(c.tchReal) + soft(c, c.tchReal)}, {l: 'Diferencia', group: 'TCH', w: 1.2, t: c => D(c.dTch), v: c => c.dTch}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Reales', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: 'Diferencia', group: 'TONELADAS', w: 1.35, t: c => D(c.dT), v: c => c.dT}, {l: 'Variación TCH (%)', w: 1.2, t: c => PC(c.varTch), v: c => c.varTch}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
+const OPEN = worked => [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, ...(worked ? [{l: 'Área trabajada', w: 1, t: c => T(c.worked)}] : []), {l: 'TCH estimado', w: 1, t: c => T(c.tchEst)}, {l: 'Estimadas', group: 'TONELADAS', w: 1.15, t: c => T(c.tEst)}, {l: 'Recibidas', group: 'TONELADAS', w: 1.15, bold: 1, t: c => T(c.tReal)}, {l: '% recibido', group: 'TONELADAS', w: 1.05, t: c => SH(c.share) + soft(c, c.share)}, {l: 'Primer ingreso', ts: c => c.first}, {l: 'Último ingreso', ts: c => c.last}];
+const WAIT = [{l: 'Área (ha)', w: .95, t: c => T(c.area)}, {l: 'TCH estimado', w: 1, t: c => T(c.tchEst)}, {l: 'Toneladas estimadas', w: 1.25, bold: 1, t: c => T(c.tEst)}, {l: 'Semana', w: 1, t: (c, r) => r.week || ''}, {l: 'Frente', w: .8, t: (c, r) => r.front || ''}, {l: 'Corte', w: 1.2, t: (c, r) => r.cut || ''}];
 /** Tabla con encabezado (doble si hay grupos), secciones, sangrías y total. `rows`: [{name, sub, c, level} | {section, side}] · `total`: {name, c}. */
 function table(S, {first = '', cols, rows, total = null, dense = false}) {
   const ROW = dense ? 31 : 40, FS = dense ? 16.5 : 18, air = dense ? 8 : 16;
@@ -117,17 +117,17 @@ async function portrait(m, rows, build, annex = null) {
   if (m.note) { const p = pen(S.g), lines = p.wrap(m.note, IW - 28, 15.5, 600), h = lines.length * 22 + 16; p.box(P, S.y, IW, h, '#FBF3DF', 6); lines.forEach((l, i) => p.text(l, P + 14, S.y + 25 + i * 22, {size: 15.5, color: '#7A4E06', weight: 600})); S.y += h + 16; }
   await build(S);
   // El detalle de báscula empieza siempre en otra hoja. El informe principal guarda su versión recortada: es la que se comparte como imagen.
-  if (annex) { const own = pages.length, short = () => { const h = Math.min(H, Math.ceil(S.y) + 66), [out, o] = crop(S.cv, h), p = pen(o); p.rule(P, h - 54, IW, C.line, 2); p.text('CASUR · Negocios de Caña', P, h - 26, {size: 15, color: C.soft, weight: 600}); out.annex = S.cv.annex; S.cv.short = out; };
+  if (annex) { const own = pages.length, short = () => { const h = Math.min(H, Math.ceil(S.y) + 66), [out, o] = crop(S.cv, h), p = pen(o); p.rule(P, h - 54, IW, C.line, 2); p.text('Negocios de Caña · CASUR', P, h - 26, {size: 15, color: C.soft, weight: 600}); out.annex = S.cv.annex; S.cv.short = out; };
     short(); S.extra = true; S.next(); await annex.build(S); short(); footer(pages.slice(0, own), W, H, 0, pages.length); footer(pages.slice(own), W, H, own, pages.length); return pages; }
   // Una sola página mide lo que ocupa: sin media hoja en blanco al compartirla como imagen. En varias, se recorta solo la última.
   const h = Math.min(H, Math.ceil(S.y) + 66); if (pages.length === 1) { [pages[0]] = crop(pages[0], h); footer(pages, W, h); return pages; }
   // En varias, la última guarda además su versión recortada: la usa la imagen para no llevar media hoja en blanco.
-  const last = pages.at(-1); if (h < H - 120) { const [out, o] = crop(last, h); const p = pen(o); p.rule(P, h - 54, IW, C.line, 2); p.text('CASUR · Negocios de Caña', P, h - 26, {size: 15, color: C.soft, weight: 600}); last.short = out; }
+  const last = pages.at(-1); if (h < H - 120) { const [out, o] = crop(last, h); const p = pen(o); p.rule(P, h - 54, IW, C.line, 2); p.text('Negocios de Caña · CASUR', P, h - 26, {size: 15, color: C.soft, weight: 600}); last.short = out; }
   footer(pages, W, H); return pages;
 }
 
 /* ---------- Informes ---------- */
-const REF = k => k === 'dic' ? DIC.plan : `Estimado ${NAME.official ? 'oficial' : NAME.low}`, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
+const REF = (k, m) => `${NAMES[k].plan}${k !== 'dic' && m.aforo ? ` del ${date(m.aforo)}` : ''}${NAMES[k].tag ? ', no oficial' : ''}`, zafra = m => `Zafra 20${m.zafra.replace('/', '-20')}`;
 /** Lo que un productor quiere saber primero: cuánto entregó y cuánto rindió. La comparación con el estimado va en la tabla. */
 const producerCells = c => [{label: 'Área (ha)', value: T(c.area), w: .8}, {label: 'Toneladas ingresadas', value: T(c.tReal), big: 1, color: C.petrol, w: 1.2}, {label: 'TCH', value: T(c.tchReal), big: 1, color: C.petrol}];
 const resultCells = c => [{label: 'Área finalizada (ha)', value: T(c.area)}, {label: 'Toneladas estimadas', value: T(c.tEst)}, {label: 'Toneladas reales', value: T(c.tReal)}, {label: 'TCH estimado', value: T(c.tchEst)}, {label: 'TCH real', value: T(c.tchReal)}, {label: 'Diferencia (Ton)', value: D(c.dT), diff: c.dT, final: c.rated}, {label: 'Variación TCH (%)', value: PC(c.varTch), diff: c.varTch, final: c.rated}];
@@ -140,15 +140,15 @@ const extra = e => { const l = e.rows.map(r => r.lot), w = l.map(x => x.week).fi
  * Comparativo de lo que se está viendo. Primero los finalizados, con su resultado; después lo que está en cosecha, con su propio subtotal, que no
  * entra en las cifras definitivas; y al final lo pendiente, si se pidió.
  * `wide`: informe de una zona o de CASUR, que conserva sus indicadores comparativos; los demás son para el productor · @param annex detalle de báscula (weighing.js), si se pidió
- * @param kids mostrar debajo de cada bloque sus lotes: solo cambia lo que se ve · @param which '' según lo que haya, 'final' o 'cosecha' · @param k 'official' o 'dic' · @param shapes polígonos para el mapa, coloreados por estado
+ * @param kids mostrar debajo de cada bloque sus lotes: solo cambia lo que se ve · @param which '' según lo que haya, 'final' o 'cosecha' · @param k estimado con el que se compara · @param shapes polígonos para el mapa, coloreados por estado
  */
-export function comparativeReport(R, m, {which = '', k = 'official', zones = null, blocks = [], shapes = [], legend = [], pending = false, kids = false, wide = false, annex = null} = {}) {
+export function comparativeReport(R, m, {which = '', k = OFFICIAL, zones = null, blocks = [], shapes = [], legend = [], pending = false, kids = false, wide = false, annex = null} = {}) {
   const fin = which === 'cosecha' ? [] : delivered(R, 'final'), act = which === 'final' ? [] : delivered(R, 'cosecha'), wait = pending && !which ? R.pending.units : [], units = [...fin, ...act, ...wait], farms = byFarm(units), named = farms.length === 1, tot = comparative({units: fin}, k), open = comparative({units: act}, k), later = comparative({units: wait}, k);
   // Sin estimación no hay comparación, pero sí rendimiento: con el área de todos confirmada, el TCH real se dice.
   if (!wide && none(tot.tchReal) && tot.area > 0 && fin.length && fin.every(u => !none(comparative(u, k).tchReal))) tot.tchReal = tot.tReal / tot.area;
   const list = entries(units, blocks, k), one = list.length === 1 ? list[0] : null, solo = one && !one.kids.length ? one : null, kicker = fin.length && act.length ? 'Comparativo de cosecha' : fin.length ? 'Resultado de cosecha' : act.length ? 'Seguimiento de cosecha' : 'Comparativo de cosecha';
   const count = [fin.length ? `${lots(tot.lots)} ${tot.lots === 1 ? 'finalizado' : 'finalizados'}` : '', act.length ? `${lots(open.lots)} en cosecha` : '', wait.length ? `${lots(later.lots)} ${later.lots === 1 ? 'pendiente' : 'pendientes'}` : ''].filter(Boolean).join(' · ');
-  return portrait({...m, title: solo && !String(m.title).includes(solo.name) ? `${farms[0].name} · ${solo.name}` : named && !String(m.title).includes(farms[0].name) ? `${farms[0].name} · ${m.title}` : m.title, kicker, sub: [zafra(m), REF(k), solo && !fin.length ? '' : count, m.scopeNote].filter(Boolean).join(' · ')}, units.length * 1.6 + 30, async S => {
+  return portrait({...m, title: solo && !String(m.title).includes(solo.name) ? `${farms[0].name} · ${solo.name}` : named && !String(m.title).includes(farms[0].name) ? `${farms[0].name} · ${m.title}` : m.title, kicker, sub: [zafra(m), REF(k, m), solo && !fin.length ? '' : count, m.scopeNote].filter(Boolean).join(' · ')}, units.length * 1.6 + 30, async S => {
     if (!units.length) return S.words(which === 'final' ? 'Todavía no hay cosechas finalizadas.' : which === 'cosecha' ? 'No hay lotes en cosecha.' : 'Todavía no hay lotes con entregas.', {size: 18});
     if (solo && !fin.length) { ficha(S, solo, k); return void await S.map(shapes); }
     const softNote = l => kids && l.some(e => e.kids.some(x => x.c.ref)) ? SOFT : '', notes = (c, extraNote = '') => [...totalNotes(c, k), extraNote].filter(Boolean).forEach(n => S.words(n));
@@ -181,7 +181,7 @@ function scaleSheets(S, w) {
   } else S.words(`Son ${B(w.n)}: acá van el resumen y los subtotales. La lista completa está en el Excel de este informe.`, {size: 17, color: C.ink, weight: 600});
   const parts = w.ranged ? [] : [[w.done, 'de lotes finalizados'], [w.open, 'de lotes en cosecha'], [w.aside, 'de lotes que el informe deja fuera de sus totales']].filter(x => x[0]).map(([v, l]) => `${X(v)} Ton ${l}`), split = parts.length > 1 || !!w.aside;
   S.words(w.matches ? `Conciliado con el informe: ${X(w.tons)} Ton, ${split ? `son ${parts.join(', ').replace(/, ([^,]*)$/, ' y $1')}` : w.ranged ? 'igual a lo recibido en las fechas elegidas' : 'igual a las toneladas del informe principal'}.` : `No coincide con el informe: el detalle suma ${X(w.tons)} Ton y el informe ${X(w.total)} Ton.`, w.matches ? {weight: 600, color: C.petrol} : {weight: 700, color: C.down});
-  if (w.cages && w.cages < w.n) S.words('Una misma jaula puede entregar varias veces: se cuentan jaulas distintas, no viajes.'); if (w.unknown) S.words(`${B(w.unknown)} sin identificación de transporte en SIAGRI: no se informa un total de jaulas.`);
+  if (w.unknown) S.words(`${B(w.unknown)} sin jaula ni transporte: no se informa un total de jaulas.`);
 }
 /** Un lote en cosecha o pendiente: estado, área y recepción, y su tabla de TCH y toneladas en grande. Muestra lo recibido, sin resultado. */
 function ficha(S, e, k) {
@@ -191,18 +191,18 @@ function ficha(S, e, k) {
   p.box(P, y, IW, 48, C.petrol, 6); heads.forEach((h, i) => i && p.text(h, at(i), y + 31, {size: 18, color: '#fff', weight: 700, align: 'right'})); y += 48;
   [['Toneladas', T(c.tEst), wait ? '—' : T(c.tReal), SH(c.share)], ['TCH', T(c.tchEst), '', '']].forEach((r, n) => { if (n % 2) p.box(P, y, IW, rh, C.bg); const mid = y + rh / 2 + 10; p.text(r[0], P + 16, mid, {size: 24, color: C.petrol, weight: 700});
     r.slice(1).forEach((v, i) => p.text(v, at(i + 1), mid, {size: p.fit(v, cw[i + 1] - 26, 28, 12, i ? 700 : 400), weight: i ? 700 : 400, align: 'right'})); p.rule(P, y + rh - 1, IW, C.line); y += rh; });
-  p.rule(P, y, IW, C.petrol, 2); S.y = y + 24; if (c.backup) S.words(totalNotes({backup: true})[0]);
+  p.rule(P, y, IW, C.petrol, 2); S.y = y + 24;
 }
 
 /* ---------- Informe ejecutivo de zafra ---------- */
 /** Producción acumulada contra la programación, semana por semana, hasta poco después del corte. */
-function curveChart(S, c, k) {
-  const upto = Math.max(4, (c.now ?? c.points[0].week) + 3), pts = c.points.filter(q => q.week <= upto), key = k === 'dic' ? 'cumDic' : 'cumPlan', top = Math.max(...pts.map(q => Math.max(q[key] || 0, q.cumReal || 0)), 1), step = [1, 2, 2.5, 5, 10].map(n => n * 10 ** Math.floor(Math.log10(top / 3))).find(n => top / n <= 5) || top, max = Math.ceil(top / step) * step, h = 250, x0 = P + 78, x1 = W - P - 20, y0 = S.y + 14, y1 = y0 + h, X = i => x0 + (pts.length < 2 ? 0 : (x1 - x0) * i / (pts.length - 1)), Y = v => y1 - (y1 - y0) * v / max, g = S.g, p = pen(g);
+function curveChart(S, c) {
+  const upto = Math.max(4, (c.now ?? c.points[0].week) + 3), pts = c.points.filter(q => q.week <= upto), key = 'cumPlan', top = Math.max(...pts.map(q => Math.max(q[key] || 0, q.cumReal || 0)), 1), step = [1, 2, 2.5, 5, 10].map(n => n * 10 ** Math.floor(Math.log10(top / 3))).find(n => top / n <= 5) || top, max = Math.ceil(top / step) * step, h = 250, x0 = P + 78, x1 = W - P - 20, y0 = S.y + 14, y1 = y0 + h, X = i => x0 + (pts.length < 2 ? 0 : (x1 - x0) * i / (pts.length - 1)), Y = v => y1 - (y1 - y0) * v / max, g = S.g, p = pen(g);
   for (let v = 0; v <= max + 1e-6; v += step) { p.rule(x0, Y(v), x1 - x0, C.line); p.text(num(v, 0), x0 - 12, Y(v) + 5, {size: 14, color: C.faint, align: 'right'}); }
   pts.forEach((q, i) => p.text(q.info?.byDate ? short(q.info.to) : 'Sem. ' + q.week, X(i), y1 + 24, {size: 14, color: C.faint, align: i === 0 ? 'left' : i === pts.length - 1 ? 'right' : 'center'}));
   const line = (f, color, w) => { const l = pts.map((q, i) => [X(i), f(q)]).filter(q => !none(q[1])); g.beginPath(); l.forEach(([x, v], i) => i ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v))); g.strokeStyle = color; g.lineWidth = w; g.stroke(); for (const [x, v] of l) { g.beginPath(); g.arc(x, Y(v), w + 2, 0, 7); g.fillStyle = color; g.fill(); } return l.at(-1); };
   line(q => q[key], C.plan, 3); const end = line(q => q.cumReal, C.real, 4); if (end) p.text(num(end[1], 0) + ' Ton', end[0] + (end[0] > x1 - 120 ? -12 : 12), Y(end[1]) - 12, {size: 17, color: C.real, weight: 700, align: end[0] > x1 - 120 ? 'right' : 'left'});
-  let x = x0; for (const [color, label] of [[C.plan, `Programado acumulado (${k === 'dic' ? DIC.plan : NAME.low})`], [C.real, 'Recibido acumulado']]) { p.box(x, y1 + 42, 22, 6, color, 3); x += 32 + p.text(label, x + 32, y1 + 50, {size: 15, color: C.soft, weight: 600}) + 28; } S.y = y1 + 74;
+  let x = x0; for (const [color, label] of [[C.plan, 'Programado acumulado (plan de cosecha)'], [C.real, 'Recibido acumulado']]) { p.box(x, y1 + 42, 22, 6, color, 3); x += 32 + p.text(label, x + 32, y1 + 50, {size: 15, color: C.soft, weight: 600}) + 28; } S.y = y1 + 74;
 }
 /** Variación del TCH por finca: barras a la derecha si superó el estimado, a la izquierda si quedó debajo. */
 function barChart(S, list) {
@@ -211,18 +211,18 @@ function barChart(S, list) {
   q.rule(mid - .5, S.y, 1.5, C.soft, rows.length * rh); S.y += rows.length * rh + 18;
 }
 /** @param curve la de compare.js · @param next próximos lotes programados (unidades pendientes con semana) */
-export function seasonReport(R, m, {k = 'official', loose = 0, curve = null, blocks = []} = {}) {
+export function seasonReport(R, m, {k = OFFICIAL, loose = 0, curve = null, blocks = []} = {}) {
   const Z = season(R, k, loose), fin = byFarm(delivered(R, 'final')).map(f => ({...f, c: comparative(f, k)})), act = byFarm(delivered(R, 'cosecha')).map(f => ({...f, c: comparative(f, k)})), rated = fin.filter(f => f.c.rated);
   const next = R.pending.units.filter(u => u.week?.week).sort((a, b) => a.week.week - b.week.week || String(a.producer).localeCompare(String(b.producer), 'es')).slice(0, 10);
-  return portrait({...m, kicker: 'Informe ejecutivo de zafra', sub: `${zafra(m)} · ${REF(k)}`}, 60, async S => {
-    S.heading('Avance general'); S.strip([{label: k === 'dic' ? 'Total reestimado (Ton)' : 'Meta oficial (Ton)', value: T(Z.goal)}, {label: 'Recibido (Ton)', value: T(Z.got), color: C.real}, {label: k === 'dic' ? '% del reestimado' : '% de la meta', value: SH(Z.share)}, {label: 'Estimado de lotes pendientes (Ton)', value: T(Z.waiting.tEst)}]); S.y -= 10;
-    S.strip([{label: 'Lotes finalizados', value: num(Z.lots.final, 0)}, {label: 'Lotes en cosecha', value: num(Z.lots.active, 0)}, {label: 'Lotes pendientes', value: num(Z.lots.pending, 0)}, {label: 'Área finalizada (ha)', value: T(Z.result.area ?? (Z.lots.final ? null : 0))}, {label: 'Área pendiente (ha)', value: T(Z.waiting.area)}]);
-    if (curve && curve.points.some(q => !none(q.cumReal))) { S.heading('Producción acumulada y programación', '', 380); curveChart(S, curve, k); }
+  return portrait({...m, kicker: 'Informe ejecutivo de zafra', sub: [zafra(m), REF(k, m), m.scopeNote].filter(Boolean).join(' · ')}, 60, async S => {
+    S.heading('Avance general'); S.strip([{label: `${NAMES[k].plan} (Ton)`, value: T(Z.goal)}, {label: 'Ingresado (Ton)', value: T(Z.got), color: C.real}, {label: 'Avance', value: SH(Z.share)}, {label: 'Saldo de la zafra (Ton)', value: T(Z.left)}, {label: 'Lotes pendientes (Ton)', value: T(Z.waiting.tEst)}]); S.y -= 10;
+    S.strip([{label: 'Lotes finalizados', value: num(Z.lots.final, 0)}, {label: 'Lotes en cosecha', value: num(Z.lots.active, 0)}, {label: 'Lotes pendientes', value: num(Z.lots.pending, 0)}, {label: 'Área finalizada (ha)', value: T(Z.result.area ?? (Z.lots.final ? null : 0))}, {label: 'Área pendiente (ha)', value: T(Z.waiting.area)}, {label: 'Área estimada (ha)', value: T(Z.area)}]); if (Z.extra > 0.005) S.words(`${num(Z.extra, 2)} Ton ingresadas no cuentan en el avance: son de lotes sin ${NAMES[k].low} o faltan conciliar.`);
+    if (curve && curve.points.some(q => !none(q.cumReal))) { S.heading('Producción acumulada y programación', '', 380); curveChart(S, curve); }
     S.heading('Resultados productivos', 'Lotes finalizados');
     if (!rated.length) S.words('Todavía no hay lotes finalizados con área confirmada.', {size: 17}); else {
       S.strip(resultCells(Z.result)); table(S, {first: 'Finca', cols: RESULT, rows: fin.map(f => ({name: f.name, sub: lots(f.lots), c: f.c})), total: fin.length > 1 ? {name: 'TOTAL FINALIZADO', c: Z.result} : null}); totalNotes(Z.result, k).forEach(n => S.words(n));
       if (rated.length > 1 && rated.length <= 24) { S.heading('Variación TCH (%) por finca', '', 60 + rated.length * 34); barChart(S, rated); } }
     S.heading('Seguimiento operativo', '', Math.min(760, 150 + act.length * 58)); if (!act.length) S.words('No hay lotes en cosecha.', {size: 17}); else table(S, {first: 'Fincas en cosecha', cols: OPEN(false), rows: act.map(f => ({name: f.name, sub: `${plural(f.lots, 'lote activo', 'lotes activos')}`, c: f.c})), total: act.length > 1 ? {name: 'TOTAL EN COSECHA', c: Z.open} : null});
-    if (next.length) { S.heading('Próximos lotes programados', '', 120 + next.length * 42); table(S, {first: 'Finca y lote', cols: WAIT, rows: next.map(u => ({...extra(u), name: `${u.producer} · ${u.name}`, c: comparative(u, k), level: 0}))}); }
+    if (next.length) { S.heading('Próximos lotes programados', NAMES[k].plan, 120 + next.length * 42); table(S, {first: 'Finca y lote', cols: WAIT, rows: next.map(u => ({...extra(u), name: `${u.producer} · ${u.name}`, c: comparative(u, k), level: 0}))}); }
   });
 }

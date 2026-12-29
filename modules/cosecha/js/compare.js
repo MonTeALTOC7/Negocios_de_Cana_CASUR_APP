@@ -1,6 +1,6 @@
 /* Comparativo de la zafra: lo real (báscula) contra una referencia productiva a la vez. Octubre es la oficial; el optimista y el reestimado de diciembre
    se eligen. La caña real es una sola y no cambia al cambiar de referencia. Motor puro, el mismo para pantalla, mapa y reportes. */
-import {reference, sumReference, norm, scopeOf, outOfPlan, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
+import {reference, norm, scopeOf, outOfPlan, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {addDays, daysBetween, num} from '../../../core/harvest/format.js';
 import {versus, clusters, areaProgress, measured, groupRows, farmOf} from './metrics.js';
 

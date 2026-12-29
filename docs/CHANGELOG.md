@@ -2,6 +2,14 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.30.1 · Cosecha 2.11.1 (29-Dic-2026, sin publicar)
+
+- **Cosecha 2.11.1 (PATCH), solo la exportación a Excel:**
+  - «Detalle por lote», «En cosecha» y «Pendientes» traen siempre una fila por lote, con CodLote, Lote y Bloque por separado y las toneladas que SIAGRI registró en cada uno. Nada se reparte entre lotes.
+  - «Condición» dice si hubo cargas mezcladas: ahí el rendimiento válido es el del bloque.
+  - «Detalle por bloque» reemplaza a «Bloques»: el consolidado de los mismos lotes, con su estado y un total por estado. No depende de la opción «Detalle de bloques» del informe.
+- Sin cambios en cálculos, PDF, imágenes, pantallas ni otros módulos. Reversión: `node tools/preparar-reversion.mjs e9f0d2e CARPETA 1.31.0 1.22.2`.
+
 ## App Maestra 1.30.0 · Cosecha 2.11.0 (29-Dic-2026, PR #131)
 
 - **Cosecha 2.11.0 (MINOR):** ver `docs/COSECHA_2_11.md`.

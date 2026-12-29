@@ -17,7 +17,7 @@ const state = (loads = [], decisions = []) => compute({sources, loads, decisions
 const read = (tickets, o) => recognize(F.bascula(tickets, o)).tickets;
 function review(tickets, st = state(), o) { return reviewFile(read(tickets, o), {current: st.tickets, zafra: Z, resolve: (f, l) => resolveLot(st.program, f, l)}); }
 const load = (id, tickets, cut, {st = state(), scope = 'completo', at = `2026-12-25T0${id.length}:00:00Z`, ...x} = {}) => makeLoad({id, review: review(tickets, st), zafra: Z, fileName: id, sha256: id, loadedAt: at, device: 'P', cut: typeof cut === 'string' ? {date: cut} : cut, scope, ...x});
-const first = () => load('a', F.TICKETS, '2026-12-24');
+const first = () => load('a', F.TICKETS, '2026-12-24'), near = (a, b, m = '') => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-9, `${m} ${a} ≠ ${b}`);
 
 test('la revisión previa separa nuevos y no guarda el nombre del operador', () => {
   const r = review(F.TICKETS); assert.deepEqual([r.nuevos.length, r.repetidos.length, r.invalidos.length, r.sinConciliar.length], [7, 0, 0, 0]); assert.equal(r.lastDay, '2026-12-24'); assert.equal(r.suggestedScope, 'completo');
@@ -147,7 +147,7 @@ test('TCH del bloque: exige el área de todo lote cuya caña está en esas tonel
 });
 test('con cargas mezcladas no hay avance, diferencia ni cierre por lote', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '01', 'JC1', 60], [2, '2026-12-20', '08:00', '801', '02', 'JC1', 9]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02', '801|09'], mixed: true})]);
-  for (const id of ['801|01', '801|02', '801|09']) { const r = s.rows.get(id); assert.deepEqual([r.share, r.diff, versus([r], 'oficial').share, versus([r], 'dic').share, r.state], [null, null, null, null, 'cosecha'], id); assert.match(r.suggestion.reason, /bloque «M»/); }
+  for (const id of ['801|01', '801|02', '801|09']) { const r = s.rows.get(id); assert.deepEqual([r.share, r.diff, versus([r], 'octubre').share, versus([r], 'optimista').share, versus([r], 'dic').share, r.state], [null, null, null, null, null, 'cosecha'], id); assert.match(r.suggestion.reason, /bloque «M»/); }
   const b = blockStatus(['801|01', '801|02', '801|09'].map(i => s.rows.get(i))); assert.equal(b.tons, 69); assert.ok(b.share > 0); assert.equal(blockStatus([s.rows.get('801|01')]).share, null, 'falta parte del bloque');
 });
 test('la caña de lotes sin estimación no infla el avance', () => {
@@ -169,7 +169,7 @@ test('paquete: un registro con otra forma se rechaza entero, también si trae c�
 });
 const T9 = [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 400]];
 test('división pendiente de conciliar: ni avance ni diferencia para un solo lote', () => {
-  const s = state([load('a', T9, '2026-12-24')]), a = s.rows.get('801|09'), b = s.rows.get('801|09A'); assert.deepEqual([a.share, a.diff, versus([a], 'oficial').share, versus([a], 'dic').share, b.share, versus([b], 'dic').share], [null, null, null, null, null, null]);
+  const s = state([load('a', T9, '2026-12-24')]), a = s.rows.get('801|09'), b = s.rows.get('801|09A'); assert.deepEqual([a.share, a.diff, versus([a], 'octubre').share, versus([a], 'optimista').share, versus([a], 'dic').share, b.share, versus([b], 'octubre').share, versus([b], 'dic').share], [null, null, null, null, null, null, null, null]);
   assert.match(b.suggestion.reason, /solo registra el lote 09/); const one = blockStatus([a]); assert.deepEqual([one.share, one.diff], [null, null]); assert.match(one.partial, /división/); const both = blockStatus([a, b]); assert.equal(both.partial, ''); assert.ok(Math.abs(both.share - 400 / 450) < 1e-9);
 });
 test('bloque con cargas mezcladas: un solo corte, un solo último ingreso y un solo estado', () => {
@@ -215,29 +215,34 @@ test('avance: Montelimar, no aptos y aptitud pendiente sin ingresos no cuentan c
   const entered = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120]], '2026-12-24')]); assert.equal(blockStatus([entered.rows.get('802|02')]).share, .5, 'si trajo caña, cuenta');
   const dry = blockStatus(['803|02A', '802|04'].map(i => s.rows.get(i))); assert.deepEqual([dry.share, dry.diff, dry.away], [1, 0, {lots: 1, tons: 200}], '«Sin Caña» fuera del plan tampoco es un faltante');
 });
-test('cumplimiento oficial: contra las toneladas del plan tal como vinieron, y nunca contra uno solo de dos lotes divididos', () => {
+test('cumplimiento oficial: contra las toneladas del aforo de octubre, y nunca contra uno solo de dos lotes divididos', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '01', 'JC1', 618.5], [2, '2026-12-23', '09:00', '801', '09', 'JC2', 330], [3, '2026-12-23', '10:00', '801', '09A', 'JC3', 12]], '2026-12-24')]), t = s.rows.get('802|01'), d = s.rows.get('801|09'), e = s.rows.get('801|09A');
-  const o = versus([t], 'oficial'); assert.equal(o.tons, 594.9, 'el tramo que falta en el plan no cambia el dato oficial'); assert.ok(Math.abs(o.share - 618.5 / 594.9) < 1e-9); assert.equal(o.tch, 60); assert.equal(versus([t], 'dic').tons, 618.5);
-  assert.deepEqual([d.share, versus([d], 'oficial').share, versus([d], 'oficial').tons], [1, null, 558]); assert.equal(versus([e], 'oficial').tons, null);
-  const both = versus([d, e], 'oficial'); assert.equal(both.tons, 558); assert.ok(Math.abs(both.share - 342 / 558) < 1e-9, 'los dos juntos sí se comparan con su renglón'); assert.ok(Math.abs(versus([d, e], 'dic').share - 342 / 450) < 1e-9);
+  // 802|01: 12.37 ha a 55 en octubre; el plan trae solo un tramo (9.91 ha, 594.90 t) y no mide el cumplimiento.
+  const o = versus([t], 'octubre'); near(o.tons, 680.35); near(o.share, 618.5 / 680.35); assert.equal(o.tch, 55); assert.equal(versus([t], 'dic').tons, 618.5); near(versus([t], 'optimista').tons, 729.83); assert.deepEqual([versus([t], 'plan').tons, versus([t], 'plan').tch], [594.9, 60], 'el tramo que falta en el plan no cambia el renglón del plan');
+  assert.deepEqual([d.share, versus([d], 'octubre').share, versus([d], 'octubre').tons], [1, null, 630]); assert.equal(versus([e], 'octubre').tons, null);
+  // 09 y 09A: octubre 9 ha a 70, optimista a 74 y plan a 62 traen un solo renglón; diciembre trae 330 + 120.
+  for (const [key, tons] of [['octubre', 630], ['optimista', 666], ['plan', 558], ['dic', 450]]) { const both = versus([d, e], key); assert.equal(both.tons, tons, key); near(both.share, 342 / tons, 'los dos juntos sí se comparan con su renglón: ' + key); }
 });
-test('plan oficial y diciembre conviven: cada total sale de su archivo y ningún lote planificado se quita del oficial', () => {
-  const s = state([first()]), all = [...s.rows.values()], o = versus(all, 'oficial'), d = versus(all, 'dic'); assert.equal(o.lots, 10); assert.ok(Math.abs(o.tons - 6226.9) < 1e-9); assert.ok(Math.abs(o.tch - o.tons / o.area) < 1e-9);
-  assert.ok(versus(['802|02', '802|03'].map(i => s.rows.get(i)), 'oficial').tons === 440, 'los no aptos siguen en el oficial'); assert.equal(versus(['802|02', '802|03'].map(i => s.rows.get(i)), 'dic').tons, null);
-  assert.equal(d.tons, 500 + 1170 + 330 + 120 + 618.5 + 0 + 720); assert.equal(o.real, d.real, 'una sola báscula'); assert.ok(Math.abs(o.real - [...s.tickets.values()].reduce((n, t) => n + t.tons, 0)) < 1e-9); assert.ok(o.share !== d.share);
+test('octubre, diciembre y el plan conviven: cada total sale de su archivo y ningún lote del aforo se quita del oficial', () => {
+  const s = state([first()]), all = [...s.rows.values()], o = versus(all, 'octubre'), d = versus(all, 'dic'), p = versus(all, 'plan'); assert.equal(o.lots, 11); near(o.tons, 5710.35); near(o.area, 95.37); near(o.tch, 5710.35 / 95.37); assert.equal(p.lots, 10); near(p.tons, 6226.9, 'el plan conserva su cuenta, con el intercambio');
+  const unfit = ['802|02', '802|03'].map(i => s.rows.get(i)); assert.equal(versus(unfit, 'octubre').tons, 240 + 180, 'los no aptos siguen en el oficial'); assert.equal(versus(unfit, 'dic').tons, null); assert.equal(versus(unfit, 'plan').tons, 440);
+  assert.equal(d.tons, 500 + 1170 + 330 + 120 + 618.5 + 0 + 720); assert.equal(o.real, d.real, 'una sola báscula'); near(o.real, [...s.tickets.values()].reduce((n, t) => n + t.tons, 0)); assert.ok(o.share !== d.share);
 });
 test('la caña de lotes sin referencia se informa aparte y no infla el cumplimiento', () => {
-  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '802', '04', 'JC1', 900]], '2026-12-24')]), rows = ['801|01', '802|04'].map(i => s.rows.get(i)), o = versus(rows, 'oficial'); assert.equal(o.share, 63.5 / 650); assert.equal(o.diff, 63.5 - 650); assert.deepEqual(o.outside, {lots: 1, tons: 900});
+  // El intercambio no tiene aforo; el 802|04 sí lo tiene (5 ha a 40), pero diciembre lo dejó sin caña y el plan no lo programa.
+  const s = state([load('a', [...F.TICKETS, [9, '2026-12-24', '09:00', '880', '01', 'JC1', 900], [10, '2026-12-24', '09:00', '802', '04', 'JC2', 70]], '2026-12-24')]), rows = ids => ids.map(i => s.rows.get(i)), o = versus(rows(['801|01', '?|88001']), 'octubre'); assert.equal(o.share, 63.5 / 600); assert.equal(o.diff, 63.5 - 600); assert.deepEqual(o.outside, {lots: 1, tons: 900});
+  for (const [key, base] of [['dic', 500], ['plan', 650]]) { const v = versus(rows(['801|01', '802|04']), key); assert.equal(v.share, 63.5 / base, key); assert.deepEqual(v.outside, {lots: 1, tons: 70}, key); } const own = versus(rows(['801|01', '802|04']), 'octubre'); near(own.share, 133.5 / 800); assert.deepEqual(own.outside, {lots: 0, tons: 0});
 });
 test('pendiente: un lote finalizado ya no espera caña, uno abierto sí', () => {
-  const rows = s => ['801|01', '801|02'].map(i => s.rows.get(i)); assert.ok(Math.abs(versus(rows(state([first()])), 'oficial').pending - (650 - 63.5 + 1500 - 33.65)) < 1e-9); const f = versus(rows(state([first()], [dec('estado', '801|01', 'final')])), 'oficial'); assert.ok(Math.abs(f.pending - (1500 - 33.65)) < 1e-9); assert.ok(Math.abs(f.diff - (97.15 - 2150)) < 1e-9, 'la diferencia no cambia');
+  const rows = s => ['801|01', '801|02'].map(i => s.rows.get(i)); near(versus(rows(state([first()])), 'octubre').pending, 600 - 63.5 + 1400 - 33.65); const f = versus(rows(state([first()], [dec('estado', '801|01', 'final')])), 'octubre'); near(f.pending, 1400 - 33.65); near(f.diff, 97.15 - 2000, 'la diferencia no cambia');
 });
-test('desglose: zonas, semanas y frentes suman lo mismo que el total, sin repetir lotes', () => {
-  const s = state([first()]), rows = [...s.rows.values()], T = versus(rows, 'oficial'); for (const by of ['zona', 'finca', 'frente', 'semana', 'corte', 'condicion']) { const g = [...groupRows(rows, by).values()]; assert.equal(g.reduce((n, l) => n + l.length, 0), rows.length, by); assert.ok(Math.abs(g.reduce((n, l) => n + (versus(l, 'oficial').tons || 0), 0) - T.tons) < 1e-6, by); assert.ok(Math.abs(g.reduce((n, l) => n + l.reduce((m, r) => m + (r.tons || 0), 0), 0) - T.real) < 1e-6, by); }
+test('desglose: zonas, semanas y frentes suman lo mismo que el total, sin repetir lotes, con cada referencia', () => {
+  const s = state([first()]), rows = [...s.rows.values()]; for (const key of ['octubre', 'optimista', 'dic', 'plan']) { const T = versus(rows, key); for (const by of ['zona', 'finca', 'frente', 'semana', 'corte', 'condicion']) { const g = [...groupRows(rows, by).values()]; assert.equal(g.reduce((n, l) => n + l.length, 0), rows.length, by); assert.ok(Math.abs(g.reduce((n, l) => n + (versus(l, key).tons || 0), 0) - T.tons) < 1e-6, by + key); assert.ok(Math.abs(g.reduce((n, l) => n + l.reduce((m, r) => m + (r.tons || 0), 0), 0) - T.real) < 1e-6, by + key); } }
   assert.ok(groupRows(rows, 'zona').get('intercambio').every(r => r.id === '?|88001')); assert.ok(groupRows(rows, 'semana').get(7).some(r => r.id === '801|09A'), 'el lote nuevo acompaña al que tiene semana');
 });
 test('avance en hectáreas: solo áreas registradas, distinto del avance en toneladas', () => {
-  const s = state([first()], [dec('area', '801|01', 2)]), rows = ['801|01', '801|02'].map(i => s.rows.get(i)), a = areaProgress(rows); assert.deepEqual([a.harvested, a.lots, a.missing, a.official], [2, 1, 1, 30]); assert.ok(Math.abs(a.share - 2 / 30) < 1e-9); assert.equal(areaProgress([rows[1]]).share, null);
+  const s = state([first()], [dec('area', '801|01', 2)]), rows = ['801|01', '801|02'].map(i => s.rows.get(i)), a = areaProgress(rows); assert.deepEqual([a.harvested, a.lots, a.missing, a.goal], [2, 1, 1, 30]); near(a.share, 2 / 30); assert.equal(areaProgress([rows[1]]).share, null);
+  near(areaProgress(rows, 'dic').share, 2 / 28, 'contra diciembre, sus hectáreas: 10 + 18');
 });
 
 test('paquete: la revisión de un tramo viaja, avisa si los equipos decidieron distinto y rechaza un área imposible', async () => {
@@ -255,26 +260,27 @@ test('TCH de una vista: no es final mientras quede algún lote por medir o cerra
   const s = state([first()], closed('801|01', 2)), one = [s.rows.get('801|01')]; assert.equal(measured(one).tch.confirmed, true); assert.deepEqual(measured([...s.rows.values()]).tch, {value: 31.75, confirmed: false});
   const m = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true}), ...closed('801|01', 10), ...closed('801|02', 20)]), pair = ['801|01', '801|02'].map(i => m.rows.get(i)); assert.ok(Math.abs(measured(pair).tch.value - 97.15 / 30) < 1e-9); assert.equal(measured(pair).tch.confirmed, true); assert.equal(measured([pair[0]]).tch, null);
 });
-test('hectáreas: lo cosechado fuera del plan no infla el avance y la tierra dividida se cuenta una vez', () => {
-  const s = state([first()], [dec('area', '802|04', 5)]), a = areaProgress(['802|01', '802|04'].map(i => s.rows.get(i))); assert.equal(a.harvested, 5); assert.equal(a.share, 0); assert.equal(landArea(['801|09', '801|09A'].map(i => s.rows.get(i))), 9); assert.equal(landArea([s.rows.get('801|09A')]), 3);
+test('hectáreas: lo cosechado sin estimado no infla el avance y la tierra dividida se cuenta una vez', () => {
+  const s = state([first()], [dec('area', '?|88001', 5), dec('area', '802|04', 4)]), a = areaProgress(['802|01', '?|88001'].map(i => s.rows.get(i))); assert.equal(a.harvested, 5); assert.equal(a.share, 0, 'el intercambio no tiene aforo');
+  const own = ['802|01', '802|04'].map(i => s.rows.get(i)); near(areaProgress(own).share, 4 / 17.37, 'el 802|04 está fuera del plan y sí tiene aforo'); assert.equal(areaProgress(own, 'dic').share, 0); assert.equal(landArea(['801|09', '801|09A'].map(i => s.rows.get(i))), 9); assert.equal(landArea([s.rows.get('801|09A')]), 3);
 });
 test('plan: dos renglones del mismo lote dan el TCH ponderado; un lote sin finca conocida se agrupa por nombre y código', () => {
   const plan = F.plan(), base = plan[0].rows[4], extra = (code, name, ha, tch, tons) => { const r = base.slice(); Object.assign(r, {4: String(code), 5: name, 9: ha, 10: tch, 11: tons}); return r; }; plan[0].rows.push(extra(80101, base[5], 30, 20, 600), extra(80399, F.FARMS[803], 10, 50, 500));
   const s = compute({sources: [src('op', F.operativo()), src('p2', plan)], loads: [], decisions: [], maestro, zafra: Z}), l = s.program.lots.get('801|01'); assert.deepEqual([l.plan.area, l.plan.tons, l.plan.tch], [40, 1250, 31.25]);
-  const farm = groupRows([...s.rows.values()], 'finca').get('803'); assert.ok(farm.some(r => r.lot.code === '80399')); assert.equal(sumReference(farm.map(r => r.lot), 'oficial').tons, 1494 + 500);
+  const farm = groupRows([...s.rows.values()], 'finca').get('803'); assert.ok(farm.some(r => r.lot.code === '80399')); assert.equal(sumReference(farm.map(r => r.lot), 'plan').tons, 1494 + 500); assert.equal(sumReference(farm.map(r => r.lot), 'octubre').tons, 90 + 660 + 630 + 400, 'el plan no agrega estimado oficial');
 });
 test('reporte: los lotes que báscula no distingue van en un solo renglón y el detalle suma lo mismo que el total', () => {
   const s = state([load('a', [[1, '2026-12-23', '08:00', '801', '09', 'JC1', 30], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 20], [3, '2026-12-23', '10:00', '801', '02', 'JC3', 10]], '2026-12-24')], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), rows = ['801|01', '801|02', '801|09', '801|09A'].map(i => s.rows.get(i));
-  const R = results(rows); assert.deepEqual(R.units.map(u => [u.name, u.tons]), [['Bloque M', 30], ['Lotes 09 y 09A', 30]]); assert.equal(R.plan.tons, 60); assert.ok(Math.abs(R.units[1].official.share - 30 / 558) < 1e-9);
+  const R = results(rows); assert.deepEqual(R.units.map(u => [u.name, u.tons]), [['Bloque M', 30], ['Lotes 09 y 09A', 30]]); assert.equal(R.all.tons, 60); near(R.units[1].octubre.share, 30 / 630);
 });
 test('vistas parciales: un bloque incompleto no da sus toneladas a un lote y un bloque sin caña no cuenta como medido', () => {
-  const s = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), at = i => s.rows.get(i), R = results([at('801|01'), at('801|09')]), p = R.units.find(u => u.unsettled); assert.deepEqual([p.name, p.tch, p.official.tons, p.why], ['Parte de M', null, 650, 'Pendiente de conciliación']);
+  const s = state([first()], [dec('bloque', 'b', {name: 'M', lots: ['801|01', '801|02'], mixed: true})]), at = i => s.rows.get(i), R = results([at('801|01'), at('801|09')]), p = R.units.find(u => u.unsettled); assert.deepEqual([p.name, p.tch, p.octubre.tons, p.why], ['Parte de M', null, 600, 'Pendiente de conciliación']);
   const q = state([first()], [...closed('801|01', 2), dec('bloque', 'c', {name: 'N', lots: ['802|01', '802|02'], mixed: true}), dec('area', '802|01', 3), dec('area', '802|02', 3)]), b = measured(['801|01', '802|01', '802|02'].map(i => q.rows.get(i))); assert.deepEqual([b.lots, b.tch.value, b.tch.confirmed], [1, 31.75, false]);
   const a = state([first()], [dec('area', '801|09A', 3)]); assert.equal(areaProgress(['801|09A', '802|01'].map(i => a.rows.get(i))).share, 0); assert.ok(areaProgress(['801|09', '801|09A'].map(i => a.rows.get(i))).share > .3);
 });
 test('la caña de un lote no apto se conserva entera y aparte del cumplimiento de diciembre', () => {
-  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24')]), rows = ['802|02', '801|01'].map(i => s.rows.get(i)), d = versus(rows, 'dic'), o = versus(rows, 'oficial');
-  assert.deepEqual([d.real, d.base, d.share, d.outside], [250, 500, .5, {lots: 1, tons: 120}]); assert.deepEqual([o.real, o.base], [370, 902]); assert.equal(s.rows.get('802|02').tons, 120);
+  const s = state([load('a', [[1, '2026-12-23', '08:00', '802', '02', 'JC1', 120], [2, '2026-12-23', '09:00', '801', '01', 'JC2', 250]], '2026-12-24')]), rows = ['802|02', '801|01'].map(i => s.rows.get(i)), d = versus(rows, 'dic'), o = versus(rows, 'octubre');
+  assert.deepEqual([d.real, d.base, d.share, d.outside], [250, 500, .5, {lots: 1, tons: 120}]); assert.deepEqual([o.real, o.base], [370, 240 + 600]); assert.equal(s.rows.get('802|02').tons, 120);
 });
 
 const tweak = map => F.TICKETS.map(t => map[t[0]] ? map[t[0]](t) : t), weigh = v => t => [...t.slice(0, 6), v];

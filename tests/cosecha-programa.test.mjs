@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recognize, excelDate, number} from '../modules/cosecha/js/excel.js';
-import {buildProgram, resolveLot, weekText, estimateState, reducedArea} from '../core/harvest/program.js';
+import {buildProgram, resolveLot, weekText, estimateState, reducedArea, reference, sumReference} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import {num, date, zafraOf, daysBetween} from '../core/harvest/format.js';
 import * as F from './cosecha-sinteticos.mjs';
@@ -24,9 +24,10 @@ test('cero, faltante y guion no son lo mismo', () => {
   assert.equal(estimateState({tch: 0}, 'Molienda'), 'cero'); assert.equal(estimateState({tch: 0}, 'Sin Caña'), 'sin-estimacion'); assert.equal(estimateState({tch: null}, 'Molienda'), 'falta'); assert.equal(estimateState(null), 'falta');
   const p = build(), z = p.lots.get('803|01'); assert.equal(z.current.tch, 0); assert.equal(z.current.zero, true); assert.equal(z.current.isDecember, true);
 });
-test('diciembre es la estimación vigente y octubre y el plan se conservan', () => {
-  const l = build().lots.get('801|01');
+test('diciembre es el último dato técnico del lote; octubre, que es el oficial, y el plan se conservan', () => {
+  const p = build(), l = p.lots.get('801|01');
   assert.deepEqual([l.current.month, l.current.tch, l.current.tons], ['dic', 50, 500]); assert.equal(l.oct.tch, 60); assert.equal(l.plan.tch, 65); assert.equal(l.plan.tons, 650);
+  assert.deepEqual([reference.octubre(l).tch, reference.octubre(l).tons], [60, 600], 'el último dato no es el oficial'); near(sumReference([...p.lots.values()], 'octubre').tons, 5710.35);
 });
 test('sin diciembre se muestra el último dato con su mes y su fuente, nunca como diciembre', () => {
   const p = build(), o = p.lots.get('802|04'), a = p.lots.get('803|05');
@@ -43,9 +44,9 @@ test('la semana es el dato principal cuando la fecha es el punto medio', () => {
   assert.equal(weekText(p.lots.get('803|10').week), '19-Ene-2027'); assert.equal(weekText(null), 'Sin semana programada');
   assert.equal(build([], [src('plan', F.plan())]).start, '2026-12-21', 'sin la logística, el inicio se deduce del plan');
 });
-test('los dos tramos se conservan y el área repetida se corrige sin tocar el dato oficial', () => {
+test('los dos tramos se conservan y el área repetida se corrige sin tocar el renglón del plan ni el aforo', () => {
   const l = build().lots.get('802|01'); assert.equal(l.tramos.length, 2); assert.deepEqual(l.tramos.map(t => t.inPlan), [true, false]);
-  near(l.tramos.reduce((n, t) => n + t.area, 0), 12.37, 'suma exacta, sin redondear cada tramo'); assert.equal(l.tramos[1].areaDerived, true); near(l.tramos[1].areaInFile, 9.91499999998); assert.equal(l.plan.area, 9.91); assert.equal(l.current.tons, 618.5);
+  near(l.tramos.reduce((n, t) => n + t.area, 0), 12.37, 'suma exacta, sin redondear cada tramo'); assert.equal(l.tramos[1].areaDerived, true); near(l.tramos[1].areaInFile, 9.91499999998); assert.equal(l.plan.area, 9.91); assert.equal(l.current.tons, 618.5); near(reference.octubre(l).area, 12.37); near(reference.octubre(l).tons, 680.35);
 });
 test('los no aptos quedan pendientes, fuera de la meta y dentro del plan original', () => {
   const p = build(), T = p.totals; assert.deepEqual(T.pending.ids.sort(), ['802|02', '802|03']); assert.equal(T.pending.tons, 440); assert.equal(T.pending.area, 10); assert.equal(T.plan.lots, 10); near(T.plan.tons, 6226.9);
@@ -127,10 +128,10 @@ test('si un archivo nuevo cambia las toneladas del tramo, lo confirmado no se ar
   assert.deepEqual(build([dec('tramo', id, 9)], next).totals.review.ids.includes('803|05'), true);
 });
 test('09A: se deduce de las áreas y nunca lleva geometría', () => { const l = build().lots.get('801|09A'); assert.equal(l.splitFrom, '801|09'); assert.equal(l.inMaestro, false); assert.doesNotMatch(JSON.stringify(l), /geometry|coordinates|polygon|bbox/i); });
-test('lo que diciembre dejó sin producción no recupera octubre, el aforo ni el oficial', () => {
+test('lo que diciembre dejó sin producción no recupera octubre, el aforo ni el plan', () => {
   const p = build(), at = i => p.lots.get(i);
-  for (const [i, tch] of [['802|02', 0], ['802|03', null], ['802|04', null]]) { const l = at(i); assert.deepEqual([l.withheld, l.estimate, l.dic.tch, l.target], [true, null, tch, null], i); assert.ok(l.oct.tch > 0, 'octubre queda como antecedente'); }
-  assert.deepEqual([at('802|02').plan.area, at('802|02').plan.tch, at('802|02').plan.tons], [6, 42, 252], 'el oficial no cambia'); assert.equal(at('801|01').estimate.tch, 50); assert.equal(at('801|01').withheld, false);
+  for (const [i, tch] of [['802|02', 0], ['802|03', null], ['802|04', null]]) { const l = at(i); assert.deepEqual([l.withheld, l.estimate, l.dic.tch, l.target], [true, null, tch, null], i); assert.ok(l.oct.tch > 0, 'octubre se conserva'); assert.equal(reference.dic(l), null); assert.equal(reference.octubre(l).tch, l.oct.tch, 'y sigue siendo el oficial'); }
+  assert.deepEqual([at('802|02').plan.area, at('802|02').plan.tch, at('802|02').plan.tons], [6, 42, 252], 'el plan no cambia'); assert.equal(at('801|01').estimate.tch, 50); assert.equal(at('801|01').withheld, false);
   assert.equal(at('803|05').withheld, false, 'un lote que diciembre no evaluó conserva su referencia'); assert.equal(at('803|05').target.tons, 720);
 });
 test('un área cero de diciembre se respeta: ni se restaura ni se confunde con un dato que falta', () => {
@@ -139,8 +140,8 @@ test('un área cero de diciembre se respeta: ni se restaura ni se confunde con u
   const p = build([], zero(80201, '-', 'Molienda')), b = p.lots.get('802|01'), T = p.totals; assert.deepEqual([b.withheld, b.estimate, b.target, b.aptitude, b.aptitudeReason], [true, null, null, 'pendiente', 'Área cero']); assert.ok(T.pending.ids.includes('802|01')); near(T.steps.reduce((n, s) => n + s.tons, 0), T.target.tons); near(T.plan.tons, 6226.9);
   const c = build([], zero(80201, 40, 'Molienda')).lots.get('802|01'); assert.deepEqual([c.withheld, c.estimate.area, c.target.area, c.target.tons], [false, 0, 0, 0]);
 });
-test('un área reducida en diciembre se usa tal cual y la oficial queda aparte', () => {
-  const l = build().lots.get('801|02'); assert.deepEqual([l.plan.area, l.dic.area, l.estimate.area, l.target.area, l.target.tons], [20, 18, 18, 18, 1170]);
+test('un área reducida en diciembre se usa tal cual; la del aforo y la del plan quedan aparte', () => {
+  const l = build().lots.get('801|02'); assert.deepEqual([l.plan.area, l.dic.area, l.estimate.area, l.target.area, l.target.tons], [20, 18, 18, 18, 1170]); assert.equal(reference.octubre(l).area, 20);
 });
 test('un no apto con producción en diciembre se señala y su dato no se cambia', () => {
   const p = build([], lotsWith(80202, put(6, 30))), l = p.lots.get('802|02'); assert.deepEqual([l.aptitudeConflict, l.aptitude, l.dic.tch, l.dic.tons, l.target], [true, 'pendiente', 30, 180, null]);

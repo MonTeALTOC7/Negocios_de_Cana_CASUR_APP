@@ -15,21 +15,21 @@ function captured(source, pattern, label) {
   return value;
 }
 
-test("la versión 1.28.0 coincide en la fuente canónica, el SW y el fallback HTML", () => {
+test("la versión 1.29.0 coincide en la fuente canónica, el SW y el fallback HTML", () => {
   const canonical = captured(versions, /export const APP_VERSION = ['"]([^'"]+)['"];/, "APP_VERSION canónica");
   const sw = captured(serviceWorker, /const APP_VERSION = ['"]([^'"]+)['"];/, "APP_VERSION del Service Worker");
   const fallback = captured(index, /id="appVersion">v([^<]+)</, "versión fallback de index.html");
-  assert.equal(canonical, "1.28.0");
-  assert.deepEqual([canonical, sw, fallback], ["1.28.0", "1.28.0", "1.28.0"]);
+  assert.equal(canonical, "1.29.0");
+  assert.deepEqual([canonical, sw, fallback], ["1.29.0", "1.29.0", "1.29.0"]);
 });
 
-test("Maestro de Lotes muestra V1.13.2 de forma consistente sin alterar otros módulos", () => {
-  assert.match(versions, /produccion: 'V1\.13\.2'/);
-  assert.match(versions, /integrado · V1\.13\.2 \(código\)/);
-  assert.match(registry, /name: 'Maestro de Lotes'[\s\S]*?version: 'V1\.13\.2'/);
-  assert.match(productionVersion, /^V1\.13\.2 CASUR/m);
-  assert.equal(productionPackage.version, "1.13.2");
-  assert.match(index, /id="appVersion">v1\.28\.0</);
+test("Maestro de Lotes muestra V1.14.0 de forma consistente sin alterar otros módulos", () => {
+  assert.match(versions, /produccion: 'V1\.14\.0'/);
+  assert.match(versions, /integrado · V1\.14\.0 \(código\)/);
+  assert.match(registry, /name: 'Maestro de Lotes'[\s\S]*?version: 'V1\.14\.0'/);
+  assert.match(productionVersion, /^V1\.14\.0 CASUR/m);
+  assert.equal(productionPackage.version, "1.14.0");
+  assert.match(index, /id="appVersion">v1\.29\.0</);
   assert.match(versions, /tch: '2\.8\.1'/);
 });
 

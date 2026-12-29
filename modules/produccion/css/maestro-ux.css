@@ -1396,10 +1396,12 @@ body.casur-maestro-premium:not(.print-export) #cronoSection > .accordion-body > 
   body.casur-maestro-premium:not(.print-export) :is(.context-explorer button,.maestro-crono-trail :is(button,b,span),.ux09-tabs-hint,.context-search-options summary) { font-size:12.5px!important; }
   body.casur-maestro-premium:not(.print-export) .context-explorer :is(.pilot-hint,.ux13-note,.ux05-mobile-metrics,.ux05-filter,th,.ux05-num,.ux07-share-col) { font-size:12px!important; } body.casur-maestro-premium:not(.print-export) .context-explorer .ux05-value { font-size:13.5px!important; }
   body.casur-maestro-premium:not(.print-export) :is(.ux05-primary button,.ux05-modes button,.context-explorer select,.ux05-insight,.ux05-more,.context-search-options > summary,.zone-searchbox select,.ux14-seg button,.ux14-links button,.ux14-more,.ux14-all,.ux14-sort select,.ux15-estimate-ref button,.ux15-link-card button,#homeSection .maestro-population > summary,.historical-actions button,#fichaSection .btn-compact,.crono-multi-header .btn,#cronoMultiBar .btn,.crono-multi-remove) { min-height:44px!important; }
-  .ux14-farms .ux-matrix td:first-child:has(.ux14-farm-link) { position:relative; } .ux14-farms .ux14-farm-link::after { content:""; position:absolute; inset:0; }
+  /* Toda la celda del nombre abre la finca o la zona. Solo dentro de su celda: suelto, este recuadro taparía la página entera. */
+  .ux14-farms .ux-matrix td:has(> .ux14-farm-link) { position:relative; } .ux14-farms .ux-matrix td > .ux14-farm-link::after { content:""; position:absolute; inset:0; }
   body.casur-maestro-premium:not(.print-export) :is(.ux14-composition li small,.ux14-scope,.ux09-farm-metrics dt,.ux13-composition-legend small,.maestro-lot-attributes > span,.ux13-season-facts dt,.crono-multi-kpis :is(.label,em),.crono-multi-badge,.kpis .kpi :is(.label,em),.hlabel,.czhlabel,.czhval,.czhval span,.exec-tag) { font-size:12px!important; }
 }
 @media screen and (max-width:374px) {
+  .casur-ref-seg { grid-template-columns:minmax(0,.62fr) minmax(0,.88fr) minmax(0,1.35fr); gap:1px; } .casur-ref-seg button em { font-size:11px; }
   .casur-ref-report { gap:0 14px; justify-content:flex-start; } .casur-ref-report > span { flex-basis:100%; }
   .casur-maestro-premium:not(.print-export) .ux-ambitos-table { font-size:13px; } .casur-maestro-premium:not(.print-export) .ux-ambitos-table :is(thead,tbody) :is(th,td) { padding-left:2px; padding-right:2px; }
   .ux15-compare-stats, .ux14-farms .ux-matrix { font-size:12.5px; } .ux15-compare-stats :is(th,td) { padding:7px 2px; } .ux14-farms .ux-matrix :is(th,td):not(:first-child) { width:52px; } .ux14-farms .ux-matrix :is(th,td) { padding-left:2px; padding-right:2px; } .ux14-farms .ux14-farm-link { font-size:12.5px; }

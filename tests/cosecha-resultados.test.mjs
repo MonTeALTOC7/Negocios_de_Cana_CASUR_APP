@@ -208,13 +208,13 @@ test('después del cierre: una corrección, una guía nueva, una descubierta tar
 });
 test('cuadro de Cosecha del Maestro: la fecha exacta es la del plan de cosecha; los tramos solo si la incluyen, y nada queda sin decir', async () => {
   const P = await import('../core/harvest/program.js'), f = await import('../core/harvest/format.js'), code = fs.readFileSync(new URL('../modules/produccion/js/harvest-layer.js', import.meta.url), 'utf8'), part = code.slice(code.indexOf('const planDays'), code.indexOf('function lotHtml'));
-  const show = (id, op, plan) => { const program = P.buildProgram({sources: [src('op', op), src('plan', plan)], decisions: [], maestro, zafra}), html = new Function('program', 'official', 'weekText', 'weekRange', 'weekName', 'date', 'esc', part + ';return harvestCell;')(program, () => true, P.weekText, P.weekRange, P.weekName, f.date, f.esc)(program.lots.get(id), '05-Mar-2027'); return html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').slice(1, -1); };
+  const show = (id, op, plan) => { const program = P.buildProgram({sources: [src('op', op), src('plan', plan)], decisions: [], maestro, zafra}), html = new Function('program', 'hasPlan', 'weekText', 'weekRange', 'weekName', 'date', 'esc', part + ';return harvestCell;')(program, () => true, P.weekText, P.weekRange, P.weekName, f.date, f.esc)(program.lots.get(id), '05-Mar-2027'); return html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').slice(1, -1); };
   const plan = edit => { const s = F.plan(); s[0].rows.slice(4).forEach(edit || (() => {})); return s; }, legs = () => { const s = F.operativo(), r = s[2].rows.filter(x => String(x[0]) === '80201')[1]; r[9] += 2; r[11] += 14; return s; };
   assert.equal(show('801|01', F.operativo(), plan()), 'Cosecha prevista|24-Dic-2026|Semana 1 · Mecánico');
   assert.equal(show('802|01', legs(), plan()), 'Cosecha prevista|04-Mar-2027 y 18-Mar-2027|Semana 11 · Mecánico', 'los dos tramos');
   assert.equal(show('802|01', legs(), plan(r => { if (r[4] === '80201') r[1] += 20; })), 'Cosecha prevista|24-Mar-2027|Semana 11 · Mecánico', 'una logística vieja no reemplaza la fecha del plan');
-  assert.equal(show('802|02', F.operativo(), plan(r => { if (r[4] === '80202') r[1] = null; })), 'Cosecha prevista|Semana 5|Mecánico · Cronológico: 05-Mar-2027', 'con semana y sin fecha no es «Sin programar»');
-  assert.equal(show('802|04', F.operativo(), plan()), 'Cosecha prevista|Sin programar|Mecánico · Cronológico: 05-Mar-2027');
+  assert.equal(show('802|02', F.operativo(), plan(r => { if (r[4] === '80202') r[1] = null; })), 'Cosecha prevista|Semana 5|Mecánico · Otra fecha en el Maestro: 05-Mar-2027', 'con semana y sin fecha no es «Sin programar»');
+  assert.equal(show('802|04', F.operativo(), plan()), 'Cosecha prevista|Sin programar|Mecánico · Otra fecha en el Maestro: 05-Mar-2027');
 });
 test('tablero: dos lotes divididos que la báscula no distingue se abren y se cierran cada uno por su cuenta', async () => {
   const {farmLots} = await import('../modules/cosecha/js/views-board.js'), {S} = await import('../modules/cosecha/js/state.js'), R = results(growers(state([], [...F.TICKETS, [6400, '2026-12-23', '09:00', '801', '09', 'JCPRU05', 30]]))), one = R.units.find(u => u.rows.length > 1 && !u.rows[0].mixed);

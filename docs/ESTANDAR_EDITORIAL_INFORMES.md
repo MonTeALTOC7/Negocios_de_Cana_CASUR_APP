@@ -20,15 +20,24 @@ impreso debe tener utilidad para decidir; lo demás se omite.
   «Consulta: DD-MMM-AAAA · hora». Todo informe con estimados lleva debajo, y en el
   encabezado de cada página siguiente, una sola línea con la estimación que usa: «Estimación Z26/27: octubre · 12-Oct-2026»
   (pedido del propietario del 25-Dic-2026: que no se comparta octubre creyendo que es diciembre). Los históricos no la llevan.
-  Si el informe incluye diciembre, la línea termina en «· diciembre aparte» y sus cifras van en su propia tabla, columna o ficha, nunca mezcladas
-  con octubre, el plan oficial o el histórico.
+- **Estimación (decisión del propietario, zafra 26/27):** todo informe del Maestro sale con la estimación oficial, la de octubre
+  (12-Oct-2026), rotulada «TCH oficial Z26/27» y «Toneladas oficiales Z26/27».
+  - El optimista y el Reestimado Dic. entran solo si se marcan, siempre como «no oficial» y en su propia tabla, columna o ficha. La línea del
+    encabezado termina entonces en «· optimista aparte», «· diciembre aparte» o las dos, en ese orden. Nunca reemplazan a la oficial.
+  - Diciembre existe solo para productores (zona 5). En un informe con lotes de otras zonas no se ofrece, y nunca se completa con otra fuente.
+  - El plan de cosecha pone la programación: fecha, semana, frente, tipo de corte, condición y toneladas programadas. No se rotula «oficial» ni
+    aparece como cifra de producción. Un lote que el plan no incluye dice «Sin programar».
+  - El TCH de un conjunto es toneladas ÷ área, nunca un promedio de TCH. Un dato que falta se imprime «—», nunca cero.
+- **Ámbitos:** «Productores» es la zona 5; «CASUR», las zonas 1, 2 y 3; «Todo CASUR», las cuatro. La caña de intercambio no tiene zona ni
+  estimación oficial: va en una nota aparte, con lo programado, y no suma.
 - **Pie:** solo «Negocios de Caña · CASUR» y «Página X de Y».
 - **Fechas:** DD-MMM-AAAA (p. ej. 12-Oct-2026).
 - **Nombres de archivo:** `Cronologico_{Finca}_{DD-MMM-AAAA}`, `Cronologico_{Finca}_Suerte_{NN}_{DD-MMM-AAAA}`,
   `Historico_{Finca}_{DD-MMM-AAAA}` e `Historico_{Finca}_Suerte_{NN}_{DD-MMM-AAAA}`, con la extensión `.pdf` o `.png`.
   Informes múltiples y de Zona: `Cronologico_Multifinca_{DD-MMM-AAAA}`, `Historico_Multifinca_Ejecutivo_{DD-MMM-AAAA}`,
   `Historico_Multifinca_Completo_{DD-MMM-AAAA}`, `Cronologico_Zona_{Zona}_{DD-MMM-AAAA}` e `Historico_Zona_{Zona}_{DD-MMM-AAAA}`
-  (p. ej. `Cronologico_Zona_Sur_27-Nov-2026.pdf`; sin zona elegida, `Zona_Todas`).
+  (p. ej. `Cronologico_Zona_Sur_27-Nov-2026.pdf`). Los ámbitos llevan su nombre: `Cronologico_CASUR_…` y `Cronologico_Todo_CASUR_…`; en el
+  Histórico, que incluye zonas que ya no tienen caña, `Historico_CASUR_…` e `Historico_Zona_Todas_…`.
   El nombre no lleva tildes y los espacios se sustituyen por «_».
 
 - **Mapas:** vectoriales, sobre fondo blanco o gris muy claro, sin imágenes satelitales. Se dibuja el ámbito del

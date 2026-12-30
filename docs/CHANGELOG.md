@@ -2,6 +2,13 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.32.0 · Cosecha 2.13.0 (30-Dic-2026, sin publicar)
+
+- **Vista ejecutiva de Cosecha:** sin menú operativo, estimado en una lista corta, aclaraciones en iconos de información y nuevos cuadros de avance, seguimiento y proyección. La primera fila del comparativo se lee «General».
+- **Informes generales compactos:** «Incluir detalle por lote y bloque» sale sin marcar. El Excel conserva siempre su detalle.
+- La proyección de cierre se consulta solo en pantalla: ya no sale en los reportes.
+- Sin cambios en estimados, cálculos, vista Operativa, sincronización ni otros módulos. Detalle y reversión: `docs/COSECHA_2_13.md`.
+
 ## App Maestra 1.31.0 · Cosecha 2.12.0 (30-Dic-2026, PR #135)
 
 - **App Maestra 1.31.0 (MINOR):** en computadora, un módulo con menú lateral propio ocupa todo el ancho y el marco no agrega su barra. El selector de módulos ofrece también Inicio y Centro Maestro.

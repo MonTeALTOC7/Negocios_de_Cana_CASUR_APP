@@ -97,7 +97,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine !== false) soon(0); }, 5 * 60 * 1000);
 window.CASUR_COSECHA_SYNC = () => cycle(true);
 $('#nav').innerHTML = NAV.map(([id, label]) => `<a href="#/${id}" data-r="${id}">${ICON[id]}${label}</a>`).join('');
-$('#back').addEventListener('click', () => { const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; if (depth > 0) history.back(); else location.hash = '#/' + (PARENT[r] || 'hoy'); });
+$('#back').addEventListener('click', () => { const r = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; if (depth > 0) history.back(); else if (S.view === 'ejecutiva') { history.replaceState(history.state, '', '#/hoy'); void paint(); } /* sin menú, volver termina siempre en Avance */ else location.hash = '#/' + (PARENT[r] || 'hoy'); });
 document.addEventListener('click', e => { if (/^#\/(lotes|hoy)?/.test(location.hash) && e.target.closest('a')) { listY = window.scrollY; listAt = location.hash || '#/hoy'; } });
 window.addEventListener('hashchange', () => {
   // Cada entrada del historial recuerda su profundidad: así se distingue volver de avanzar.
@@ -248,7 +248,9 @@ document.addEventListener('click', async e => {
 document.addEventListener('toggle', e => { const d = e.target, k = d.dataset?.farm; if (!k) return; S.openFarms[d.open ? 'add' : 'delete'](k); const body = d.open && d.dataset.kind ? d.querySelector('[data-body]') : null; if (body && !body.childElementCount) { body.innerHTML = V.boardBody(d.dataset.kind, d.dataset.key); selection(); } }, true);
 // Un desplegable de información se cierra al tocar afuera o con Escape.
 document.addEventListener('pointerdown', e => { for (const d of $$('details.co-tip[open]')) if (!d.contains(e.target)) d.open = false; });
-document.addEventListener('keydown', e => { const d = e.key === 'Escape' && e.target.closest?.('details.co-tip[open]'); if (d) { d.open = false; d.firstElementChild.focus(); } });
+document.addEventListener('click', e => { if (e.target.matches?.('details.co-tip[open]')) e.target.open = false; });   // el fondo oscurecido del teléfono
+document.addEventListener('keydown', e => { const d = e.key === 'Escape' && $('details.co-tip[open]'); if (d) { d.open = false; d.firstElementChild.focus(); } });
+document.addEventListener('toggle', e => { if (e.target.matches?.('details.co-tip[open]')) for (const d of $$('details.co-tip[open]')) if (d !== e.target) d.open = false; }, true);
 // La casilla de una finca está dentro de su renglón: elegirla no lo abre ni lo cierra.
 document.addEventListener('click', e => { if (e.target.matches?.('summary [data-select]')) e.stopPropagation(); }, true);
 /* Buscador de finca, zona o lote. Con teclado: flechas, Enter y Escape. */

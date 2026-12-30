@@ -10,7 +10,11 @@ Actualizado: 29-Dic-2026.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.30.1 · Maestro V1.14.0 · Cosecha 2.11.1 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #133, `main` `f763b66`, 29-Dic-2026).
+**Publicado: App Maestra 1.31.0 · Maestro V1.14.0 · Cosecha 2.12.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #135, `main` `5036d18`, 30-Dic-2026).
+Vista ejecutiva de Cosecha, proyección de cierre, mapa como último anexo del PDF y una sola barra lateral en computadora (`docs/COSECHA_2_12.md`). Batería completa del commit autorizado: 64 suites, 2107/2107.
+Sitio real: 432 archivos idénticos a main; actualización 1.30.1 → 1.31.0 35/35 (7 bases y 1061 registros sintéticos conservados).
+
+Anterior: App Maestra 1.30.1 · Cosecha 2.11.1 (PR #133, `main` `f763b66`, 29-Dic-2026).
 Excel de Cosecha con una fila por lote (CodLote, Lote y Bloque) y la hoja «Detalle por bloque». Batería completa del commit autorizado: 63 suites, 2079/2079. Sitio real: 430 archivos idénticos a main; actualización
 1.30.0 → 1.30.1 35/35 (7 bases y 1065 registros sintéticos conservados).
 
@@ -82,7 +86,7 @@ La etapa UX05 está publicada, salvo lo que se indica:
 
 | Aspecto | Estado |
 |---------|--------|
-| Producción (PWA) | `main` `f763b66`: App Maestra 1.30.1 · Maestro V1.14.0 · Cosecha 2.11.1 · Visitas 1.22.1, publicada el 29-Dic-2026 |
+| Producción (PWA) | `main` `5036d18`: App Maestra 1.31.0 · Maestro V1.14.0 · Cosecha 2.12.0 · Visitas 1.22.1, publicada el 30-Dic-2026 |
 | Datos en el servidor (24-Dic-2026) | 71 registros y 35 fotografías originales: 419 MB de 8 GB (5,2 %). Detalle en `docs/VISITAS_UX05_1_21.md` |
 | Equipos (inventario del 24-Dic-2026) | Equipo 1: Visitas 1.19.0, compatible con F4. Equipo 2: 1.10.0 o anterior, **no compatible**; último envío el 19-Dic-2026 |
 | Entorno de datos | **`produccion`** desde el 19-Dic-2026. Lo informan `visitas.settings.environment` y `/health` del Worker. La franja «Entorno de DESARROLLO» ya **no** se muestra, porque la app la oculta solo cuando el servidor informa `produccion`. |
@@ -261,6 +265,9 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.31.0 (Cosecha 2.12.0), publicada:** la vista ejecutiva no se probó en un teléfono real, en Compartir ni en papel. La diferencia entre el aforo de la aplicación y el Excel de gerencia (San Lucas, lote 03)
+espera la validación del propietario: no se tocan los estimados.
 
 **De la 1.30.1 (Cosecha 2.11.1), publicada:** el Excel no se abrió en Microsoft Excel.
 

@@ -325,3 +325,4 @@ html[data-vista=ejecutiva] .co-main{gap:14px}
 @media(min-width:860px){.co-pj__g{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.co-tr__x svg{transition:none}}
 @media(min-width:1020px) and (max-width:1160px){.co-tree .co-rt[data-cols=final] .co-rt__r.co-rt__r{font-size:12.5px;gap:4px 6px;padding-right:8px}.co-tree .co-tr .co-v--arrow::before{margin-right:2px}}
+@media(max-width:480px){.co-xk__c:is([data-k=tch],[data-k=area]) dt{min-height:2.7em;display:flex;align-items:flex-end}}

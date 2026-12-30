@@ -2,7 +2,7 @@
 import {date, daysBetween, civil} from '../../../core/harvest/format.js';
 import {conciliation, NAMES, KINDS, totalNotes, refLabel} from './compare.js';
 import {weekName, inAmbito, AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
-import {projection, projectionNotes, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
+import {projection, projectionNotes, goalName, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
 import {blockLabel, byFarm, codesOf, comparative, delivered, entries, members, season, shown, SOFT} from './results.js';
 import {GROUPS, auditGroups, auditTotal, otherText} from './audit.js';
 
@@ -81,7 +81,7 @@ export function executiveBook(R, m, X, {tickets = [], resolve = () => ''} = {}) 
   if (act.length) lotSheet('En cosecha', 'Lotes en cosecha', OPEN, act, {farm: 'TOTAL EN COSECHA', c: ra, units: act});
   if (wait.length) lotSheet('Pendientes', 'Lotes pendientes', WAIT, wait, {farm: 'TOTAL PENDIENTE', c: rw, units: wait});
   const list = B ? B.list : tickets; if (list.length) sheetOf(B ? 'Detalle de báscula' : 'Báscula', 'Detalle de báscula', [txt('Guía', 12, q => q.guide), {l: 'Entrada', w: 18, get: q => serial(q.ts), z: q => STAMP(q.ts)}, txt('Hacienda', 10, q => q.farm), txt('Lote en báscula', 14, q => q.lot), txt('Lote conciliado', 14, q => q.guide ? resolve(q) : ''), txt('Finca', 34, q => q.name), txt(B && !B.onlyCages ? 'Jaula o transporte' : 'Jaula', 20, q => q.cage), ...(B ? [txt('Equipo', 14, q => q.truck)] : []), num(B ? 'Toneladas netas' : 'Toneladas', 12, q => q.tons, {bold: 1, z: NB}), txt('Tipo de corte', 16, q => q.cutType)], list.map(q => ({...q, c: {}})), {farm: 'TOTAL', tons: list.reduce((n, q) => n + q.tons, 0), c: {}});
-  if (m.proj) { const P = projection(R, k); sheetOf('Proyección', `${PROJECTION_TITLE} (escenarios)`, [txt('Escenario', 34, s => s.name), num('Toneladas proyectadas', 16, s => s.tons, {bold: 1}), num('TCH proyectado', 13, s => s.tch), num(`${NAMES[k].plan} (Ton)`, 18, () => P.goal > 0 ? P.goal : null), num('Diferencia (Ton)', 15, s => s.dT), num('Variación (%)', 12, s => s.change, {z: '0.0%'}), txt('Supuesto', 70, s => s.tons === null ? 'Datos insuficientes' : s.hint)], P.list.map((s, i) => ({...s, name: `${i + 1}. ${s.name}`, c: {}})), null, [PROJECTION_WARN, ...projectionNotes(P)].join(' ')); }
+  if (m.proj) { const P = projection(R, k); sheetOf('Proyección', `${PROJECTION_TITLE} (escenarios)`, [txt('Escenario', 34, s => s.name), num('Toneladas proyectadas', 16, s => s.tons, {bold: 1}), num('TCH proyectado', 13, s => s.tch), num(`${goalName(P, NAMES[k].plan)} (Ton)`, 18, () => P.goal > 0 ? P.goal : null), num('Diferencia (Ton)', 15, s => s.dT), num('Variación (%)', 12, s => s.change, {z: '0.0%'}), txt('Supuesto', 70, s => s.tons === null ? 'Datos insuficientes' : s.hint)], P.list.map((s, i) => ({...s, name: `${i + 1}. ${s.name}`, c: {}})), null, [PROJECTION_WARN, ...projectionNotes(P)].join(' ')); }
   return freeze(X, X.write(wb, {type: 'array', bookType: 'xlsx'}), frozen);
 }
 /** Auditoría de báscula: ajustes por productor, finca y lote, y el detalle por guía. */

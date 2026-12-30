@@ -5,9 +5,9 @@ import {num, signed, date, arrival, arrivalText, civil, plural} from '../../../c
 import {weekShort, OFFICIAL} from '../../../core/harvest/program.js';
 import {byFarm, byZone, comparative, delivered, entries, season, shown, SOFT} from './results.js';
 import {NAMES, totalNotes, refLabel} from './compare.js';
-import {projection, projectionNotes, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
+import {projection, projectionNotes, goalName, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
 import {icon, WIDE} from './report-icons.js';
-import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight} from './map-image.js';
+import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight, pictureOf, stack} from './map-image.js';
 
 const C = {ink: '#1E293B', soft: '#475569', faint: '#64748B', line: '#D5DEE4', petrol: '#143A46', mid: '#1F5564', band: '#E6EEF1', bg: '#F5F8FA', up: '#1B7A47', down: '#B3372B', same: '#475569', green: '#6FA92F', real: '#1B6F8A', plan: '#8FA3AE'};
 const W = 1240, H = 1754, P = 52, IW = W - 2 * P;
@@ -183,12 +183,14 @@ export async function comparativeReport(R, m, {which = '', k = OFFICIAL, zones =
     if (inside) await S.map(shapes, legend);
   }, extra, tail);
   if (!last) return draw(true, scale, null);
-  const pages = await draw(false, scale, async S => { S.heading('Mapa de los lotes'); await S.map(shapes, solo && !fin.length ? [] : legend); }); pages.picture = await draw(true, null, null); return pages;
+  const shot = await draw(true, null, null), n = shot.length, picture = {n, ...await photo(shot)}, pages = await draw(false, scale, async S => { S.heading('Mapa de los lotes'); await S.map(shapes, solo && !fin.length ? [] : legend); }); for (const p of pages) if (!p.annex && p.short) { p.short.width = 0; p.short = null; } pages.picture = picture; return pages;
 }
+/** La imagen ya armada, entera y solo su primera hoja. Los lienzos se sueltan antes de dibujar el PDF: los dos juegos juntos no entran en la memoria de un teléfono. */
+async function photo(list) { const whole = stack(list), first = list.length > 1 ? stack(list.slice(0, 1)) : whole, out = {whole: await pictureOf(whole), first: null}; out.first = first === whole ? out.whole : await pictureOf(first); for (const c of [whole, first, ...list.flatMap(p => [p, p.short])]) if (c) c.width = 0; return out; }
 /** Los tres escenarios de cierre, en su propia sección: son una proyección y se dice, sin color de resultado. */
 function projected(S, R, k) {
   const P = projection(R, k), no = v => none(v) ? 'Datos insuficientes' : T(v); S.heading(PROJECTION_TITLE, 'Escenarios proyectados', 470); S.words(PROJECTION_WARN);
-  table(S, {first: 'Escenario', cols: [{l: 'Toneladas proyectadas', w: 1.4, bold: 1, t: c => no(c.tons)}, {l: 'TCH proyectado', w: 1, t: c => T(c.tch)}, {l: `${NAMES[k].plan} (Ton)`, w: 1.2, t: () => P.goal > 0 ? T(P.goal) : '—'}, {l: 'Diferencia (Ton)', w: 1.2, t: c => D(c.dT)}, {l: 'Variación (%)', w: 1, t: c => PC(c.change)}], rows: P.list.map((s, i) => ({name: `${i + 1}. ${s.name}`, sub: s.hint, c: s, level: 0}))});
+  table(S, {first: 'Escenario', cols: [{l: 'Toneladas proyectadas', w: 1.4, bold: 1, t: c => no(c.tons)}, {l: 'TCH proyectado', w: 1, t: c => T(c.tch)}, {l: `${goalName(P, NAMES[k].plan)} (Ton)`, w: 1.2, t: () => P.goal > 0 ? T(P.goal) : '—'}, {l: 'Diferencia (Ton)', w: 1.2, t: c => D(c.dT)}, {l: 'Variación (%)', w: 1, t: c => PC(c.change)}], rows: P.list.map((s, i) => ({name: `${i + 1}. ${s.name}`, sub: s.hint, c: s, level: 0}))});
   projectionNotes(P).forEach(n => S.words(n));
 }
 /** Boletos que un teléfono puede dibujar hoja por hoja sin quedarse sin memoria. */

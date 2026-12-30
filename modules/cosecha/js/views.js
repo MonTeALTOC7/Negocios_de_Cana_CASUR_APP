@@ -69,9 +69,11 @@ export const zoneName = z => ZONES[z] || z[0].toUpperCase() + z.slice(1);
 export function scope() {
   const all = [...S.calc.rows.values()], fits = s => all.some(r => inScope(r, s)); return S.scope === 'todo' || fits(S.scope) ? S.scope : fits('productores') ? 'productores' : 'todo';
 }
-const inScope = (r, s) => { const [kind, key] = s.split(/:(.*)/s); return kind === 'finca' ? farmOf(r.lot) === key : kind === 'zona' ? scopeOf(r.lot) === key : !!AMBITOS[kind] && inAmbito(r.lot, kind); };
+/** Una finca, o solo sus lotes de una zona («código@zona»): para las que tienen lotes en más de una. */
+const inFarm = (l, key) => { const [, farm, zone] = /^(.*?)(?:@(sur|centro|norte|productores))?$/s.exec(key); return farmOf(l) === farm && (!zone || scopeOf(l) === zone); };
+const inScope = (r, s) => { const [kind, key] = s.split(/:(.*)/s); return kind === 'finca' ? inFarm(r.lot, key) : kind === 'zona' ? scopeOf(r.lot) === key : !!AMBITOS[kind] && inAmbito(r.lot, kind); };
 export const scopeRows = (s = scope()) => [...S.calc.rows.values()].filter(r => inScope(r, s));
-export function scopeTitle(s = scope()) { const [kind, key] = s.split(/:(.*)/s); return kind === 'finca' ? scopeRows(s)[0]?.lot.name || 'Finca' : kind === 'zona' ? zoneName(key) : AMBITOS[kind].name; }
+export function scopeTitle(s = scope()) { const [kind, key] = s.split(/:(.*)/s); return kind === 'finca' ? (scopeRows(s)[0]?.lot.name || 'Finca') + (/@(sur|centro|norte)$/.test(key) ? ` (${zoneName(key.split('@').at(-1))})` : '') : kind === 'zona' ? zoneName(key) : AMBITOS[kind].name; }
 /** Qué zonas reúne lo que se está viendo, para que un informe lo diga. */
 export const scopeNote = (s = scope()) => AMBITOS[s] && s !== 'productores' ? AMBITOS[s].hint : '';
 /** El ámbito general de una zona o una finca: el último elegido, si la contiene. */
@@ -160,11 +162,13 @@ export const VIEWS = [['ejecutiva', 'Ejecutiva'], ['operativa', 'Operativa']];
 export const viewSwitch = () => seg('vista', VIEWS, S.view, 'Vista de Avance');
 const noData = () => { const c = S.calc; return !c.rows.size && !c.unmatched.size && !c.external.size; };
 export async function home() { return noData() ? welcome() + note() : `<div class="co-vista co-vista--in">${viewSwitch()}</div>${S.view === 'ejecutiva' ? chief() : await work()}`; }
+/** Las fincas con lotes en más de una zona de la empresa. */
+function splitFarms(all) { const at = new Map(), out = new Set(); for (const r of all) { const k = farmOf(r.lot), z = scopeOf(r.lot); if (!AMBITOS.todo.zones.includes(z)) continue; if (at.has(k) && at.get(k) !== z) out.add(k); else at.set(k, z); } return out; }
 /** La vista ejecutiva: lo que se está viendo y, para el comparativo, toda la empresa con el mismo estimado. */
 function chief() {
   const c = S.calc, s = scope(), rows = scopeRows(s), ref = refOf(rows), hide = ref === 'dic' ? null : onlyDecember, loose = sum(looseOf(c, s).mine, q => q.tons), R = summarize(rows.filter(active), {hide}), Z = season(R, ref, loose), all = [...c.rows.values()], states = {};
   for (const r of rows) if (active(r) && !onlyDecember(r)) states[r.state] = (states[r.state] || 0) + 1;
-  return executive({s, title: nodeName(s) || scopeTitle(s), zone: s.startsWith('finca:') && rows[0] ? scopeOf(rows[0].lot) : null, k: ref, R, Z, tree: s === 'todo' ? R : summarize(scopeRows('todo').filter(active), {hide}), states, notes: scopeNotes(rows, s, Z, ref, true), refs: REFERENCES.filter(k => all.some(r => reference[k](r.lot))), can: choices(rows), aforo: c.program.aforo?.date || null, zafra: S.zafra,
+  return executive({s, title: nodeName(s) || scopeTitle(s), zones: [...new Set(rows.map(r => scopeOf(r.lot)))], split: splitFarms(all), k: ref, R, Z, tree: s === 'todo' ? R : summarize(scopeRows('todo').filter(active), {hide}), states, notes: scopeNotes(rows, s, Z, ref, true), refs: REFERENCES.filter(k => all.some(r => reference[k](r.lot))), can: choices(rows), aforo: c.program.aforo?.date || null, zafra: S.zafra,
     combo: combo(true, s, 'todo'), exports: exports('ambito'), fresh: freshLine(), since: S.since ? sinceBar() : '', need: needScale(), aside: aside(s) + note()});
 }
 async function work() {

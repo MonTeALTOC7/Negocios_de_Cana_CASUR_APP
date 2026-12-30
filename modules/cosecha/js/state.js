@@ -30,12 +30,12 @@ export async function start() {
   await reload();
 }
 /** La vista de Avance de este equipo. Cada una recuerda su ámbito: la ejecutiva arranca en Todo CASUR; la operativa, donde siempre. */
-const SCOPE_KEY = {operativa: 'ambito2', ejecutiva: 'ambitoEjecutivo'};
+const SCOPE_KEY = {operativa: 'ambito2', ejecutiva: 'ambitoEjecutivo'}, ROOT = {operativa: 'productores', ejecutiva: 'todo'};
 async function pickView(v) {
   S.view = SCOPE_KEY[v] ? v : 'operativa'; const old = await db.getMeta('ambito'), saved = await db.getMeta(SCOPE_KEY[S.view]);
-  S.scope = saved || (S.view === 'ejecutiva' ? 'todo' : {casur: 'todo', propia: 'todo'}[old] || old || 'productores'); if (S.view === 'ejecutiva') S.root = 'todo';
+  S.scope = saved || (S.view === 'ejecutiva' ? 'todo' : {casur: 'todo', propia: 'todo'}[old] || old || 'productores'); S.root = ROOT[S.view];
 }
-export async function setView(v) { if (v === S.view) return; await db.setMeta('vista', v); await pickView(v); S.week = null; S.filters = {}; S.limit = 60; }
+export async function setView(v) { if (v === S.view) return; ROOT[S.view] = S.root; await db.setMeta('vista', v); await pickView(v); S.week = null; S.filters = {}; S.limit = 60; }
 export const saveScope = v => db.setMeta(SCOPE_KEY[S.view], v);
 /** Lo que se usa para calcular: en un equipo de consulta, solo lo publicado. `own`: registros propios que se conservan sin usarse. */
 export async function reload() { const x = await db.readOfficial(); S.data = x.data; S.reader = x.reader; S.own = x.own; S.total = count() + x.own; document.documentElement.dataset.modo = x.reader ? 'consulta' : 'edicion'; recompute(); }

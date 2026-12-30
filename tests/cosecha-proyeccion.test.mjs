@@ -8,7 +8,7 @@ import {reviewFile, makeLoad} from '../modules/cosecha/js/tickets.js';
 import {compute} from '../modules/cosecha/js/metrics.js';
 import {results, comparative, season, byZone} from '../modules/cosecha/js/results.js';
 import {onlyDecember} from '../modules/cosecha/js/compare.js';
-import {projection, projectionNotes, scenarios} from '../modules/cosecha/js/projection.js';
+import {projection, projectionNotes, scenarios, goalName} from '../modules/cosecha/js/projection.js';
 import {resolveLot, inAmbito, scopeOf, AMBITOS} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import * as F from './cosecha-sinteticos.mjs';
@@ -44,10 +44,13 @@ test('sin finalizados no hay TCH ni cumplimiento: datos insuficientes, y no se i
 });
 test('un estimado ausente no vale cero: su lote queda afuera y se dice; un finalizado sin área confirmada, también', () => {
   const s = state([...close('801|01', 10), dec('estado', '803|02A', 'final')], [...F.TICKETS, [6003, '2026-12-23', '09:00', '880', '01', 'JCPRU05', 200]]), rows = [...rowsIn(s, 'productores'), s.rows.get('?|88001')], P = projection(R(rows));
-  near(P.goal, 5710.35 - 660); near(P.real, 63.5); assert.equal(P.out.lots, 2); near(P.out.tons, 256); assert.match(projectionNotes(P).join(' '), /Cobertura parcial: 2 lotes sin estimado o sin resultado comparable quedan afuera \(256\.00 Ton ingresadas\)/);
+  near(P.goal, 5710.35 - 660); near(P.real, 63.5); assert.equal(P.out.lots, 2); near(P.out.tons, 256); assert.match(projectionNotes(P).join(' '), /Cobertura parcial: 2 lotes sin estimado o sin resultado comparable quedan afuera \(256\.00 Ton ingresadas y 660\.00 Ton estimadas\)/); assert.equal(goalName(P, 'Estimado oficial'), 'Estimado oficial de los lotes incluidos', 'la meta ya no es el estimado de todo el ámbito'); assert.equal(goalName(projection(R(rowsIn(s, 'productores').filter(r => r.id !== '803|02A'))), 'Estimado oficial'), 'Estimado oficial');
 });
 test('un lote cerrado con menos área no deja superficie por cosechar: lo restante es solo de los lotes abiertos', () => {
   const P = projection(R(rowsIn(state(close('801|01', 4)), 'productores'))); near(P.doneArea, 4); near(P.restArea, 95.37 - 10); near(P.area, 95.37 - 6); near(P.tch, 63.5 / 4);
+});
+test('un lote cerrado sin entregas cuenta como cero, igual que en los resultados, y se dice', () => {
+  const P = projection(R(rowsIn(state([...close('801|01', 10), dec('estado', '802|01', 'final', {date: '2026-12-24'})]), 'productores'))); near(P.tch, 63.5 / 22.37); near(P.idle.area, 12.37); assert.equal(P.idle.lots, 1); assert.match(projectionNotes(P).join(' '), /1 lote se cerró sin entregas \(12\.37 ha\): cuenta como cero/);
 });
 test('con un filtro de entregas no hay proyección', () => {
   const P = projection(R(rowsIn(state(close('801|01', 10), F.TICKETS, '2026-12-22'), 'productores'))); assert.equal(P.blocked, true); assert.ok(P.list.every(s => s.tons === null)); assert.match(projectionNotes(P)[0], /mostrá todas las entregas/);

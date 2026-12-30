@@ -206,7 +206,7 @@ const ACTIONS = {
   async 'soltar-mapa'() { S.selected.clear(); }, async 'limpiar-mapa'() { S.filters = {}; },
   async programacion(b) { busy(true); try { await programacion(b.dataset.ctx); } finally { busy(false); } return false; },
   async cancelar() { D.dropPending(); }, async limpiar() { S.filters = {}; S.limit = 60; history.replaceState(history.state, '', '#/lotes'); },
-  async vista(b) { await setView(b.dataset.value); await paint(); document.querySelector(`[data-act=vista][data-value=${S.view}]:is(#vista *, .co-vista--in *)`)?.focus({preventScroll: true}); return false; },
+  async vista(b) { await setView(b.dataset.value); await paint(); $$(`[data-act=vista][data-value=${S.view}]`).find(n => n.offsetParent)?.focus({preventScroll: true}); return false; },
   /** Elegir un renglón del comparativo: toda la pantalla pasa a ese ámbito, desde arriba. */
   async nivel(b) { const v = b.dataset.value; await setScope(v); await paint(); $('#view h1')?.focus({preventScroll: true}); return false; },
   /** Abre o cierra un renglón del comparativo. Solo cambia lo que se ve. */

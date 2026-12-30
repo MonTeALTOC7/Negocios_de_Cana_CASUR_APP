@@ -91,7 +91,7 @@ const BASE_MODULES = [
     storageNamespaces: ['ls:casur-master-validations-v1'], surface: 'gestion', privacy: 'admin' },
 
   /* Privado: solo tras desbloqueo. */
-  { moduleId: 'conciliacion', name: 'Conciliación de Cobros', desc: 'Área privada · datos económicos',
+  { moduleId: 'conciliacion', ownNav: true, name: 'Conciliación de Cobros', desc: 'Área privada · datos económicos',
     version: '0.7.x', route: 'private/conciliacion/index.html', icon: 'conciliacion',
     accent: 'var(--accent-private)', enabled: true, visible: false, order: 99,
     requiresOnline: false, usesSupabase: false,

@@ -205,6 +205,11 @@ status.onConnectivityChange(updateConn);
 const RAIL_KEY = 'casur_master_rail_collapsed';
 const railEl = $('#rail');
 
+/* Un módulo con su propia barra lateral ocupa todo el ancho: el marco no agrega la suya. El selector de la barra superior ofrece
+   entonces lo que solo estaba en ella: Inicio, Centro Maestro y el estado de la conexión. */
+function enterModule(m) { document.body.classList.add('in-module'); document.body.classList.toggle('own-nav', !!m.ownNav); }
+const railHidden = () => document.body.classList.contains('own-nav') && matchMedia('(min-width: 1024px)').matches;
+
 function shellNavigate(path) {
   if (routePath(router.current()) === path && currentRenderedRoute === path) return;
   if ($('#mFrame')) { void navigateFromActiveModule(path, path === '/' ? 'back-home' : 'module-switch'); return; }
@@ -590,11 +595,11 @@ function viewModule(id) {
   // Conservar Inicio durante una transición caliente, sin mostrar el iframe prematuro.
   const previousView = id === 'produccion' && navigator.serviceWorker?.controller && !viewEl.querySelector('#mFrame') ? viewEl.firstElementChild : null;
   if (previousView) { previousView.inert = true; host.classList.add('module-host--pending'); }
-  else { document.body.classList.add('in-module'); viewEl.innerHTML = ''; }
+  else { enterModule(m); viewEl.innerHTML = ''; }
   const showHost = () => {
     if (!host.isConnected) return;
     if (previousView?.isConnected) previousView.remove();
-    document.body.classList.add('in-module');
+    enterModule(m);
     host.classList.remove('module-host--pending');
   };
   const frame = $('#mFrame', host);
@@ -692,6 +697,10 @@ function viewModule(id) {
         </div>`);
       list.appendChild(entry);
     });
+    if (!railHidden()) return;
+    const online = status.isOnline(), place = (path, label, iconKey) => `<button class="module-switcher__option" type="button" role="menuitem" data-switch-path="${path}"><span class="module-switcher__logo">${icon(iconKey)}</span><span class="module-switcher__copy"><strong>${label}</strong></span><span class="module-switcher__mark" aria-hidden="true">›</span></button>`;
+    list.prepend(el(`<div class="module-switcher__entry module-switcher__entry--first" role="none">${place('/', 'Inicio', 'home')}</div>`));
+    list.appendChild(el(`<div class="module-switcher__entry module-switcher__entry--last" role="none">${place('/centro-maestro', 'Centro Maestro', 'master')}<p class="module-switcher__status ${online ? '' : 'is-offline'}">${online ? 'En línea' : 'Sin conexión'} · v${APP_VERSION}</p></div>`));
   };
 
   const openSwitcher = () => {
@@ -715,6 +724,8 @@ function viewModule(id) {
       });
       return;
     }
+    const place = event.target.closest('[data-switch-path]');
+    if (place) { closeSwitcher({ returnFocus: false }); void navigateFromActiveModule(place.dataset.switchPath, place.dataset.switchPath === '/' ? 'back-home' : 'module-switch'); return; }
     const option = event.target.closest('[data-switch-module]');
     if (!option) return;
     const targetId = option.dataset.switchModule;
@@ -973,7 +984,7 @@ function renderGate(pendingModuleId) {
 
 /* ---------------- Utilidades de vista ---------------- */
 function swap(view) {
-  document.body.classList.remove('in-module');
+  document.body.classList.remove('in-module', 'own-nav');
   viewEl.innerHTML = '';
   viewEl.appendChild(view);
   window.scrollTo(0, 0);

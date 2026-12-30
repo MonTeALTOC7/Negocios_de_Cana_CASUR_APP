@@ -2,6 +2,15 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.31.0 · Cosecha 2.12.0 (30-Dic-2026, sin publicar)
+
+- **App Maestra 1.31.0 (MINOR):** en computadora, un módulo con menú lateral propio ocupa todo el ancho y el marco no agrega su barra. El selector de módulos ofrece también Inicio y Centro Maestro.
+- **Cosecha 2.12.0 (MINOR):**
+  - Avance tiene dos vistas, Ejecutiva y Operativa. La operativa no cambia. La ejecutiva lleva los resultados finalizados, un comparativo jerárquico que sirve de navegación, el avance y el seguimiento.
+  - Proyección de cierre de zafra en tres escenarios: panel cerrado por defecto y, si se pide, sección aparte en los reportes.
+  - En el PDF el mapa es el último anexo, después del detalle de báscula. «Promedio (Ton/Jaula)» reemplaza a «Promedio (Ton/Boleto)».
+- Sin cambios en estimados, datos, sincronización ni servidor. Detalle y reversión: `docs/COSECHA_2_12.md`.
+
 ## App Maestra 1.30.1 · Cosecha 2.11.1 (29-Dic-2026, PR #133)
 
 - **Cosecha 2.11.1 (PATCH), solo la exportación a Excel:**

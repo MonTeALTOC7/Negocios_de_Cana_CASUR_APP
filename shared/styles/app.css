@@ -87,7 +87,10 @@ svg { flex: 0 0 auto; }
   }
   .app__body { margin-left: var(--rail-w); transition: margin-left .18s ease; }
 
-  body.rail-collapsed { --rail-w: var(--rail-w-collapsed); }
+  body.in-module.own-nav { --rail-w: 0px; }
+  body.in-module.own-nav .rail { display: none; }
+
+  body.rail-collapsed:not(.own-nav) { --rail-w: var(--rail-w-collapsed); }
   body.rail-collapsed .rail__brand { justify-content: center; padding: 0; }
   body.rail-collapsed .rail__brand-text,
   body.rail-collapsed .rail__label,
@@ -385,6 +388,9 @@ svg { flex: 0 0 auto; }
 @media (min-width: 1024px) {
   .module-switcher__panel { left: calc(var(--rail-w) + 72px); }
 }
+.module-switcher__entry--first { border-bottom: 1px solid var(--hairline); border-radius: 0; margin-bottom: 4px; padding-bottom: 4px; }
+.module-switcher__entry--last { border-top: 1px solid var(--hairline); border-radius: 0; margin-top: 4px; padding-top: 4px; }
+.module-switcher__entry--last p { margin: 6px 8px 2px; }
 
 /* ---------- Paneles (Centro Maestro / Privado) ---------- */
 .panel { display: grid; gap: var(--sp-4); }

@@ -20,6 +20,7 @@
      storageNamespaces bases/claves que toca (auditoría)
      privacy           'public' | 'admin' | 'private'
      within            el módulo vive dentro de otro: su ruta abre ese módulo en su vista
+     ownNav            trae su propia barra lateral en computadora: el marco no agrega la suya
      surface           'campo' (teléfono/tableta) | 'gestion' (computadora):
                        agrupa los módulos en Inicio y en la barra lateral
    ============================================================ */
@@ -31,7 +32,7 @@ import { MODULE_VERSIONS } from '../versions/versions.js';
    a placeholders; al integrar cada módulo real (Fases 2–8) se
    reemplaza el contenido de esa carpeta, no esta tabla. */
 const BASE_MODULES = [
-  { moduleId: 'produccion', name: 'Maestro de Lotes', desc: 'Cronológico e Histórico de lotes CASUR',
+  { moduleId: 'produccion', ownNav: true, name: 'Maestro de Lotes', desc: 'Cronológico e Histórico de lotes CASUR',
     version: 'V1.14.0', route: 'modules/produccion/index.html', icon: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: true, order: 1,
     requiresOnline: false, usesSupabase: false,
@@ -43,7 +44,7 @@ const BASE_MODULES = [
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['idb:casur-estimador-tch'], surface: 'campo', privacy: 'public' },
 
-  { moduleId: 'visitas', name: 'Visitas de Campo Productores de Caña', desc: 'Atención técnica al productor: visitas, hallazgos, evidencias y seguimiento',
+  { moduleId: 'visitas', ownNav: true, name: 'Visitas de Campo Productores de Caña', desc: 'Atención técnica al productor: visitas, hallazgos, evidencias y seguimiento',
     version: '1.22.1', route: 'modules/visitas/index.html', icon: 'visitas',
     accent: 'var(--accent-tch)', enabled: true, visible: true, order: 2.5,
     requiresOnline: false, usesSupabase: false,
@@ -52,12 +53,12 @@ const BASE_MODULES = [
   /* Cosecha es una vista del Maestro de Lotes: no tiene tarjeta propia. La ruta anterior (#/modulo/cosecha) abre el Maestro en
      esa vista. Se conserva la entrada para su versión, su paquete sin conexión y su base local. */
   { moduleId: 'cosecha', name: 'Cosecha', desc: 'Programa, báscula y avance de la zafra por lote',
-    version: '2.11.1', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
+    version: '2.12.0', route: 'modules/cosecha/index.html', icon: 'cosecha', within: 'produccion',
     accent: 'var(--accent-produccion)', enabled: true, visible: false, order: 2.7,
     requiresOnline: false, usesSupabase: true,
     storageNamespaces: ['idb:casur-cosecha'], surface: 'campo', privacy: 'public' },
 
-  { moduleId: 'riego', name: 'Riegos Ejecutados', desc: 'Seguimiento de riegos por productor',
+  { moduleId: 'riego', ownNav: true, name: 'Riegos Ejecutados', desc: 'Seguimiento de riegos por productor',
     version: 'v6', route: 'modules/riego/index.html', icon: 'riego',
     accent: 'var(--accent-riego)', enabled: true, visible: true, order: 3,
     requiresOnline: true, usesSupabase: true,
@@ -76,21 +77,21 @@ const BASE_MODULES = [
     storageNamespaces: ['idb:pansaco-inventory-outbox', 'supabase:fbatjsbdybliradxjhdm'],
     surface: 'gestion', privacy: 'public' },
 
-  { moduleId: 'labores', name: 'Seguimiento de Labores · Prefacturas', desc: 'Seguimiento operativo de labores manuales y mecanizadas',
+  { moduleId: 'labores', ownNav: true, name: 'Seguimiento de Labores · Prefacturas', desc: 'Seguimiento operativo de labores manuales y mecanizadas',
     version: '0.7.x', route: 'modules/labores/index.html', icon: 'labores',
     accent: 'var(--accent-labores)', enabled: true, visible: true, order: 6,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['casur_labores_public_*'], surface: 'gestion', privacy: 'public' },
 
   /* Administración: se opera desde Centro Maestro, no en el home. */
-  { moduleId: 'convertidor', name: 'Administrador SIAGRI', desc: 'Convertidor Cronológico Maestro',
+  { moduleId: 'convertidor', ownNav: true, name: 'Administrador SIAGRI', desc: 'Convertidor Cronológico Maestro',
     version: '1.1.0', route: 'master/convertidor/index.html', icon: 'siagri',
     accent: 'var(--accent-admin)', enabled: true, visible: false, order: 90,
     requiresOnline: false, usesSupabase: false,
     storageNamespaces: ['ls:casur-master-validations-v1'], surface: 'gestion', privacy: 'admin' },
 
   /* Privado: solo tras desbloqueo. */
-  { moduleId: 'conciliacion', name: 'Conciliación de Cobros', desc: 'Área privada · datos económicos',
+  { moduleId: 'conciliacion', ownNav: true, name: 'Conciliación de Cobros', desc: 'Área privada · datos económicos',
     version: '0.7.x', route: 'private/conciliacion/index.html', icon: 'conciliacion',
     accent: 'var(--accent-private)', enabled: true, visible: false, order: 99,
     requiresOnline: false, usesSupabase: false,

@@ -7,8 +7,8 @@ import {num, pct, plural} from '../../../core/harvest/format.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), T = v => v === null || v === undefined ? '—' : num(v);
 export const SCENARIOS = [
-  {key: 'tch', name: 'Manteniendo el TCH actual', hint: 'El área restante rinde el TCH real de lo finalizado'},
-  {key: 'cumplimiento', name: 'Manteniendo el cumplimiento', hint: 'Lo restante cumple en la misma proporción que lo finalizado'},
+  {key: 'tch', name: 'TCH actual', hint: 'El área restante rinde el TCH real de lo finalizado'},
+  {key: 'cumplimiento', name: 'Tendencia de cumplimiento', hint: 'Lo restante cumple en la misma proporción que lo finalizado'},
   {key: 'estimado', name: 'Sin pérdidas adicionales', hint: 'Lo restante cumple su estimado'}];
 /** Las tres cuentas. @param done {tReal, area, tEst} de los finalizados comparables · @param open [{area, tons, got}] estimado y lo ya ingresado de cada lote o bloque abierto */
 export function scenarios(done, open) {
@@ -25,10 +25,10 @@ export function projection(R, k = OFFICIAL) {
   const x = scenarios(rated.length ? {tReal: c.tReal, area: c.area, tEst: c.tEst} : {tReal: 0, area: 0, tEst: 0}, blocked ? [] : rest.map(u => ({area: own(u).area, tons: own(u).tons, got: u.tons})));
   return {...x, key: k, blocked, list: blocked ? x.list.map(s => ({...s, tons: null, tch: null, dT: null, change: null, raised: 0})) : x.list, real: rated.length ? c.tReal : 0, doneArea: rated.length ? c.area : 0, idle: {lots: sum(rated.filter(u => u.tons === null), u => u.lots), area: sum(rated.filter(u => u.tons === null), u => comparative(u, k).area)}, lots: {done: sum(rated, u => u.lots), rest: sum(rest, u => u.lots)}, out: out.length ? {lots: sum(out, u => u.lots), tons: sum(out, u => u.tons), est: sum(out, u => u[k]?.tons)} : null};
 }
-/** Lo que se dice de una proyección, igual en pantalla, PDF y Excel. */
+/** Lo que se dice de una proyección: su base, los mínimos aplicados, la cobertura y los cierres sin entregas. */
 export function projectionNotes(P) {
   const base = P.lots.done ? `Base: ${plural(P.lots.done, 'lote finalizado', 'lotes finalizados')}, ${T(P.doneArea)} ha (${pct(P.doneArea / P.area)} del área) y ${T(P.real)} Ton. Restan ${T(P.restArea)} ha con ${T(P.restTons)} Ton estimadas.` : `Todavía no hay resultados finalizados. Restan ${T(P.restArea)} ha con ${T(P.restTons)} Ton estimadas.`, up = P.list.filter(s => s.raised);
-  return P.blocked ? ['Con un filtro de entregas no hay proyección: mostrá todas las entregas.'] : [base, up.length ? `Donde ya ingresó más de lo proyectado se toma lo ingresado (${up.map(s => `escenario ${P.list.indexOf(s) + 1}: ${plural(s.raised, 'lote o bloque', 'lotes o bloques')}`).join('; ')}).` : '',
+  return P.blocked ? ['Con un filtro de entregas no hay proyección: mostrá todas las entregas.'] : [base, up.length ? `Donde ya ingresó más de lo proyectado se toma lo ingresado (${up.map(s => `${s.name}: ${plural(s.raised, 'lote o bloque', 'lotes o bloques')}`).join('; ')}).` : '',
     P.out ? `Cobertura parcial: ${plural(P.out.lots, 'lote')} sin estimado o sin resultado comparable ${P.out.lots === 1 ? 'queda' : 'quedan'} afuera${P.out.tons || P.out.est ? ` (${[P.out.tons ? `${T(P.out.tons)} Ton ingresadas` : '', P.out.est ? `${T(P.out.est)} Ton estimadas` : ''].filter(Boolean).join(' y ')})` : ''}.` : '',
     P.idle.lots ? `${plural(P.idle.lots, 'lote se cerró', 'lotes se cerraron')} sin entregas (${T(P.idle.area)} ha): ${P.idle.lots === 1 ? 'cuenta' : 'cuentan'} como cero.` : ''].filter(Boolean);
 }

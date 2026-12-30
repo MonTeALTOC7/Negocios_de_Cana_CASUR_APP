@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.31.0 · Cosecha 2.12.0 (30-Dic-2026, sin publicar)
+## App Maestra 1.31.0 · Cosecha 2.12.0 (30-Dic-2026, PR #135)
 
 - **App Maestra 1.31.0 (MINOR):** en computadora, un módulo con menú lateral propio ocupa todo el ancho y el marco no agrega su barra. El selector de módulos ofrece también Inicio y Centro Maestro.
 - **Cosecha 2.12.0 (MINOR):**

@@ -1,6 +1,6 @@
 # Cosecha 2.12.0 · Vista ejecutiva y proyección de cierre
 
-**App Maestra 1.31.0 · Cosecha 2.12.0.** Pedido del propietario del 30-Dic-2026. No cambia ningún estimado, dato, decisión ni la sincronización.
+**App Maestra 1.31.0 · Cosecha 2.12.0.** Pedido del propietario del 30-Dic-2026. Publicada ese día (PR #135, `main` `5036d18`). No cambia ningún estimado, dato, decisión ni la sincronización.
 
 ## Qué cambia
 

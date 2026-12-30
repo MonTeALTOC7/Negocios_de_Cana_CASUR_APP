@@ -5,7 +5,7 @@ import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil, daysBetween} from '../../../core/harvest/format.js';
 import {SEASONAL, supersedes, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
-export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', ref: OFFICIAL, root: 'productores', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
+export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), openTree: new Set(['todo', 'casur']), view: 'operativa', filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', ref: OFFICIAL, root: 'productores', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
 /** Estimado con el que se compara. Se comparte con el Maestro en esta pestaña y no se guarda: al abrir la app siempre es el oficial. */
 const REF = 'casur-referencia';
 export const readRef = () => { try { const v = sessionStorage.getItem(REF); return REFERENCES.includes(v) ? v : OFFICIAL; } catch { return OFFICIAL; } };
@@ -26,9 +26,17 @@ export async function start() {
   await loadMaestro();
   await pickSeason();
   // Hasta la 2.9.1 «casur» quería decir todo, con productores. El ámbito guardado se traduce y el nuevo va en otra clave: una versión anterior sigue leyendo la suya.
-  const old = await db.getMeta('ambito'); S.scope = await db.getMeta('ambito2') || {casur: 'todo', propia: 'todo'}[old] || old || S.scope; S.ref = readRef();
+  await pickView(await db.getMeta('vista')); S.ref = readRef();
   await reload();
 }
+/** La vista de Avance de este equipo. Cada una recuerda su ámbito: la ejecutiva arranca en Todo CASUR; la operativa, donde siempre. */
+const SCOPE_KEY = {operativa: 'ambito2', ejecutiva: 'ambitoEjecutivo'};
+async function pickView(v) {
+  S.view = SCOPE_KEY[v] ? v : 'operativa'; const old = await db.getMeta('ambito'), saved = await db.getMeta(SCOPE_KEY[S.view]);
+  S.scope = saved || (S.view === 'ejecutiva' ? 'todo' : {casur: 'todo', propia: 'todo'}[old] || old || 'productores'); if (S.view === 'ejecutiva') S.root = 'todo';
+}
+export async function setView(v) { if (v === S.view) return; await db.setMeta('vista', v); await pickView(v); S.week = null; S.filters = {}; S.limit = 60; }
+export const saveScope = v => db.setMeta(SCOPE_KEY[S.view], v);
 /** Lo que se usa para calcular: en un equipo de consulta, solo lo publicado. `own`: registros propios que se conservan sin usarse. */
 export async function reload() { const x = await db.readOfficial(); S.data = x.data; S.reader = x.reader; S.own = x.own; S.total = count() + x.own; document.documentElement.dataset.modo = x.reader ? 'consulta' : 'edicion'; recompute(); }
 export const calculate = data => compute({...data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra});

@@ -10,6 +10,7 @@ import {compare, compareBy, compareUnits, curve, conciliation, against, onlyDece
 import {weekBars, curveChart, mini} from './charts.js';
 import {results as summarize, comparative, delivered, entries, codesOf, blockLabel, season, SOFT} from './results.js';
 import {summary} from './views-avance.js';
+import {executive, branch, nodeName} from './views-ejecutiva.js';
 import {board, farmLots, lotsTable, picker, matrix} from './views-board.js';
 
 const t = v => num(v), B = v => num(v, Math.abs(v) >= 1e4 ? 0 : 2), T = v => num(v, Math.abs(v) >= 1e5 ? 0 : 2), sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), enc = encodeURIComponent;
@@ -32,6 +33,7 @@ export function freshness() {
   if (l?.ok && !y.cursor && !(y.admin && y.approved)) return {kind: 'wait', text: 'Todavía no hay datos publicados'};
   return l?.ok || l?.error === 'sesion' ? {kind: 'ok', text: ['Datos actualizados', when || (y.admin && y.approved ? 'se publican desde este equipo' : '')].filter(Boolean).join(' · ')} : {kind: 'wait', text: l?.error ? ['Actualización pendiente', when].filter(Boolean).join(' · ') : 'Comprobando si hay datos nuevos…'};
 }
+export {branch};
 const freshLine = () => { if (!S.sync.configured) return ''; const f = freshness(); return `<p class="co-fresh" data-fresh="${f.kind}" role="status">${esc(f.text)}${S.reader && S.own ? ` · <a class="co-link" href="#/datos">${plural(S.own, 'registro propio', 'registros propios')} sin uso</a>` : ''}</p>`; };
 /** Entregas anteriores al inicio de la zafra: se cuentan siempre, y se pueden dejar afuera para ver solo las de la zafra. */
 function sinceBar() {
@@ -77,8 +79,10 @@ const rootOf = s => { if (AMBITOS[s]) return s; const r = scopeRows(s)[0], fits 
 export const scopeBarHtml = () => scopeBar();
 function scopeBar(ctx = 'ambito') {
   const s = scope(), all = !!AMBITOS[s], root = rootOf(s), out = s === 'zona:intercambio';
-  return `<div class="co-scope">${seg('ambito', Object.entries(AMBITOS).map(([k, a]) => [k, a.name]), out ? '' : root, 'Ámbito')}<div class="co-combo"${all ? '' : ' data-on'}><input type="text" role="combobox" autocomplete="off" spellcheck="false" aria-expanded="false" aria-controls="coCombo" aria-autocomplete="list" aria-label="Buscar finca, productor, código o lote" data-combo data-casur-query data-now="${esc(all ? '' : scopeTitle(s))}" value="${esc(all ? '' : scopeTitle(s))}" placeholder="Buscar finca, zona o lote">${all ? '' : `<button type="button" class="co-combo__x" data-act="ambito" data-value="${root}" aria-label="Volver a ${AMBITOS[root].name}" title="Volver a ${AMBITOS[root].name}">×</button>`}<ul id="coCombo" role="listbox" hidden></ul></div>${ctx ? `<div class="co-row co-scope__do">${exports(ctx)}</div>` : ''}</div>`;
+  return `<div class="co-scope">${seg('ambito', Object.entries(AMBITOS).map(([k, a]) => [k, a.name]), out ? '' : root, 'Ámbito')}${combo(all, s, root)}${ctx ? `<div class="co-row co-scope__do">${exports(ctx)}</div>` : ''}</div>`;
 }
+/** Buscador de finca, productor, zona o lote. `root`: a dónde vuelve al quitar lo elegido. */
+const combo = (all, s, root) => `<div class="co-combo"${all ? '' : ' data-on'}><input type="text" role="combobox" autocomplete="off" spellcheck="false" aria-expanded="false" aria-controls="coCombo" aria-autocomplete="list" aria-label="Buscar finca, productor, código o lote" data-combo data-casur-query data-now="${esc(all ? '' : scopeTitle(s))}" value="${esc(all ? '' : scopeTitle(s))}" placeholder="Buscar finca, zona o lote">${all ? '' : `<button type="button" class="co-combo__x" data-act="ambito" data-value="${root}" aria-label="Volver a ${AMBITOS[root].name}" title="Volver a ${AMBITOS[root].name}">×</button>`}<ul id="coCombo" role="listbox" hidden></ul></div>`;
 /** Resultados del buscador: ámbitos, zonas y fincas, y los lotes en cuanto se escribe. Sin distinguir mayúsculas ni acentos; todas las palabras deben estar. */
 export function comboOptions(text) {
   const words = norm(text || '').split(/\s+/).filter(Boolean), rows = [...S.calc.rows.values()], hit = hay => { const n = norm(hay); return words.every(w => n.includes(w)); }, farms = new Map(), z = new Set(), root = rootOf(scope()), near = zone => words.length || AMBITOS[root].zones.includes(zone);
@@ -151,8 +155,20 @@ function needScale() {
   if (y.configured && !y.admin) return `<section class="co-card co-need" data-need="espera"><h2>${y.busy ? 'Recibiendo la báscula…' : 'Todavía no hay báscula publicada'}</h2><p class="co-small co-muted">Llega sola a este equipo.</p></section>`;
   return `<section class="co-card co-need" data-need="bascula"><h2>Falta el reporte de báscula</h2><span class="co-row">${loadBtn}${y.configured ? '' : '<a class="co-btn" href="#/datos">Traer datos del otro equipo</a>'}</span></section>`;
 }
-export async function home() {
-  const c = S.calc; if (!c.rows.size && !c.unmatched.size && !c.external.size) return welcome() + note();
+/** Las dos vistas de Avance: las mismas cifras, para trabajar o para presentar. Cada equipo recuerda la suya. */
+export const VIEWS = [['ejecutiva', 'Ejecutiva'], ['operativa', 'Operativa']];
+export const viewSwitch = () => seg('vista', VIEWS, S.view, 'Vista de Avance');
+const noData = () => { const c = S.calc; return !c.rows.size && !c.unmatched.size && !c.external.size; };
+export async function home() { return noData() ? welcome() + note() : `<div class="co-vista co-vista--in">${viewSwitch()}</div>${S.view === 'ejecutiva' ? chief() : await work()}`; }
+/** La vista ejecutiva: lo que se está viendo y, para el comparativo, toda la empresa con el mismo estimado. */
+function chief() {
+  const c = S.calc, s = scope(), rows = scopeRows(s), ref = refOf(rows), hide = ref === 'dic' ? null : onlyDecember, loose = sum(looseOf(c, s).mine, q => q.tons), R = summarize(rows.filter(active), {hide}), Z = season(R, ref, loose), all = [...c.rows.values()], states = {};
+  for (const r of rows) if (active(r) && !onlyDecember(r)) states[r.state] = (states[r.state] || 0) + 1;
+  return executive({s, title: nodeName(s) || scopeTitle(s), zone: s.startsWith('finca:') && rows[0] ? scopeOf(rows[0].lot) : null, k: ref, R, Z, tree: s === 'todo' ? R : summarize(scopeRows('todo').filter(active), {hide}), states, notes: scopeNotes(rows, s, Z, ref, true), refs: REFERENCES.filter(k => all.some(r => reference[k](r.lot))), can: choices(rows), aforo: c.program.aforo?.date || null, zafra: S.zafra,
+    combo: combo(true, s, 'todo'), exports: exports('ambito'), fresh: freshLine(), since: S.since ? sinceBar() : '', need: needScale(), aside: aside(s) + note()});
+}
+async function work() {
+  const c = S.calc;
   const s = scope(), rows = scopeRows(s), ref = refOf(rows), one = s.startsWith('finca:'), loose = looseOf(c, s).mine, tickets = [...rows.flatMap(r => r.tickets), ...loose], x = trips(tickets), a = areaProgress(rows, ref), measured = measuredOf(rows);
   const states = {}, hide = ref === 'dic' ? null : onlyDecember; for (const r of rows) if (active(r) && !onlyDecember(r)) states[r.state] = (states[r.state] || 0) + 1;
   const total = sum(rows, r => r.tons) + sum(loose, q => q.tons), chart = ['curva', 'semana', 'dia'].includes(S.chart) ? S.chart : 'curva', R = summarize(rows.filter(active), {hide}), Z = season(R, ref, sum(loose, q => q.tons));
@@ -161,10 +177,10 @@ export async function home() {
   <section class="co-card"><details class="co-det" data-farm="mas"${S.openFarms.has('mas') ? ' open' : ''}><summary>Gráficos, referencias y desglose</summary><div class="co-half"><div class="co-stack">${seg('grafico', [['curva', 'Acumulado'], ['semana', 'Por semana'], ['dia', 'Por día']], chart, 'Gráfico')}${chart === 'semana' ? weeklyChart(rows) : chart === 'dia' ? dailyChart(tickets) : seasonCurve(rows, loose)}${tripStrip(x)}</div><div class="co-stack">${comparison(rows, {area: a.harvested, tch: measured.tch, tons: total || null})}</div></div>${breakdown(rows, s, loose)}</details></section>${aside(s)}${note()}`;
 }
 /** Lo que hay que saber para leer estos totales. */
-function scopeNotes(rows, s, Z, ref) {
+function scopeNotes(rows, s, Z, ref, brief = false) {
   const off = rows.filter(r => outOfPlan(r.lot, S.calc.program)), o = sumReference(off.map(r => r.lot), ref), un = looseOf(S.calc, s).mine, bare = rows.filter(r => r.lot.plan && !reference[ref](r.lot) && !r.lot.withheld);
   const plan = Z.goal === null ? sumReference(rows.map(r => r.lot), 'plan') : null;
-  return [plan?.lots ? `Sin ${NAMES[ref].low}. En el plan de cosecha: ${plural(plan.lots, 'lote')} · ${t(plan.area)} ha · ${t(plan.tons)} Ton programadas.` : '', off.length ? `<a href="#/lotes?base=sinplan">${plural(off.length, 'lote')}</a>${o.tons === null ? '' : ` (${T(o.tons)} Ton)`} no ${off.length === 1 ? 'está' : 'están'} en el plan de cosecha.` : '', Z.goal !== null && ref === OFFICIAL && bare.length ? `<a href="#/lotes?base=sinoct">${plural(bare.length, 'lote')}</a> del plan (${T(sum(bare, r => r.lot.plan.tons))} Ton) sin estimado oficial.` : '', Z.goal !== null && Z.goal - Z.base > 0.005 ? `${T(Z.goal - Z.base)} Ton estimadas no entran en el avance: son de bloques o lotes divididos a los que les falta un estimado.` : '', Z.goal !== null && Z.extra > 0.005 ? `${T(Z.extra)} Ton ingresadas no cuentan en el avance: ${[Z.extra - sum(un, q => q.tons) > 0.005 ? `son de lotes sin ${NAMES[ref].low}` : '', un.length ? 'faltan conciliar' : ''].filter(Boolean).join(' o ')}.` : ''].filter(Boolean);
+  return [plan?.lots ? `Sin ${NAMES[ref].low}. En el plan de cosecha: ${plural(plan.lots, 'lote')} · ${t(plan.area)} ha · ${t(plan.tons)} Ton programadas.` : '', !brief && off.length ? `<a href="#/lotes?base=sinplan">${plural(off.length, 'lote')}</a>${o.tons === null ? '' : ` (${T(o.tons)} Ton)`} no ${off.length === 1 ? 'está' : 'están'} en el plan de cosecha.` : '', !brief && Z.goal !== null && ref === OFFICIAL && bare.length ? `<a href="#/lotes?base=sinoct">${plural(bare.length, 'lote')}</a> del plan (${T(sum(bare, r => r.lot.plan.tons))} Ton) sin estimado oficial.` : '', Z.goal !== null && Z.goal - Z.base > 0.005 ? `${T(Z.goal - Z.base)} Ton estimadas no entran en el avance: son de bloques o lotes divididos a los que les falta un estimado.` : '', Z.goal !== null && Z.extra > 0.005 ? `${T(Z.extra)} Ton ingresadas no cuentan en el avance: ${[Z.extra - sum(un, q => q.tons) > 0.005 ? `son de lotes sin ${NAMES[ref].low}` : '', un.length ? 'faltan conciliar' : ''].filter(Boolean).join(' o ')}.` : ''].filter(Boolean);
 }
 /** Caña que no pertenece a ninguna zona: se informa aparte y no suma en los ámbitos. */
 function aside(s) {

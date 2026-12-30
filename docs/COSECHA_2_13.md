@@ -1,6 +1,6 @@
 # Cosecha 2.13.0 · Refinamiento de la vista ejecutiva e informes compactos
 
-**App Maestra 1.32.0 · Cosecha 2.13.0.** Pedido del propietario del 30-Dic-2026. No cambia ningún estimado, cálculo, dato ni la sincronización. La vista Operativa no cambia.
+**App Maestra 1.32.0 · Cosecha 2.13.0.** Pedido del propietario del 30-Dic-2026. Publicada ese día (PR #137, `main` `ee223bb`). No cambia ningún estimado, cálculo, dato ni la sincronización. La vista Operativa no cambia.
 
 ## Vista ejecutiva
 

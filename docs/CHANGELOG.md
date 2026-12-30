@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.32.0 · Cosecha 2.13.0 (30-Dic-2026, sin publicar)
+## App Maestra 1.32.0 · Cosecha 2.13.0 (30-Dic-2026, PR #137)
 
 - **Vista ejecutiva de Cosecha:** sin menú operativo, estimado en una lista corta, aclaraciones en iconos de información y nuevos cuadros de avance, seguimiento y proyección. La primera fila del comparativo se lee «General».
 - **Informes generales compactos:** «Incluir detalle por lote y bloque» sale sin marcar. El Excel conserva siempre su detalle.

@@ -11,7 +11,7 @@ export function harvestedArea(R, k = 'octubre') { const l = R.final.units.filter
 const progress = (key, label, share, [a, done], [b, goal], unit) => `<div class="co-prog" data-k="${key}"><p class="co-prog__t"><span>${label}</span><b>${P(share)}</b></p><div class="co-prog__bar" role="img" aria-label="${label}: ${none(share) ? 'sin estimado' : P(share)}"><i style="width:${none(share) ? 0 : Math.min(100, Math.max(0, share * 100)).toFixed(2)}%"></i></div>
   <dl><div data-r="real"><dt>${a}</dt><dd><span data-k="${key === 'ton' ? 'ingresadas' : 'cosechadas'}">${T(done)}</span> <small>${unit}</small></dd></div><div data-r="est"><dt>${b}</dt><dd>${T(goal)}${none(goal) ? '' : ` <small>${unit}</small>`}</dd></div></dl></div>`;
 /** Lo real sobre lo estimado, que es la marca. Solo la diferencia lleva color. En teléfono no se dibuja: repite la tabla. */
-export const against = (real, est) => { if (none(real) || !(est > 0)) return ''; const top = Math.max(real, est) * 1.04, w = v => (v / top * 100).toFixed(2); return `<span class="co-vs" aria-hidden="true"><i style="width:${w(real)}%"></i><i data-v="${tone(real - est)}" style="left:${w(Math.min(real, est))}%;width:${w(Math.abs(real - est))}%"></i><u style="left:${w(est)}%"></u></span>`; };
+const against = (real, est) => { if (none(real) || !(est > 0)) return ''; const top = Math.max(real, est) * 1.04, w = v => (v / top * 100).toFixed(2); return `<span class="co-vs" aria-hidden="true"><i style="width:${w(real)}%"></i><i data-v="${tone(real - est)}" style="left:${w(Math.min(real, est))}%;width:${w(Math.abs(real - est))}%"></i><u style="left:${w(est)}%"></u></span>`; };
 /**
  * @param R resultados del ámbito · @param Z la zafra del ámbito (season), que dice contra qué estimado · @param states lotes por estado de pantalla
  * @param more botón de detalles · @param since hay un filtro de entregas · @param alerts lo que falta revisar · @param notes aclaraciones de estos totales
@@ -27,15 +27,15 @@ export function summary(R, Z, {states = {}, more = '', since = false, alerts = '
   ${follow(Z, {states, since, alerts})}</section>`;
 }
 /** Cómo va la zafra: toneladas y área, hechas y estimadas, y los lotes por estado. */
-export function advance(R, Z, {states = {}, more = '', notes = [], title = 'Avance de la zafra'} = {}) {
+function advance(R, Z, {states = {}, more = '', notes = []} = {}) {
   const k = Z.key, a = harvestedArea(R, k), one = Object.keys(states).filter(x => ['cosecha', 'probable', 'revisar'].includes(x)), count = (n, label, to, s) => `<a href="${to}" data-s="${s}"><b>${num(n, 0)}</b><span>${label}</span></a>`;
-  return `<div class="co-card co-sum__box" data-g="avance"><h2>${title}${more}</h2>
+  return `<div class="co-card co-sum__box" data-g="avance"><h2>Avance de la zafra${more}</h2>
   ${progress('ton', 'Toneladas', Z.share, ['Ingresadas', Z.got ?? 0], [none(Z.goal) ? 'Sin estimado' : 'Estimadas', Z.goal], 'Ton')}${progress('area', 'Área', a.goal > 0 ? a.done / a.goal : null, ['Cosechada confirmada', a.done], ['Estimada', a.goal], 'ha')}
   <nav class="co-counts" aria-label="Lotes por estado">${count(Z.lots.final, Z.lots.final === 1 ? 'finalizado' : 'finalizados', '#/lotes?estado=final', 'final')}${count(Z.lots.active, 'en cosecha', `#/lotes?estado=${one.length === 1 ? one[0] : 'activos'}`, 'cosecha')}${count(Z.lots.pending, Z.lots.pending === 1 ? 'pendiente' : 'pendientes', '#/lotes?estado=sin', 'sin')}</nav>
   ${[...notes, a.out > 0.005 ? `Además, ${T(a.out)} ha cosechadas en lotes sin ${NAMES[k].low}.` : ''].filter(Boolean).map(n => `<p class="co-small co-muted">${n}</p>`).join('')}</div>`;
 }
 /** Lo que está en cosecha, lo pendiente y el saldo. */
-export function follow(Z, {states = {}, since = false, alerts = ''} = {}) {
+function follow(Z, {states = {}, since = false, alerts = ''} = {}) {
   const item = (key, label, sub, value, small) => `<div data-k="${key}"><dt>${label}<small>${sub}</small></dt><dd>${value}<small>${small}</small></dd></div>`;
   return `<div class="co-card co-sum__box" data-g="seguimiento"><h2>Seguimiento</h2><dl class="co-follow">
   ${item('cosecha', 'En cosecha', plural(Z.lots.active, 'lote'), `${T(Z.open.tReal ?? 0)} Ton`, none(Z.open.share) ? 'ingresadas' : `${P(Z.open.share)} de lo estimado`)}

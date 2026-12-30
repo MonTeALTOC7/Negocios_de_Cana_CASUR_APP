@@ -160,7 +160,7 @@ function needScale() {
 /** Las dos vistas de Avance: las mismas cifras, para trabajar o para presentar. Cada equipo recuerda la suya. */
 export const VIEWS = [['ejecutiva', 'Ejecutiva'], ['operativa', 'Operativa']];
 export const viewSwitch = () => seg('vista', VIEWS, S.view, 'Vista de Avance');
-const noData = () => { const c = S.calc; return !c.rows.size && !c.unmatched.size && !c.external.size; };
+export const noData = () => { const c = S.calc; return !c.rows.size && !c.unmatched.size && !c.external.size; };
 export async function home() { return noData() ? welcome() + note() : `<div class="co-vista co-vista--in">${viewSwitch()}</div>${S.view === 'ejecutiva' ? chief() : await work()}`; }
 /** Las fincas con lotes en más de una zona de la empresa. */
 function splitFarms(all) { const at = new Map(), out = new Set(); for (const r of all) { const k = farmOf(r.lot), z = scopeOf(r.lot); if (!AMBITOS.todo.zones.includes(z)) continue; if (at.has(k) && at.get(k) !== z) out.add(k); else at.set(k, z); } return out; }
@@ -169,7 +169,7 @@ function chief() {
   const c = S.calc, s = scope(), rows = scopeRows(s), ref = refOf(rows), hide = ref === 'dic' ? null : onlyDecember, loose = sum(looseOf(c, s).mine, q => q.tons), R = summarize(rows.filter(active), {hide}), Z = season(R, ref, loose), all = [...c.rows.values()], states = {};
   for (const r of rows) if (active(r) && !onlyDecember(r)) states[r.state] = (states[r.state] || 0) + 1;
   return executive({s, title: nodeName(s) || scopeTitle(s), zones: [...new Set(rows.map(r => scopeOf(r.lot)))], split: splitFarms(all), k: ref, R, Z, tree: s === 'todo' ? R : summarize(scopeRows('todo').filter(active), {hide}), states, notes: scopeNotes(rows, s, Z, ref, true), refs: REFERENCES.filter(k => all.some(r => reference[k](r.lot))), can: choices(rows), aforo: c.program.aforo?.date || null, zafra: S.zafra,
-    combo: combo(true, s, 'todo'), exports: exports('ambito'), fresh: freshLine(), since: S.since ? sinceBar() : '', need: needScale(), aside: aside(s) + note()});
+    combo: combo(true, s, 'todo'), exports: exports('ambito'), fresh: S.sync.configured ? {...freshness(), own: S.reader ? S.own : 0} : null, since: S.since ? sinceBar() : '', need: needScale(), aside: aside(s) + note()});
 }
 async function work() {
   const c = S.calc;

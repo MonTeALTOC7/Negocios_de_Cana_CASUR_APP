@@ -5,7 +5,6 @@ import {num, signed, date, arrival, arrivalText, civil, plural} from '../../../c
 import {weekShort, OFFICIAL} from '../../../core/harvest/program.js';
 import {byFarm, byZone, comparative, delivered, entries, season, shown, SOFT} from './results.js';
 import {NAMES, totalNotes, refLabel} from './compare.js';
-import {projection, projectionNotes, goalName, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
 import {icon, WIDE} from './report-icons.js';
 import {canvas, crop, density, fonts, logoOf, mapBox, mapHeight, pictureOf, stack} from './map-image.js';
 
@@ -158,28 +157,29 @@ const extra = e => { const l = e.rows.map(r => r.lot), w = l.map(x => x.week).fi
  * Comparativo de lo que se está viendo. Primero los finalizados, con su resultado; después lo que está en cosecha, con su propio subtotal, que no
  * entra en las cifras definitivas; y al final lo pendiente, si se pidió.
  * `wide`: informe de una zona o de CASUR, que conserva sus indicadores comparativos; los demás son para el productor · @param annex detalle de báscula (weighing.js), si se pidió
+ * @param full el detalle por lote y bloque; sin él, un informe general queda en sus consolidados por zona y finca
  * @param kids mostrar debajo de cada bloque sus lotes: solo cambia lo que se ve · @param which '' según lo que haya, 'final' o 'cosecha' · @param k estimado con el que se compara · @param shapes polígonos para el mapa, coloreados por estado
  */
-export async function comparativeReport(R, m, {which = '', k = OFFICIAL, zones = null, blocks = [], shapes = [], legend = [], pending = false, kids = false, wide = false, annex = null, proj = false} = {}) {
+export async function comparativeReport(R, m, {which = '', k = OFFICIAL, zones = null, blocks = [], shapes = [], legend = [], pending = false, kids = false, wide = false, annex = null, full = true} = {}) {
   const fin = which === 'cosecha' ? [] : delivered(R, 'final'), act = which === 'final' ? [] : delivered(R, 'cosecha'), wait = pending && !which ? R.pending.units : [], units = [...fin, ...act, ...wait], farms = byFarm(units), named = farms.length === 1, tot = comparative({units: fin}, k), open = comparative({units: act}, k), later = comparative({units: wait}, k);
   // Sin estimación no hay comparación, pero sí rendimiento: con el área de todos confirmada, el TCH real se dice.
   if (!wide && none(tot.tchReal) && tot.area > 0 && fin.length && fin.every(u => !none(comparative(u, k).tchReal))) tot.tchReal = tot.tReal / tot.area;
-  const list = entries(units, blocks, k), one = list.length === 1 ? list[0] : null, solo = one && !one.kids.length ? one : null, kicker = fin.length && act.length ? 'Comparativo de cosecha' : fin.length ? 'Resultado de cosecha' : act.length ? 'Seguimiento de cosecha' : 'Comparativo de cosecha';
+  const list = entries(units, blocks, k), one = list.length === 1 ? list[0] : null, brief = wide && !full, solo = !brief && one && !one.kids.length ? one : null, kicker = fin.length && act.length ? 'Comparativo de cosecha' : fin.length ? 'Resultado de cosecha' : act.length ? 'Seguimiento de cosecha' : 'Comparativo de cosecha';
   const count = [fin.length ? `${lots(tot.lots)} ${tot.lots === 1 ? 'finalizado' : 'finalizados'}` : '', act.length ? `${lots(open.lots)} en cosecha` : '', wait.length ? `${lots(later.lots)} ${later.lots === 1 ? 'pendiente' : 'pendientes'}` : ''].filter(Boolean).join(' · ');
   // Con el detalle de báscula, el mapa es el último anexo del PDF. La imagen lleva solo el informe, con su mapa, como siempre: se dibuja aparte.
-  const last = annex?.n > 0 && shapes.length > 0, scale = annex?.n ? {rows: annex.n * 1.2, build: S => scaleSheets(S, annex)} : null, draw = (inside, extra, tail) => portrait({...m, title: solo && !String(m.title).includes(solo.name) ? `${farms[0].name} · ${solo.name}` : named && !String(m.title).includes(farms[0].name) ? `${farms[0].name} · ${m.title}` : m.title, kicker, sub: [zafra(m), REF(k, m), solo && !fin.length ? '' : count, m.scopeNote].filter(Boolean).join(' · ')}, units.length * 1.6 + 30, async S => {
+  const last = annex?.n > 0 && shapes.length > 0, scale = annex?.n ? {rows: annex.n * 1.2, build: S => scaleSheets(S, annex)} : null, draw = (inside, extra, tail) => portrait({...m, title: solo && !String(m.title).includes(solo.name) ? `${farms[0].name} · ${solo.name}` : named && !String(m.title).includes(farms[0].name) ? `${farms[0].name} · ${m.title}` : m.title, kicker, sub: [zafra(m), REF(k, m), solo && !fin.length ? '' : count, m.scopeNote].filter(Boolean).join(' · ')}, (brief ? farms.length : units.length) * 1.6 + 30, async S => {
     if (!units.length) return S.words(which === 'final' ? 'Todavía no hay cosechas finalizadas.' : which === 'cosecha' ? 'No hay lotes en cosecha.' : 'Todavía no hay lotes con entregas.', {size: 18});
-    if (solo && !fin.length) { ficha(S, solo, k); if (proj) projected(S, R, k); if (inside) await S.map(shapes); return; }
+    if (solo && !fin.length) { ficha(S, solo, k); if (inside) await S.map(shapes); return; }
     const softNote = l => kids && l.some(e => e.kids.some(x => x.c.ref)) ? SOFT : '', notes = (c, extraNote = '') => [...totalNotes(c, k), extraNote].filter(Boolean).forEach(n => S.words(n));
     if (fin.length) {
       if (wide && !solo) S.strip(resultCells(tot)); else { if (act.length || wait.length) S.heading('Resultado de lotes finalizados'); S.trio(producerCells(tot)); } const bz = zones ? byZone(fin, zones) : [], groups = byFarm(fin), total = {name: 'TOTAL FINALIZADO', c: tot};
       if (bz.length > 1) { S.heading('Consolidado por zona', 'Lotes finalizados'); table(S, {first: 'Zona', cols: RESULT, rows: bz.map(z => ({name: z.name, sub: lots(z.lots), c: comparative(z, k)})), total}); }
-      if (groups.length > 1) { S.heading('Consolidado por finca', 'Lotes finalizados'); table(S, {first: 'Finca', cols: RESULT, rows: groups.map(f => ({name: f.name, sub: lots(f.lots), c: comparative(f, k)})), total}); }
-      const ef = entries(fin, blocks, k); if (groups.length > 1 || wide && (act.length || wait.length)) S.heading('Detalle por lote y bloque', 'Lotes finalizados'); table(S, {first: groups.length > 1 ? 'Finca / lote' : 'Lote / bloque', cols: RESULT, rows: detail(fin, blocks, k, named, kids), total: ef.length > 1 ? total : null}); notes(tot, softNote(ef));
+      if (groups.length > 1 || brief) { S.heading('Consolidado por finca', 'Lotes finalizados'); table(S, {first: 'Finca', cols: RESULT, rows: groups.map(f => ({name: f.name, sub: lots(f.lots), c: comparative(f, k)})), total}); }
+      const ef = entries(fin, blocks, k); if (brief) notes(tot); else { if (groups.length > 1 || wide && (act.length || wait.length)) S.heading('Detalle por lote y bloque', 'Lotes finalizados'); table(S, {first: groups.length > 1 ? 'Finca / lote' : 'Lote / bloque', cols: RESULT, rows: detail(fin, blocks, k, named, kids), total: ef.length > 1 ? total : null}); notes(tot, softNote(ef)); }
     }
-    if (act.length) { const cols = OPEN(act.some(u => u.harvested)), ea = entries(act, blocks, k); if (!fin.length) S.strip(openCells(open)); if (fin.length || wait.length) S.heading('Lotes en cosecha', 'No entran en el resultado', Math.min(760, 150 + detail(act, blocks, k, named, kids).length * 42)); table(S, {first: named ? 'Lote' : 'Finca / lote', cols, rows: detail(act, blocks, k, named, kids), total: ea.length > 1 ? {name: 'TOTAL EN COSECHA', c: open} : null}); notes(open, softNote(ea)); }
+    if (act.length) { const cols = OPEN(act.some(u => u.harvested)), ea = entries(act, blocks, k); if (!fin.length) S.strip(openCells(open)); if (brief) { const l = byFarm(act); S.heading('En cosecha por finca', 'No entran en el resultado', Math.min(760, 150 + l.length * 58)); table(S, {first: 'Finca', cols, rows: l.map(f => ({name: f.name, sub: lots(f.lots), c: comparative(f, k)})), total: {name: 'TOTAL EN COSECHA', c: open}}); notes(open); } else { if (fin.length || wait.length) S.heading('Lotes en cosecha', 'No entran en el resultado', Math.min(760, 150 + detail(act, blocks, k, named, kids).length * 42)); table(S, {first: named ? 'Lote' : 'Finca / lote', cols, rows: detail(act, blocks, k, named, kids), total: ea.length > 1 ? {name: 'TOTAL EN COSECHA', c: open} : null}); notes(open, softNote(ea)); } }
     if (wait.length) { S.heading('Lotes pendientes'); table(S, {first: named ? 'Lote' : 'Finca / lote', cols: WAIT, rows: detail(wait, blocks, k, named, kids), total: wait.length > 1 ? {name: 'TOTAL PENDIENTE', c: later} : null}); notes(later); }
-    if (m.waiting) S.words(m.waiting); if (proj) projected(S, R, k);
+    if (m.waiting) S.words(m.waiting);
     if (inside) await S.map(shapes, legend);
   }, extra, tail);
   if (!last) return draw(true, scale, null);
@@ -187,12 +187,6 @@ export async function comparativeReport(R, m, {which = '', k = OFFICIAL, zones =
 }
 /** La imagen ya armada, entera y solo su primera hoja. Los lienzos se sueltan antes de dibujar el PDF: los dos juegos juntos no entran en la memoria de un teléfono. */
 async function photo(list) { const whole = stack(list), first = list.length > 1 ? stack(list.slice(0, 1)) : whole, out = {whole: await pictureOf(whole), first: null}; out.first = first === whole ? out.whole : await pictureOf(first); for (const c of [whole, first, ...list.flatMap(p => [p, p.short])]) if (c) c.width = 0; return out; }
-/** Los tres escenarios de cierre, en su propia sección: son una proyección y se dice, sin color de resultado. */
-function projected(S, R, k) {
-  const P = projection(R, k), no = v => none(v) ? 'Datos insuficientes' : T(v); S.heading(PROJECTION_TITLE, 'Escenarios proyectados', 470); S.words(PROJECTION_WARN);
-  table(S, {first: 'Escenario', cols: [{l: 'Toneladas proyectadas', w: 1.4, bold: 1, t: c => no(c.tons)}, {l: 'TCH proyectado', w: 1, t: c => T(c.tch)}, {l: `${goalName(P, NAMES[k].plan)} (Ton)`, w: 1.2, t: () => P.goal > 0 ? T(P.goal) : '—'}, {l: 'Diferencia (Ton)', w: 1.2, t: c => D(c.dT)}, {l: 'Variación (%)', w: 1, t: c => PC(c.change)}], rows: P.list.map((s, i) => ({name: `${i + 1}. ${s.name}`, sub: s.hint, c: s, level: 0}))});
-  projectionNotes(P).forEach(n => S.words(n));
-}
 /** Boletos que un teléfono puede dibujar hoja por hoja sin quedarse sin memoria. */
 const MAX_TICKETS = 1000;
 /** Detalle de báscula: resumen, subtotales por lote y las entregas en orden de llegada, con su total conciliado contra el informe. No lleva ningún estimado. */
@@ -240,7 +234,7 @@ function barChart(S, list) {
   q.rule(mid - .5, S.y, 1.5, C.soft, rows.length * rh); S.y += rows.length * rh + 18;
 }
 /** @param curve la de compare.js · @param next próximos lotes programados (unidades pendientes con semana) */
-export function seasonReport(R, m, {k = OFFICIAL, loose = 0, curve = null, blocks = [], proj = false} = {}) {
+export function seasonReport(R, m, {k = OFFICIAL, loose = 0, curve = null, blocks = []} = {}) {
   const Z = season(R, k, loose), fin = byFarm(delivered(R, 'final')).map(f => ({...f, c: comparative(f, k)})), act = byFarm(delivered(R, 'cosecha')).map(f => ({...f, c: comparative(f, k)})), rated = fin.filter(f => f.c.rated);
   const next = R.pending.units.filter(u => u.week?.week).sort((a, b) => a.week.week - b.week.week || String(a.producer).localeCompare(String(b.producer), 'es')).slice(0, 10);
   return portrait({...m, kicker: 'Informe ejecutivo de zafra', sub: [zafra(m), REF(k, m), m.scopeNote].filter(Boolean).join(' · ')}, 60, async S => {
@@ -253,6 +247,5 @@ export function seasonReport(R, m, {k = OFFICIAL, loose = 0, curve = null, block
       if (rated.length > 1 && rated.length <= 24) { S.heading('Variación TCH (%) por finca', '', 60 + rated.length * 34); barChart(S, rated); } }
     S.heading('Seguimiento operativo', '', Math.min(760, 150 + act.length * 58)); if (!act.length) S.words('No hay lotes en cosecha.', {size: 17}); else table(S, {first: 'Fincas en cosecha', cols: OPEN(false), rows: act.map(f => ({name: f.name, sub: `${plural(f.lots, 'lote activo', 'lotes activos')}`, c: f.c})), total: act.length > 1 ? {name: 'TOTAL EN COSECHA', c: Z.open} : null});
     if (next.length) { S.heading('Próximos lotes programados', NAMES[k].plan, 120 + next.length * 42); table(S, {first: 'Finca y lote', cols: WAIT, rows: next.map(u => ({...extra(u), name: `${u.producer} · ${u.name}`, c: comparative(u, k), level: 0}))}); }
-    if (proj) projected(S, R, k);
   });
 }

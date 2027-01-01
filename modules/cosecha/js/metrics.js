@@ -111,7 +111,9 @@ function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, join
   // «Sigue en cosecha» vale para el corte en que se decidió: si con un reporte posterior sigue sin ingresos, se vuelve a preguntar.
   const recheck = manual?.value === 'cosecha' && suggestion.state === 'probable' && !!cut && cut.date > (manual.data?.cut || '');
   // Con tramos, el área escrita en el lote es la del que está abierto: la que se escribió antes del último cierre ya no cuenta.
-  const areaD0 = decided(map, 'area', l.id), areaD = book?.corte.length && areaD0 && areaD0.at <= book.corte.reduce((m, c) => c.at > m ? c.at : m, '') ? null : areaD0, working = areaD && isNum(areaD.value) && areaD.value > 0 ? areaD.value : null, harvested = book?.corte.length ? (book.closed + (manual?.value === 'final' ? 0 : working || 0)) || null : working;
+  const areaD0 = decided(map, 'area', l.id), areaD = book?.corte.length && areaD0 && areaD0.at <= book.corte.reduce((m, c) => c.since > m ? c.since : m, '') ? null : areaD0, working = areaD && isNum(areaD.value) && areaD.value > 0 ? areaD.value : null, harvested = book?.corte.length ? (book.closed + (manual?.value === 'final' ? 0 : working || 0)) || null : working;
+  // Un cierre entero con su área confirmada y, a la vez, tramos: dos equipos cerraron distinto sin verse. Valen los tramos, y se pide elegir.
+  if (book) book.clash = book.corte.length > 0 && manual?.value === 'final' && isNum(areaD0?.value) && !!areaD0.data?.final ? areaD0.value : null;
   const tons = t.tons, final = manual?.value === 'final';
   const tch = tons === null || mixed || joint?.pending || omitted ? null : harvested && !(book?.corte.length && book.loose.length && (final || !working)) ? {value: tons / harvested, confirmed: final && (book?.corte.length ? book.corte.every(c => c.final) : !!areaD.data?.final)} : null;
   const tchWhy = mixed ? `Cargas mezcladas: se calcula en el bloque «${mixed.name}»` : tons === null ? 'Sin ingresos' : omitted ? 'Hay entregas fuera del filtro de fechas' : joint?.pending ? 'Pendiente de conciliar la división' : !harvested || !tch ? 'Falta el área cosechada' : tch.confirmed ? 'Confirmado' : !final ? 'Provisional: el lote no está finalizado' : 'Provisional: el área no está confirmada';
@@ -125,13 +127,17 @@ function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, join
     diff: tons !== null && base !== null ? tons - base : null, share: tons !== null && base > 0 ? tons / base : null, unitedBy: joined, united};
 }
 
+/** Al lote le falta área para decir su TCH: nadie la escribió, o tiene caña que todavía no es de ningún tramo ni tiene su área. */
+const bare = r => !r.harvested || !!(r.cuts?.corte.length && r.cuts.loose.length && !r.tch);
+/** Tramos que alguien tiene que mirar: repetidos entre equipos, con boletos compartidos, con más tierra que el lote o junto a un cierre entero. */
+export const cutIssue = r => !!r.cuts && (r.cuts.twice.length > 0 || r.cuts.over > 0.005 || r.cuts.clash !== null && r.cuts.clash !== undefined);
 /** Bloque de uno o varios lotes: totales sobre totales. Nunca se promedian los TCH ni se reparten toneladas. */
 export function blockStatus(rows) {
   const tickets = rows.flatMap(r => r.tickets), t = trips(tickets), ids = new Set(rows.map(r => r.id)); delete t.keys;
   if (rows.some(r => [...r.sharedWith].some(id => !ids.has(id)))) { t.reliable = false; t.perLoad = null; }   // a esa carga le falta la caña de un lote de afuera
   const withTons = rows.filter(r => r.tons !== null);
   // Lotes que tienen caña en estas toneladas, aunque la báscula las registre bajo otro lote del bloque mezclado o de la división.
-  const need = rows.filter(r => r.tons !== null || (r.mixed && withTons.some(x => x.mixed?.id === r.mixed.id)) || (r.joint?.pending && withTons.some(x => x.id === r.joint.with))), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = need.filter(r => !r.harvested), area = sum(need.length ? need : rows, r => r.harvested);   // el TCH divide entre los lotes que trajeron esa caña
+  const need = rows.filter(r => r.tons !== null || (r.mixed && withTons.some(x => x.mixed?.id === r.mixed.id)) || (r.joint?.pending && withTons.some(x => x.id === r.joint.with))), pendingJoint = rows.filter(r => r.joint?.pending && !rows.some(x => x.id === r.joint.with)), noArea = need.filter(bare), area = sum(need.length ? need : rows, r => r.harvested);   // el TCH divide entre los lotes que trajeron esa caña
   const tons = withTons.length ? sum(withTons, r => r.tons) : null, current = sumCurrent(rows.map(r => r.lot)), planned = rows.filter(r => r.lot.plan), planTons = planned.length ? sum(planned, r => r.lot.plan.tons) : null;
   const confirmed = !noArea.length && need.length > 0 && need.every(r => r.manual?.value === 'final' && r.area?.data?.final);
   const tch = tons === null || noArea.length || !(area > 0) || pendingJoint.length || rows.some(r => r.omitted) ? null : {value: tons / area, confirmed};
@@ -204,7 +210,7 @@ export function byDay(tickets) {
 export {currentDecisions};
 /** TCH de los lotes con área cosechada y caña propia: toneladas entre hectáreas de esos mismos lotes. */
 export function measured(rows) {
-  const set = rows.filter(r => r.harvested && !r.omitted && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) && rows.some(x => x.mixed?.id === r.mixed.id && x.tons !== null) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
+  const set = rows.filter(r => !bare(r) && !r.omitted && (r.mixed ? r.mixed.lots.every(id => rows.some(x => x.id === id && x.harvested)) && rows.some(x => x.mixed?.id === r.mixed.id && x.tons !== null) : r.tons !== null && !r.joint?.pending)), b = blockStatus(set), inside = new Set(set);
   // Es final solo si no queda ningún otro lote por cosechar, medir o cerrar en lo que se está viendo.
   if (b.tch?.confirmed && rows.some(r => !inside.has(r) && (expectedLot(r) || r.tons !== null))) return {...b, tch: {...b.tch, confirmed: false}, tchWhy: 'Provisional'}; return b;
 }

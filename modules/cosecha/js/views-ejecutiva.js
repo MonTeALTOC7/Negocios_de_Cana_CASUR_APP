@@ -6,7 +6,7 @@ import {AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
 import {S} from './state.js';
 import {comparative, byFarm, entries, total, countText, SOFT, tone} from './results.js';
 import {totalNotes, refLabel, NAMES} from './compare.js';
-import {harvestedArea} from './views-avance.js';
+import {harvestedArea, waitingText} from './views-avance.js';
 import {cells, headOf, RESULT} from './views-board.js';
 import {projection, projectionNotes, goalName, PROJECTION_TITLE, PROJECTION_WARN} from './projection.js';
 
@@ -49,7 +49,7 @@ function results(R, Z, k) {
   return `<section class="co-card co-xk" aria-label="Resultados de cosecha finalizada"><div class="co-row co-row--between"><h2>Resultados de cosecha finalizada</h2><span class="co-muted co-small">${range}</span></div><dl>
   ${cell('toneladas', 'Toneladas reales', T(r.tReal), 'Ton', r.rated ? `${diff(r.dT, signed(r.dT), true)} contra ${T(r.tEst)} estimadas` : bare)}
   ${cell('tch', 'TCH real', T(r.tchReal), 'Ton/ha', r.rated ? `${diff(r.dTch, signed(r.dTch), true)} contra ${T(r.tchEst)} estimado` : bare)}
-  ${cell('area', 'Área cosechada confirmada', T(own.done + own.out), 'ha', plural(n, 'lote finalizado', 'lotes finalizados') + (idle > 0.005 ? ` · ${T(idle)} ha cerradas sin entregas` : ''))}
+  ${cell('area', 'Área cosechada confirmada', T(own.done + own.out), 'ha', [n || !Z.lots.cuts ? plural(n, 'lote finalizado', 'lotes finalizados') : '', Z.lots.cuts ? plural(Z.lots.cuts, 'tramo cerrado', 'tramos cerrados') : ''].filter(Boolean).join(' y ') + (idle > 0.005 ? ` · ${T(idle)} ha cerradas sin entregas` : ''))}
   ${cell('variacion', 'Variación TCH', r.rated ? diff(r.varTch * 100, `${signed(r.varTch * 100, 1)} %`, true) : '—', '', r.rated && r.tEst > 0 ? `Cumplimiento en toneladas: ${pct(r.tReal / r.tEst).replace(' ', '\u00a0')}` : bare)}</dl>${totalNotes(r, k).map(x => `<p class="co-small co-muted">${esc(x)}</p>`).join('')}</section>`;
 }
 
@@ -74,7 +74,7 @@ const STATE_ICON = {cosecha: SVG('<path d="M3 16V7h10v9M13 10h4l4 4v2"/><circle 
 function tracking(Z) {
   const w = Z.waiting, o = Z.open, blind = none(w.tEst) && Z.lots.pending, tile = (key, label, sub, value, small, bar = null) => `<div class="co-zt" data-k="${key}"><span class="co-zt__i">${STATE_ICON[key]}</span><div class="co-zt__n"><h3>${label}</h3><p>${sub}</p></div><p class="co-zt__v"><strong>${value}</strong>${value === '—' ? '' : ' <span>Ton</span>'}<small>${small}</small></p>${bar === null ? '' : `<span class="co-zt__b" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, bar * 100)).toFixed(1)}%"></i></span>`}</div>`, ha = v => none(v) ? '' : ` · ${T(v)} ha`;
   return `<article class="co-zs" data-g="seguimiento"><header><h2>Seguimiento</h2>${tip('Qué es cada cifra', ['<b>En cosecha:</b> lo ingresado de los lotes que todavía no se cierran.', '<b>Pendientes:</b> lo estimado de los lotes que no empezaron.', none(Z.left) ? '' : '<b>Saldo:</b> la meta de la zafra menos lo ingresado que cuenta en el avance. Incluye lo que falta de los lotes abiertos y lo que quedó por debajo del estimado en los finalizados.'])}</header>
-  ${tile('cosecha', 'En cosecha', plural(Z.lots.active, 'lote') + (Z.lots.active ? ha(o.area) : ''), T(o.tReal ?? 0), none(o.share) ? 'ingresadas' : `<em>ingresadas · </em>${pct(o.share).replace(' ', '\u00a0')} de lo estimado`, none(o.share) ? null : o.share)}${tile('pendientes', 'Lotes pendientes', plural(Z.lots.pending, 'lote') + ha(w.area), blind ? '—' : T(w.tEst ?? 0), blind ? 'sin estimado' : 'estimadas')}${none(Z.left) ? '' : tile('saldo', 'Saldo de la zafra', 'Meta menos ingresado', T(Z.left), S.calc.since ? 'en las entregas elegidas' : Z.goal > 0 ? `${pct(Z.left / Z.goal).replace(' ', '\u00a0')} de la meta` : '')}</article>`;
+  ${tile('cosecha', 'En cosecha', plural(Z.lots.active, 'lote') + (Z.lots.active ? ha(o.area) : ''), T(o.tReal ?? 0), none(o.share) ? 'ingresadas' : `<em>ingresadas · </em>${pct(o.share).replace(' ', '\u00a0')} de lo estimado`, none(o.share) ? null : o.share)}${tile('pendientes', 'Lotes pendientes', waitingText(Z, true) + ha(w.area), blind ? '—' : T(w.tEst ?? 0), blind ? 'sin estimado' : 'estimadas')}${none(Z.left) ? '' : tile('saldo', 'Saldo de la zafra', 'Meta menos ingresado', T(Z.left), S.calc.since ? 'en las entregas elegidas' : Z.goal > 0 ? `${pct(Z.left / Z.goal).replace(' ', '\u00a0')} de la meta` : '')}</article>`;
 }
 
 /* ---------- Proyección de cierre ---------- */

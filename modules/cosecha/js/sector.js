@@ -20,7 +20,7 @@ const MOST = 80, ok = p => Array.isArray(p) && p.length >= 2 && p.every((v, i) =
 export function clean(ring) { let l = (ring || []).filter(ok).map(p => [p[0], p[1]]); if (l.length > 1 && l[0][0] === l.at(-1)[0] && l[0][1] === l.at(-1)[1]) l = l.slice(0, -1); if (l.length > MOST) { const s = l.length / MOST; l = Array.from({length: MOST}, (_, i) => l[Math.floor(i * s)]); } return l.length >= 3 ? l : null; }
 /** El primer polígono de un archivo GeoJSON o KML. Nulo si no trae ninguno que se entienda. */
 export function readSector(text) {
-  if (/<kml|<coordinates/i.test(text)) { const m = /<coordinates>([\s\S]*?)<\/coordinates>/i.exec(text); return m ? clean(m[1].trim().split(/\s+/).map(p => p.split(',').slice(0, 2).map(Number))) : null; }
+  if (/<kml|<coordinates/i.test(text)) { const poly = /<Polygon[\s>][\s\S]*?<\/Polygon>/i.exec(text)?.[0], from = poly ? /<outerBoundaryIs>[\s\S]*?<\/outerBoundaryIs>/i.exec(poly)?.[0] || poly : /<(Point|LineString)[\s>]/i.test(text) ? '' : text, m = /<coordinates>([\s\S]*?)<\/coordinates>/i.exec(from); return m ? clean(m[1].trim().split(/\s+/).map(p => p.split(',').slice(0, 2).map(Number))) : null; }
   try { const find = x => !x || typeof x !== 'object' ? null : x.type === 'Polygon' ? x.coordinates?.[0] : x.type === 'MultiPolygon' ? x.coordinates?.[0]?.[0] : x.type === 'Feature' ? find(x.geometry) : x.type === 'FeatureCollection' ? (x.features || []).map(find).find(Boolean) : null; return clean(find(JSON.parse(text))); } catch { return null; }
 }
 export const TONES = {incendio: ['#E8741E', 'Incendio'], corte: ['#2E9E63', 'Cosechado'], resto: ['#B9C7CF', 'Pendiente']};

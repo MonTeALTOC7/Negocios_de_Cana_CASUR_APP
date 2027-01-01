@@ -34,12 +34,14 @@ function advance(R, Z, {states = {}, more = '', notes = []} = {}) {
   <nav class="co-counts" aria-label="Lotes por estado">${count(Z.lots.final, Z.lots.final === 1 ? 'finalizado' : 'finalizados', '#/lotes?estado=final', 'final')}${count(Z.lots.active, 'en cosecha', `#/lotes?estado=${one.length === 1 ? one[0] : 'activos'}`, 'cosecha')}${Z.lots.partial ? count(Z.lots.partial, Z.lots.partial === 1 ? 'parcial' : 'parciales', '#/lotes?estado=parcial', 'parcial') : ''}${count(Z.lots.pending, Z.lots.pending === 1 ? 'pendiente' : 'pendientes', '#/lotes?estado=sin', 'sin')}</nav>
   ${[...notes, a.out > 0.005 ? `Además, ${T(a.out)} ha cosechadas en lotes sin ${NAMES[k].low}.` : ''].filter(Boolean).map(n => `<p class="co-small co-muted">${n}</p>`).join('')}</div>`;
 }
+/** «8 y 1 resto»: lo que queda de un lote con un tramo cerrado también está por cosechar, pero no es otro lote. */
+export const waitingText = (Z, unit = false) => { const n = Z.lots.pending, p = Z.lots.partial; return n || !p ? `${unit ? plural(n, 'lote') : num(n, 0)}${p ? ` y ${plural(p, 'resto')}` : ''}` : plural(p, 'resto'); };
 /** Lo que está en cosecha, lo pendiente y el saldo. */
 function follow(Z, {states = {}, since = false, alerts = ''} = {}) {
   const item = (key, label, sub, value, small) => `<div data-k="${key}"><dt>${label}<small>${sub}</small></dt><dd>${value}<small>${small}</small></dd></div>`;
   return `<div class="co-card co-sum__box" data-g="seguimiento"><h2>Seguimiento</h2><dl class="co-follow">
   ${item('cosecha', 'En cosecha', plural(Z.lots.active, 'lote'), `${T(Z.open.tReal ?? 0)} Ton`, none(Z.open.share) ? 'ingresadas' : `${P(Z.open.share)} de lo estimado`)}
-  ${item('pendientes', 'Lotes pendientes', `${num(Z.lots.pending, 0)}${none(Z.waiting.area) ? '' : ` · ${T(Z.waiting.area)} ha`}`, none(Z.waiting.tEst) && Z.lots.pending ? '—' : `${T(Z.waiting.tEst ?? 0)} Ton`, none(Z.waiting.tEst) && Z.lots.pending ? 'sin estimado' : 'estimadas')}
+  ${item('pendientes', 'Lotes pendientes', `${waitingText(Z)}${none(Z.waiting.area) ? '' : ` · ${T(Z.waiting.area)} ha`}`, none(Z.waiting.tEst) && Z.lots.pending ? '—' : `${T(Z.waiting.tEst ?? 0)} Ton`, none(Z.waiting.tEst) && Z.lots.pending ? 'sin estimado' : 'estimadas')}
   ${none(Z.left) ? '' : item('saldo', 'Saldo de la zafra', 'estimado menos ingresado', `${T(Z.left)} Ton`, since ? 'en las entregas elegidas' : '')}</dl>
   ${states.montelimar ? `<p class="co-small co-muted"><a href="#/lotes?estado=montelimar">${plural(states.montelimar, 'lote')}</a> ${states.montelimar === 1 ? 'lo' : 'los'} cosecha Montelimar.</p>` : ''}${alerts}</div>`;
 }

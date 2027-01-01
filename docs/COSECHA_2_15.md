@@ -35,7 +35,7 @@
 ## Pruebas
 
 - `tests/cosecha-liquidacion.test.mjs` (12) y `tools/qa-cosecha-liquidacion.cjs` (10), con datos inventados.
-- Cambiaron las expectativas de cinco pruebas: un lote que programa Montelimar se clasificaba como «fuera del plan» y ahora tiene su propia clase. Ninguna se quitó.
+- Cambiaron las expectativas de siete comprobaciones: un lote que programa Montelimar se clasificaba como «fuera del plan» y ahora tiene su propia clase. Ninguna se quitó.
 
 ## Límites
 

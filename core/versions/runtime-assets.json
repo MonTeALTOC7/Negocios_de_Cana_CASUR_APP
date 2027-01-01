@@ -1,6 +1,6 @@
 {
   "appVersion": "1.34.0",
-  "releaseId": "1.34.0-90ec669f653b951f",
+  "releaseId": "1.34.0-9737f2b22ada3bd4",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "6680ec676dae5dad2d63fd5fe467efb2f3244dfd2c88e7ac197d4f7a5c5096da",
@@ -87,7 +87,7 @@
     "modules/cosecha/js/views-evolucion.js": "fbcd78ea50d05b7d6e8a8af94781507b5e48b9aaa3305508c31feda32d9f0494",
     "modules/cosecha/js/views-lote.js": "b3d612f87dc406bf12eda539e1b920862f8eb42af4d9f67353cfe50231f27456",
     "modules/cosecha/js/views-map.js": "0214024821d4c973469b6f5aa95702153d9f5359a4df022461a3664ff0bcb9ca",
-    "modules/cosecha/js/views.js": "dbbbf15fbca79ee2d3e6e471b02a02f6ce6b9160698518f765a89d4467ec3bcf",
+    "modules/cosecha/js/views.js": "8916d71caddb18ed86828dd9ecb170a394caa7fa36e28f8f2d12d91e1234732f",
     "modules/cosecha/js/weighing.js": "f9ebf03cdb967f51287be5930b2b6e811ae0b9b51dff12a5136d0e27d8cff8f2",
     "modules/cosecha/vendor/xlsx.bundle.js": "1c7abf2993ff2cd61e508f9268e9acda0098c9796f3925d2ba0d2579072653e2",
     "modules/insumos/404.html": "47d6b60882715cbbe4e818383690bab52c29b0f6e44731de0590b963573720bd",

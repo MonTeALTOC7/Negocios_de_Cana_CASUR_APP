@@ -1,6 +1,6 @@
 {
   "appVersion": "1.33.0",
-  "releaseId": "1.33.0-a10f11fecdf68228",
+  "releaseId": "1.33.0-022981da1234d4b8",
   "assets": {
     "404.html": "13e468776893ea36d86e0a6b83935bafd4c5f3782fb3a302959337f8e14a19fe",
     "app.js": "6680ec676dae5dad2d63fd5fe467efb2f3244dfd2c88e7ac197d4f7a5c5096da",
@@ -74,7 +74,7 @@
     "modules/cosecha/js/results.js": "2777e983e76d08bde373daa72e3ff80f5ca9b0216748f726f7d4954a12ecaf53",
     "modules/cosecha/js/sector.js": "ba4961a40aca8ae13d6d984daf929262b9c2e75ce01c0134092ed420abdeff96",
     "modules/cosecha/js/state.js": "0ab3f5b69e495b9d98dc4d339d56590c7cb92183c30e9b566ec98c62c491fcc8",
-    "modules/cosecha/js/status-report.js": "7ac7fe3bf8db6cf50e677d8bb9cc76f06baed2bd21a03f588feea854fe98de47",
+    "modules/cosecha/js/status-report.js": "dfbf4f8be520d7d9484eb281b256ba259bef37eeeefea182c19e4fe1d1a48697",
     "modules/cosecha/js/tickets.js": "72746261652b5877647d2270acec426f0670aa091e93366d629aff0c0abb1260",
     "modules/cosecha/js/ui.js": "c8001592050611e0defd4e759b59acbde3cea9686814eff8668a5e9f5f333952",
     "modules/cosecha/js/views-audit.js": "dccefef353bf3af291e4d946ea05d952432a9f7ce29b34860288c1369ffa77f2",

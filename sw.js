@@ -10,7 +10,7 @@
    ============================================================ */
 
 const APP_VERSION = '1.32.0';
-const RELEASE_ID = '1.32.0-4b7fe042a72faa1d';
+const RELEASE_ID = '1.32.0-dc14036f47338cdc';
 const MASTER_PREFIX = 'casur_master_';
 const SHELL_CACHE = MASTER_PREFIX + 'shell_v' + APP_VERSION;
 const DATA_CACHE  = MASTER_PREFIX + 'data_v' + APP_VERSION;

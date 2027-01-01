@@ -8,8 +8,8 @@ const {chromium} = require('playwright'), http = require('http'), fs = require('
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || '/tmp/qa-cosecha-maestro'); fs.mkdirSync(out, {recursive: true});
 const MIME = {html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', geojson: 'application/json', webmanifest: 'application/manifest+json'};
 let onFail = async () => {};
-/** Finaliza la cosecha por la hoja de cierre: confirma el área que propone (o la que se estaba escribiendo) y guarda. */
-const fin = async page => { await page.locator('[data-act=finalizar]').first().click(); await page.waitForSelector('form[data-form=finalizar] [data-confirm]'); await page.click('form[data-form=finalizar] [data-confirm]'); await page.waitForSelector('dialog.co-sheet', {state: 'detached'}); };
+/** Finaliza la cosecha por la hoja de cierre: confirma el área que propone (o la que se estaba escribiendo); si es menor que la del lote, dice que el lote terminó así. */
+const fin = async page => { await page.locator('[data-act=finalizar]').first().click(); await page.waitForSelector('form[data-form=finalizar] [data-confirm]'); for (const k of await page.locator('form[data-form=finalizar] [name^="k|"][value=corregida]:visible').all()) await k.check(); await page.click('form[data-form=finalizar] [data-confirm]'); await page.waitForSelector('dialog.co-sheet', {state: 'detached'}); };
 const results = [], check = async (name, fn) => { try { await fn(); results.push(true); console.log(`PASS · ${name}`); } catch (e) { results.push(false); console.log(`FAIL · ${name} ·`, String(e.message).split('\n').slice(0, 5).join(' ')); await onFail(results.length).catch(() => {}); } };
 const maestroReady = () => !!window.CASUR_PRODUCTION_READY && !!window.CASUR_VISUAL_EXPORT && !document.documentElement.classList.contains('casur-booting') && !!window.CASUR_CANCEL_UPDATE_CONTEXT && !!window.CASUR_COSECHA && window.CASUR_MODULE_BRIDGE?.cosecha === true;
 (async () => {

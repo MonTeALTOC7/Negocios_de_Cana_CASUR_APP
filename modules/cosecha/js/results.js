@@ -51,16 +51,17 @@ export function unitResult(every, missing = false, hide = null) {
     front: rows.map(r => r.lot.front).find(Boolean) || '', cut: rows.map(r => r.lot.cutType).find(Boolean) || '', week: rows.map(r => r.lot.week).find(w => w?.week) || null};
 }
 /** Total de un conjunto de unidades, con las mismas definiciones. El TCH real usa solo las unidades que tienen su área; dice cuántas faltan. */
+const fairOf = (u, k) => u.state === 'final' && u[k].fair || u[k];
 export function total(units) {
   const withRef = k => units.filter(u => u[k]), ref = k => { const l = withRef(k); return l.length ? {area: sum(l, u => u[k].area), tons: sum(l, u => u[k].tons), tch: ratio(sum(l, u => u[k].tons), sum(l, u => u[k].area))} : null; };
   const got = units.filter(u => u.tons !== null), tons = got.length ? sum(got, u => u.tons) : null, measured = got.filter(u => u.tch), area = sum(measured, u => u.harvested), cane = sum(measured, u => u.tons);
   const tch = measured.length && area > 0 ? {value: cane / area, confirmed: units.every(u => u.state === 'final') && measured.length === got.length && measured.every(u => u.tch.confirmed), partial: measured.length < got.length} : null;
   const official = ref(OFFICIAL), planned = official?.area || 0, harvested = units.some(u => u.harvested !== null) ? sum(units, u => u.harvested) : null;
   // La variación de TCH compara la misma tierra: el TCH estimado de las unidades medidas, no el de todo el conjunto.
-  const tchRef = k => { const l = measured.filter(u => u[k] && !u[k].apart); return l.length ? ratio(sum(l, u => u.state === 'final' ? u[k].fair.tons : u[k].tons), sum(l, u => u.state === 'final' ? u[k].fair.area : u[k].area)) : null; };
+  const tchRef = k => { const l = measured.filter(u => u[k] && !u[k].apart); return l.length ? ratio(sum(l, u => fairOf(u, k).tons), sum(l, u => fairOf(u, k).area)) : null; };
   // Contra una referencia se compara solo la caña y la tierra de las unidades que la tienen: un lote sin estimado no mejora el resultado de los demás.
   const side = (r, k) => { if (!r) return null; const l = withRef(k).filter(u => !u[k].apart), had = l.filter(u => u.tons !== null), cane = had.length ? sum(had, u => u.tons) : null, cutOff = l.some(u => u.filtered && u.state === 'final'), made = l.length && l.every(u => u.state === 'final') && !cutOff ? cane ?? 0 : cane, own = {...r, tons: sum(l, u => u[k].tons)};   // todo finalizado y sin entregas: produjo cero
-    const fair = sum(l, u => u.state === 'final' ? u[k].fair.tons : u[k].tons), m = measured.filter(u => u[k] && !u[k].apart), mine = m.length ? ratio(sum(m, u => u.tons), sum(m, u => u.harvested)) : null, a = against({...own, tons: fair}, made, null); return {...a, ...r, fair, ...(cutOff ? {surplus: null, change: null} : {}), tchChange: mine === null ? null : minus(mine, tchRef(k)), tchSame: tchRef(k)}; };
+    const fair = sum(l, u => fairOf(u, k).tons), m = measured.filter(u => u[k] && !u[k].apart), mine = m.length ? ratio(sum(m, u => u.tons), sum(m, u => u.harvested)) : null, a = against({...own, tons: fair}, made, null); return {...a, ...r, fair, ...(cutOff ? {surplus: null, change: null} : {}), tchChange: mine === null ? null : minus(mine, tchRef(k)), tchSame: tchRef(k)}; };
   const loose = units.filter(u => (!u[OFFICIAL] || u[OFFICIAL].apart) && u.tons !== null), cut = units.filter(u => u[OFFICIAL] && !u[OFFICIAL].apart && u.harvested !== null);
   return {count: units.length, lots: sum(units, u => u.lots), cuts: units.filter(u => u.tramo && u.lotOpen).length, partial: units.filter(u => u.partial).length, tons, harvested, tch, noArea: got.length - measured.length, unsettled: units.filter(u => u.unsettled).length, ...Object.fromEntries(KEYS.map(k => [k, side(ref(k), k)])),
     physical: cut.length && planned > 0 ? sum(cut, u => u.harvested) / planned : null, extra: loose.length ? {lots: sum(loose, u => u.lots), tons: sum(loose, u => u.tons)} : null, pending: sum(units, u => u.pending), over: units.filter(u => u[OFFICIAL]?.surplus > 0.005).length, under: units.filter(u => u[OFFICIAL]?.surplus < -0.005).length,
@@ -117,14 +118,15 @@ function unitRow(u, k) {
   // Sin resultado: falta un lote del bloque, el filtro de entregas dejó boletos afuera o no se confirmó el área.
   const area = idle ? u.harvested ?? own : u.tch?.confirmed ? u.harvested : null; if (!(area > 0)) return {...base, area: u.harvested, why: u.unsettled ? 'bloque' : u.filtered ? 'filtro' : 'area'};
   const tchReal = real / area; if (!est) return {...base, area, tchReal};
-  const fair = idle ? est : est.fair; return {...base, area, tchReal, tchEst: fair.tch, tEst: fair.tons, estArea: fair.area, tFull: est.tons, areaFull: est.area, dTch: tchReal - fair.tch, dT: real - fair.tons, varTch: rate(tchReal, fair.tch), rated: true};
+  const fair = idle ? est : est.fair || est; return {...base, area, tchReal, tchEst: fair.tch, tEst: fair.tons, estArea: fair.area, tFull: est.tons, areaFull: est.area, dTch: tchReal - fair.tch, dT: real - fair.tons, varTch: rate(tchReal, fair.tch), rated: true};
 }
 /** Renglón de un lote, o de un conjunto (bloque, finca, zona, total): los TCH del conjunto son toneladas ÷ hectáreas de los mismos lotes, nunca promedios.
     Con todo finalizado, el resultado es de los lotes con área confirmada y estimación; lo que queda afuera se dice en `extra` (caña sin estimación)
     y `missing` (finalizados sin área confirmada). Con algún lote abierto es un seguimiento, sin resultado. */
 export function comparative(x, k = OFFICIAL) {
   known(k); if (!x.units) return unitRow(x, k);
-  const rows = x.units.map(u => unitRow(u, k)), all = rows.length > 0 && rows.every(r => r.final), good = rows.filter(r => r.rated), had = rows.filter(r => r.tEst !== null), loose = rows.filter(r => r.tEst === null && r.tReal !== null), short = all ? had.filter(r => !r.rated) : [];
+  // Con algún lote abierto el conjunto se lee contra todo su estimado: lo finalizado vuelve al suyo completo.
+  const each = x.units.map(u => unitRow(u, k)), all = each.length > 0 && each.every(r => r.final), rows = all ? each : each.map(r => r.final && r.rated ? {...r, tEst: r.tFull, estArea: r.areaFull} : r), good = rows.filter(r => r.rated), had = rows.filter(r => r.tEst !== null), loose = rows.filter(r => r.tEst === null && r.tReal !== null), short = all ? had.filter(r => !r.rated) : [];
   const lack = why => { const l = short.filter(r => r.why === why); return l.length ? {lots: sum(l, r => r.lots), tons: sum(l, r => r.tReal)} : null; };
   const own = all && good.length ? good : had.length ? had : rows, some = (l, f) => l.some(r => f(r) !== null && f(r) !== undefined) ? sum(l, f) : null, est = own.filter(r => r.tEst !== null), tEst = some(est, r => r.tEst), estArea = sum(est, r => r.estArea), tReal = some(own, r => r.tReal), area = some(own, r => all ? r.area : r.estArea ?? r.area), tchEst = ratio(tEst, estArea);
   const base = {...NONE, area, tchEst, tEst, tReal, estArea, tFull: all && good.length ? sum(good, r => r.tFull) : null, final: all, cuts: x.units.filter(u => u.tramo && u.lotOpen).length, state: all ? 'final' : rows.some(r => r.final) ? 'mixto' : rows.some(r => r.state === 'cosecha') ? 'cosecha' : 'pendiente', lots: sum(x.units, u => u.lots), first: rows.map(r => r.first).filter(Boolean).sort()[0] || null, last: rows.map(r => r.last).filter(Boolean).sort().at(-1) || null, rated: all && good.length > 0,

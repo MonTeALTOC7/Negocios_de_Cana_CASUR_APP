@@ -2,6 +2,7 @@
    Todas las cifras son de results.js, las mismas de las tablas y los informes. Las hectáreas cosechadas son las confirmadas al finalizar: nunca salen de las toneladas. */
 import {esc, num, signed, pct, plural} from '../../../core/harvest/format.js';
 import {NAMES, totalNotes} from './compare.js';
+import {countText} from './results.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(v), P = v => none(v) ? '—' : pct(v), tone = v => none(v) || Math.abs(v) < 0.005 ? 'same' : v > 0 ? 'up' : 'down';
 const diff = (v, unit = '') => none(v) ? '—' : `<i class="co-v co-v--arrow" data-v="${tone(v)}">${signed(v)}${unit}</i>`;
@@ -40,7 +41,7 @@ export const waitingText = (Z, unit = false) => { const n = Z.lots.pending, p = 
 function follow(Z, {states = {}, since = false, alerts = ''} = {}) {
   const item = (key, label, sub, value, small) => `<div data-k="${key}"><dt>${label}<small>${sub}</small></dt><dd>${value}<small>${small}</small></dd></div>`;
   return `<div class="co-card co-sum__box" data-g="seguimiento"><h2>Seguimiento</h2><dl class="co-follow">
-  ${item('cosecha', 'En cosecha', plural(Z.lots.active, 'lote'), `${T(Z.open.tReal ?? 0)} Ton`, none(Z.open.share) ? 'ingresadas' : `${P(Z.open.share)} de lo estimado`)}
+  ${item('cosecha', 'En cosecha', Z.lots.active || !Z.open.after ? plural(Z.lots.active, 'lote') : countText(Z.open), `${T(Z.open.tReal ?? 0)} Ton`, none(Z.open.share) ? 'ingresadas' : `${P(Z.open.share)} de lo estimado`)}
   ${item('pendientes', 'Lotes pendientes', `${waitingText(Z)}${none(Z.waiting.area) ? '' : ` · ${T(Z.waiting.area)} ha`}`, none(Z.waiting.tEst) && Z.lots.pending ? '—' : `${T(Z.waiting.tEst ?? 0)} Ton`, none(Z.waiting.tEst) && Z.lots.pending ? 'sin estimado' : 'estimadas')}
   ${none(Z.left) ? '' : item('saldo', 'Saldo de la zafra', 'estimado menos ingresado', `${T(Z.left)} Ton`, since ? 'en las entregas elegidas' : '')}</dl>
   ${states.montelimar ? `<p class="co-small co-muted"><a href="#/lotes?estado=montelimar">${plural(states.montelimar, 'lote')}</a> ${states.montelimar === 1 ? 'lo' : 'los'} cosecha Montelimar.</p>` : ''}${alerts}</div>`;

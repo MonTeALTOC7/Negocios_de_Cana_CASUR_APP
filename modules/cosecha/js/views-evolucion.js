@@ -11,12 +11,12 @@ const none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(
 const E = () => S.evo ||= {metric: 'tch', by: '', desde: '', hasta: '', reason: '', condition: '', method: '', kind: '', q: '', sort: 'recientes', at: null, limit: LIMIT, off: new Set(), find: ''};
 const dif = (v, unit = '', digits = 2) => none(v) ? '—' : `<i class="co-v co-v--arrow" data-v="${Math.abs(v) < .005 ? 'same' : tone(v)}">${signed(v, digits)}${unit}</i>`, stamp = at => { const v = local(at); return `${date(v.slice(0, 10))} ${v.slice(11)}`; }, dayOf = v => v ? date(v.slice(0, 10)) : '—', arrived = v => { if (!v) return '—'; const a = arrival(v); return a.day.slice(0, 6) + (a.hour ? ' ' + a.hour : ''); };
 /* La historia se arma una vez por cada cambio de los datos y del estimado. */
-let memo = {calc: null}, ctx = null, turn = 0;
+let memo = {calc: null}, ctx = null, turn = 0; const kept = {};
 const ready = ref => memo.calc === S.calc ? memo[ref] || null : null;
 /** Un solo cálculo por estimado aunque se entre dos veces; se abandona si cambian los datos o se sale de la pantalla. */
 function load(ref) {
   if (memo.calc !== S.calc) memo = {calc: S.calc}; const calc = S.calc, mine = memo; if (mine[ref]) return Promise.resolve(mine[ref]);
-  return mine['·' + ref] ||= timeline({...S.data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra}, {ref, pause: done => new Promise(r => setTimeout(() => { const n = $('#evoWait b'); if (n) n.textContent = `${Math.round(done * 100)} %`; r(S.calc === calc && !!$('#evoRoot')); }, 0))}).then(x => { delete mine['·' + ref]; if (x) mine[ref] = x; return x; });
+  return mine['·' + ref] ||= timeline({...S.data, base: S.base, maestro: S.maestro, aforo: S.aforo, zafra: S.zafra}, {ref, keep: kept[ref] ||= {}, pause: done => new Promise(r => setTimeout(() => { const n = $('#evoWait b,#evoNow b'); if (n) n.textContent = `${Math.round(done * 100)} %`; r(S.calc === calc && !!$('#evoRoot')); }, 0))}).then(x => { delete mine['·' + ref]; if (x) mine[ref] = x; return x; });
 }
 const refCell = t => { const [name, f, unit] = METRICS[E().metric]; return {name, value: f(t), unit}; }, show = (v, unit) => none(v) ? '—' : unit === '%' ? num(v, 1) + ' %' : num(v), step = (v, unit) => none(v) ? '—' : dif(v, unit === '%' ? ' pts' : '', unit === '%' ? 1 : 2);
 
@@ -64,7 +64,7 @@ function simulator(records) {
 /* ---------- Pantalla ---------- */
 /** Lo que se está viendo: los movimientos que cumplen los filtros, dentro de las fechas, y los totales de sus dos puntas. */
 function current() {
-  const e = E(), match = matcher({scope: ctx.scope, reason: e.reason, condition: e.condition, method: e.method, kind: e.kind, q: e.q}), all = story(ctx.T, match), from = e.desde ? fromLocal(e.desde) : '', to = e.hasta ? fromLocal(e.hasta) : '', upto = to ? new Date(Date.parse(to) + 59999).toISOString() : '', list = all.filter(m => (!from || m.at >= from) && (!upto || m.at <= upto));
+  const e = E(); if (e.desde && e.hasta && e.desde > e.hasta) [e.desde, e.hasta] = [e.hasta, e.desde]; const match = matcher({scope: ctx.scope, reason: e.reason, condition: e.condition, method: e.method, kind: e.kind, q: e.q}), all = story(ctx.T, match), from = e.desde ? fromLocal(e.desde) : '', to = e.hasta ? fromLocal(e.hasta) : '', upto = to ? new Date(Date.parse(to) + 59999).toISOString() : '', list = all.filter(m => (!from || m.at >= from) && (!upto || m.at <= upto));
   return {all, list, points: gather(list, e.by), start: from ? stateAt(all, new Date(Date.parse(from) - 1).toISOString()) : stateAt([], ''), end: upto ? stateAt(all, upto) : stateAt(all, '9999'), records: (upto ? recordsAt(ctx.T, upto) : ctx.T.now).filter(match)};
 }
 function body() {
@@ -81,8 +81,11 @@ const select = (k, label, options, all = 'Todos') => `<label class="co-field">${
 export function evolucion(o) {
   const mine = ++turn, have = ready(o.ref); if (have) { ctx = {...o, T: have}; return `<div id="evoRoot" class="co-evr">${page(o)}</div>`; }
   // Con muchos cierres tarda: la pantalla abre enseguida, dice cuánto lleva y se completa sola.
-  setTimeout(async () => { for (;;) { const T0 = await load(o.ref), box = $('#evoRoot'); if (mine !== turn || !box) return; if (!T0) continue; ctx = {...o, T: T0}; box.innerHTML = page(o); marks(); document.documentElement.dataset.evo = 'listo'; return; } }, 0);
-  document.documentElement.dataset.evo = 'preparando'; return `<div id="evoRoot" class="co-evr">${o.bar}<section class="co-card" id="evoWait" role="status"><p>Preparando la evolución… <b></b></p></section></div>`;
+  setTimeout(async () => { for (;;) { const T0 = await load(o.ref), box = $('#evoRoot'); if (mine !== turn || !box) return; if (!T0) continue; const y = window.scrollY; ctx = {...o, T: T0}; keep(() => { box.innerHTML = page(o); }); marks(); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); document.documentElement.dataset.evo = 'listo'; return; } }, 0);
+  document.documentElement.dataset.evo = 'preparando';
+  // Si solo llegaron datos nuevos, lo que se estaba leyendo sigue a la vista mientras se actualiza.
+  if ($('#evoRoot .co-ev') && ctx?.ref === o.ref && ctx.title === o.title) return `<div id="evoRoot" class="co-evr">${page(ctx)}<p class="co-small co-muted" id="evoNow" role="status">Actualizando… <b></b></p></div>`;
+  return `<div id="evoRoot" class="co-evr">${o.bar}<section class="co-card" id="evoWait" role="status"><p>Preparando la evolución… <b></b></p></section></div>`;
 }
 function page(o) {
   const e = E(), on = ['reason', 'condition', 'method', 'kind', 'q'].filter(k => e[k]).length;

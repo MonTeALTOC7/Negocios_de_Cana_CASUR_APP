@@ -73,15 +73,16 @@ export function readClosing(form) {
   for (const box of form.querySelectorAll('[data-fin]')) {
     const id = box.dataset.fin, r = S.calc.rows.get(id); if (!r) continue; if (moved(box, r)) return {error: MOVED, moved: true}; const x = openPart(r), old = r.manual?.value === 'final' ? r.manual.data || {} : {}, close = (extra = {}) => decision('estado', id, 'final', {...extra, last: r.lastSeen || null, cut: r.cut?.date || null, date: at});
     // Un lote por tramos sin boletos sueltos, o sin tierra para ellos: se termina con lo que ya está cerrado.
-    if (x.n && (!x.tickets.length || !(x.rest > 0.005))) { if (x.tickets.length) out.push(...absorb(r)); else if (x.rest > 0.005 && r.manual?.value !== 'final') out.push(...outside(r, x.excluded + x.rest)); out.push(close(old)); say.done++; continue; }
+    if (x.n && (!x.tickets.length || !(x.rest > 0.005))) { if (x.tickets.length) out.push(...absorb(r)); else if (x.rest > 0.005 && r.manual?.value !== 'final') out.push(...outside(r, x.excluded + x.rest)); out.push(...(r.area ? [decision('area', id, null)] : []), close(old)); say.done++; continue; }
     const full = v['m|' + id] === 'full', ha = full ? Number(box.dataset.plan) : Number(String(v['ha|' + id] || '').replace(',', '.')), need = needsArea(r), g = k => v[`${k}|${id}`] || null, info = {reason: g('reason') || 'normal', condition: g('condition'), method: g('method'), note: g('note') || ''};
     if (need && !(ha > 0)) return {error: 'Escribí el área cosechada de cada lote con entregas.', focus: `ha|${id}`};
     const left = x.rest === null ? 0 : x.rest - ha, asks = need && x.split && !full && left > 0.005, kind = asks ? v['k|' + id] || (left <= x.plan * SMALL ? 'corregida' : '') : '';
     if (asks && !kind) return {error: `Elegí qué pasa con las ${T(left)} ha que no se cierran.`, focus: `k|${id}`};
-    if (need && x.split && x.rest !== null && ha - x.rest > Math.max(0.005, x.plan * .25)) return {error: `El lote tiene ${T(x.rest)} ha por cerrar: revisá el área.`, focus: `ha|${id}`};
+    if (need && x.split && x.rest !== null && (x.n || kind === 'parte') && ha - x.rest > Math.max(0.005, x.plan * .25)) return {error: `El lote tiene ${T(x.rest)} ha por cerrar: revisá el área.`, focus: `ha|${id}`};
+    const kept = x.n || r.manual?.value !== 'final' ? x.excluded : 0;   // lo que ya se había dicho que no se cosecha; al corregir un cierre entero se vuelve a decir
     const clear = r.area && (r.cuts?.corte.length || kind === 'parte') ? [decision('area', id, null)] : [], guides = x.tickets.map(q => q.guide), piece = () => decision('tramo', cutKey(id, guides, keysOf(r)), ha, cutData({...info, guides, opened: x.tickets[0]?.ts || null, closed: dayOf(x.tickets) || at}));
-    if (kind === 'parte') { out.push(piece(), ...clear, ...(x.n ? [] : outside(r, 0)), ...(r.manual?.value === 'final' ? [decision('estado', id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null})] : [])); say.parts++; continue; }
-    if (x.split) out.push(...outside(r, kind === 'excluida' ? (x.n ? x.excluded : 0) + left : x.n ? x.excluded : 0, kind === 'excluida' ? info.note : ''));
+    if (kind === 'parte') { out.push(piece(), ...clear, ...outside(r, kept), ...(r.manual?.value === 'final' ? [decision('estado', id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null})] : [])); say.parts++; continue; }
+    if (x.split) out.push(...outside(r, kind === 'excluida' ? kept + left : kept, kind === 'excluida' ? info.note : ''));
     if (x.n) { if (x.tickets.length) out.push(piece()); out.push(...clear); }   // el lote ya tenía tramos: lo último que se corta es uno más
     else if (need && !(r.harvested && near(r.harvested, ha) && r.area?.data?.final)) out.push(decision('area', id, ha, {final: true}));   // el área queda confirmada con el cierre; un lote sin entregas se cierra sin área
     const plain = info.reason === 'normal' && !info.note ? {} : Object.fromEntries(Object.entries(info).filter(([, y]) => y));

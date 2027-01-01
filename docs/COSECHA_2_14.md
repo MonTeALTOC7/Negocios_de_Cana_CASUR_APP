@@ -44,7 +44,7 @@
 
 - «Evolución», desde Avance en las dos vistas: cada cierre, tramo, reapertura, corrección o ingreso posterior con el resultado de antes y de después. Por movimiento, día, semana o mes; por fecha y hora; con filtros, orden por impacto y Excel.
 - **No se guarda nada nuevo.** Se reconstruye de las decisiones y cargas que ya están en el registro, con las cuentas de la pantalla: por eso lo anterior a esta versión también se ve y llega a los demás equipos por la sincronización de siempre. Los estimados son los vigentes.
-- Con muchos cierres la pantalla abre enseguida, dice cuánto lleva y se completa sola.
+- Con muchos cierres la pantalla abre enseguida, dice cuánto lleva y se completa sola. Un dato nuevo no la rehace: sigue desde donde estaba.
 - «Simular resultado» quita cierres y muestra real, simulado y diferencia. Es una resta: no dice por qué rindieron así ni cambia datos.
 
 ## Reportes y mapa
@@ -60,10 +60,12 @@
   en cada momento.
 - `tools/qa-cosecha-tramos.cjs`: cierre, conversión, corrección, informes, evolución, simulador, sector, segundo equipo y teléfono. Entra en la batería.
 - Las expectativas de `qa-cosecha`, `qa-cosecha-ejecutiva` y `cosecha-resultados` que comparaban un área parcial con el estimado completo pasaron al comparable. Ninguna se quitó.
+- `qa-cosecha-ejecutiva`, comprobación del marco: medía el ancho mientras el marco se animaba y fallaba con la máquina cargada (1097 y 1269 en vez de 1280). Ahora espera a que termine; el valor exigido es el mismo.
 
 ## Límites
 
 - Una carga con más de un transporte a la misma hora se separa por su código; SIAGRI no da otro dato. Un cierre anterior con menos superficie no se puede clasificar solo: lo decide una persona.
+- La primera vez, con 800 cierres y 300 cargas, armar la evolución lleva unos 15 s en computadora y cerca de 50 s en un teléfono modesto (medido con datos sintéticos). Hoy son segundos.
 - Un equipo que siga en 1.32.0 o anterior no muestra los tramos: ve el lote en cosecha. Cuando se actualiza, los ve.
 - Sin conexión, el mapa para dibujar un sector no trae la imagen satelital.
 - Sin verificar en un teléfono real, en Compartir ni en papel.

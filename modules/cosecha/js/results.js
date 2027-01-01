@@ -12,7 +12,7 @@
 import {reference, scopeOf, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {clusters, blockStatus, farmOf, versus, expectedLot, trips} from './metrics.js';
 import {slicer, cutName, cutText} from './cuts.js';
-import {plural} from '../../../core/harvest/format.js';
+import {plural, num} from '../../../core/harvest/format.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), ratio = (a, b) => a !== null && b > 0 ? a / b : null, minus = (a, b) => a === null || b === null || a === undefined || b === undefined ? null : a - b;
 /** Todo lo que se puede leer de una unidad. Una clave que no exista falla: nunca devuelve «sin estimación» en silencio. */
@@ -64,7 +64,7 @@ export function total(units) {
   const side = (r, k) => { if (!r) return null; const l = withRef(k).filter(u => !u[k].apart), had = l.filter(u => u.tons !== null), cane = had.length ? sum(had, u => u.tons) : null, cutOff = l.some(u => u.filtered && u.state === 'final'), made = l.length && l.every(u => u.state === 'final') && !cutOff ? cane ?? 0 : cane, own = {...r, tons: sum(l, u => u[k].tons)};   // todo finalizado y sin entregas: produjo cero
     const fair = sum(l, u => fairOf(u, k).tons), m = measured.filter(u => u[k] && !u[k].apart), mine = m.length ? ratio(sum(m, u => u.tons), sum(m, u => u.harvested)) : null, a = against({...own, tons: fair}, made, null); return {...a, ...r, fair, ...(cutOff ? {surplus: null, change: null} : {}), tchChange: mine === null ? null : minus(mine, tchRef(k)), tchSame: tchRef(k)}; };
   const loose = units.filter(u => (!u[OFFICIAL] || u[OFFICIAL].apart) && u.tons !== null), cut = units.filter(u => u[OFFICIAL] && !u[OFFICIAL].apart && u.harvested !== null);
-  return {count: units.length, lots: sum(units, u => u.lots), cuts: units.filter(u => u.tramo && u.lotOpen).length, partial: units.filter(u => u.partial).length, tons, harvested, tch, noArea: got.length - measured.length, unsettled: units.filter(u => u.unsettled).length, ...Object.fromEntries(KEYS.map(k => [k, side(ref(k), k)])),
+  return {count: units.length, lots: sum(units, u => u.lots), cuts: units.filter(u => u.tramo && u.lotOpen).length, partial: units.filter(u => u.partial).length, after: units.filter(u => u.after).length, tons, harvested, tch, noArea: got.length - measured.length, unsettled: units.filter(u => u.unsettled).length, ...Object.fromEntries(KEYS.map(k => [k, side(ref(k), k)])),
     physical: cut.length && planned > 0 ? sum(cut, u => u.harvested) / planned : null, extra: loose.length ? {lots: sum(loose, u => u.lots), tons: sum(loose, u => u.tons)} : null, pending: sum(units, u => u.pending), over: units.filter(u => u[OFFICIAL]?.surplus > 0.005).length, under: units.filter(u => u[OFFICIAL]?.surplus < -0.005).length,
     last: units.map(u => u.last).filter(Boolean).sort().at(-1) || null, closed: units.map(u => u.closed).filter(Boolean).sort().at(-1) || null};
 }
@@ -73,14 +73,16 @@ function pieces(r) {
   const C = r.cuts, take = slicer(r.lot), done = r.manual?.value === 'final', out = [], n = C.corte.length;
   const piece = (o, lot, tickets) => unitResult([{...r, ...o, lot, tickets, trips: trips(tickets), tons: tickets.length ? sum(tickets, t => t.tons) : null, first: tickets[0]?.ts || null, last: tickets.at(-1)?.ts || null, cuts: null, united: [], unitedBy: Object.fromEntries(KEYS.map(k => [k, []]))}]);
   // Un tramo cerrado sin área definitiva está cerrado: le falta confirmar su resultado, como a cualquier lote.
-  C.corte.forEach((c, i) => { const u = piece({harvested: c.area, omitted: c.omitted, late: [], area: {value: c.area, data: {final: c.final}}, manual: {value: 'final', at: c.at, data: {date: c.closed}}, state: 'final', closedOn: c.closed}, take(c.area, done && i === n - 1), c.tickets); out.push({...u, key: c.id, tramo: c, lotOpen: !done, lots: done && i === n - 1 ? 1 : 0, name: `${u.name} · ${cutName(c)}`}); });
+  C.corte.forEach((c, i) => { const u = piece({harvested: c.area, omitted: c.omitted + (c.tickets.length ? 0 : c.lost), late: [], area: {value: c.area, data: {final: c.final}}, manual: {value: 'final', at: c.at, data: {date: c.closed}}, state: 'final', closedOn: c.closed}, take(c.area, done && i === n - 1), c.tickets); out.push({...u, key: c.id, tramo: c, lotOpen: !done, lots: done && i === n - 1 ? 1 : 0, name: `${u.name} · ${cutName(c)}`}); });
   if (done && !C.loose.length) return out;
   // Boletos que entraron después de terminar el lote: se muestran abiertos, sin tocar los resultados cerrados ni contar el lote otra vez.
   const rest = piece({harvested: r.working, omitted: C.loose.length - C.looseShown.length, manual: r.manual?.value === 'cosecha' && (C.loose.length || !n) ? r.manual : null, area: r.working ? {value: r.working, data: {final: false}} : null}, take(0, true), C.looseShown);
   out.push({...rest, key: r.id + '#resto', lots: done ? 0 : 1, after: done, partial: !done && n > 0 && rest.state === 'pendiente', cutsBefore: n, excluded: C.excluded}); return out;
 }
 /** «3 lotes y 1 tramo»: un tramo se nombra aparte mientras su lote no se termine. */
-export const countText = x => [x.lots || !x.cuts ? plural(x.lots, 'lote') : '', x.cuts ? plural(x.cuts, 'tramo') : ''].filter(Boolean).join(' y ');
+export const countText = x => [x.lots || !(x.cuts || x.after) ? plural(x.lots, 'lote') : '', x.cuts ? plural(x.cuts, 'tramo') : '', x.after ? `${num(x.after, 0)} con caña posterior al cierre` : ''].filter(Boolean).join(' y ');
+/** «8 lotes y 1 resto»: lo que queda de un lote con un tramo cerrado también está por cosechar, pero no es otro lote. */
+export const waitText = x => { const n = x.lots - (x.partial || 0); return [n || !x.partial ? plural(n, 'lote') : '', x.partial ? plural(x.partial, 'resto') : ''].filter(Boolean).join(' y '); };
 /** Las unidades de un conjunto de lotes, por estado, con sus totales. `done` consolida finalizados y en cosecha; `all` es el conjunto completo.
     Los grupos son los mismos con cualquier referencia: cambiarla no cambia qué lotes van juntos. `hide`: lotes que no se nombran ni se cuentan (los que existen solo en el reestimado). */
 export function results(rows, {hide = null} = {}) {
@@ -129,9 +131,9 @@ export function comparative(x, k = OFFICIAL) {
   known(k); if (!x.units) return unitRow(x, k);
   // Con algún lote abierto el conjunto se lee contra todo su estimado: lo finalizado vuelve al suyo completo.
   const each = x.units.map(u => unitRow(u, k)), all = each.length > 0 && each.every(r => r.final), rows = all ? each : each.map(r => r.final && r.rated ? {...r, tEst: r.tFull, estArea: r.areaFull} : r), good = rows.filter(r => r.rated), had = rows.filter(r => r.tEst !== null), loose = rows.filter(r => r.tEst === null && r.tReal !== null), short = all ? had.filter(r => !r.rated) : [];
-  const lack = why => { const l = short.filter(r => r.why === why); return l.length ? {lots: sum(l, r => r.lots || 1), tons: sum(l, r => r.tReal)} : null; };
+  const lack = why => { const l = short.filter(r => r.why === why); const part = l.filter(r => !r.lots).length; return l.length ? {lots: sum(l, r => r.lots), ...(part ? {cuts: part} : {}), tons: sum(l, r => r.tReal)} : null; };
   const own = all && good.length ? good : had.length ? had : rows, some = (l, f) => l.some(r => f(r) !== null && f(r) !== undefined) ? sum(l, f) : null, est = own.filter(r => r.tEst !== null), tEst = some(est, r => r.tEst), estArea = sum(est, r => r.estArea), tReal = some(own, r => r.tReal), area = some(own, r => all ? r.area : r.estArea ?? r.area), tchEst = ratio(tEst, estArea);
-  const base = {...NONE, area, tchEst, tEst, tReal, estArea, tFull: all && good.length ? sum(good, r => r.tFull) : null, final: all, cuts: x.units.filter(u => u.tramo && u.lotOpen).length, state: all ? 'final' : rows.some(r => r.final) ? 'mixto' : rows.some(r => r.state === 'cosecha') ? 'cosecha' : 'pendiente', lots: sum(x.units, u => u.lots), first: rows.map(r => r.first).filter(Boolean).sort()[0] || null, last: rows.map(r => r.last).filter(Boolean).sort().at(-1) || null, rated: all && good.length > 0,
+  const base = {...NONE, area, tchEst, tEst, tReal, estArea, tFull: all && good.length ? sum(good, r => r.tFull) : null, final: all, cuts: x.units.filter(u => u.tramo && u.lotOpen).length, after: x.units.filter(u => u.after).length, state: all ? 'final' : rows.some(r => r.final) ? 'mixto' : rows.some(r => r.state === 'cosecha') ? 'cosecha' : 'pendiente', lots: sum(x.units, u => u.lots), first: rows.map(r => r.first).filter(Boolean).sort()[0] || null, last: rows.map(r => r.last).filter(Boolean).sort().at(-1) || null, rated: all && good.length > 0,
     extra: had.length && loose.length ? sum(loose, r => r.tReal) : null, missing: lack('area'), partly: lack('bloque'), windowed: lack('filtro')};
   if (!all) return {...base, worked: some(own, r => r.final ? r.area : r.worked), share: tEst !== null && tReal !== null && !own.some(r => !r.final && r.tReal !== null && r.share === null && r.tEst !== 0) ? ratio(tReal, tEst) : null};   // con un lote filtrado o un bloque a medias, tampoco el total tiene porcentaje
   if (!good.length) return base;
@@ -155,7 +157,7 @@ export const members = (u, k = OFFICIAL) => u.named.length < 2 ? [] : u.named.sl
 /** Renglones de una lista de unidades: cada bloque guardado que está completo en la lista va como un solo renglón con sus lotes debajo. */
 export function entries(units, blocks = [], k = OFFICIAL) {
   const of = new Map(), used = new Set(), out = []; for (const u of units) for (const r of u.rows) of.set(r.id, [...(of.get(r.id) || []), u]);   // un lote con tramos tiene varias unidades
-  const saved = blocks.filter(b => !b.mixed && b.lots.length > 1 && b.lots.every(id => of.has(id))), kid = x => ({id: x.id, name: x.cutsBefore ? `${x.name} · ${x.after ? 'Después del cierre' : 'Resto'}` : x.name, rows: x.rows, tramo: x.tramo, tickets: sum(x.rows, r => r.tickets.length), c: comparative(x, k)});
+  const saved = blocks.filter(b => !b.mixed && b.lots.length > 1 && b.lots.every(id => of.has(id))), kid = x => ({id: x.id, name: x.cutsBefore ? `${x.name} · ${x.after ? 'Después del cierre' : 'Resto'}` : x.name, sub: x.tramo ? cutText(x.tramo) : '', rows: x.rows, tramo: x.tramo, tickets: sum(x.rows, r => r.tickets.length), c: comparative(x, k)});
   for (const u of units) {
     if (used.has(u)) continue; const b = saved.find(x => x.lots.some(id => of.get(id).includes(u)) && x.lots.every(id => !of.get(id).some(y => used.has(y)))), list = b ? [...new Set(b.lots.flatMap(id => of.get(id)))] : [u]; list.forEach(x => used.add(x));
     if (b && list.length > 1) { const rows = list.flatMap(x => x.rows); out.push({id: b.id, block: b.id, ...blockLabel(b.name, [...new Map(list.flatMap(x => x.named).map(r => [r.id, r])).values()]), units: list, rows, tickets: sum(rows, r => r.tickets.length), c: comparative({units: list}, k), kids: list.slice().sort((x, y) => natural(lotOf(x.rows[0]), lotOf(y.rows[0]))).map(kid)}); continue; }

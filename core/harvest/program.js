@@ -49,7 +49,7 @@ export const conflictsOf = map => [...map.values()].filter(d => d.conflict);
 /** A cuál reemplaza una decisión nueva: la vigente de ese tipo y destino, o todas las que estaban en conflicto. */
 export function supersedes(map, type, target) { const d = map.get(type + '|' + target); return !d ? null : d.conflict ? d.conflict.map(x => x.id) : d.id; }
 /** Un lote guardado solo por su código («?|código») pasa a su identidad de hacienda y lote cuando el Maestro o diciembre lo traen. */
-function renamed(d, canon) {
+export function renamed(d, canon) {
   if (['estado', 'area', 'aptitud', 'division', 'tramo'].includes(d.type)) { const target = canon(d.target); return target === d.target ? d : {...d, target}; }
   if (d.type === 'alias' && d.value && d.value !== '@externo') { const value = canon(d.value); return value === d.value ? d : {...d, value}; }
   if (d.type === 'bloque' && Array.isArray(d.value?.lots)) return {...d, value: {...d.value, lots: [...new Set(d.value.lots.map(canon))]}};

@@ -8,7 +8,7 @@ export const LAYERS = [['avance', 'Cumplimiento'], ['semana', 'Semana'], ['estad
 /** Capas que se leen contra el estimado elegido. */
 export const BY_REF = new Set(['avance', 'tch']);
 export const NONE = '#B9C7CF';
-const STATE = {cosecha: ['En cosecha', '#23809B'], probable: ['Cierre por confirmar', '#C98A12'], final: ['Finalizado', '#2E7D5B'], revisar: ['Por revisar', '#C2412F'], sin: ['Sin ingresos', NONE], montelimar: ['Montelimar', '#8A6FB0']};
+const STATE = {cosecha: ['En cosecha', '#23809B'], parcial: ['Cosecha parcial', '#5FA08F'], probable: ['Cierre por confirmar', '#C98A12'], final: ['Finalizado', '#2E7D5B'], revisar: ['Por revisar', '#C2412F'], sin: ['Sin ingresos', NONE], montelimar: ['Montelimar', '#8A6FB0']};
 // Categorías: tonos separados entre sí y legibles sobre imagen satelital y sobre blanco.
 const CATEGORY = ['#1B6F8A', '#D9822B', '#3F8F5B', '#B4477A', '#6C5FB3', '#A8891A', '#2F9E9E', '#C4523B', '#5C7A29', '#8A5A3C'];
 // Semanas: una rampa continua de frío a cálido; el orden de la zafra se lee de un vistazo.

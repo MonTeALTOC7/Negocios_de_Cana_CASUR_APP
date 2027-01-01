@@ -5,6 +5,7 @@ import {maestroSources} from '../../../core/harvest/maestro-source.js';
 import {zafraOf, civil, daysBetween} from '../../../core/harvest/format.js';
 import {SEASONAL, supersedes, OFFICIAL, REFERENCES} from '../../../core/harvest/program.js';
 import {compute} from './metrics.js';
+import {isCut} from './cuts.js';
 export const S = {data: {sources: [], loads: [], decisions: []}, maestro: [], base: [], aforo: {}, maestroError: null, zafra: '26/27', calc: null, device: null, selected: new Set(), openFarms: new Set(), openBlocks: new Set(), openTree: new Set(['todo', 'casur']), view: 'operativa', filters: {}, scope: 'productores', group: '', chart: 'curva', program: 'semana', layer: 'avance', ref: OFFICIAL, root: 'productores', since: null, recon: {scope: 'productores', kind: '', limit: 60}, sync: {configured: false}, reader: false, own: 0, total: 0, week: null, showFilters: false, allGroups: false, limit: 60};
 /** Estimado con el que se compara. Se comparte con el Maestro en esta pestaña y no se guarda: al abrir la app siempre es el oficial. */
 const REF = 'casur-referencia';
@@ -54,7 +55,7 @@ export const seasons = () => [...new Set([S.zafra, ...S.base.map(s => s.zafra), 
 export const decide = async (type, target, value, data = null) => save({decisions: [decision(type, target, value, data)]});
 export function decision(type, target, value, data = null) {
   // Si el reloj de un equipo está atrasado, la decisión nueva igual queda después de la que el usuario tenía a la vista.
-  const same = S.calc.program.canon, last = S.data.decisions.reduce((n, d) => d.type === type && same(d.target) === target ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
+  const same = S.calc.program.canon, mine = d => d.type === type ? same(d.target) === target : type === 'area' && isCut(d) && same(d.target).split('#')[0] === target, last = S.data.decisions.reduce((n, d) => mine(d) ? Math.max(n, Date.parse(d.at) || 0) : n, 0);
   // «prev»: la decisión que la persona tenía a la vista. Con eso se distingue corregir una decisión de contradecirla sin haberla visto.
   return {id: uid(), type, target, value, data, ...(SEASONAL.has(type) ? {zafra: S.zafra} : {}), at: new Date(Math.max(Date.now(), last + 1)).toISOString(), device: S.device, prev: supersedes(S.calc.program.decisions, type, target)};
 }

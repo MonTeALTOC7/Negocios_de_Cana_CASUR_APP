@@ -282,14 +282,16 @@ export function unitedBy(l, key, lots) {
 /** Zona de un lote (sur, centro, norte, productores) o «intercambio», que no pertenece a ninguna. Quién lo cosecha no cambia su zona. */
 export function scopeOf(l) {
   if (l.plan && /intercambio/.test(norm(l.plan.category))) return 'intercambio';
-  if (!l.plan && !l.app && l.montelimar) return 'montelimar';
+  if (!l.plan && !l.app && l.montelimar && !l.montelimar.settled) return 'montelimar';   // ya liquidado, es un lote de su zona sin estimado
   const z = norm(l.zone).replace(/^\d+\s*-\s*/, ''); return z || 'otros';
 }
 /** Ámbitos de gestión: los mismos en Maestro y Cosecha. La caña de intercambio queda fuera de los tres y se muestra aparte. */
 export const AMBITOS = {productores: {name: 'Productores', hint: 'Zona 5', zones: ['productores']}, casur: {name: 'CASUR', hint: 'Zonas 1, 2 y 3', zones: ['sur', 'centro', 'norte']}, todo: {name: 'Todo CASUR', hint: 'Zonas 1, 2, 3 y 5', zones: ['sur', 'centro', 'norte', 'productores']}};
 export const inAmbito = (l, key) => AMBITOS[key].zones.includes(scopeOf(l));
-/** Tiene estimado oficial y nadie lo programa: ni el plan de cosecha ni Montelimar. Solo se puede decir cuando hay un plan incorporado o cargado. */
-export const outOfPlan = (l, program) => !!l.app && !l.plan && !l.montelimar && !!program?.parts.plan && !program.parts.plan.source.derived;
+/** Tiene estimado oficial y el plan de cosecha no lo programa. Solo se puede decir cuando hay un plan incorporado o cargado. */
+export const outOfPlan = (l, program) => !!l.app && !l.plan && !!program?.parts.plan && !program.parts.plan.source.derived;
+/** Nadie lo programa: ni el plan de cosecha ni Montelimar. */
+export const offPlan = (l, program) => outOfPlan(l, program) && !l.montelimar;
 /** Totales de una referencia sobre una lista de lotes: el TCH es toneladas entre área, nunca un promedio de TCH. */
 export function sumReference(list, key) {
   const ok = list.map(l => [l, reference[key](l)]).filter(x => x[1]), area = sum(ok, x => x[1].area), tons = sum(ok, x => x[1].tons);

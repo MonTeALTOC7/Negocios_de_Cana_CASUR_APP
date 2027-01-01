@@ -2,8 +2,9 @@
    Esa caña no pasa por la báscula de CASUR: no se inventan boletos ni ingresos. Cada archivo se guarda entero como un registro de la clase «sources», con sus
    renglones en `liquidacion` y sin partes de programa: las versiones anteriores lo aceptan, lo sincronizan y no lo usan. Una liquidación posterior del mismo
    lote reemplaza a la anterior, que queda en el historial; deshacer la carga la devuelve. */
-import {canonicalLot} from '../../../core/shared-data/maestro-central.js';
+import {canonicalFarm, canonicalLot} from '../../../core/shared-data/maestro-central.js';
 import {cleanCode, resolveLot, isUndone, scopeOf, AMBITOS} from '../../../core/harvest/program.js';
+import {valid} from '../../../core/harvest/valid.js';
 import {daysBetween, zafraOf} from '../../../core/harvest/format.js';
 
 export const ORIGIN = 'Liquidación Montelimar';
@@ -12,15 +13,21 @@ export const EQUIV = {758150: '75815A', 758230: '75823A', 758330: '75833A'};
 /** Lo que se compara entre dos liquidaciones de un lote. */
 export const FIELDS = {area: 'Área', tons: 'Toneladas', tch: 'TCH', day: 'Fecha de corte', age: 'Edad', method: 'Corte', condition: 'Condición', katm: 'KATM', core: 'CORE', week: 'Semana', variety: 'Variedad'};
 const isNum = v => typeof v === 'number' && Number.isFinite(v), low = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-export const changes = (a, b) => Object.keys(FIELDS).filter(k => (a[k] ?? null) !== (b[k] ?? null)).map(k => ({field: k, label: FIELDS[k], from: a[k] ?? null, to: b[k] ?? null}));
-/** El lote de CASUR de un código de Montelimar: finca (3 cifras) y lote (3 cifras). Uno que no se reconoce no se adivina: espera que se indique (decisión «alias»). */
+/** Las columnas que la app no conoce también cuentan: un archivo que las agrega trae algo nuevo. */
+const more = x => x.mas && Object.keys(x.mas).length ? Object.entries(x.mas).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, v]) => `${k}: ${v}`).join(' · ') : null;
+export const changes = (a, b) => [...Object.keys(FIELDS).filter(k => (a[k] ?? null) !== (b[k] ?? null)).map(k => ({field: k, label: FIELDS[k], from: a[k] ?? null, to: b[k] ?? null})), ...(more(a) !== more(b) ? [{field: 'mas', label: 'Otros datos', from: more(a), to: more(b)}] : [])];
+/** El lote de CASUR de un código de Montelimar: finca (3 cifras) y lote (3 cifras), y la finca tiene que ser la de la columna CF. Si no concuerdan, o el código no
+    se reconoce, no se adivina: espera que se indique el lote (decisión «alias»). Excel quita los ceros de un código guardado como número: se reponen. */
 export function lotIdOf(program, row) {
-  const cod = cleanCode(row.cod), known = EQUIV[cod] || (program.byCode.has(cod) && cod), farm = String(row.cf || '').replace(/\D/g, '') || cod.slice(0, 3), rest = cod.startsWith(farm) ? cod.slice(farm.length) : cod;
-  if (known) { const id = program.byCode.get(known); return {id: id || null, raw: farm + '|' + canonicalLot(rest), known: program.lots.has(id), equiv: !!EQUIV[cod]}; }
-  const n = Number(rest), r = resolveLot(program, farm, /^\d{3}$/.test(rest) && n < 100 ? String(n).padStart(2, '0') : rest); return {id: r.known && !r.external ? r.id : null, raw: r.raw, known: r.known && !r.external, equiv: !!r.alias};
+  const cod = cleanCode(row.cod), cf = row.cf ? canonicalFarm(row.cf) : null, pure = /^\d{4,6}$/.test(cod), six = pure ? cod.padStart(6, '0') : '', own = pure && (cf ? canonicalFarm(six.slice(0, 3)) === cf : cod.length === 6), direct = program.byCode.get(EQUIV[cod] || cod), l = program.lots.get(direct);
+  const farm = own ? canonicalFarm(six.slice(0, 3)) : cf || cod.slice(0, 3), rest = own ? six.slice(3) : cod.startsWith(farm) ? cod.slice(farm.length) : cod, raw = farm + '|' + canonicalLot(rest);
+  if (EQUIV[cod] && l && (!cf || l.farm === cf)) return {id: direct, raw, known: true, equiv: true};
+  if (own) { const r = resolveLot(program, farm, Number(rest) < 100 ? rest.slice(1) : rest); if (r.known && !r.external) return {id: r.id, raw: r.raw, known: true, equiv: !!r.alias}; }
+  if (!EQUIV[cod] && l && (!cf || l.farm === cf)) return {id: direct, raw, known: true, equiv: false};   // ya viene con el código de CASUR
+  const r = resolveLot(program, farm, rest); return r.known && !r.external && r.alias ? {id: r.id, raw: r.raw, known: true, equiv: true} : {id: null, raw: own && Number(rest) < 100 ? farm + '|' + rest.slice(1) : r.raw, known: false, equiv: false};
 }
 /** Solo los lotes propios de las zonas 1, 2 y 3: la caña de intercambio entrante y la de Productores no se liquidan acá. */
-export const eligible = l => scopeOf(l) !== 'intercambio' && (AMBITOS.casur.zones.includes(scopeOf(l)) || scopeOf(l) === 'montelimar');
+export const eligible = l => AMBITOS.casur.zones.includes(scopeOf(l.montelimar ? {...l, montelimar: null} : l));
 export const settlements = (sources, map, zafra) => sources.filter(s => s.liquidacion?.length && (!zafra || s.zafra === zafra) && !isUndone(map, s.id)).sort((a, b) => a.loadedAt < b.loadedAt ? -1 : a.loadedAt > b.loadedAt ? 1 : a.id < b.id ? -1 : 1);
 /** La liquidación vigente de cada lote, con las anteriores en `history`. Un archivo que repite lo mismo no cambia nada. */
 export function settledOf(sources, program, zafra) {
@@ -45,11 +52,12 @@ export function settle(r, s) {
 
 /** Revisión previa de un archivo. No guarda nada. @param current liquidaciones vigentes · @param rowOf lote → su fila de Cosecha · @param alias equivalencias indicadas recién en la pantalla */
 export function reviewSettlement(rows, {program, current = new Map(), rowOf = () => null, zafra, alias = {}}) {
-  const out = {total: rows.length, nuevos: [], iguales: [], cambios: [], sinLote: [], fuera: [], avisos: []}, by = new Map(), bad = (row, why) => out.fuera.push({row, why});
+  const out = {total: rows.length, nuevos: [], iguales: [], cambios: [], sinLote: [], fuera: [], avisos: [], alias: []}, by = new Map(), bad = (row, why) => out.fuera.push({row, why});
   for (const row of rows) {
-    const why = row.status && !/terminad|finaliz|cerrad/.test(low(row.status)) ? `Estado «${row.status}»: todavía no terminado` : !(row.area > 0) ? 'Sin área cosechada' : !isNum(row.tons) || row.tons < 0 ? 'Sin toneladas' : !row.day ? 'Sin fecha de corte' : zafraOf(row.day) !== zafra ? `Fuera de la zafra ${zafra}` : ''; if (why) { bad(row, why); continue; }
-    const x = lotIdOf(program, row), id = x.known ? x.id : alias[x.raw] || null, l = id && program.lots.get(id); if (!l) { out.sinLote.push({row, raw: x.raw}); continue; }
+    const why = !/^\d{4,}[A-Z]*$/.test(cleanCode(row.cod)) ? row.cod ? 'Código no reconocido' : 'Sin código' : row.status !== null && row.status !== undefined && !/^(terminad|finaliz|cerrad|liquidad)/.test(low(row.status).trim()) ? row.status ? `Estado «${row.status}»: todavía no terminado` : 'Sin estado: no dice si está terminado' : !(row.area > 0) ? 'Sin área cosechada' : !isNum(row.tons) || row.tons < 0 ? 'Sin toneladas' : !row.day ? 'Sin fecha de corte' : zafraOf(row.day) !== zafra ? `Fuera de la zafra ${zafra}` : ''; if (why) { bad(row, why); continue; }
+    const x = lotIdOf(program, row), id = x.known ? x.id : alias[x.raw] || null, l = id && program.lots.get(id); if (!l) { out.sinLote.push({row, raw: x.raw}); continue; } if (!x.known) out.alias.push({row, raw: x.raw, id});
     if (!eligible(l)) { bad(row, scopeOf(l) === 'intercambio' ? 'Es caña de intercambio que recibe CASUR' : 'No es un lote de las zonas 1, 2 y 3'); continue; }
+    if (l.app?.area > 0 && row.area > l.app.area * 3 + 1) { bad(row, `Área de ${row.area} ha en un lote de ${l.app.area} ha`); continue; } const {line, ...plain} = row; if (!valid('sources', makeSettlement({id: 'x', zafra, fileName: '', sha256: '', loadedAt: '2026-01-01T00:00:00.000Z', device: null, rows: [plain]}))) { bad(row, 'Datos fuera de lo posible'); continue; }   // lo que otro equipo no podría leer no se guarda
     if (!by.has(id)) by.set(id, []); by.get(id).push({row, id, lot: l, equiv: x.equiv || !x.known});
   }
   const keep = []; for (const [id, list] of by) {

@@ -364,6 +364,7 @@ la causa ni se cambió la prueba. Si aparece, guardar el `.log` y el `resumen.js
 Segunda aparición (23/24) el 27-Dic-2026, en la batería de Cosecha 2.7.0 (`19bf36e`); la batería anterior, con la misma aplicación (`77036f7`), había aprobado
 completa, y la suite sola pasó 4 de 4 después. Línea: `page.click: Timeout 15000ms exceeded … [data-results] [data-farm="993"]:not([data-pre])`. Sigue abierta: la
 investigación va en una PR de Visitas.
+Tercera aparición (23/24) el 01-Ene-2027, en una corrida suelta de la suite con la misma app de Visitas; la batería de esa noche la había pasado.
 
 **Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
 Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva

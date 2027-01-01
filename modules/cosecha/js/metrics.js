@@ -67,11 +67,12 @@ export function compute({sources = [], base = [], loads = [], decisions = [], ma
   // Corte por lote: un reporte completo cubre todos los lotes; uno parcial, solo los que trae.
   const covers = new Map(active.filter(l => l.scope === 'parcial').map(l => [l.id, new Set((l.farms || []).map(k => { const [f, s] = k.split('|'); return resolveLot(program, f, s).id; }))]));
   const cutFor = lots => { let best = null; for (const l of active) { if (l.scope === 'parcial' && !lots.some(id => covers.get(l.id).has(id))) continue; if (!best || l.cut.date > best.date || (l.cut.date === best.date && best.incomplete && !l.cut.incomplete)) best = {...l.cut, load: l.id, scope: l.scope, loadedAt: l.loadedAt}; } return best; };
-  const blocks = [...map.values()].filter(d => d.type === 'bloque' && typeof d.value?.name === 'string' && Array.isArray(d.value.lots)).map(d => ({id: d.target, ...d.value})).sort((a, b) => a.name.localeCompare(b.name));
-  const mixedOf = id => blocks.find(b => b.mixed && b.lots.includes(id)) || null;
-  const farmsPending = pendingFarms;
   // Lo que cosechó Montelimar: su resultado viene de la liquidación, no de la báscula. Un lote liquidado que su programa no trae también lo cosecha Montelimar.
-  const settled = settledOf(sources, program, zafra); for (const id of settled.keys()) { const l = program.lots.get(id); l.montelimar ??= {area: l.app?.area ?? null, tons: l.app?.tons ?? null, day: null}; }
+  const settled = settledOf(sources, program, zafra), paid = id => settled.has(id) && !every.get(id)?.length; for (const id of settled.keys()) { const l = program.lots.get(id); l.montelimar = {...(l.montelimar || {area: l.app?.area ?? null, tons: l.app?.tons ?? null, day: null}), settled: true}; }
+  const blocks = [...map.values()].filter(d => d.type === 'bloque' && typeof d.value?.name === 'string' && Array.isArray(d.value.lots)).map(d => ({id: d.target, ...d.value})).sort((a, b) => a.name.localeCompare(b.name));
+  // Un lote liquidado no comparte cargas con nadie: el resto del bloque se mide sin él.
+  const mixes = blocks.filter(b => b.mixed).flatMap(b => { const lots = b.lots.filter(id => !paid(id)); return lots.length === b.lots.length ? [b] : lots.length > 1 ? [{...b, lots}] : []; }), mixedOf = id => mixes.find(b => b.lots.includes(id)) || null;
+  const farmsPending = pendingFarms;
   const ctx = {program, settled, map, byLot, every, shared, cutFor, mixedOf, jointOf, farmsPending, cuts: cutsOf(map)}, rows = new Map();
   for (const l of program.lots.values()) if (l.app || l.plan || l.montelimar || l.inDecember || every.has(l.id)) rows.set(l.id, statusOf(l, ctx));
   const complete = active.filter(l => l.scope !== 'parcial'), cut = (complete.length ? complete : active).reduce((b, l) => !b || l.cut.date > b.date || (l.cut.date === b.date && b.incomplete && !l.cut.incomplete) ? {...l.cut, load: l.id, loadedAt: l.loadedAt, fileName: l.fileName, scope: l.scope} : b, null);

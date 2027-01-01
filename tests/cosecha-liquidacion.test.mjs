@@ -12,7 +12,7 @@ import {weighing} from '../modules/cosecha/js/weighing.js';
 import {reviewSettlement, makeSettlement, lotIdOf, settle, EQUIV, ORIGIN} from '../modules/cosecha/js/settlement.js';
 import {timeline, story, matcher} from '../modules/cosecha/js/evolution.js';
 import {valid} from '../core/harvest/valid.js';
-import {resolveLot, inAmbito, scopeOf, outOfPlan} from '../core/harvest/program.js';
+import {resolveLot, inAmbito, scopeOf, offPlan as outOfPlan} from '../core/harvest/program.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import * as F from './cosecha-sinteticos.mjs';
 
@@ -95,4 +95,39 @@ test('la curva de la zafra suma lo liquidado en la semana en que se cortó', () 
 test('sincronización: el registro tiene la forma que las versiones anteriores aceptan y la nueva valida sus renglones', () => {
   const one = record(ROWS); assert.equal(valid('sources', one), true); assert.deepEqual(one.parts, {}, 'sin partes de programa: una versión anterior lo guarda y no lo usa'); assert.equal(valid('sources', {...one, liquidacion: [{...one.liquidacion[0], area: 0}]}), false); assert.equal(valid('sources', {...one, liquidacion: [{...one.liquidacion[0], day: null}]}), false); assert.equal(valid('sources', {...one, liquidacion: [{...one.liquidacion[0], cod: 5}]}), false);
   const old = compute({sources: [plan, program, {...one, liquidacion: undefined}], loads, decisions: [], maestro, zafra}); assert.equal(old.rows.get('758|01').state, 'montelimar');
+});
+test('un lote propio sin estimado oficial, ya liquidado, suma en su zona y en sus ámbitos como caña sin estimado', () => {
+  const bare = (() => { const c = structuredClone(crono), p = c.producers.find(x => x.code === '758'), d = structuredClone(p.details[0]); Object.assign(d, {suerte: '03', codLote: '75803'}); d.forecast = {...d.forecast, tch: null, status: 'missing'}; for (const k of ['tchEst2627', 'tonsEst2627', 'tch']) if (k in d) d[k] = null; p.details.push(d); return maestroReader(buildMaestroView(c)).list(); })();
+  const at3 = (paid = []) => compute({sources: [plan, program, ...paid], loads, decisions: [], maestro: bare, zafra}), a = at3(), l = a.program.lots.get('758|03'); assert.equal(l?.app, null, 'el caso: está en el Maestro y no tiene estimado'); assert.equal(scopeOf(l), 'norte');
+  const row = check([['758003', 15, 900, '2026-12-28']], a); assert.equal(row.nuevos.length, 1); const b = at3([makeSettlement({id: 'sin', zafra, fileName: 's', sha256: 's', loadedAt: at(800), device: 'P', rows: row.rows})]); assert.equal(scopeOf(b.program.lots.get('758|03')), 'norte');
+  for (const k of ['casur', 'todo']) { const f = r => inAmbito(r.lot, k), x = season(R(a, f)), y = season(R(b, f)); near(y.got, x.got + 900, k); near(y.extra, x.extra + 900, k); near(y.goal, x.goal, k); }
+});
+test('un bloque de cargas mezcladas con un lote liquidado: cada uno por su lado, esté en el orden que esté', () => {
+  const own = [dec('area', '801|01', 10, {final: true}), dec('estado', '801|01', 'final'), dec('area', '801|02', 20, {final: true}), dec('estado', '801|02', 'final')], all = r => inAmbito(r.lot, 'todo'), one = record(ROWS), free = comparative(R(calc([one], own), all).final);
+  for (const lots of [['758|01', '801|01'], ['801|01', '758|01']]) { const s = calc([one], [...own, dec('bloque', 'm1', {name: 'M', lots, mixed: true})]), c = comparative(R(s, all).final); near(c.tReal, free.tReal); assert.equal(c.partly, null); assert.equal(s.rows.get('801|01').mixed, null); assert.equal(R(calc([one], [dec('bloque', 'm2', {name: 'M', lots, mixed: true})]), all).final.lots, 6, 'el liquidado no deja de contar porque el otro siga abierto'); }
+  const three = calc([one], [dec('bloque', 'm3', {name: 'M', lots: ['758|01', '801|01', '801|02'], mixed: true})]); assert.deepEqual(three.rows.get('801|01').mixed.lots, ['801|01', '801|02'], 'los otros dos siguen compartiendo su caña');
+});
+test('la curva llega hasta el último corte liquidado, aunque la báscula sea anterior', () => {
+  const late = [['758001', 12.5, 750, '2026-12-23'], ['758002', 4.7, 240, '2027-01-06']], s = calc([record(late)]), rows = [...s.rows.values()].filter(r => inAmbito(r.lot, 'todo')), end = c => c.points.filter(p => p.cumReal !== null).at(-1).cumReal, tons = season(R(s, r => inAmbito(r.lot, 'todo'))).got; near(end(curve(rows, {start: s.program.start, cut: '2026-12-24'})), tons); near(end(curve(rows, {start: s.program.start, cut: null})), tons, 'sin corte de báscula, también');
+});
+test('evolución: cada movimiento dice lo que pasó', async () => {
+  const one = record(ROWS), alias = record([['758130', 15, 900, '2026-12-29']], calc([one]), {'758|130': '758|13'}), run = async (paid, decisions = [], own = loads) => (await timeline({sources: [plan, program, ...paid], loads: own, decisions, maestro, zafra})).moves.at(-1);
+  const m = await run([one, alias], [dec('alias', '758|130', '758|13')]); assert.deepEqual([m.id, m.kind], ['758|13', 'liquidacion'], 'la primera liquidación de un lote indicado a mano no es una corrección');
+  const off = dec('deshacer', one.id, true), on = dec('deshacer', one.id, null); assert.equal((await run([one], [off])).kind, 'anulada'); assert.equal((await run([one], [off, on])).kind, 'liquidacion');
+  const e = calc([one]), review = reviewFile(recognize(F.bascula([...F.TICKETS, [5990, '2026-12-26', '08:00', '758', '01', 'JCPRU09', 30]])).tickets, {current: e.tickets, zafra, resolve: (f, l) => resolveLot(e.program, f, l)}), more = makeLoad({id: 'b2', review, zafra, fileName: 'b2', sha256: 'b2', loadedAt: at(950), device: 'P', cut: {date: '2026-12-26'}, scope: 'completo'}); const hit = calc([one], [], [...loads, more]).rows.get('758|01'); assert.deepEqual([hit.state, hit.tons, hit.clashSettled.tons], ['revisar', 30, 750]); assert.equal((await run([one], [], [...loads, more])).kind, 'choque', 'llegar un boleto no es deshacer la liquidación');
+});
+test('lectura: nada con datos desaparece sin decirlo, y solo entra lo que el archivo da por terminado', () => {
+  const sheet = rows => readSettlement([H, ...rows]), P = calc(), see = rows => reviewSettlement(rows, {program: P.program, zafra}), why = v => v.fuera.map(x => x.why).join(' | '), base = line(ROWS[0]), put = (o, r = base) => r.map((v, i) => o[H[i]] === undefined ? v : o[H[i]]);
+  assert.match(why(see(sheet([put({Estado: 'No terminado'})]))), /todavía no terminado/); assert.match(why(see(sheet([put({Estado: null})]))), /Sin estado/); assert.equal(see(sheet([put({Estado: 'TERMINADO'})])).known, 1); const no = [...H]; no.splice(H.indexOf('Estado'), 1); assert.equal(see(readSettlement([no, base.filter((_, i) => i !== H.indexOf('Estado'))])).known, 1, 'sin esa columna, el área, las toneladas y la fecha bastan');
+  const odd = see(sheet([put({COD: '758-013'}), put({COD: null}), ['', '', 'TOTAL', '', '', '', 1, 276, '', 11000]])); assert.equal(odd.known, 0); assert.match(why(odd), /Código no reconocido \| Sin código/); assert.equal(odd.total, 2, 'el total no es un lote');
+  assert.match(why(see(sheet([put({'HA real': 125000})]))), /Área de 125000 ha en un lote de 12\.5 ha/); const two = recognize([{name: 'Semana 4', rows: [H, base]}, {name: 'Semana 5', rows: [H, line(ROWS[1])]}, ...F.plan()]); assert.deepEqual([two.kind, two.rows.length, two.sheet, Object.keys(two.program.parts).sort().join()], ['liquidacion', 2, 'Semana 4, Semana 5', 'montelimar,plan'], 'todas las hojas, y el plan aparte');
+  const both = readSettlement([['COD', 'HA real', 'TM real', 'Fecha corte', 'Edad', 'Edad real', 'KATM', 'KATM real'], ['758001', 12, 700, serial('2026-12-23'), 9, 11.8, 90, 100.1]])[0]; assert.deepEqual([both.age, both.katm], [11.8, 100.1]); assert.equal(see(sheet([put({CF: '758.0', COD: '758001.0'})])).nuevos[0].id, '758|01');
+});
+test('el código se contrasta con la finca: con ceros perdidos o fincas de pocas cifras no cae en el lote de otra', () => {
+  const lots = new Map([['3|01', '301'], ['30|01', '3001'], ['22|01', '2201'], ['220|01', '22001']].map(([id, code]) => { const [farm, lot] = id.split('|'); return [id, {id, farm, lot, code}]; })), P = {lots, byCode: new Map([...lots.values()].map(l => [l.code, l.id])), decisions: new Map()}, id = (cf, cod) => lotIdOf(P, {cf, cod}).id;
+  assert.deepEqual([id('3', '3001'), id('3', '003001'), id('30', '30001'), id('22', '22001'), id('22', '022001'), id('220', '220001'), id('30', '3001')], ['3|01', '3|01', '30|01', '22|01', '22|01', '220|01', '30|01']); assert.equal(id('758', '3001'), null, 'de otra finca que la que dice el renglón: no se adivina');
+});
+test('un archivo que solo agrega una columna nueva trae algo nuevo, y queda guardado', () => {
+  const one = record(ROWS), s = calc([one]), wide = readSettlement([[...H, 'Brix'], ...ROWS.map(r => [...line(r), 18.2])]), v = reviewSettlement(wide, {program: s.program, current: s.settled, zafra}); assert.deepEqual([v.cambios.length, v.cambios[0].diff.map(d => [d.label, d.to])], [6, [['Otros datos', 'Brix: 18.2']]]);
+  const t = calc([one, makeSettlement({id: 'ancha', zafra, fileName: 'a', sha256: 'a', loadedAt: at(960), device: 'P', rows: v.rows})]); assert.deepEqual(t.settled.get('758|01').mas, {Brix: 18.2}); near(R(t).final.tons, 1545.5);
 });

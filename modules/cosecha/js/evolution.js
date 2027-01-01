@@ -10,7 +10,7 @@ import {OFFICIAL, currentDecisions} from '../../../core/harvest/program.js';
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), ratio = (a, b) => b > 0 ? a / b : null, SAME = 1e-6;
 /** Decisiones que cambian solo el resultado de su lote; las demás (bloques, divisiones, códigos) mueven a varios y obligan a rehacer todo. */
 const LOCAL = new Set(['estado', 'area', 'tramo']), GAP = 1500;
-export const KINDS = {cierre: 'Finalización', tramo: 'Cierre de tramo', reapertura: 'Reapertura', conversion: 'Cierre pasado a tramo', area: 'Corrección de área', ingreso: 'Ingreso posterior', bascula: 'Corrección de báscula', cambio: 'Cierre modificado', dato: 'Cambio de motivo o corte', grupo: 'Cambio de bloque', conflicto: 'Decisiones distintas', liquidacion: 'Liquidación Montelimar', correccion: 'Liquidación corregida', anulada: 'Liquidación deshecha'};
+export const KINDS = {cierre: 'Finalización', tramo: 'Cierre de tramo', reapertura: 'Reapertura', conversion: 'Cierre pasado a tramo', area: 'Corrección de área', ingreso: 'Ingreso posterior', bascula: 'Corrección de báscula', cambio: 'Cierre modificado', dato: 'Cambio de motivo o corte', grupo: 'Cambio de bloque', conflicto: 'Decisiones distintas', liquidacion: 'Liquidación Montelimar', correccion: 'Liquidación corregida', anulada: 'Liquidación deshecha', choque: 'Ingresos en CASUR, por revisar'};
 export const METRICS = {tch: ['TCH', t => t.tch, 'Ton/ha'], toneladas: ['Toneladas', t => t.tReal, 'Ton'], area: ['Área', t => t.area, 'ha'], cumplimiento: ['Cumplimiento', t => t.share === null ? null : t.share * 100, '%'], diferencia: ['Diferencia acumulada', t => t.dT, 'Ton']};
 
 /** Lo que un cierre aporta al resultado con un estimado: nulo si no se puede comparar. */
@@ -27,7 +27,7 @@ function moments(decisions, loads, paid) {
 }
 const kindOf = (was, now, step, clash) => {
   if (!now.length && clash) return 'conflicto'; const mix = l => l.map(r => r.ids.join('+')).filter((x, i, a) => a.indexOf(x) === i).sort().join(); if (was.length && now.length && mix(was) !== mix(now)) return 'grupo';
-  if (step.paid) return was.length && was.every(r => r.settled) ? 'correccion' : 'liquidacion'; if (was.length && was.every(r => r.settled) && !now.length) return 'anulada'; if (was.some(r => r.settled) || now.some(r => r.settled)) return 'correccion';
+  if (step.paid) return was.length && was.every(r => r.settled) ? 'correccion' : 'liquidacion'; if (was.length && was.every(r => r.settled) && !now.length) return step.load ? 'choque' : 'anulada'; if (!was.length && now.length && now.every(r => r.settled)) return 'liquidacion'; if (was.some(r => r.settled) || now.some(r => r.settled)) return 'correccion';
   if (!was.length) return now.every(r => r.tramo) ? 'tramo' : 'cierre'; if (!now.length) return 'reapertura';
   if (!was.some(r => r.tramo) && now.some(r => r.tramo)) return 'conversion'; if (now.length > was.length) return 'tramo'; const a = sum(was, r => r.area), b = sum(now, r => r.area);
   if (step.load) return sum(now, r => r.tickets) > sum(was, r => r.tickets) ? 'ingreso' : 'bascula'; if (now.length < was.length) return 'reapertura'; return Math.abs(a - b) >= SAME ? 'area' : was.every(x => now.some(y => x.key === y.key && level(x, y))) ? 'dato' : 'cambio';

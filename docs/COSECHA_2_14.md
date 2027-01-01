@@ -1,6 +1,6 @@
 # Cosecha 2.14.0 · Tramos de cosecha, estimado comparable, evolución y reportes compactos
 
-**App Maestra 1.33.0 · Cosecha 2.14.0.** Pedido del propietario del 31-Dic-2026. No cambia ningún estimado (octubre, optimista ni diciembre), ni Supabase, ni IndexedDB (sigue en la versión 1), ni otro módulo.
+**App Maestra 1.33.0 · Cosecha 2.14.0.** Pedido del propietario del 31-Dic-2026. Publicada el 01-Ene-2027 (PR #139, `main` `801250d`). No cambia ningún estimado (octubre, optimista ni diciembre), ni Supabase, ni IndexedDB (sigue en la versión 1), ni otro módulo.
 
 ## Estimado comparable
 

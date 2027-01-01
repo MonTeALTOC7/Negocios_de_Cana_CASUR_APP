@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.33.0 · Cosecha 2.14.0 (01-Ene-2027)
+## App Maestra 1.33.0 · Cosecha 2.14.0 (01-Ene-2027, PR #139)
 
 - **Estimado comparable:** un cierre con menos superficie que el lote se compara con lo estimado para esas hectáreas, en pantallas, informes, Excel y proyección. La meta de la zafra no cambia.
 - **Tramos de cosecha** dentro de un lote, con motivo, condición, boletos y sector opcional; estado «Cosecha parcial» y rendimiento provisional. Los cierres ya registrados con menos superficie se listan para revisarlos; nada se convierte solo.

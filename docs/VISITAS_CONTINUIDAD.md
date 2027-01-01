@@ -6,11 +6,15 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 29-Dic-2026.
+Actualizado: 01-Ene-2027.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.32.0 · Maestro V1.14.0 · Cosecha 2.13.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #137, `main` `ee223bb`, 30-Dic-2026).
+**Publicado: App Maestra 1.33.0 · Maestro V1.14.0 · Cosecha 2.14.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #139, `main` `801250d`, 01-Ene-2027).
+Estimado comparable, tramos de cosecha, evolución del resultado con simulador, ingresos de báscula por jaula y reportes compactos (`docs/COSECHA_2_14.md`). Batería completa del commit autorizado: 65 suites, 2147/2147.
+Sitio real: 438 archivos idénticos a main; actualización 1.32.0 → 1.33.0 35/35 (7 bases y 1061 registros sintéticos conservados). No se consultaron los registros del servidor.
+
+Anterior: App Maestra 1.32.0 · Cosecha 2.13.0 (PR #137, `main` `ee223bb`, 30-Dic-2026).
 Refinamiento de la vista ejecutiva de Cosecha e informes generales compactos (`docs/COSECHA_2_13.md`). Batería completa del commit autorizado: 64 suites, 2110/2110 en la segunda corrida; en la primera falló una prueba de
 `backend` (§ 6). Sitio real: 432 archivos idénticos a main; actualización 1.31.0 → 1.32.0 35/35 (7 bases y 1061 registros sintéticos conservados).
 
@@ -269,6 +273,9 @@ bash tools/release-gate-local.sh origin/main
 ```
 
 ## 6. Pendientes
+
+**De la 1.33.0 (Cosecha 2.14.0), publicada:** sin verificar en un teléfono real, en Compartir ni en papel. Lo decide el propietario en la app: revisar los cierres con menos superficie que su lote («Por revisar»), empezando por el cierre
+parcial por incendio que originó el pedido. Los cierres de las zonas 1, 2 y 3 no se consultaron. Con cientos de cierres, la primera apertura de Evolución es lenta en un teléfono modesto (`docs/COSECHA_2_14.md`, «Límites»).
 
 **De la 1.32.0 (Cosecha 2.13.0), publicada:** la vista ejecutiva y los informes compactos no se probaron en un teléfono real, en Compartir ni en papel.
 

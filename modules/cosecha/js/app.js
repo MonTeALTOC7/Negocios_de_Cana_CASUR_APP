@@ -2,7 +2,8 @@
 import {protectModuleActivity} from '../../../core/updates/activity-guard.js';
 import {CHANNEL, WINDOW} from '../../../core/harvest/db.js';
 import {S, READER, readRef, setRef, setView, saveScope, start, reload, loadMaestro, pickSeason, recompute, decide, decision, save as store, uid, db, onSave, hooks} from './state.js';
-import {finalizeSheet, finalizePreview, needsArea, areasSheet} from './views-board.js';
+import {areasSheet} from './views-board.js';
+import {finalizeSheet, finalizePreview, readClosing, convertSheet, readConvert, cutSheet, readCut} from './views-cierre.js';
 import {createSync} from '../../../core/harvest/sync.js';
 import {SYNC} from '../../../core/harvest/sync-config.js';
 import {valid} from './package.js';
@@ -14,14 +15,17 @@ import {date, civil, num, plural} from '../../../core/harvest/format.js';
 import {norm, reference, scopeOf, AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
 import * as R from './reports.js';
 import {onlyDecember, curve, choices, effective, NAMES} from './compare.js';
-import {results as summarize, delivered, comparative, blockLabel, codesOf, entries} from './results.js';
-import {farmOf, looseOf} from './metrics.js';
+import {results as summarize, total as totalOf, delivered, comparative, blockLabel, codesOf, entries} from './results.js';
+import {farmOf, looseOf, areaOf} from './metrics.js';
 import * as SR from './status-report.js';
 import {weighing} from './weighing.js';
+import {cutData} from './cuts.js';
+import {layers} from './sector.js';
 import {fonts, mapBox, mapHeight} from './map-image.js';
 import * as V from './views.js';
 import * as D from './views-data.js';
 import * as A from './views-audit.js';
+import * as EV from './views-evolucion.js';
 
 export const COSECHA_VERSION = '2.13.0';
 protectModuleActivity(window);
@@ -31,7 +35,7 @@ const HOST = (() => { try { return new URLSearchParams(location.search).get('en'
 if (HOST) document.documentElement.dataset.en = 'maestro';
 V.setHost(HOST);
 window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
-const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', publicar: 'datos', revisar: 'hoy'};
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', publicar: 'datos', revisar: 'hoy', evolucion: 'hoy'};
 let depth = history.state?.n || 0, listY = 0, listAt = '', paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
@@ -41,7 +45,7 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), mapa: () => M.mapa(), revisar: () => D.revisar(), publicar: async () => D.publicar(await sync.own())};
+const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), evolucion: () => EV.evolucion(V.evolutionOf()), mapa: () => M.mapa(), revisar: () => D.revisar(), publicar: async () => D.publicar(await sync.own())};
 let turn = 0;
 /** La barra de lo elegido y las casillas de la pantalla, siempre de acuerdo. */
 function selection() {
@@ -111,7 +115,7 @@ const results = (limit = 60) => { const box = $('#results'); if (!box) return; S
 const stampFile = (blob, name, type) => new File([blob], name, {type});
 const plainName = l => l.name || 'Sin nombre', plainLot = l => l.lot || V.code(l);
 /** De qué se informa: el ámbito, los lotes filtrados, un bloque o un lote; con su título, su nota de alcance y sus resultados. */
-function subject(ctx, want = OFFICIAL, off = new Set()) {
+function subject(ctx, want = OFFICIAL, off = new Set(), only = '') {
   const [kind, id] = ctx.split(/:(.*)/s), c = S.calc, f = S.filters, area = kind === 'ambito' && AMBITOS[V.scope()] ? V.scope() : '', general = ['casur', 'todo'].includes(area), one = kind === 'lote' ? c.rows.get(id) : null, b = kind === 'bloque' ? V.blockRows(id) : null, all = ids => ids.map(i => c.rows.get(i)).filter(Boolean);
   // Un lote cuya caña no se puede separar se informa como en la pantalla: con su bloque o con el lote del que se dividió.
   const mixed = one?.mixed, joint = !mixed && one?.joint?.pending, linked = one && !mixed && !joint ? [one, ...one.united.map(i => c.rows.get(i)).filter(Boolean)] : null;
@@ -126,7 +130,7 @@ function subject(ctx, want = OFFICIAL, off = new Set()) {
   // Un bloque de cargas mezcladas elegido a medias no tiene resultado: se dice qué falta.
   const cutOff = [...new Set(rows.filter(r => r.mixed && !r.mixed.lots.every(i => ids.has(i))).map(r => r.mixed))].map(x => `Al ${blockLabel(x.name, x.lots.map(i => c.rows.get(i)).filter(Boolean)).name.replace(/^B/, 'b')} le ${x.lots.filter(i => !ids.has(i)).length === 1 ? 'falta el lote' : 'faltan los lotes'} ${x.lots.filter(i => !ids.has(i)).map(i => plainLot(c.program.lots.get(i) || {lot: i.split('|')[1] || i})).join(', ')}: sus cargas están mezcladas y no se le atribuye un resultado`);
   const note = [...cutOff, joint && tag.length > 1 ? `Resultado conjunto de ${tag.join(' y ')}: báscula no los distingue` : '', ranged ? `Recibido en esas fechas: ${num(inside.reduce((n, q) => n + q.tons, 0), 2)} Ton` : '', c.since ? `Entregas desde el ${date(c.since)}` : '', out > 0 ? `Sin contar ${num(out, 2)} Ton de boletos sin conciliar` : '', ...aside.map(([n, x]) => `Aparte: ${num(n, 2)} Ton de ${x}`)].filter(Boolean).join(' · '), last = [...c.tickets.values()].reduce((x, q) => !q.excluded && q.ts > x ? q.ts : x, '');
-  return {ctx, kind, rows, one, title, note, general, ranged, loose: out, blocks: c.blocks, scopeNote: [area ? V.scopeNote(area) : '', off.size ? `${everyFarm.size - off.size} de ${everyFarm.size} fincas` : '', picked].filter(Boolean).join(' · '), farms: [...everyFarm], inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, ref, refs: choices(rows), aforo: c.program.aforo?.date || null, looseTickets: loose, zafra: S.zafra, cut: c.cut, hour: c.cut && last.slice(0, 10) === c.cut.date ? last.slice(11, 16) : '', at: new Date().toISOString(), R: summarize(rows, {hide}), tickets: inside || [...rows.flatMap(r => r.tickets), ...loose]};
+  return {ctx, kind, rows, one, title, note, general, ranged, loose: out, blocks: c.blocks, scopeNote: [area ? V.scopeNote(area) : '', off.size ? `${everyFarm.size - off.size} de ${everyFarm.size} fincas` : '', picked].filter(Boolean).join(' · '), farms: [...everyFarm], inRange: ranged ? inside.reduce((n, q) => n + q.tons, 0) : null, partial: chosen, ref, refs: choices(rows), aforo: c.program.aforo?.date || null, looseTickets: loose, zafra: S.zafra, cut: c.cut, hour: c.cut && last.slice(0, 10) === c.cut.date ? last.slice(11, 16) : '', at: new Date().toISOString(), ...cutOnly(summarize(rows, {hide}), only, one), tickets: inside || [...rows.flatMap(r => r.tickets), ...loose]};
 }
 /** Los estimados que cubren lo que se informa. Sale primero el que se está viendo en pantalla: el oficial, salvo que se haya elegido otro. */
 const REFERENCE = m => m.refs.length > 1 ? m.refs.map(k => [k, NAMES[k].pick]) : null;
@@ -138,28 +142,37 @@ const FILE = {'': 'Comparativo', final: 'Finalizados', cosecha: 'En_cosecha', za
     seguimiento, uno pendiente su programación, y lo mezclado va en secciones. Solo una zona entera ofrece además los informes por estado y el de zafra. */
 /** El estimado marcado en la pantalla: la ficha de un lote o de un bloque resuelve con sus propios lotes; lo demás, con el ámbito. */
 const seenRef = ctx => /^(lote|bloque):/.test(ctx) ? S.ref : V.refOf();
+/** El informe de un solo tramo: su resultado y sus boletos, sin el resto del lote. */
+function cutOnly(R, id, one) {
+  const u = id ? R.units.find(x => x.tramo?.id === id) : null; if (!u) return {R}; const group = l => ({units: l, ...totalOf(l)}), none = group([]), it = group([{...u, tramo: {...u.tramo, of: areaOf(one.lot)}}]), done = u.state === 'final';
+  return {R: {units: it.units, final: done ? it : none, active: done ? none : it, pending: none, all: it}, only: u};
+}
+/** Lo que se eligió en el último reporte: se recuerda en este equipo. */
+const CHOICES = 'casur-cosecha-reporte', choicesOf = () => { try { return JSON.parse(localStorage.getItem(CHOICES)) || {}; } catch { return {}; } }, remember = x => { try { localStorage.setItem(CHOICES, JSON.stringify({...choicesOf(), ...x})); } catch { /* sin almacenamiento: vale para este reporte */ } };
+/** El mapa de un lote con sus sectores dibujados: el incendio, lo cosechado y lo pendiente. */
+async function sectored(r, only) { try { const {shapes} = await M.shapes([r], 'estado'), x = shapes[0] && layers(shapes[0], only); return x || {shapes, legend: []}; } catch { return {shapes: [], legend: []}; } }
 async function informe(b) {
-  const ctx = b.dataset.ctx, base = subject(ctx, seenRef(ctx)), wide = (ctx === 'ambito' || (ctx === 'filtro' && !base.partial)) && !V.scope().startsWith('finca:'), any = delivered(base.R).length > 0, plan = (wide && V.scope() === 'todo' ? [...new Set([...V.planRows(), ...base.rows])] : base.rows).filter(r => wide || r.manual?.value !== 'final'), P = programBuilder(plan, base.title, base.partial), withPlan = P.lots > 0;
+  const ctx = b.dataset.ctx, cutId = b.dataset.cut || '', liked = choicesOf(), subj = (...a) => { const m0 = subject(a[0], a[1], a[2], cutId), m = m0.only ? {...m0, tickets: m0.only.rows[0].tickets, title: `${m0.title} · Tramo ${m0.only.tramo.no}`} : m0; return ctx === 'ambito' ? m : {...m, perCage: m.tickets.length ? scaleOf(m).mean : null}; }, base = subj(ctx, seenRef(ctx)), wide = (ctx === 'ambito' || (ctx === 'filtro' && !base.partial)) && !V.scope().startsWith('finca:'), any = delivered(base.R).length > 0, plan = (wide && V.scope() === 'todo' ? [...new Set([...V.planRows(), ...base.rows])] : base.rows).filter(r => wide || r.manual?.value !== 'final'), P = programBuilder(plan, base.title, base.partial), withPlan = P.lots > 0;
   const options = [...(any || wide ? [['', wide ? 'Comparativo' : 'Resultado']] : []), ...(wide ? [['final', 'Finalizados'], ['cosecha', 'En cosecha'], ['zafra', 'Zafra']] : []), ...(withPlan ? [['programacion', 'Programación']] : [])];
   if (!options.length) { toast('Todavía no tiene programación ni entregas.'); return false; }
   const only = base.R.active.count === 0 ? 'Resultado' : base.R.final.count === 0 ? 'Seguimiento' : 'Comparativo'; if (!wide && options[0][0] === '') options[0][1] = only; let chosen = options[0][0]; const drawn = new Map();
   /** Los lotes con entregas, coloreados por estado; en una selección, también los pendientes. */
-  const mapOf = async m => { const list = m.rows.filter(r => r.tons !== null || r.manual?.value === 'final' || (m.kind !== 'ambito' && m.kind !== 'filtro')), key = list.map(r => r.id).join(); if (!list.length || list.length > 400) return {shapes: [], legend: []}; if (!drawn.has(key)) drawn.set(key, await M.shapes(list, 'estado').then(x => ({shapes: x.shapes, legend: x.tone.legend.length > 1 ? x.tone.legend.map(e => [e.color, e.label]) : []}), () => ({shapes: [], legend: []}))); return drawn.get(key); };
+  const mapOf = async m => { const list = m.rows.filter(r => r.tons !== null || r.manual?.value === 'final' || (m.kind !== 'ambito' && m.kind !== 'filtro')), key = list.map(r => r.id).join(); if (!list.length || list.length > 400) return {shapes: [], legend: []}; if (list.length === 1 && list[0].cuts?.corte.some(c => c.geo)) return sectored(list[0], cutId); if (!drawn.has(key)) drawn.set(key, await M.shapes(list, 'estado').then(x => ({shapes: x.shapes, legend: x.tone.legend.length > 1 ? x.tone.legend.map(e => [e.color, e.label]) : []}), () => ({shapes: [], legend: []}))); return drawn.get(key); };
   const E = entries([...delivered(base.R), ...(wide ? [] : base.R.pending.units)], base.blocks), kids = blockDetail(base);   // un informe de un solo bloque trae sus lotes; los demás, solo si se piden
-  const build = async (o, ref, {off, map, kids, annex, full}) => {
-    chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', map); const m = subject(ctx, ref, off), k = m.ref, wait = m.R.pending;
+  const build = async (o, ref, {off, map, icons, kids, annex, full}) => {
+    chosen = o; if (o === 'programacion') return (off.size ? programBuilder(plan.filter(r => !off.has(farmOf(r.lot))), base.title, true) : P).build('semana', map); const m = subj(ctx, ref, off), k = m.ref, wait = m.R.pending;
     if (o === 'zafra') return SR.seasonReport(m.R, m, {k, loose: m.loose, blocks: m.blocks, curve: curve(m.rows, {loose: m.looseTickets, start: S.calc.program.start, cut: S.calc.cut?.date})});
-    if (!wide && m.kind !== 'seleccion' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} Ton estimadas.`; }
-    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, wide, annex: annex ? scaleOf(m) : null, full, pending: m.kind === 'seleccion' || m.kind === 'bloque', ...(map ? await mapOf(m) : {})});
+    if (!wide && m.kind !== 'seleccion' && m.kind !== 'lote' && wait.lots) { const w = comparative(wait, k); m.waiting = `Pendientes: ${plural(wait.lots, 'lote')} · ${num(w.area)} ha · ${num(w.tEst)} Ton estimadas.`; }
+    return SR.comparativeReport(m.R, m, {which: o, k, zones: wide && m.general ? V.zoneName : null, blocks: m.blocks, kids, wide, annex: annex ? scaleOf(m) : null, full, icons, mapAt: map, pending: ['seleccion', 'bloque', 'lote'].includes(m.kind), ...(map !== 'no' ? await mapOf(m) : {})});
   };
-  const excelOf = async (o, ref, off, kids, annex) => { const s = subject(ctx, ref, off), m = {...s, kids, annex: annex ? scaleOf(s) : null}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
-  await preview({title: base.title, name: ref => R.fileName(subject(ctx, chosen === 'programacion' ? OFFICIAL : ref), chosen === '' && !wide ? only : FILE[chosen]), dual: REFERENCE(base), initial: base.ref, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: !wide, kids: E.some(e => e.kids.length) ? kids : null, annex: !wide && base.tickets.length ? false : null, lots: wide ? false : null, excel: excelOf}); return false;
+  const excelOf = async (o, ref, off, kids, annex) => { const s = subj(ctx, ref, off), m = {...s, kids, annex: annex ? scaleOf(s) : null}, X = await D.loadXlsx(); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, X)], {type: xlsxType})); toast('Excel guardado.'); };
+  await preview({title: base.title, name: ref => R.fileName(subject(ctx, chosen === 'programacion' ? OFFICIAL : ref), chosen === '' && !wide ? only : FILE[chosen]), dual: REFERENCE(base), initial: base.ref, options, build, farms: base.farms.length > 1 && ctx !== 'seleccion' ? base.farms : [], map: wide ? 'no' : ['tabla', 'anexo', 'no'].includes(liked.map) ? liked.map : 'anexo', icons: wide ? null : !!liked.icons, remember, kids: E.some(e => e.kids.length) ? kids : null, annex: !wide && base.tickets.length ? !!liked.annex : null, lots: wide ? false : null, excel: excelOf}); return false;
 }
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 /** ¿Lo que se informa es un solo bloque? Entonces su detalle va por defecto. */
 const blockDetail = m => { const l = entries([...delivered(m.R), ...m.R.pending.units], m.blocks); return l.length === 1 && l[0].kids.length > 0; };
 /** El detalle de báscula de lo que se informa. Un lote que existe solo en el reestimado se identifica como lo trae SIAGRI cuando el informe es oficial. */
-const scaleOf = m => weighing(m.tickets, m.R, {k: m.ref, inRange: m.inRange, nameOf: q => { const l = S.calc.program.lots.get(q.lotId), r = S.calc.rows.get(q.lotId); return {farm: l ? plainName(l) : q.name || '', lot: l && !(r && m.ref !== 'dic' && onlyDecember(r)) ? plainLot(l) : q.lot}; }});
+const scaleOf = m => weighing(m.tickets, m.R, {k: m.ref, inRange: m.inRange, partial: a => [...(S.calc.shared.get(a.key) || [])].some(i => !m.rows.some(r => r.id === i)), nameOf: q => { const l = S.calc.program.lots.get(q.lotId), r = S.calc.rows.get(q.lotId); return {farm: l ? plainName(l) : q.name || '', lot: l && !(r && m.ref !== 'dic' && onlyDecember(r)) ? plainLot(l) : q.lot}; }});
 const bookOf = (m, X) => R.executiveBook(m.R, m, X, {tickets: m.tickets, resolve: q => S.calc.program.lots.get(q.lotId)?.code || ''});
 async function conciliacion() { busy(true); try { save(`Conciliacion_${(AMBITOS[S.recon.scope] || AMBITOS.productores).name.replace(/\s+/g, '_')}_${date(civil())}.xlsx`, new Blob([R.conciliationBook(S.calc.program, await D.loadXlsx(), S.recon.scope)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; }
 /** Programación para productores: de lo que se está viendo (ámbito, filtros o lotes elegidos), con vista previa. */
@@ -186,6 +199,13 @@ const ACTIONS = {
   finalizar(b) { if (S.calc.since) { toast('Para finalizar, mostrá todas las entregas: con el filtro de fechas el resultado no está completo.'); return false; } const ids = b.dataset.ids === 'seleccion' ? [...S.selected] : b.dataset.ids.split(',').filter(Boolean), x = finalizeSheet(ids); if (!x) { toast(ids.some(i => S.calc.rows.get(i)?.manual?.value === 'final') ? 'Esos lotes ya están finalizados. Para cambiar un cierre, abrí el lote y usá «Corregir cierre».' : 'Elegí al menos un lote.'); return false; } // Un área que se estaba escribiendo en la ficha, sin guardar, pasa al cierre: no se pierde.
     const typed = document.querySelector('#view form[data-form=area]'), ha = typed && String(typed.elements.ha.value).trim(); sheet(x.title, x.html);
     for (const f of document.querySelectorAll('dialog.co-sheet [data-fin]')) { if (ha && typed.dataset.id === f.dataset.fin && Math.abs(Number(ha) - Number(f.dataset.plan)) >= 0.005) { f.querySelector('input[value=other]').checked = true; f.querySelector('.co-fin__ha').value = ha; } finalizePreview(f); } return false; },
+  /** Revisa un cierre entero con menos tierra que el lote: fue una parte, terminó así o el resto no se cosecha. */
+  convertir(b) { const x = convertSheet(b.dataset.id); if (!x) { toast('Ese lote no tiene un cierre para revisar.'); return false; } sheet(x.title, x.html); return false; },
+  'corregir-tramo'(b) { if (S.calc.since) { toast('Para corregir, mostrá todas las entregas.'); return false; } const x = cutSheet(b.dataset.id); if (!x) { toast('Ese tramo ya no está vigente.'); return false; } sheet(x.title, x.html); return false; },
+  /** Dibuja el sector de un tramo: solo cambia el dibujo; el resto del tramo se guarda igual. */
+  sector(b) { const r = S.calc.rows.get(b.dataset.id.split('#')[0]), c = r?.cuts?.items.find(x => x.id === b.dataset.id); if (!c) { toast('Ese tramo ya no está vigente.'); return false; } void M.sectorSheet(r, c, async geo => { await store({decisions: [decision('tramo', c.id, c.area, cutData({...c, geo}))]}); toast(geo ? 'Sector guardado.' : 'Sector quitado.'); await paint(true); }); return false; },
+  /** Un tramo anulado queda en el historial: sus boletos y su tierra vuelven a estar sin cerrar. */
+  async 'anular-tramo'(b) { if (!confirm('¿Reabrir este tramo? Su área y sus boletos vuelven a quedar sin cerrar. Queda en el historial.')) return false; const lot = b.dataset.id.split('#')[0], r = S.calc.rows.get(lot); await store({decisions: [decision('tramo', b.dataset.id, null), ...(r?.manual?.value === 'final' ? [decision('estado', lot, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null})] : [])]}); toast('Tramo reabierto.'); },
   async aptitud(b) { await decide('aptitud', b.dataset.id, b.dataset.value || null); toast('Decisión guardada.'); },
   async tramo(b) { await tramo(b.dataset.id, b.dataset.value === '' ? null : Number(b.dataset.value), 'confirmada'); toast(b.dataset.value === '' ? 'El área vuelve a quedar por revisar.' : 'Área del tramo confirmada.'); },
   async separar(b) { const v = b.dataset.value === '' ? null : 'separados'; await decide('division', b.dataset.id, v); toast(v ? 'Los dos lotes se muestran por separado.' : 'Los dos lotes se muestran en conjunto.'); },
@@ -224,6 +244,7 @@ const ACTIONS = {
   /** Muestra u oculta los lotes de un bloque del tablero. Solo cambia lo que se ve. */
   plegar(b) { const k = b.dataset.value, on = !S.openBlocks.has(k); S.openBlocks[on ? 'add' : 'delete'](k); b.setAttribute('aria-expanded', String(on)); const box = b.closest('.co-rt__r').nextElementSibling; if (box?.dataset.kids === k) box.hidden = !on; return false; },
   async auditar(b) { S.audit = {...S.audit, por: b.dataset.value}; },
+  ...EV.ACTS, async 'evo-excel'() { busy(true); try { const x = EV.exported(); save(`Evolucion_${x.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_')}_${date(civil())}.xlsx`, new Blob([R.evolutionBook(x, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false; },
   async 'auditoria-excel'() { busy(true); try { const x = A.auditView(); save(`Auditoria_bascula_${S.zafra.replace('/', '-')}_${date(civil())}.xlsx`, new Blob([R.auditBook(x.rows, await D.loadXlsx(), {zafra: S.zafra, cut: S.calc.cut, filtered: Object.entries(x.f).some(([k, v]) => k !== 'por' && v)})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); toast('Excel guardado.'); } finally { busy(false); } return false; },
   mas(b) { results(Number(b.dataset.limit)); return false; },
   soltar() { S.selected.clear(); selection(); return false; },
@@ -233,7 +254,7 @@ const ACTIONS = {
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
 };
 /** Lo que cambia los datos oficiales: en un equipo de consulta no se ofrece y, si se intenta, no hace nada. */
-const WRITES = new Set(['estado', 'finalizar', 'aptitud', 'tramo', 'separar', 'quitar-area', 'reusar', 'deshacer', 'externo', 'quitar-alias', 'borrar-bloque', 'reabrir', 'areas', 'resolver']);
+const WRITES = new Set(['estado', 'finalizar', 'convertir', 'corregir-tramo', 'anular-tramo', 'sector', 'aptitud', 'tramo', 'separar', 'quitar-area', 'reusar', 'deshacer', 'externo', 'quitar-alias', 'borrar-bloque', 'reabrir', 'areas', 'resolver']);
 // El navegador solo deja compartir justo después del toque: el paquete se prepara antes, al abrir la pantalla.
 const ready = async () => { const n = S.total; if (paintedPackage?.count !== n) paintedPackage = await D.makePackage(); return paintedPackage; };
 async function send(how) { const p = paintedPackage?.count === S.total ? paintedPackage : await ready(); if (await D.deliver(p, how)) { paintedPackage = null; void paint(true).then(prime); } }
@@ -247,7 +268,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('toggle', e => { const d = e.target, k = d.dataset?.farm; if (!k) return; S.openFarms[d.open ? 'add' : 'delete'](k); const body = d.open && d.dataset.kind ? d.querySelector('[data-body]') : null; if (body && !body.childElementCount) { body.innerHTML = V.boardBody(d.dataset.kind, d.dataset.key); selection(); } }, true);
 // Un desplegable de información se cierra al tocar afuera o con Escape.
-document.addEventListener('pointerdown', e => { for (const d of $$('details.co-tip[open]')) if (!d.contains(e.target)) d.open = false; });
+document.addEventListener('pointerdown', e => { for (const d of $$('details.co-tip[open],details.co-more[open]')) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener('click', e => { if (e.target.matches?.('details.co-tip[open]')) e.target.open = false; });   // el fondo oscurecido del teléfono
 document.addEventListener('keydown', e => { const d = e.key === 'Escape' && $('details.co-tip[open]'); if (d) { d.open = false; d.firstElementChild.focus(); } });
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.co-tip[open]')) for (const d of $$('details.co-tip[open]')) if (d !== e.target) d.open = false; }, true);
@@ -274,13 +295,12 @@ document.addEventListener('submit', async e => {
       const list = [...f.querySelectorAll('[data-fin]')].map(x => { const id = x.dataset.fin, full = v['m|' + id] === 'full'; return {id, ha: full ? Number(x.dataset.plan) : Number(String(v['ha|' + id] || '').replace(',', '.')), r: S.calc.rows.get(id)}; });
       const first = list.map(x => x.r?.first).filter(Boolean).sort()[0]?.slice(0, 10); const warn = msg => { const e = f.querySelector('[data-err]'); if (e) e.textContent = msg; toast(msg); };   // el aviso va dentro de la hoja: el de abajo queda tapado por ella
       if (v.date && first && v.date < first && !list.some(x => x.r?.closedOn === v.date)) { warn(`La fecha de finalización no puede ser anterior al primer ingreso (${date(first)}).`); return; }
-      const bad = list.find(x => !(x.ha > 0) && x.r && needsArea(x.r)); if (bad) { warn('Escribí el área cosechada de cada lote con entregas.'); f.querySelector(`[name="ha|${CSS.escape(bad.id)}"]`)?.focus(); return; }
-      // El área queda confirmada con el cierre. Un lote sin entregas se cierra sin área. Nada de esto cambia el plan oficial.
-      const out = list.flatMap(x => [...(x.ha > 0 && x.r && needsArea(x.r) && !(x.r.harvested && Math.abs(x.r.harvested - x.ha) < 0.005 && x.r.area?.data?.final) ? [decision('area', x.id, x.ha, {final: true})] : []), decision('estado', x.id, 'final', {last: x.r?.lastSeen || null, cut: x.r?.cut?.date || null, date: v.date || null})]);
-      await store({decisions: out}); document.querySelector('dialog.co-sheet')?.close(); for (const a of document.querySelectorAll('#view form[data-form=area]')) if (list.some(x => x.id === a.dataset.id)) a.reset();   // el área escrita en la ficha ya quedó guardada con el cierre
-       toast(list.length === 1 ? 'Cosecha finalizada.' : `${list.length} lotes finalizados.`); return void await paint(true);
+      const go = readClosing(f); if (go.error) { warn(go.error); f.querySelector(`[name="${CSS.escape(go.focus)}"]`)?.focus(); return; }
+      await store({decisions: go.records}); document.querySelector('dialog.co-sheet')?.close(); for (const a of document.querySelectorAll('#view form[data-form=area]')) if (list.some(x => x.id === a.dataset.id)) a.reset();   // el área escrita en la ficha ya quedó guardada con el cierre
+       toast([go.done ? (go.done === 1 ? 'Cosecha finalizada.' : `${go.done} lotes finalizados.`) : '', go.parts ? (go.parts === 1 ? 'Tramo cerrado: el resto del lote sigue pendiente.' : `${go.parts} tramos cerrados.`) : ''].filter(Boolean).join(' '), go.parts ? 6000 : 4500); return void await paint(true);
     }
-    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { savedForm = 'area|' + f.dataset.id; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } await decide('area', f.dataset.id, ha, {final: !!v.final}); savedForm = 'area|' + f.dataset.id; toast('Área guardada.'); return void await paint(true); }
+    if (kind === 'convertir' || kind === 'corte') { const go = kind === 'corte' ? readCut(f) : readConvert(f); if (go.error) { const e = f.querySelector('[data-err]'); if (e) e.textContent = go.error; toast(go.error); return; } await store({decisions: go.records}); document.querySelector('dialog.co-sheet')?.close(); toast(go.text || 'Tramo corregido.'); return void await paint(true); }
+    if (kind === 'area') { const ha = Number(String(v.ha).replace(',', '.')); if (!String(v.ha).trim() && S.calc.rows.get(f.dataset.id)?.area) { savedForm = 'area|' + f.dataset.id; await decide('area', f.dataset.id, null); toast('Área quitada.'); return void await paint(true); } if (!(ha > 0)) { toast('Escribí el área cosechada en hectáreas.'); return; } const id = f.dataset.id, info = Object.fromEntries(['reason', 'condition', 'method'].map(k => [k, v[`${k}|${id}`]]).filter(([k, x]) => x && !(k === 'reason' && x === 'normal'))); await decide('area', id, ha, {final: !!v.final, ...info}); savedForm = 'area|' + f.dataset.id; toast('Área guardada.'); return void await paint(true); }
     if (kind === 'areas') {
       // Se guarda solo lo que la persona cambió: un lote sin tocar conserva su área y su confirmación.
       const box = f.elements.final, all = box.checked !== box.defaultChecked, out = [...f.querySelectorAll('[data-area]')].filter(n => String(n.value).trim() && (all || n.value !== n.defaultValue)).map(n => ({r: S.calc.rows.get(n.dataset.area), ha: Number(String(n.value).replace(',', '.'))})).filter(x => x.r && x.ha > 0).map(x => ({...x, final: all || !x.r.area ? box.checked : !!x.r.area.data?.final})).filter(x => !(x.r.harvested && Math.abs(x.r.harvested - x.ha) < 0.005 && !!x.r.area?.data?.final === x.final)).map(x => decision('area', x.r.id, x.ha, {final: x.final}));

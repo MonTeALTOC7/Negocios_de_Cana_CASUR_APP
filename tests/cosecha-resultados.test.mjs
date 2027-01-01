@@ -163,7 +163,7 @@ test('bloque con cargas mezcladas: el resultado es del conjunto y cada lote cons
 });
 test('bloque sin mezclar: el total y cada lote con su resultado; con estados distintos no se consolida', () => {
   const b = block('b2', 'Los de arriba', ['801|01', '801|02'], false), s = state([b, ...close('801|01', 10), ...close('801|02', 16)]), R = results(growers(s)), [e] = entries(delivered(R, 'final'), blocksOf(s));
-  assert.deepEqual([e.name, e.sub, e.block], ['Bloque Los de arriba', 'Lotes 01+02', 'b2']); has(e.c, {area: 26, tReal: 97.15, tchReal: 97.15 / 26, tEst: 2000}, 'bloque'); has(e.kids[1].c, {area: 16, tchReal: 33.65 / 16, dT: 33.65 - 1400}, 'lote 02 con su área corregida'); has(comparative(R.final), {area: 26, tReal: 97.15}, 'total');
+  assert.deepEqual([e.name, e.sub, e.block], ['Bloque Los de arriba', 'Lotes 01+02', 'b2']); has(e.c, {area: 26, tReal: 97.15, tchReal: 97.15 / 26, tEst: 600 + 16 * 70, dT: 97.15 - 1720, tFull: 2000}, 'bloque: contra lo estimado para las hectáreas cosechadas'); has(e.kids[1].c, {area: 16, tchReal: 33.65 / 16, tEst: 1120, dT: 33.65 - 1120, tFull: 1400}, 'lote 02 con su área corregida'); has(comparative(R.final), {area: 26, tReal: 97.15}, 'total');
   const half = state([b, ...close('801|01', 10)]), H = results(growers(half)); assert.deepEqual(entries(delivered(H, 'final'), blocksOf(half)).map(x => [x.name, x.kids.length]), [['Lote 01', 0]]);
 });
 test('zafra: lo pendiente es lo estimado de los lotes sin empezar, no la meta menos lo recibido', () => {
@@ -232,7 +232,7 @@ test('tablero: dos lotes divididos que la báscula no distingue se abren y se ci
 });
 test('detalle de báscula: cada boleto una vez, en orden de llegada, con lo vigente de SIAGRI y conciliado con el informe', () => {
   const s = state(close('801|01', 10)), rows = growers(s).filter(r => ['801|01', '801|02'].includes(r.id)), R = results(rows), list = rows.flatMap(r => r.tickets), w = weighing([...list, ...list], R);
-  assert.equal(w.n, 5, 'repetir un boleto no lo cuenta dos veces'); near(w.tons, 97.15); assert.equal(w.matches, true); near(w.done, 63.5); near(w.open, 33.65); assert.deepEqual(w.list.map(q => q.ts), w.list.map(q => q.ts).sort()); assert.deepEqual(w.lots.map(l => [l.lot, l.n]), [['01', 3], ['02', 2]]); near(w.lots.reduce((n, l) => n + l.tons, 0), w.tons); near(w.days.reduce((n, l) => n + l.tons, 0), w.tons); near(w.mean, 97.15 / 5);
+  assert.equal(w.n, 5, 'repetir un boleto no lo cuenta dos veces'); near(w.tons, 97.15); assert.equal(w.matches, true); near(w.done, 63.5); near(w.open, 33.65); assert.deepEqual(w.list.map(q => q.ts), w.list.map(q => q.ts).sort()); assert.deepEqual(w.lots.map(l => [l.lot, l.n]), [['01', 3], ['02', 2]]); near(w.lots.reduce((n, l) => n + l.tons, 0), w.tons); near(w.days.reduce((n, l) => n + l.tons, 0), w.tons); assert.deepEqual([w.haul.jaula.n, w.haul.jaula.tickets, w.haul.carreta.n], [3, 4, 1]); near(w.mean, w.haul.jaula.tons / 3, 'el promedio es solo de jaulas'); near(w.haul.jaula.tons + w.haul.carreta.tons, 97.15);
   assert.deepEqual([w.cages, w.others, w.onlyCages], [2, 1, false], 'un camión no es una jaula, y una jaula que vuelve se cuenta una vez'); assert.equal(weighing(list.map((q, i) => i ? q : {...q, cage: null}), R).cages, null, 'sin la jaula de un boleto no hay total');
   assert.equal(weighing(list.slice(1), R).matches, false, 'si falta un boleto, lo dice'); assert.deepEqual([w.decimals, weighing([{...list[0], tons: 16.207}], R).decimals], [2, 3]); assert.equal(weighing([list[0]], R, {inRange: list[0].tons}).matches, true);
 });

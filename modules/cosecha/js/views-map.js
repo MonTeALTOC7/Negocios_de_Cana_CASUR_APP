@@ -2,7 +2,8 @@
 import {esc, num, pct, plural} from '../../../core/harvest/format.js';
 import {weekText} from '../../../core/harvest/program.js';
 import {S} from './state.js';
-import {$, seg} from './ui.js';
+import {$, seg, sheet} from './ui.js';
+import {TONES, ringArea, check as checkSector, tangled, clean, readSector} from './sector.js';
 import {filtered, scopeBarHtml, refBar, refOf, lotName, code, pill, filterText, filterCount, scopeTitle} from './views.js';
 import {picker} from './views-board.js';
 import {compare, unitsOf, choices, effective, NAMES} from './compare.js';
@@ -63,3 +64,24 @@ export function unmount() { try { map?.destroy(); } catch { /* ya no estaba */ }
 export function setLayer(layer) { S.layer = layer; const box = $('#coMapRef'); if (box) box.hidden = !BY_REF.has(layer); if (!shown) return; const rows = [...shown.values()]; tone = paint(rows, layer, refOf(rows)); legend(); if (map) map.setLots([...features.values()], picked); if (picked) card(picked); }
 /** Para los reportes: polígonos y colores de lo que se está viendo. */
 export async function shapes(rows, layer, key = OFFICIAL) { const G = await tools(), tn = paint(rows, layer, key), out = []; for (const r of rows) { const f = await G.getLotGeometry(keyOf(r)); if (f) out.push({row: r, feature: f, color: tn.colorOf(r), ink: inkOn(tn.colorOf(r))}); } return {tone: tn, shapes: out, missing: rows.length - out.length}; }
+
+/* ---------- Sector de un tramo ---------- */
+/** Dibuja o corrige el sector de un tramo sobre su lote. Es opcional y no cambia la superficie registrada. @param save recibe el anillo, o null para quitarlo */
+export async function sectorSheet(r, c, save) {
+  sheet(`Sector del tramo ${c.no}`, `<p><b>${lotName(r.lot)}</b><br><span class="co-small co-muted">Superficie registrada: ${t(c.area)} ha. El dibujo es una referencia para el mapa.</span></p><div class="co-sector" data-sector><p class="co-muted">Cargando el mapa…</p></div><p class="co-small" data-sector-say role="status">Tocá el mapa para marcar las esquinas del sector.</p>
+  <div class="co-row"><button type="button" class="co-btn co-btn--main" data-s="guardar" disabled>Guardar sector</button><button type="button" class="co-btn" data-s="atras">Deshacer punto</button><button type="button" class="co-btn" data-s="limpiar">Borrar</button><label class="co-btn">Importar<input type="file" accept=".geojson,.json,.kml" data-s-file hidden></label></div>`);
+  const d = document.querySelector('dialog.co-sheet'), box = d.querySelector('[data-sector]'), say = d.querySelector('[data-sector-say]'); let ring = c.geo ? c.geo.map(p => p.slice()) : [], L, m, layer, pins = [], base = null;
+  try { const G = await tools(); L = window.L; base = await G.getLotGeometry(keyOf(r)); if (!d.open) return; } catch { box.innerHTML = '<p class="co-muted">El mapa no está disponible sin conexión en este equipo.</p>'; return; }
+  box.innerHTML = ''; m = L.map(box, {zoomControl: true, attributionControl: true}); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Powered by Esri'}).addTo(m); L.control.scale({imperial: false}).addTo(m);
+  if (base) { const g = L.geoJSON(base, {style: {color: '#FFD54A', weight: 3, fillOpacity: .08}, interactive: false}).addTo(m); m.fitBounds(g.getBounds(), {padding: [18, 18]}); } else m.setView(ring[0] ? [ring[0][1], ring[0][0]] : [11.9, -86], 15);
+  const others = r.cuts.corte.filter(x => x.id !== c.id && x.geo); for (const x of others) L.polygon(x.geo.map(p => [p[1], p[0]]), {color: x.reason === 'incendio' ? TONES.incendio[0] : TONES.corte[0], weight: 2, fillOpacity: .3, interactive: false}).addTo(m);
+  const draw = () => {
+    layer?.remove(); pins.forEach(p => p.remove()); pins = []; const tint = c.reason === 'incendio' ? TONES.incendio[0] : TONES.corte[0]; layer = L.polygon(ring.map(p => [p[1], p[0]]), {color: tint, weight: 3, fillColor: tint, fillOpacity: .45, interactive: false}).addTo(m);
+    ring.forEach((p, i) => { const k = L.marker([p[1], p[0]], {draggable: true, icon: L.divIcon({className: 'co-pin', iconSize: [22, 22]})}).addTo(m); k.on('drag', () => { const q = k.getLatLng(); ring[i] = [q.lng, q.lat]; layer.setLatLngs(ring.map(z => [z[1], z[0]])); }); k.on('dragend', draw); pins.push(k); });
+    const full = ring.length >= 3, bad = full && tangled(ring), x = full && !bad ? checkSector(ring, base?.geometry, others.map(o => o.geo)) : null; d.querySelector('[data-s=guardar]').disabled = ring.length > 0 && (!full || bad) || (!ring.length && !c.geo);
+    say.innerHTML = !ring.length ? 'Tocá el mapa para marcar las esquinas del sector.' : !full ? 'Marcá al menos tres esquinas.' : bad ? '<b class="co-fin__warn">Los lados se cruzan: mové o borrá una esquina.</b>' : [`El dibujo mide ${t(ringArea(ring))} ha`, x.out > .03 ? `<b class="co-fin__warn">${pct(x.out)} queda fuera del lote</b>` : '', x.over > .03 ? `<b class="co-fin__warn">${pct(x.over)} se superpone con otro tramo</b>` : ''].filter(Boolean).join(' · ');
+  };
+  m.on('click', e => { if (ring.length >= 80) return; ring.push([e.latlng.lng, e.latlng.lat]); draw(); }); draw(); d.addEventListener('close', () => m.remove());
+  d.querySelector('[data-s-file]').addEventListener('change', async e => { const f = e.target.files[0], x = f ? readSector(await f.text()) : null; e.target.value = ''; if (!x) return void (say.innerHTML = '<b class="co-fin__warn">Ese archivo no trae un polígono que se pueda leer.</b>'); ring = x; draw(); m.fitBounds(layer.getBounds(), {padding: [24, 24]}); });
+  d.addEventListener('click', e => { const how = e.target.closest('[data-s]')?.dataset.s; if (how === 'atras') { ring.pop(); draw(); } else if (how === 'limpiar') { ring = []; draw(); } else if (how === 'guardar') { d.close(); void save(ring.length ? clean(ring) : null); } });
+}

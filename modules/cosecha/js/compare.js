@@ -66,19 +66,19 @@ export function curve(rows, {start = null, cut = null, loose = []} = {}) {
   if (!at.size) return null;
   const weeks = [...at.keys()].sort((a, b) => a - b), first = weeks[0], last = weeks.at(-1), begin = start || [...info.values()].map(w => w.from && addDays(w.from, -(w.week - 1) * 7)).find(Boolean) || null;
   const weekOf = day => begin ? Math.min(last, Math.max(first, Math.floor(daysBetween(begin, day) / 7) + 1)) : null;
-  if (begin) for (const q of [...rows.flatMap(r => r.tickets), ...loose]) get(weekOf(q.ts.slice(0, 10))).real += q.tons;
+  if (begin) for (const q of [...rows.flatMap(r => r.settled ? [{ts: r.settled.day, tons: r.settled.tons}] : r.tickets), ...loose]) get(weekOf(q.ts.slice(0, 10))).real += q.tons;
   const now = begin && cut ? weekOf(cut) : null, points = []; let p = 0, x = 0;
   for (let w = first; w <= last; w++) { const o = at.get(w) || {plan: 0, real: 0, program: 0}; p += o.plan; x += o.real; const from = begin ? addDays(begin, (w - 1) * 7) : null, sample = [...info.values()][0]; points.push({...o, week: w, info: info.get(w) || {week: w, from, to: from && addDays(from, 6), byDate: sample?.byDate}, cumPlan: p, cumReal: now !== null && w <= now && x > 0 ? x : null}); }
   return {points, now, max: Math.max(p, x)};
 }
 /** Cómo quedó cada lote al conciliar sus fuentes: el aforo de octubre, diciembre y el plan de cosecha. */
-export const KINDS = {igual: 'Sin cambio', ajuste: 'Ajustado', area: 'Área menor', noapta: 'No apta', sincana: 'Sin caña', fuera: 'Fuera de molienda', division: 'Dividido', nuevo: 'Nuevo', sin: 'Sin reestimado', sinplan: 'Fuera del plan', sinoct: 'Sin estimado oficial'};
+export const KINDS = {igual: 'Sin cambio', ajuste: 'Ajustado', area: 'Área menor', noapta: 'No apta', sincana: 'Sin caña', fuera: 'Fuera de molienda', division: 'Dividido', nuevo: 'Nuevo', sin: 'Sin reestimado', sinplan: 'Fuera del plan', montelimar: 'Programa Montelimar', sinoct: 'Sin estimado oficial'};
 export function conciliation(program) {
   const out = [];
   for (const l of program.lots.values()) {
     if (!l.app && !l.plan && !l.inDecember) continue;
     const o = reference.octubre(l), d = reference.dic(l), x = lotChange(l), kin = l.splitTo.length || l.splitFrom, near = (a, b) => Math.abs((a || 0) - (b || 0)) < 0.005;
-    const kind = kin ? 'division' : l.plan && !o && !d ? 'sinoct' : outOfPlan(l, program) && !l.inDecember ? 'sinplan' : !l.inDecember ? 'sin' : l.withheld ? fateOf(l) : !d ? 'sin' : !o ? 'nuevo' : d.area < o.area - 0.005 ? 'area' : near(d.tons, o.tons) && near(d.area, o.area) ? 'igual' : 'ajuste';
+    const kind = kin ? 'division' : l.plan && !o && !d ? 'sinoct' : outOfPlan(l, program) && !l.inDecember ? 'sinplan' : !l.plan && l.montelimar && !l.inDecember ? 'montelimar' : !l.inDecember ? 'sin' : l.withheld ? fateOf(l) : !d ? 'sin' : !o ? 'nuevo' : d.area < o.area - 0.005 ? 'area' : near(d.tons, o.tons) && near(d.area, o.area) ? 'igual' : 'ajuste';
     out.push({lot: l, kind, octubre: o, optimista: reference.optimista(l), plan: l.plan ? {area: l.plan.area, tch: l.plan.tch, tons: l.plan.tons} : null, dic: d || (l.withheld ? {area: l.dic?.area ?? null, tch: null, tons: null} : null), change: x ? (x.now?.tons || 0) - (x.was?.tons || 0) : null, tramos: l.tramos.length, scope: scopeOf(l), producer: l.name || farmOf(l)});
   }
   const order = (a, b) => String(a.producer).localeCompare(String(b.producer), 'es') || String(a.lot.lot || a.lot.code).localeCompare(String(b.lot.lot || b.lot.code), 'es', {numeric: true});

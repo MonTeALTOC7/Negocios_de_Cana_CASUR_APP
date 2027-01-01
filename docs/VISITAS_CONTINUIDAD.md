@@ -274,6 +274,9 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
+**De la 1.34.0 (Cosecha 2.15.0), en PR, sin publicar:** liquidación de Montelimar (`docs/COSECHA_2_15.md`). Después de publicar, el propietario carga en Datos la liquidación y el plan con la hoja Montelimar. Pendiente para otra
+mejora: el módulo de laboratorio; KATM y CORE ya quedan guardados.
+
 **De la 1.33.0 (Cosecha 2.14.0), publicada:** sin verificar en un teléfono real, en Compartir ni en papel. Lo decide el propietario en la app: revisar los cierres con menos superficie que su lote («Por revisar»), empezando por el cierre
 parcial por incendio que originó el pedido. Los cierres de las zonas 1, 2 y 3 no se consultaron. Con cientos de cierres, la primera apertura de Evolución es lenta en un teléfono modesto (`docs/COSECHA_2_14.md`, «Límites»).
 

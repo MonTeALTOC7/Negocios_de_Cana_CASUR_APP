@@ -4,7 +4,7 @@
 import {esc, num, signed, pct, date, plural} from '../../../core/harvest/format.js';
 import {AMBITOS, OFFICIAL} from '../../../core/harvest/program.js';
 import {S} from './state.js';
-import {comparative, byFarm, entries, total, countText, SOFT, tone} from './results.js';
+import {comparative, byFarm, entries, total, countText, SOFT, tone, madeWord} from './results.js';
 import {totalNotes, refLabel, NAMES} from './compare.js';
 import {harvestedArea, waitingText} from './views-avance.js';
 import {cells, headOf, RESULT} from './views-board.js';
@@ -37,7 +37,7 @@ export function branch(key, now = tree.now) {
 /** @param roots de dónde arranca: toda la empresa o, con el reestimado, solo los productores que cubre. */
 function comparativo(R, k, now, split) {
   tree = {R, k, now, split}; const root = k === 'dic' ? 'productores' : 'todo', all = comparative({units: unitsIn(NODES[root].zones)}, k);
-  return `<section class="co-card co-tree" id="comparativo" aria-label="Comparativo de resultados"><div class="co-row co-row--between"><h2>Comparativo de resultados</h2><a class="co-evl" href="#/evolucion">Evolución</a></div><div class="co-rt" data-cols="final">${headOf(RESULT, 'Ámbito, finca y lote')}${node(root, now)}</div>${k === 'dic' ? '<p class="co-small co-muted">El reestimado de diciembre cubre solo Productores.</p>' : ''}${now === root ? '' : totalNotes(all, k).map(n => `<p class="co-small co-muted">${esc(n)}</p>`).join('')}</section>`;
+  return `<section class="co-card co-tree" id="comparativo" aria-label="Comparativo de resultados"><div class="co-row co-row--between"><h2>Comparativo de resultados</h2><a class="co-evl" href="#/evolucion">Evolución</a></div><div class="co-rt" data-cols="final">${headOf(RESULT, 'Ámbito, finca y lote', all.origin)}${node(root, now)}</div>${k === 'dic' ? '<p class="co-small co-muted">El reestimado de diciembre cubre solo Productores.</p>' : ''}${now === root ? '' : totalNotes(all, k).map(n => `<p class="co-small co-muted">${esc(n)}</p>`).join('')}</section>`;
 }
 
 /* ---------- Resultados de lo finalizado ---------- */
@@ -45,7 +45,7 @@ const diff = (v, text, final) => `<i class="co-v${final ? ' co-v--arrow' : ''}" 
 function results(R, Z, k) {
   const r = Z.result, n = Z.lots.final, own = harvestedArea(R, k), idle = r.rated ? Math.max(0, r.area - own.done) : 0, cell = (key, label, value, unit, sub) => `<div class="co-xk__c" data-k="${key}"><dt>${label}</dt><dd><strong>${value}</strong>${unit ? ` <span>${unit}</span>` : ''}</dd><dd class="co-xk__s">${sub}</dd></div>`, day = v => v ? date(v.slice(0, 10)).slice(0, 6) : '';
   if (!n && !Z.lots.cuts) return '<section class="co-card co-xk" aria-label="Resultados de cosecha finalizada"><h2>Resultados de cosecha finalizada</h2><p class="co-muted">Todavía no hay lotes finalizados. El resultado aparece al cerrar el primero con su área.</p></section>';
-  const range = r.first && r.last ? `Ingresos del ${day(r.first)} al ${day(r.last)}` : '', bare = r.rated ? '' : 'sin resultado comparable';
+  const range = r.first && r.last ? `${{liquidado: 'Cortes', mixto: 'Cosecha'}[r.origin] || 'Ingresos'} del ${day(r.first)} al ${day(r.last)}` : '', bare = r.rated ? '' : 'sin resultado comparable';
   return `<section class="co-card co-xk" aria-label="Resultados de cosecha finalizada"><div class="co-row co-row--between"><h2>Resultados de cosecha finalizada</h2><span class="co-muted co-small">${range}</span></div><dl>
   ${cell('toneladas', 'Toneladas reales', T(r.tReal), 'Ton', r.rated ? `${diff(r.dT, signed(r.dT), true)} contra ${T(r.tEst)} estimadas` : bare)}
   ${cell('tch', 'TCH real', T(r.tchReal), 'Ton/ha', r.rated ? `${diff(r.dTch, signed(r.dTch), true)} contra ${T(r.tchEst)} estimado` : bare)}
@@ -66,15 +66,15 @@ function progress(R, Z, k, states, notes) {
   const meter = (key, share, name, [la, va], [lb, vb], unit) => `<div class="co-za__m" data-k="${key}">${ring(share, name)}<dl><div><dt>${la}</dt><dd><strong data-k="${key === 'ton' ? 'ingresadas' : 'cosechadas'}">${T(va)}</strong> <span>${unit}</span></dd></div><div class="co-za__goal"><dt>${lb}</dt><dd>${T(vb)}${none(vb) ? '' : ` <span>${unit}</span>`}</dd></div></dl></div>`;
   const step = (n, label, to, s) => `<a href="${to}" data-s="${s}"><b>${num(n, 0)}</b><span>${label}</span></a>`;
   return `<article class="co-za" data-g="avance"><header><h2>Avance general de la zafra</h2>${tip('Sobre este avance', extra, {chip: 'Cobertura parcial', kind: 'dark'})}</header>
-  <div class="co-za__g">${meter('ton', Z.share, 'Toneladas', ['Toneladas ingresadas', Z.got ?? 0], ['Estimadas', Z.goal], 'Ton')}${meter('area', a.goal > 0 ? a.done / a.goal : null, 'Área', ['Área cosechada confirmada', a.done], ['Estimada', a.goal], 'ha')}</div>
+  <div class="co-za__g">${meter('ton', Z.share, 'Toneladas', ['Toneladas ' + madeWord(Z), Z.got ?? 0], ['Estimadas', Z.goal], 'Ton')}${meter('area', a.goal > 0 ? a.done / a.goal : null, 'Área', ['Área cosechada confirmada', a.done], ['Estimada', a.goal], 'ha')}</div>
   <div class="co-za__l"><div class="co-za__bar" aria-hidden="true">${all ? [['final', L.final], ['cosecha', L.active], ['parcial', L.partial], ['sin', L.pending]].filter(x => x[1]).map(([s, n]) => `<i data-s="${s}" style="flex:${n} 1 0"></i>`).join('') : ''}</div><nav aria-label="Lotes por estado">${step(L.final, L.final === 1 ? 'finalizado' : 'finalizados', '#/lotes?estado=final', 'final')}${step(L.active, 'en cosecha', `#/lotes?estado=${one.length === 1 ? one[0] : 'activos'}`, 'cosecha')}${L.partial ? step(L.partial, L.partial === 1 ? 'parcial' : 'parciales', '#/lotes?estado=parcial', 'parcial') : ''}${step(L.pending, L.pending === 1 ? 'pendiente' : 'pendientes', '#/lotes?estado=sin', 'sin')}</nav></div></article>`;
 }
 const STATE_ICON = {cosecha: SVG('<path d="M3 16V7h10v9M13 10h4l4 4v2"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/>'), pendientes: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), saldo: SVG('<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>')};
 /** En cosecha, pendientes y saldo: tres cosas distintas, cada una con su color. */
 function tracking(Z) {
   const w = Z.waiting, o = Z.open, blind = none(w.tEst) && Z.lots.pending, tile = (key, label, sub, value, small, bar = null) => `<div class="co-zt" data-k="${key}"><span class="co-zt__i">${STATE_ICON[key]}</span><div class="co-zt__n"><h3>${label}</h3><p>${sub}</p></div><p class="co-zt__v"><strong>${value}</strong>${value === '—' ? '' : ' <span>Ton</span>'}<small>${small}</small></p>${bar === null ? '' : `<span class="co-zt__b" aria-hidden="true"><i style="width:${Math.min(100, Math.max(0, bar * 100)).toFixed(1)}%"></i></span>`}</div>`, ha = v => none(v) ? '' : ` · ${T(v)} ha`;
-  return `<article class="co-zs" data-g="seguimiento"><header><h2>Seguimiento</h2>${tip('Qué es cada cifra', ['<b>En cosecha:</b> lo ingresado de los lotes que todavía no se cierran.', '<b>Pendientes:</b> lo estimado de los lotes que no empezaron.', none(Z.left) ? '' : '<b>Saldo:</b> la meta de la zafra menos lo ingresado que cuenta en el avance. Incluye lo que falta de los lotes abiertos y lo que quedó por debajo del estimado en los finalizados.'])}</header>
-  ${tile('cosecha', 'En cosecha', plural(Z.lots.active, 'lote') + (Z.lots.active ? ha(o.area) : ''), T(o.tReal ?? 0), none(o.share) ? 'ingresadas' : `<em>ingresadas · </em>${pct(o.share).replace(' ', '\u00a0')} de lo estimado`, none(o.share) ? null : o.share)}${tile('pendientes', 'Lotes pendientes', waitingText(Z, true) + ha(w.area), blind ? '—' : T(w.tEst ?? 0), blind ? 'sin estimado' : 'estimadas')}${none(Z.left) ? '' : tile('saldo', 'Saldo de la zafra', 'Meta menos ingresado', T(Z.left), S.calc.since ? 'en las entregas elegidas' : Z.goal > 0 ? `${pct(Z.left / Z.goal).replace(' ', '\u00a0')} de la meta` : '')}</article>`;
+  return `<article class="co-zs" data-g="seguimiento"><header><h2>Seguimiento</h2>${tip('Qué es cada cifra', ['<b>En cosecha:</b> lo ingresado de los lotes que todavía no se cierran.', '<b>Pendientes:</b> lo estimado de los lotes que no empezaron.', none(Z.left) ? '' : '<b>Saldo:</b> la meta de la zafra menos lo ' + (madeWord(Z) === 'cosechadas' ? 'cosechado' : 'ingresado') + ' que cuenta en el avance. Incluye lo que falta de los lotes abiertos y lo que quedó por debajo del estimado en los finalizados.'])}</header>
+  ${tile('cosecha', 'En cosecha', plural(Z.lots.active, 'lote') + (Z.lots.active ? ha(o.area) : ''), T(o.tReal ?? 0), none(o.share) ? 'ingresadas' : `<em>ingresadas · </em>${pct(o.share).replace(' ', '\u00a0')} de lo estimado`, none(o.share) ? null : o.share)}${tile('pendientes', 'Lotes pendientes', waitingText(Z, true) + ha(w.area), blind ? '—' : T(w.tEst ?? 0), blind ? 'sin estimado' : 'estimadas')}${none(Z.left) ? '' : tile('saldo', 'Saldo de la zafra', madeWord(Z) === 'cosechadas' ? 'Meta menos cosechado' : 'Meta menos ingresado', T(Z.left), S.calc.since ? 'en las entregas elegidas' : Z.goal > 0 ? `${pct(Z.left / Z.goal).replace(' ', '\u00a0')} de la meta` : '')}</article>`;
 }
 
 /* ---------- Proyección de cierre ---------- */

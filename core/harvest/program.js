@@ -288,8 +288,8 @@ export function scopeOf(l) {
 /** Ámbitos de gestión: los mismos en Maestro y Cosecha. La caña de intercambio queda fuera de los tres y se muestra aparte. */
 export const AMBITOS = {productores: {name: 'Productores', hint: 'Zona 5', zones: ['productores']}, casur: {name: 'CASUR', hint: 'Zonas 1, 2 y 3', zones: ['sur', 'centro', 'norte']}, todo: {name: 'Todo CASUR', hint: 'Zonas 1, 2, 3 y 5', zones: ['sur', 'centro', 'norte', 'productores']}};
 export const inAmbito = (l, key) => AMBITOS[key].zones.includes(scopeOf(l));
-/** Tiene estimado oficial y el plan de cosecha no lo programa. Solo se puede decir cuando hay un plan incorporado o cargado. */
-export const outOfPlan = (l, program) => !!l.app && !l.plan && !!program?.parts.plan && !program.parts.plan.source.derived;
+/** Tiene estimado oficial y nadie lo programa: ni el plan de cosecha ni Montelimar. Solo se puede decir cuando hay un plan incorporado o cargado. */
+export const outOfPlan = (l, program) => !!l.app && !l.plan && !l.montelimar && !!program?.parts.plan && !program.parts.plan.source.derived;
 /** Totales de una referencia sobre una lista de lotes: el TCH es toneladas entre área, nunca un promedio de TCH. */
 export function sumReference(list, key) {
   const ok = list.map(l => [l, reference[key](l)]).filter(x => x[1]), area = sum(ok, x => x[1].area), tons = sum(ok, x => x[1].tons);

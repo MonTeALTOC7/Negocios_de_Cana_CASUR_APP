@@ -4,6 +4,7 @@ import {canonicalFarm} from '../../../core/shared-data/maestro-central.js';
 import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 import {cutsOf, cutBook} from './cuts.js';
+import {settledOf, settle} from './settlement.js';
 
 export const LIMIT_DAYS = 2;
 export const STATES = {cosecha: 'En cosecha', probable: 'Cierre sugerido', parcial: 'Cosecha parcial', final: 'Finalizado', revisar: 'Por revisar', sin: 'Pendiente', montelimar: 'Montelimar'};
@@ -69,12 +70,14 @@ export function compute({sources = [], base = [], loads = [], decisions = [], ma
   const blocks = [...map.values()].filter(d => d.type === 'bloque' && typeof d.value?.name === 'string' && Array.isArray(d.value.lots)).map(d => ({id: d.target, ...d.value})).sort((a, b) => a.name.localeCompare(b.name));
   const mixedOf = id => blocks.find(b => b.mixed && b.lots.includes(id)) || null;
   const farmsPending = pendingFarms;
-  const ctx = {program, map, byLot, every, shared, cutFor, mixedOf, jointOf, farmsPending, cuts: cutsOf(map)}, rows = new Map();
-  for (const l of program.lots.values()) if (l.app || l.plan || l.montelimar || l.inDecember || every.has(l.id)) rows.set(l.id, lotStatus(l, ctx));
+  // Lo que cosechó Montelimar: su resultado viene de la liquidación, no de la báscula. Un lote liquidado que su programa no trae también lo cosecha Montelimar.
+  const settled = settledOf(sources, program, zafra); for (const id of settled.keys()) { const l = program.lots.get(id); l.montelimar ??= {area: l.app?.area ?? null, tons: l.app?.tons ?? null, day: null}; }
+  const ctx = {program, settled, map, byLot, every, shared, cutFor, mixedOf, jointOf, farmsPending, cuts: cutsOf(map)}, rows = new Map();
+  for (const l of program.lots.values()) if (l.app || l.plan || l.montelimar || l.inDecember || every.has(l.id)) rows.set(l.id, statusOf(l, ctx));
   const complete = active.filter(l => l.scope !== 'parcial'), cut = (complete.length ? complete : active).reduce((b, l) => !b || l.cut.date > b.date || (l.cut.date === b.date && b.incomplete && !l.cut.incomplete) ? {...l.cut, load: l.id, loadedAt: l.loadedAt, fileName: l.fileName, scope: l.scope} : b, null);
   /** Rehace solo unos lotes con otras decisiones sobre las mismas cargas: para seguir la historia de los cierres sin recalcular todo en cada paso. */
-  const again = (list, ids) => { const now = currentDecisions(list.map(d => renamed(d, program.canon)), zafra), c = {...ctx, program: {...program, decisions: now}, map: now, cuts: cutsOf(now)}; return ids.map(id => lotStatus(program.lots.get(id), c)); };
-  return {since, before, zafra, program, tickets, active, rows, again, unmatched, external, blocks, cut, lastLoadedAt: active.reduce((m, l) => l.loadedAt > m ? l.loadedAt : m, '') || null, shared};
+  const again = (list, ids) => { const now = currentDecisions(list.map(d => renamed(d, program.canon)), zafra), c = {...ctx, program: {...program, decisions: now}, map: now, cuts: cutsOf(now)}; return ids.map(id => statusOf(program.lots.get(id), c)); };
+  return {since, before, zafra, program, settled, tickets, active, rows, again, unmatched, external, blocks, cut, lastLoadedAt: active.reduce((m, l) => l.loadedAt > m ? l.loadedAt : m, '') || null, shared};
 }
 
 /** Regla acordada: más de dos días de calendario sin ingresos hasta la fecha de corte confirmada. Nunca usa la fecha de hoy. */
@@ -88,6 +91,7 @@ export function suggest({tickets, cut, limits = []}) {
   return {state: 'probable', days, last, reason: `${days} días sin ingresos hasta la fecha de corte.${partial}`};
 }
 
+const statusOf = (l, ctx) => { const r = lotStatus(l, ctx), s = ctx.settled.get(l.id); return s ? settle(r, s) : r; };
 function lotStatus(l, {program, map, byLot, every, shared, cutFor, mixedOf, jointOf, farmsPending, cuts}) {
   const byTime = (a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0, tickets = (byLot.get(l.id) || []).slice().sort(byTime), whole0 = (every.get(l.id) || []).slice().sort(byTime), omitted = whole0.length - tickets.length, t = trips(tickets), limits = [], notes = [];
   const mixed = mixedOf(l.id), pool = mixed ? mixed.lots.flatMap(id => every.get(id) || []).sort(byTime) : whole0;   // con cargas mezcladas no se sabe de qué lote es cada boleto: cuentan todos los del bloque

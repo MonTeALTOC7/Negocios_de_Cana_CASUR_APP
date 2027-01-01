@@ -2,6 +2,13 @@
 
 Formato: [versión] — fecha · resumen.
 
+## App Maestra 1.34.0 · Cosecha 2.15.0 (02-Ene-2027)
+
+- **Liquidación Montelimar**, en Datos: el resultado de los lotes propios que cosecha Montelimar entra en avance, resultados, evolución, proyección e informes, con el área liquidada y sin boletos ficticios.
+- Revisión antes de guardar: nuevos, actualizados, sin cambios y lo que no se incorpora. Repetir un archivo no suma; una corrección conserva la anterior.
+- Los lotes programados con Montelimar conservan su fecha, muestran la de corte y dejan de figurar fuera del plan. El estimado oficial, el Maestro, Productores y la caña de intercambio entrante no cambian.
+- Sin cambios en Supabase ni IndexedDB. Detalle, límites y reversión: `docs/COSECHA_2_15.md`.
+
 ## App Maestra 1.33.0 · Cosecha 2.14.0 (01-Ene-2027, PR #139)
 
 - **Estimado comparable:** un cierre con menos superficie que el lote se compara con lo estimado para esas hectáreas, en pantallas, informes, Excel y proyección. La meta de la zafra no cambia.

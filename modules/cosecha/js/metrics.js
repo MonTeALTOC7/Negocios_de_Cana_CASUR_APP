@@ -4,7 +4,7 @@ import {canonicalFarm} from '../../../core/shared-data/maestro-central.js';
 import {daysBetween, addDays, civil} from '../../../core/harvest/format.js';
 import {foldTickets, activeLoads} from './tickets.js';
 import {cutsOf, cutBook} from './cuts.js';
-import {settledOf, settle} from './settlement.js';
+import {settledOf, orphansOf, settle} from './settlement.js';
 
 export const LIMIT_DAYS = 2;
 export const STATES = {cosecha: 'En cosecha', probable: 'Cierre sugerido', parcial: 'Cosecha parcial', final: 'Finalizado', revisar: 'Por revisar', sin: 'Pendiente', montelimar: 'Montelimar'};
@@ -78,7 +78,7 @@ export function compute({sources = [], base = [], loads = [], decisions = [], ma
   const complete = active.filter(l => l.scope !== 'parcial'), cut = (complete.length ? complete : active).reduce((b, l) => !b || l.cut.date > b.date || (l.cut.date === b.date && b.incomplete && !l.cut.incomplete) ? {...l.cut, load: l.id, loadedAt: l.loadedAt, fileName: l.fileName, scope: l.scope} : b, null);
   /** Rehace solo unos lotes con otras decisiones sobre las mismas cargas: para seguir la historia de los cierres sin recalcular todo en cada paso. */
   const again = (list, ids) => { const now = currentDecisions(list.map(d => renamed(d, program.canon)), zafra), c = {...ctx, program: {...program, decisions: now}, map: now, cuts: cutsOf(now)}; return ids.map(id => statusOf(program.lots.get(id), c)); };
-  return {since, before, zafra, program, settled, tickets, active, rows, again, unmatched, external, blocks, cut, lastLoadedAt: active.reduce((m, l) => l.loadedAt > m ? l.loadedAt : m, '') || null, shared};
+  return {since, before, zafra, program, settled, orphans: orphansOf(sources, program, zafra), tickets, active, rows, again, unmatched, external, blocks, cut, lastLoadedAt: active.reduce((m, l) => l.loadedAt > m ? l.loadedAt : m, '') || null, shared};
 }
 
 /** Regla acordada: más de dos días de calendario sin ingresos hasta la fecha de corte confirmada. Nunca usa la fecha de hoy. */

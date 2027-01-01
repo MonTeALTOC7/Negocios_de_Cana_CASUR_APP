@@ -11,7 +11,7 @@
 
 - **Datos → Liquidación Montelimar**, en la vista Operativa. Se pueden elegir juntos la liquidación y el plan de cosecha con su hoja Montelimar. Si el plan es el mismo que ya publica el Maestro, se guarda solo esa hoja; si ya está en uso, no se vuelve a preguntar. Se leen todas las hojas con formato de liquidación.
 - Antes de guardar: lotes reconocidos, nuevos, actualizados, sin cambios, lo que no se incorpora y por qué, y lo que conviene verificar (área o variedad distinta del Maestro, TCH que no concuerda, ingresos en CASUR).
-- **Códigos (`settlement.js`):** tres cifras de finca y tres de lote, y la finca tiene que ser la de la columna CF. Las tres equivalencias con letra confirmadas están en `EQUIV`. Un código que no se reconoce no se adivina: se indica el lote y queda guardado como decisión `alias`.
+- **Códigos (`settlement.js`):** tres cifras de finca y tres de lote, y la finca tiene que ser la de la columna CF. Las tres equivalencias con letra confirmadas están en `EQUIV`. Un código que no se reconoce no se adivina: se indica el lote y queda guardado como decisión `alias`. Si después se quita, el resultado deja de sumar y se señala en «Por revisar».
 - Una carga idéntica no se puede guardar. Una posterior agrega lo nuevo y reemplaza lo corregido; la anterior queda en la ficha y en el historial. «Deshacer esta carga» la devuelve.
 - Un lote que el archivo no da por terminado, o sin estado, no se incorpora. Un renglón con datos y un código raro se informa; nunca desaparece sin decirlo. Los que no vienen siguen pendientes.
 - Un lote propio sin estimado oficial suma en su zona como caña sin estimado.
@@ -23,7 +23,7 @@
 - **Nombres:** «Toneladas ingresadas» se conserva donde toda la caña pasó por la báscula de CASUR. Donde además hay liquidación dice «Toneladas cosechadas», y las fechas, «ingreso o corte».
 - No se crean boletos, jaulas ni ingresos. El informe de un lote liquidado no ofrece detalle de báscula.
 - El programa de Montelimar conserva su fecha; la ficha y «Programa» muestran al lado la de corte. Esos lotes ya no figuran como «fuera del plan».
-- Si un lote tiene boletos en CASUR y una liquidación, no se suman: cuentan los boletos y queda «Por revisar».
+- Si un lote tiene boletos en CASUR y una liquidación, no se suman: cuentan los boletos y queda «Por revisar» hasta que alguien lo cierre habiendo visto las dos cosas.
 - Un lote liquidado no se cierra ni se reabre a mano. Si antes se había cerrado a mano, vale la liquidación.
 
 ## Datos y compatibilidad
@@ -35,9 +35,9 @@
 
 ## Pruebas
 
-- `tests/cosecha-liquidacion.test.mjs` (19) y `tools/qa-cosecha-liquidacion.cjs` (11), con datos inventados.
-- Revisión independiente con verificación de cada hallazgo: 18 defectos confirmados, todos corregidos y con su prueba. Ninguno cambiaba las cifras del primer archivo.
-- Cambiaron las expectativas de cinco pruebas: un lote que programa Montelimar se clasificaba como «fuera del plan» y ahora tiene su propia clase. Ninguna se quitó.
+- `tests/cosecha-liquidacion.test.mjs` (22) y `tools/qa-cosecha-liquidacion.cjs` (12), con datos inventados.
+- Dos revisiones independientes, con verificación de cada hallazgo. Lo confirmado está corregido y con su prueba. Ninguno cambiaba las cifras del primer archivo.
+- Cambiaron las expectativas de seis pruebas: un lote que programa Montelimar se clasificaba como «fuera del plan» y ahora tiene su propia clase. Ninguna se quitó.
 
 - `tools/qa-visitas-ux06.cjs` exigía «2026» en una fecha de hoy: desde el 01-Ene-2027 falla también en `main`. Ahora exige el año en curso. La app de Visitas no cambia.
 

@@ -9,7 +9,7 @@ import {reviewFile, makeLoad} from '../modules/cosecha/js/tickets.js';
 import {compute, versus, landArea} from '../modules/cosecha/js/metrics.js';
 import {compare, compareBy, compareUnits, curve, conciliation, choices, effective, lotChange, KINDS} from '../modules/cosecha/js/compare.js';
 import {results, comparative, entries, season} from '../modules/cosecha/js/results.js';
-import {resolveLot, reference, sumReference, scopeOf, inAmbito, outOfPlan, unitedBy, AMBITOS, OFFICIAL, REFERENCES} from '../core/harvest/program.js';
+import {resolveLot, reference, sumReference, scopeOf, inAmbito, outOfPlan, offPlan, unitedBy, AMBITOS, OFFICIAL, REFERENCES} from '../core/harvest/program.js';
 import {maestroSources, referenceDate} from '../core/harvest/maestro-source.js';
 import {buildMaestroView, maestroReader} from '../core/shared-data/maestro-central.js';
 import * as F from './cosecha-sinteticos.mjs';
@@ -98,7 +98,7 @@ test('un diciembre que trae un lote de otra zona no se ofrece ahí, y no mueve e
   const s = state({trap: true}), r = s.rows.get('831|01'); assert.equal(r.lot.inDecember, true); assert.deepEqual(choices([r]), ['octubre', 'optimista']); for (const k of ['casur', 'todo']) { assert.ok(!choices(within(s, k)).includes('dic'), k); same(of(s, k, 'octubre'), HAND[k].octubre, k); } same(of(s, 'productores', 'dic'), HAND.productores.dic, 'productores');
 });
 test('fuera del plan: tiene estimado oficial y nadie lo programó; solo se dice cuando hay un plan de verdad', () => {
-  const ids = p => [...p.lots.values()].filter(l => outOfPlan(l, p)).map(l => l.id).sort(), s = state(); assert.deepEqual(ids(s.program), ['802|04', '803|10', '811|02', '831|02']); near(sum(['802|04', '803|10', '811|02', '831|02'], i => reference.octubre(s.program.lots.get(i)).tons), 200 + 400 + 200 + 270); assert.deepEqual(ids(state({drop: 'plan'}).program), []);
+  const ids = p => [...p.lots.values()].filter(l => outOfPlan(l, p)).map(l => l.id).sort(), s = state(); assert.deepEqual(ids(s.program), ['802|04', '803|10', '811|02', '831|02']); near(sum(['802|04', '803|10', '811|02', '831|02'], i => reference.octubre(s.program.lots.get(i)).tons), 200 + 400 + 200 + 270); assert.deepEqual([...s.program.lots.values()].filter(l => offPlan(l, s.program)).map(l => l.id).sort(), ['802|04', '811|02', '831|02'], 'al 803|10 lo programa Montelimar'); assert.deepEqual(ids(state({drop: 'plan'}).program), []);
   const view = buildMaestroView(F.cuatroZonas().maestro), own = compute({base: maestroSources(view), loads: [], decisions: [], maestro: maestroReader(view).list(), zafra}); assert.equal(own.program.parts.plan.source.derived, true); assert.deepEqual(ids(own.program), [], 'lo deducido de Cronológico trae todos los lotes');
 });
 test('la curva es la del plan de cosecha: no cambia con el estimado y deja a la vista lo que nadie programó', () => {
@@ -107,7 +107,7 @@ test('la curva es la del plan de cosecha: no cambia con el estimado y deja a la 
 });
 test('conciliación: cada lote cae en una sola clase, con sus cuatro fuentes al lado', () => {
   const kinds = s => { const o = {}; for (const x of conciliation(s.program)) (o[x.kind] ||= []).push(x.lot.id); for (const k of Object.keys(o)) { assert.ok(KINDS[k], k); o[k].sort(); } return o; }, all = conciliation(state().program);
-  assert.deepEqual(kinds(state()), {ajuste: ['801|01', '802|01', '803|01', '803|02A'], area: ['801|02'], division: ['801|09', '801|09A'], noapta: ['802|02', '802|03'], sincana: ['802|04'], sin: ['803|05', '811|01', '821|01', '821|02', '831|01'], sinplan: ['803|10', '811|02', '831|02'], sinoct: ['811|09', '?|88001']});
+  assert.deepEqual(kinds(state()), {ajuste: ['801|01', '802|01', '803|01', '803|02A'], area: ['801|02'], division: ['801|09', '801|09A'], noapta: ['802|02', '802|03'], sincana: ['802|04'], sin: ['803|05', '811|01', '821|01', '821|02', '831|01'], sinplan: ['811|02', '831|02'], montelimar: ['803|10'], sinoct: ['811|09', '?|88001']});
   for (const k of Object.keys(HAND)) for (const ref of SOURCES) { const own = all.filter(x => inAmbito(x.lot, k)); near(sum(own, x => x[ref]?.tons), HAND[k][ref][2] || 0, k + ref); } assert.ok(all.filter(x => ['sin', 'sinplan', 'sinoct'].includes(x.kind)).every(x => x.change === null && x.dic === null)); near(sum(all, x => x.change), 3458.5 - 4680.35);
   // Igual que octubre, nuevo (diciembre lo trae y no tenía aforo) y dejado fuera de molienda por otro motivo.
   const lots = [...F.LOTS.map(l => l[2] === 80101 ? [...l.slice(0, 6), 60, ...l.slice(7)] : l[2] === 80204 ? [...l.slice(0, 7), 'Baja rentabilidad', null, null] : l), [803, '20', 80320, 0, 0, 2, 50, 'Molienda', null, null]], x = kinds(state({edit: z => { z.operativo = F.operativo(lots); }})); assert.deepEqual([x.igual, x.nuevo, x.fuera], [['801|01'], ['803|20'], ['802|04']]);

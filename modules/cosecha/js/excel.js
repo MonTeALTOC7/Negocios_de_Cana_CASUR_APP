@@ -71,6 +71,19 @@ function readLots(rows, extra, required) {
   }
   return {rows: out, issues, zafra: zafraFrom((t.titles || []).find(h => /corte/i.test(h || '') && zafraFrom(h)))};
 }
+const SETTLED = {cod: ['COD', 'Código', 'Código Montelimar'], cf: ['CF'], campo: ['Campo'], farm: ['Finca', 'Hacienda'], zone: ['Zona origen reporte', 'Zona'], variety: ['Variedad'], planned: ['HA', 'Área'], area: ['HA real', 'Área real', 'Área cosechada'], tch: ['TCH real'], tons: ['TM real', 'Ton real', 'Toneladas reales'], age: ['Edad real', 'Edad'], katm: ['KATM real', 'KATM'], core: ['CORE real', 'CORE'],
+  week: ['Semana'], status: ['Estado'], method: ['Tipo corte', 'Tipo de corte'], condition: ['Corte', 'Condición'], day: ['Fecha corte', 'Fecha de corte']};
+/** Liquidación de Montelimar: un renglón por lote terminado. Una columna que la app no conoce se guarda con su nombre, para usarla más adelante. */
+export function readSettlement(rows) {
+  const t = table(rows, SETTLED, ['cod', 'area', 'tons', 'day']); if (!t) return null; const heads = (t.titles || []).map(key); for (const [f, names] of Object.entries(SETTLED)) { const i = names.map(n => heads.indexOf(key(n))).find(i => i >= 0); if (i !== undefined) t.col[f] = i; }   // si está «Edad real» y también «Edad», vale la primera de la lista
+  const used = new Set(Object.values(t.col)), more = (t.titles || []).map((h, i) => [String(h ?? '').trim().slice(0, 60), i]).filter(([h, i]) => !['', 'n', 'no', 'nro', 'num', 'numero', 'item'].includes(key(h)) && !used.has(i)), words = ['campo', 'farm', 'zone', 'variety', 'status', 'method', 'condition'], nums = ['planned', 'area', 'tch', 'tons', 'age', 'katm', 'core', 'week'], out = [];
+  for (const {r, line} of t.rows) {
+    const cod = cleanCode(at(t, r, 'cod')).replace(/\.0+$/, ''); const day = excelDate(at(t, r, 'day')), some = number(at(t, r, 'area')) !== null || number(at(t, r, 'tons')) !== null; if (!/^\d{4,}[A-Z]*$/.test(cod) && !(some && (day || /\d/.test(cod)))) continue;   // totales y notas al pie; un renglón con datos y un código raro se informa
+    const mas = Object.fromEntries(more.map(([h, i]) => [h, r[i] instanceof Date ? excelDate(r[i]) : typeof r[i] === 'number' || typeof r[i] === 'boolean' ? r[i] : text(r[i])]).filter(([, v]) => v !== null));
+    out.push({line, cod, cf: cleanCode(at(t, r, 'cf')).replace(/\.0+$/, '') || null, ...Object.fromEntries(words.map(k => [k, text(at(t, r, k))])), ...(t.col.status === undefined ? {} : {status: text(at(t, r, 'status')) || ''}), ...Object.fromEntries(nums.map(k => [k, number(at(t, r, k))])), day, ...(Object.keys(mas).length ? {mas} : {})});
+  }
+  return out.length ? out : null;
+}
 const TICKET = {ts: ['Fch.Entr'], hour: ['Hr.Entr'], cut: ['Fecha de Corte'], cutType: ['Nombre T. Corte'], contractor: ['Nombre Contratista'], farm: ['Hda'], name: ['Nombre Hda'], lot: ['Ste'], area: ['area'], truck: ['Equipo'], guide: ['Nro.Guías', 'Nro.Guias', 'Nro. Guía'], cage: ['Nro.Vag/Can'], tons: ['Ton.Cana', 'Ton.Caña']};
 /** Boletos de la hoja REPORTE. El nombre del operador no se guarda: no hace falta para el seguimiento. */
 export function readTickets(rows) {
@@ -96,7 +109,10 @@ export function recognize(sheets) {
   const find = re => sheets.find(s => re.test(norm(s.name))), rows = s => s?.rows || [];
   const report = find(/^reporte$/) || sheets.find(s => readTickets(s.rows.slice(0, 40)));
   const tickets = report && readTickets(rows(report));
-  if (tickets) return {kind: 'bascula', sheet: report.name, tickets, pivot: sheets.filter(s => s !== report).map(s => readPivot(s.rows)).find(Boolean) || null};
+  // Una liquidación puede venir en varias hojas, y en el mismo libro que la báscula o el plan: se leen todas y lo demás va aparte (`also`).
+  const paid = sheets.filter(s => s !== report || !tickets).map(s => [s, readSettlement(s.rows)]).filter(x => x[1]), settled = paid.length ? {kind: 'liquidacion', sheet: paid.map(x => x[0].name).join(', '), rows: paid.flatMap(x => x[1])} : null;
+  if (tickets) return {kind: 'bascula', sheet: report.name, tickets, pivot: sheets.filter(s => s !== report).map(s => readPivot(s.rows)).find(Boolean) || null, ...(settled ? {also: [settled]} : {})};
+  if (settled) { const rest = sheets.filter(s => !paid.some(x => x[0] === s)), program = rest.length ? recognize(rest) : null; return {...settled, ...(program?.kind === 'programa' ? {also: [program]} : {})}; }
   const parts = {}, issues = [], zafras = new Set(); let start = null;
   const put = (part, sheet, got) => { if (!got?.rows.length) return; parts[part] = got.rows; issues.push(...got.issues.map(i => ({...i, sheet: sheet.name}))); if (got.zafra) zafras.add(got.zafra); };
   for (const s of sheets) {

@@ -10,23 +10,25 @@ import {OFFICIAL, currentDecisions} from '../../../core/harvest/program.js';
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), ratio = (a, b) => b > 0 ? a / b : null, SAME = 1e-6;
 /** Decisiones que cambian solo el resultado de su lote; las demás (bloques, divisiones, códigos) mueven a varios y obligan a rehacer todo. */
 const LOCAL = new Set(['estado', 'area', 'tramo']), GAP = 1500;
-export const KINDS = {cierre: 'Finalización', tramo: 'Cierre de tramo', reapertura: 'Reapertura', conversion: 'Cierre pasado a tramo', area: 'Corrección de área', ingreso: 'Ingreso posterior', bascula: 'Corrección de báscula', cambio: 'Cierre modificado', dato: 'Cambio de motivo o corte', grupo: 'Cambio de bloque', conflicto: 'Decisiones distintas'};
+export const KINDS = {cierre: 'Finalización', tramo: 'Cierre de tramo', reapertura: 'Reapertura', conversion: 'Cierre pasado a tramo', area: 'Corrección de área', ingreso: 'Ingreso posterior', bascula: 'Corrección de báscula', cambio: 'Cierre modificado', dato: 'Cambio de motivo o corte', grupo: 'Cambio de bloque', conflicto: 'Decisiones distintas', liquidacion: 'Liquidación Montelimar', correccion: 'Liquidación corregida', anulada: 'Liquidación deshecha', choque: 'Ingresos en CASUR, por revisar'};
 export const METRICS = {tch: ['TCH', t => t.tch, 'Ton/ha'], toneladas: ['Toneladas', t => t.tReal, 'Ton'], area: ['Área', t => t.area, 'ha'], cumplimiento: ['Cumplimiento', t => t.share === null ? null : t.share * 100, '%'], diferencia: ['Diferencia acumulada', t => t.dT, 'Ton']};
 
 /** Lo que un cierre aporta al resultado con un estimado: nulo si no se puede comparar. */
 function record(u, k) {
   const c = comparative(u, k); if (!c.rated) return null; const r = u.rows[0], x = u.tramo || r.manual?.data || {}, kind = cutKind(u.rows.flatMap(q => q.tickets)), dates = u.rows.map(q => q.closedOn).filter(Boolean).sort();
-  return {key: u.key || u.id, id: r.id, ids: u.rows.map(q => q.id), name: u.name, farm: u.farm, producer: u.producer, lot: r.lot, tramo: !!u.tramo, area: c.area, tReal: c.tReal, tEst: c.tEst, tickets: sum(u.rows, q => q.tickets.length), reason: x.reason || 'normal', condition: x.condition || kind.condition, method: x.method || kind.method, first: c.first, last: c.last, closed: u.tramo?.closed || dates.at(-1) || null};
+  return {key: u.key || u.id, id: r.id, ids: u.rows.map(q => q.id), name: u.name, farm: u.farm, producer: u.producer, lot: r.lot, tramo: !!u.tramo, settled: u.settled, area: c.area, tReal: c.tReal, tEst: c.tEst, tickets: sum(u.rows, q => q.tickets.length), reason: x.reason || 'normal', condition: x.condition || kind.condition, method: x.method || kind.method, first: c.first, last: c.last, closed: u.tramo?.closed || dates.at(-1) || null};
 }
 const level = (a, b) => Math.abs(a.area - b.area) < SAME && Math.abs(a.tReal - b.tReal) < SAME && Math.abs(a.tEst - b.tEst) < SAME, equal = (a, b) => level(a, b) && a.reason === b.reason && a.condition === b.condition && a.method === b.method;
 /** Los momentos en que algo se guardó: una carga, o las decisiones que un equipo guardó de una vez. */
-function moments(decisions, loads) {
-  const all = [...loads.map(l => ({at: l.loadedAt, load: l, device: l.device})), ...decisions.map(d => ({at: d.at, d, device: d.device}))].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.load ? -1 : 1), out = [];
-  for (const x of all) { const g = out.at(-1); if (x.d && g?.list && g.device === x.device && Date.parse(x.at) - Date.parse(g.at) <= GAP) { g.list.push(x.d); g.at = x.at; } else out.push(x.load ? {at: x.at, device: x.device, load: x.load} : {at: x.at, device: x.device, list: [x.d]}); }
+function moments(decisions, loads, paid) {
+  const all = [...loads.map(l => ({at: l.loadedAt, load: l, device: l.device})), ...paid.map(l => ({at: l.loadedAt, load: l, paid: true, device: l.device})), ...decisions.map(d => ({at: d.at, d, device: d.device}))].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.load ? -1 : 1), out = [];
+  for (const x of all) { const g = out.at(-1); if (x.d?.type === 'alias' && g?.paid && g.device === x.device && Date.parse(x.at) - Date.parse(g.at) <= GAP) g.with.push(x.d); else if (x.d && g?.list && g.device === x.device && Date.parse(x.at) - Date.parse(g.at) <= GAP) { g.list.push(x.d); g.at = x.at; } else out.push(x.load ? {at: x.at, device: x.device, load: x.load, paid: !!x.paid, with: []} : {at: x.at, device: x.device, list: [x.d]}); }
   return out;
 }
-const kindOf = (was, now, step, clash) => {
+const kindOf = (was, now, step, clash, hit) => {
   if (!now.length && clash) return 'conflicto'; const mix = l => l.map(r => r.ids.join('+')).filter((x, i, a) => a.indexOf(x) === i).sort().join(); if (was.length && now.length && mix(was) !== mix(now)) return 'grupo';
+  // Lo liquidado: `hit`, el lote quedó además con ingresos en CASUR.
+  const had = was.some(r => r.settled), has = now.some(r => r.settled); if (had || has || hit) return has ? (had ? 'correccion' : 'liquidacion') : hit ? 'choque' : 'anulada';
   if (!was.length) return now.every(r => r.tramo) ? 'tramo' : 'cierre'; if (!now.length) return 'reapertura';
   if (!was.some(r => r.tramo) && now.some(r => r.tramo)) return 'conversion'; if (now.length > was.length) return 'tramo'; const a = sum(was, r => r.area), b = sum(now, r => r.area);
   if (step.load) return sum(now, r => r.tickets) > sum(was, r => r.tickets) ? 'ingreso' : 'bascula'; if (now.length < was.length) return 'reapertura'; return Math.abs(a - b) >= SAME ? 'area' : was.every(x => now.some(y => x.key === y.key && level(x, y))) ? 'dato' : 'cambio';
@@ -38,15 +40,15 @@ const kindOf = (was, now, step, clash) => {
  * @returns {moves: [{i, at, device, kind, id, name, producer, lot, rec, was, now}], from, now} `was` y `now`: lo que el lote aportaba antes y después · `rec`: el cierre que cambió · `from`: desde cuándo hay registro
  */
 export async function timeline(input, {ref = OFFICIAL, pause = null, keep = {}} = {}) {
-  const hide = ref === 'dic' ? null : onlyDecember, zafra = input.zafra, steps = moments(input.decisions, input.loads.filter(l => !zafra || l.zafra === zafra)), sign = s => `${s.at}|${s.device}|${s.load ? s.load.id : s.list.map(d => d.id).join()}`, same = keep.ref === ref && keep.zafra === zafra && keep.maestro === input.maestro && keep.base === input.base && keep.sources === input.sources.map(s => s.id).join() && keep.signs.every((x, i) => steps[i] && sign(steps[i]) === x);
-  if (!same) Object.assign(keep, {ref, zafra, maestro: input.maestro, base: input.base, sources: input.sources.map(s => s.id).join(), signs: [], D: [], L: [], moves: [], calc: null, have: new Map(), closed: false});
-  const {D, L, moves} = keep; let {calc, have, closed} = keep, groups = null, n = keep.signs.length, mark = Date.now();
-  const finals = rows => results(rows, {hide}).final.units.map(u => record(u, ref)).filter(Boolean), full = () => { calc = compute({...input, decisions: D, loads: L, since: null}); groups = null; };
+  const hide = ref === 'dic' ? null : onlyDecember, zafra = input.zafra, season = l => !zafra || l.zafra === zafra, fixed = input.sources.filter(s => !s.liquidacion), steps = moments(input.decisions, input.loads.filter(season), input.sources.filter(s => s.liquidacion && season(s))), sign = s => `${s.at}|${s.device}|${s.load ? [s.load.id, ...s.with.map(d => d.id)].join() : s.list.map(d => d.id).join()}`, same = keep.ref === ref && keep.zafra === zafra && keep.maestro === input.maestro && keep.base === input.base && keep.sources === fixed.map(s => s.id).join() && keep.signs.every((x, i) => steps[i] && sign(steps[i]) === x);
+  if (!same) Object.assign(keep, {ref, zafra, maestro: input.maestro, base: input.base, sources: fixed.map(s => s.id).join(), signs: [], D: [], L: [], Q: [], moves: [], calc: null, have: new Map(), closed: false});
+  const {D, L, Q, moves} = keep; let {calc, have, closed} = keep, groups = null, n = keep.signs.length, mark = Date.now();
+  const finals = rows => results(rows, {hide}).final.units.map(u => record(u, ref)).filter(Boolean), full = () => { calc = compute({...input, sources: [...fixed, ...Q], decisions: D, loads: L, since: null}); groups = null; };
   const kin = () => { if (!groups) { groups = new Map(); for (const c of clusters([...calc.rows.values()])) { const ids = c.unit.map(r => r.id); for (const i of ids) groups.set(i, ids); } } return groups; };
   for (const step of steps.slice(n)) {
     Object.assign(keep, {calc, have, closed}); n++; if (pause && Date.now() - mark > 30) { if (await pause(n / steps.length) === false) return null; mark = Date.now(); }
-    keep.signs.push(sign(step)); if (step.load) L.push(step.load); else D.push(...step.list);
-    closed ||= !step.load && step.list.some(d => (d.type === 'estado' && d.value === 'final') || d.type === 'tramo'); if (!closed) continue;   // antes del primer cierre no hay resultado que seguir
+    keep.signs.push(sign(step)); if (step.load) { (step.paid ? Q : L).push(step.load); D.push(...step.with); } else D.push(...step.list);
+    closed ||= step.paid || !step.load && step.list.some(d => (d.type === 'estado' && d.value === 'final') || d.type === 'tramo'); if (!closed) continue;   // antes del primer cierre no hay resultado que seguir
     const local = calc && !step.load && step.list.every(d => LOCAL.has(d.type)); let next, touched = null;
     if (local) {
       touched = [...new Set(step.list.map(d => calc.program.canon(d.target).split('#')[0]).flatMap(id => kin().get(id) || (calc.rows.has(id) ? [id] : [])))]; if (!touched.length) continue;
@@ -56,7 +58,7 @@ export async function timeline(input, {ref = OFFICIAL, pause = null, keep = {}} 
     // Antes contra después, lote por lote.
     const by = new Set(), at = new Map(), put = (r, side) => { const hit = [...new Set(r.ids.map(i => at.get(i)).filter(Boolean))], g = hit[0] || {was: [], now: []}; for (const o of hit.slice(1)) { g.was.push(...o.was); g.now.push(...o.now); by.delete(o); for (const [i, x] of at) if (x === o) at.set(i, g); } by.add(g); g[side].push(r); for (const i of r.ids) at.set(i, g); };   // los lotes que se juntaron o se separaron van en un solo movimiento
     const seen = touched && new Set(touched), look = m => [...m.values()].filter(r => !seen || r.ids.some(i => seen.has(i))); look(have).forEach(r => put(r, 'was')); look(next).forEach(r => put(r, 'now'));
-    for (const {was, now} of by) { if (was.length === now.length && was.every(a => now.some(b => a.key === b.key && equal(a, b)))) continue; const r = now.findLast(b => !was.some(a => a.key === b.key && equal(a, b))) || was.findLast(a => !now.some(b => a.key === b.key)) || now.at(-1) || was.at(-1), clash = !now.length && !step.load && split(was); moves.push({i: moves.length, at: step.at, device: step.device, load: !!step.load, kind: kindOf(was, now, step, clash), id: r.id, name: r.name, producer: r.producer, farm: r.farm, lot: r.lot, rec: r, was, now}); }
+    const cutDay = g => (g.now[0] || g.was[0])?.closed || ''; for (const {was, now} of step.paid ? [...by].sort((a, b) => cutDay(a) < cutDay(b) ? -1 : cutDay(a) > cutDay(b) ? 1 : 0) : by) { if (was.length === now.length && was.every(a => now.some(b => a.key === b.key && equal(a, b)))) continue; const r = now.findLast(b => !was.some(a => a.key === b.key && equal(a, b))) || was.findLast(a => !now.some(b => a.key === b.key)) || now.at(-1) || was.at(-1), clash = !now.length && !step.load && split(was); moves.push({i: moves.length, at: step.at, device: step.device, load: !!step.load, kind: kindOf(was, now, step, clash, [...was, ...now].some(x => x.ids.some(i => calc.rows.get(i)?.clashSettled))), id: r.id, name: r.name, producer: r.producer, farm: r.farm, lot: r.lot, rec: r, was, now}); }
     have = next;
   }
   Object.assign(keep, {calc, have, closed}); return {moves: moves.slice(), from: steps[0]?.at || null, now: [...have.values()]};

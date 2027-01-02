@@ -27,7 +27,7 @@ import * as D from './views-data.js';
 import * as A from './views-audit.js';
 import * as EV from './views-evolucion.js';
 
-export const COSECHA_VERSION = '2.14.0';
+export const COSECHA_VERSION = '2.15.0';
 protectModuleActivity(window);
 /* Cosecha es una vista del Maestro de Lotes. Integrada, comparte su navegación: abre la ficha, el histórico y el mapa del lote
    en el Maestro, y el Maestro abre acá el lote o la finca que se estaba viendo. Abierta sola (enlace antiguo) funciona igual. */
@@ -35,7 +35,7 @@ const HOST = (() => { try { return new URLSearchParams(location.search).get('en'
 if (HOST) document.documentElement.dataset.en = 'maestro';
 V.setHost(HOST);
 window.CASUR_COSECHA_GO = route => { if (location.hash === route) void paint(); else location.hash = route; };
-const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', publicar: 'datos', revisar: 'hoy', evolucion: 'hoy'};
+const NAV = [['hoy', 'Avance'], ['lotes', 'Lotes'], ['programa', 'Programa'], ['mapa', 'Mapa'], ['datos', 'Datos']], view = $('#view'), PARENT = {lote: 'lotes', bloque: 'lotes', conciliar: 'datos', auditoria: 'datos', fuentes: 'datos', cargar: 'datos', publicar: 'datos', liquidacion: 'datos', revisar: 'hoy', evolucion: 'hoy'};
 let depth = history.state?.n || 0, listY = 0, listAt = '', paintedPackage = null, dirty = false, savedForm = '', wait = 0;
 history.scrollRestoration = 'manual';
 const formOpen = () => !!document.querySelector('form[data-form=area],form[data-form=bloque],form[data-form=tramo]') && dirty;
@@ -45,7 +45,7 @@ window.CASUR_MODULE_BRIDGE = Object.freeze({protocolVersion: 1, moduleId: 'cosec
     if (D.hasPending() || formOpen()) { toast('Hay algo revisado o escrito sin guardar. Guardalo o cancelalo antes de salir.', 7000); return {ok: false, status: 'form-pending'}; }
     return {ok: true, status: 'saved'};
   }});
-const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), evolucion: () => EV.evolucion(V.evolutionOf()), mapa: () => M.mapa(), revisar: () => D.revisar(), publicar: async () => D.publicar(await sync.own())};
+const ROUTES = {hoy: async (_, p) => { const f = p.get('finca'); if (f) { const k = V.farmScope(f); if (k) await setScope(k); history.replaceState(history.state, '', '#/hoy'); } return V.home(); }, lotes: (_, p) => V.lots(p), lote: id => V.lot(id), bloque: id => V.block(id), programa: () => V.programa(), fuentes: () => V.fuentes(), cargar: () => D.cargar(), liquidacion: () => D.liquidacion(), conciliar: () => D.conciliar(), datos: () => D.datos(), auditoria: () => A.auditoria(), evolucion: () => EV.evolucion(V.evolutionOf()), mapa: () => M.mapa(), revisar: () => D.revisar(), publicar: async () => D.publicar(await sync.own())};
 let turn = 0;
 /** La barra de lo elegido y las casillas de la pantalla, siempre de acuerdo. */
 function selection() {
@@ -106,7 +106,7 @@ document.addEventListener('click', e => { if (/^#\/(lotes|hoy)?/.test(location.h
 window.addEventListener('hashchange', () => {
   // Cada entrada del historial recuerda su profundidad: así se distingue volver de avanzar.
   clearTimeout(wait); const n = history.state?.n, back = Number.isInteger(n) && n < depth, top = back && (location.hash || '#/hoy') === listAt ? listY : 0; if (Number.isInteger(n)) depth = n; else history.replaceState({n: ++depth}, ''); if (!back && /^#\/lotes/.test(location.hash)) S.limit = 60;
-  if (!/^#\/(cargar|datos)/.test(location.hash) && D.hasPending()) { D.dropPending(); toast('El archivo revisado no se guardó.'); } void paint(false, top); });
+  if (!/^#\/(cargar|datos|liquidacion)/.test(location.hash) && D.hasPending()) { D.dropPending(); toast('El archivo revisado no se guardó.'); } void paint(false, top); });
 
 /** Área de un tramo: la decisión guarda también lo que decía el archivo y lo que se infirió, para poder rastrearla. */
 const tramo = (id, value, how, why = '') => { const q = S.calc.program.lots.get(id.split('#')[0])?.tramos.find(x => x.id === id); return decide('tramo', id, value, value === null || !q ? null : {how, file: q.areaInFile ?? null, inferred: q.areaInferred, tch: q.tch, tons: q.tons, why: why || null}); };
@@ -192,8 +192,10 @@ async function excel(b) {
   busy(true); try { const m = subject(ctx, seenRef(ctx)); m.kids = blockDetail(m); save(R.fileName(m, 'Cosecha') + '.xlsx', new Blob([bookOf(m, await D.loadXlsx())], {type: xlsxType})); toast('Excel guardado.'); } finally { busy(false); } return false;
 }
 const setScope = async v => { if (AMBITOS[v]) S.root = v; else if (AMBITOS[S.scope]) S.root = S.scope; S.scope = v; S.week = null; S.allGroups = false; S.filters = {}; S.limit = 60; await saveScope(v); };
+/** Un lote liquidado por Montelimar no se cierra ni se reabre a mano: su resultado cambia con otra liquidación. */
+const paid = () => { toast('El resultado viene de la liquidación de Montelimar. Para cambiarlo, cargá una corrección o deshacé la carga.', 7000); return false; };
 const ACTIONS = {
-  async estado(b) { const r = S.calc.rows.get(b.dataset.id), v = b.dataset.value || null, kept = v === 'final' && r?.manual?.value === 'final', keep = kept ? {...(r.manual.data || {}), ...(r.closedOn ? {date: r.closedOn} : {})} : {};   // mantener un cierre conserva su fecha, su motivo y lo que se dijo de su superficie
+  async estado(b) { const r = S.calc.rows.get(b.dataset.id); if (r?.settled) return paid(); const v = b.dataset.value || null, kept = v === 'final' && r?.manual?.value === 'final', keep = kept ? {...(r.manual.data || {}), ...(r.closedOn ? {date: r.closedOn} : {})} : {};   // mantener un cierre conserva su fecha, su motivo y lo que se dijo de su superficie
     await store({decisions: [...(kept ? absorb(r) : []), decision('estado', b.dataset.id, v, v ? {...keep, last: r?.lastSeen || null, cut: r?.cut?.date || null} : null)]}); toast(v === 'final' ? 'Lote finalizado.' : v ? 'Lote en cosecha.' : 'Vuelve a la sugerencia de báscula.'); },
   /** Abre el cierre: área cosechada, fecha y resultado, para un lote, los elegidos o un bloque. */
   finalizar(b) { if (S.calc.since) { toast('Para finalizar, mostrá todas las entregas: con el filtro de fechas el resultado no está completo.'); return false; } const ids = b.dataset.ids === 'seleccion' ? [...S.selected] : b.dataset.ids.split(',').filter(Boolean), x = finalizeSheet(ids); if (!x) { toast(ids.some(i => S.calc.rows.get(i)?.manual?.value === 'final') ? 'Esos lotes ya están finalizados. Para cambiar un cierre, abrí el lote y usá «Corregir cierre».' : 'Elegí al menos un lote.'); return false; } // Un área que se estaba escribiendo en la ficha, sin guardar, pasa al cierre: no se pierde.
@@ -252,7 +254,7 @@ const ACTIONS = {
   soltar() { S.selected.clear(); selection(); return false; },
   areas() { const x = areasSheet([...S.selected]); if (x) sheet(x.title, x.html); return false; },
   /** Reabre solo los lotes finalizados que se eligieron; el área guardada se conserva. */
-  async reabrir(b) { const rows = (b.dataset.ids ? b.dataset.ids.split(',') : [...S.selected]).map(i => S.calc.rows.get(i)).filter(r => r?.manual?.value === 'final'); if (!rows.length || !confirm(rows.length === 1 ? '¿Reabrir este lote? El área guardada se conserva.' : `¿Reabrir ${rows.length} lotes? Las áreas guardadas se conservan.`)) return false; await store({decisions: rows.map(r => decision('estado', r.id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null}))}); toast(rows.length === 1 ? 'Lote reabierto.' : `${rows.length} lotes reabiertos.`); },
+  async reabrir(b) { const rows = (b.dataset.ids ? b.dataset.ids.split(',') : [...S.selected]).map(i => S.calc.rows.get(i)).filter(r => r?.manual?.value === 'final' && !r.settled); if (!rows.length && (b.dataset.ids ? b.dataset.ids.split(',') : [...S.selected]).some(i => S.calc.rows.get(i)?.settled)) return paid(); if (!rows.length || !confirm(rows.length === 1 ? '¿Reabrir este lote? El área guardada se conserva.' : `¿Reabrir ${rows.length} lotes? Las áreas guardadas se conservan.`)) return false; await store({decisions: rows.map(r => decision('estado', r.id, 'cosecha', {last: r.lastSeen || null, cut: r.cut?.date || null}))}); toast(rows.length === 1 ? 'Lote reabierto.' : `${rows.length} lotes reabiertos.`); },
   async enviar() { await send('enviar'); return false; }, async respaldar() { await send('respaldar'); },
 };
 /** Lo que cambia los datos oficiales: en un equipo de consulta no se ofrece y, si se intenta, no hace nada. */
@@ -319,7 +321,7 @@ document.addEventListener('submit', async e => {
       await decide('bloque', id, {name: auto, lots, mixed: !!v.mixed}); savedForm = 'bloque|' + f.dataset.id; dirty = false; toast('Bloque guardado.'); if (location.hash === '#/bloque/' + id) await paint(true); else location.hash = '#/bloque/' + id; return; }
     if (kind === 'sesion') { try { const r = await sync.signIn(String(v.email).trim(), String(v.password)); S.sync = await sync.status(); document.documentElement.dataset.sync = r.ok ? 'ok' : r.kind; await reload(); toast(r.ok ? 'Este equipo administra los datos de Cosecha.' : r.message, 6000); if (r.hold) { location.hash = '#/publicar'; return; } } catch (err) { S.sync = await sync.status(); toast(err.message || 'No se pudo iniciar sesión.', 8000); return; } if (location.hash !== '#/hoy') { location.hash = '#/hoy'; return; } return void await paint(); }
     if (kind === 'alias') { if (!v.to) return; await decide('alias', f.dataset.id, v.to); toast('Código conciliado.'); return void await paint(true); }
-    if (await D.commit(f)) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
+    const done = await D.commit(f); if (done === 'otra') return void await paint(); if (done) { if (D.hasPending()) await paint(); else if (location.hash === '#/hoy') await paint(); else location.hash = '#/hoy'; }
   } catch (err) { console.error('[Cosecha]', err); toast('No se pudo guardar en este equipo; no se cambió nada. ' + why(err), 9000); } finally { busy(false); }
 });
 const filter = e => { const n = e.target; if (n.matches('[data-combo]')) { comboShow(n, n.value); return; } if (n.matches('[data-audit]')) { S.audit = {...S.audit, [n.name]: n.value}; $('#auditoria').innerHTML = A.auditResults(); return; } if (n.closest('form[data-form=area],form[data-form=bloque],form[data-form=tramo]')) dirty = true; if (!n.matches('[data-filter]')) return; S.filters = {...S.filters, [n.name]: n.value}; results(); };
@@ -327,6 +329,7 @@ document.addEventListener('input', e => { const fin = e.target.closest?.('[data-
 document.addEventListener('change', async e => {
   const n = e.target;
   if (n.matches('[data-files]') && n.files.length) { await D.openFiles([...n.files]); await paint(); }
+  else if (n.closest('form[data-form=liquidacion]') && n.name.startsWith('alias|')) { D.pickAlias(n); await paint(true); }
   else if (n.closest('form[data-form=bascula]') && n.name !== 'confirmed') D.updateReview(n.form);
   else if (n.matches('[data-select]')) { for (const id of n.dataset.select.split(' ')) S.selected[n.checked ? 'add' : 'delete'](id); selection(); }
   else if (n.matches('[data-act-change=referencia]')) { setRef(n.value); await paint(true); $('[data-act-change=referencia]')?.focus({preventScroll: true}); }

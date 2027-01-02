@@ -274,6 +274,9 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
+**De la 1.34.0 (Cosecha 2.15.0), en PR, sin publicar:** liquidación de Montelimar (`docs/COSECHA_2_15.md`). Después de publicar, el propietario carga en Datos la liquidación y el plan con la hoja Montelimar. Pendiente para otra
+mejora: el módulo de laboratorio; KATM y CORE ya quedan guardados.
+
 **De la 1.33.0 (Cosecha 2.14.0), publicada:** sin verificar en un teléfono real, en Compartir ni en papel. Lo decide el propietario en la app: revisar los cierres con menos superficie que su lote («Por revisar»), empezando por el cierre
 parcial por incendio que originó el pedido. Los cierres de las zonas 1, 2 y 3 no se consultaron. Con cientos de cierres, la primera apertura de Evolución es lenta en un teléfono modesto (`docs/COSECHA_2_14.md`, «Límites»).
 
@@ -361,6 +364,7 @@ la causa ni se cambió la prueba. Si aparece, guardar el `.log` y el `resumen.js
 Segunda aparición (23/24) el 27-Dic-2026, en la batería de Cosecha 2.7.0 (`19bf36e`); la batería anterior, con la misma aplicación (`77036f7`), había aprobado
 completa, y la suite sola pasó 4 de 4 después. Línea: `page.click: Timeout 15000ms exceeded … [data-results] [data-farm="993"]:not([data-pre])`. Sigue abierta: la
 investigación va en una PR de Visitas.
+Tercera aparición (23/24) el 01-Ene-2027, en una corrida suelta de la suite con la misma app de Visitas; la batería de esa noche la había pasado.
 
 **Corregido en 1.22.1: `qa-visitas-ux05-f2`, «…barra de selección que no tapa la última fila».**
 Al tocar «Seleccionar», el espacio al pie de la lista usaba el alto de la barra de la pantalla anterior hasta que el navegador medía la nueva

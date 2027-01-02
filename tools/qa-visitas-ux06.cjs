@@ -55,7 +55,7 @@ async function expediente() {
   const s = await open(), {p, ids, go} = s;
   await check('Expediente: el productor encabeza, con finca, última actividad, pendientes y las cuatro acciones directas', async () => {
     await go('#/productor/993', '[data-act]'); assert.match(await p.innerText('.vc-dossier h1'), /Agrícola Ñandú/); const size = q => p.locator(q).first().evaluate(e => parseFloat(getComputedStyle(e).fontSize)); assert.ok(await size('.vc-dossier h1') >= 20);
-    assert.match(await p.innerText('[data-last-activity]'), /-2026/); assert.deepEqual((await p.locator('[data-act]').evaluateAll(l => l.map(x => x.dataset.act))).sort(), ['atencion', 'evidencia', 'recomendacion', 'visita']);
+    assert.match(await p.innerText('[data-last-activity]'), new RegExp(`\\d{2}-[A-Z][a-z]{2}-${new Date(Date.now() - 6 * 3600e3).getUTCFullYear()}`));   // los datos de la demostración son de hoy, hora de Nicaragua assert.deepEqual((await p.locator('[data-act]').evaluateAll(l => l.map(x => x.dataset.act))).sort(), ['atencion', 'evidencia', 'recomendacion', 'visita']);
   });
   await check('Expediente: cada indicador coincide con los registros y lleva al historial ya filtrado', async () => {
     const want = await D.run(p, async imp => { const e = await (await imp('model.js')).everything(), mine = x => (x.producer?.code || x.producerCode) === '993'; return {visits: e.visits.filter(mine).length, findings: e.findings.filter(mine).length, evidences: e.photos.filter(mine).length}; });

@@ -2,7 +2,7 @@
    Todas las cifras son de results.js, las mismas de las tablas y los informes. Las hectáreas cosechadas son las confirmadas al finalizar: nunca salen de las toneladas. */
 import {esc, num, signed, pct, plural} from '../../../core/harvest/format.js';
 import {NAMES, totalNotes} from './compare.js';
-import {countText} from './results.js';
+import {countText, madeWord} from './results.js';
 
 const sum = (l, f) => l.reduce((n, x) => n + (f(x) || 0), 0), none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(v), P = v => none(v) ? '—' : pct(v), tone = v => none(v) || Math.abs(v) < 0.005 ? 'same' : v > 0 ? 'up' : 'down';
 const diff = (v, unit = '') => none(v) ? '—' : `<i class="co-v co-v--arrow" data-v="${tone(v)}">${signed(v)}${unit}</i>`;
@@ -31,7 +31,7 @@ export function summary(R, Z, {states = {}, more = '', since = false, alerts = '
 function advance(R, Z, {states = {}, more = '', notes = []} = {}) {
   const k = Z.key, a = harvestedArea(R, k), one = Object.keys(states).filter(x => ['cosecha', 'probable', 'revisar'].includes(x)), count = (n, label, to, s) => `<a href="${to}" data-s="${s}"><b>${num(n, 0)}</b><span>${label}</span></a>`;
   return `<div class="co-card co-sum__box" data-g="avance"><h2>Avance de la zafra${more}</h2>
-  ${progress('ton', 'Toneladas', Z.share, ['Ingresadas', Z.got ?? 0], [none(Z.goal) ? 'Sin estimado' : 'Estimadas', Z.goal], 'Ton')}${progress('area', 'Área', a.goal > 0 ? a.done / a.goal : null, ['Cosechada confirmada', a.done], ['Estimada', a.goal], 'ha')}
+  ${progress('ton', 'Toneladas', Z.share, [madeWord(Z) === 'cosechadas' ? 'Cosechadas' : 'Ingresadas', Z.got ?? 0], [none(Z.goal) ? 'Sin estimado' : 'Estimadas', Z.goal], 'Ton')}${progress('area', 'Área', a.goal > 0 ? a.done / a.goal : null, ['Cosechada confirmada', a.done], ['Estimada', a.goal], 'ha')}
   <nav class="co-counts" aria-label="Lotes por estado">${count(Z.lots.final, Z.lots.final === 1 ? 'finalizado' : 'finalizados', '#/lotes?estado=final', 'final')}${count(Z.lots.active, 'en cosecha', `#/lotes?estado=${one.length === 1 ? one[0] : 'activos'}`, 'cosecha')}${Z.lots.partial ? count(Z.lots.partial, Z.lots.partial === 1 ? 'parcial' : 'parciales', '#/lotes?estado=parcial', 'parcial') : ''}${count(Z.lots.pending, Z.lots.pending === 1 ? 'pendiente' : 'pendientes', '#/lotes?estado=sin', 'sin')}</nav>
   ${[...notes, a.out > 0.005 ? `Además, ${T(a.out)} ha cosechadas en lotes sin ${NAMES[k].low}.` : ''].filter(Boolean).map(n => `<p class="co-small co-muted">${n}</p>`).join('')}</div>`;
 }
@@ -43,6 +43,6 @@ function follow(Z, {states = {}, since = false, alerts = ''} = {}) {
   return `<div class="co-card co-sum__box" data-g="seguimiento"><h2>Seguimiento</h2><dl class="co-follow">
   ${item('cosecha', 'En cosecha', Z.lots.active || !Z.open.after ? plural(Z.lots.active, 'lote') : countText(Z.open), `${T(Z.open.tReal ?? 0)} Ton`, none(Z.open.share) ? 'ingresadas' : `${P(Z.open.share)} de lo estimado`)}
   ${item('pendientes', 'Lotes pendientes', `${waitingText(Z)}${none(Z.waiting.area) ? '' : ` · ${T(Z.waiting.area)} ha`}`, none(Z.waiting.tEst) && Z.lots.pending ? '—' : `${T(Z.waiting.tEst ?? 0)} Ton`, none(Z.waiting.tEst) && Z.lots.pending ? 'sin estimado' : 'estimadas')}
-  ${none(Z.left) ? '' : item('saldo', 'Saldo de la zafra', 'estimado menos ingresado', `${T(Z.left)} Ton`, since ? 'en las entregas elegidas' : '')}</dl>
+  ${none(Z.left) ? '' : item('saldo', 'Saldo de la zafra', madeWord(Z) === 'cosechadas' ? 'estimado menos cosechado' : 'estimado menos ingresado', `${T(Z.left)} Ton`, since ? 'en las entregas elegidas' : '')}</dl>
   ${states.montelimar ? `<p class="co-small co-muted"><a href="#/lotes?estado=montelimar">${plural(states.montelimar, 'lote')}</a> ${states.montelimar === 1 ? 'lo' : 'los'} cosecha Montelimar.</p>` : ''}${alerts}</div>`;
 }

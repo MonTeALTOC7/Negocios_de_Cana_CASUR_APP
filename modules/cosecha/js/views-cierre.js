@@ -10,9 +10,9 @@ const none = v => v === null || v === undefined, T = v => none(v) ? '—' : num(
 const SMALL = 0.02;
 /** Lotes que se cierran juntos: los elegidos y los que no se pueden separar de ellos. */
 export function closing(ids) {
-  const all = [...S.calc.rows.values()], want = new Set(ids), units = clusters(all).filter(u => u.unit.some(r => want.has(r.id)));
+  const all = [...S.calc.rows.values()].filter(r => !r.settled), want = new Set(ids), units = clusters(all).filter(u => u.unit.some(r => want.has(r.id)));
   // Un lote ya finalizado se vuelve a cerrar solo cuando se pide él mismo («Corregir cierre»): en una selección o un bloque conserva su cierre.
-  const one = ids.length === 1 ? S.calc.rows.get(ids[0]) : null; return one?.manual?.value === 'final' ? [one] : units.flatMap(u => u.unit).filter(r => r.manual?.value !== 'final');
+  const one = ids.length === 1 && !S.calc.rows.get(ids[0])?.settled ? S.calc.rows.get(ids[0]) : null; return one?.manual?.value === 'final' ? [one] : units.flatMap(u => u.unit).filter(r => r.manual?.value !== 'final');
 }
 /** El lote necesita su área para cerrarse: trajo caña, o comparte la caña de su bloque o de su división. */
 export const needsArea = r => { const had = id => { const x = S.calc.rows.get(id); return !!x && x.tons !== null; }; return r.tons !== null || (r.mixed ? r.mixed.lots.some(had) : !!r.joint?.pending && had(r.joint.with)); };
@@ -93,9 +93,9 @@ export function readClosing(form) {
 
 /* ---------- Cierres ya registrados que pudieron ser parciales ---------- */
 /** Un lote cerrado entero con bastante menos tierra que la suya y sin que nadie haya dicho por qué. */
-export const doubtful = r => { const plan = areaOf(r.lot); return r.manual?.value === 'final' && !r.mixed && !r.joint?.pending && !r.united.length && !r.cuts?.corte.length && r.harvested > 0 && plan > 0 && plan - r.harvested - (r.cuts?.excluded || 0) > Math.max(0.005, plan * SMALL) && !r.manual.data?.superficie; };
+export const doubtful = r => { const plan = areaOf(r.lot); return r.manual?.value === 'final' && !r.settled && !r.mixed && !r.joint?.pending && !r.united.length && !r.cuts?.corte.length && r.harvested > 0 && plan > 0 && plan - r.harvested - (r.cuts?.excluded || 0) > Math.max(0.005, plan * SMALL) && !r.manual.data?.superficie; };
 export function convertSheet(id) {
-  const r = S.calc.rows.get(id); if (!r || r.manual?.value !== 'final' || !(r.harvested > 0)) return null; const plan = areaOf(r.lot), left = plan - r.harvested, tch = r.lot.app?.tch ?? null, late = new Set(r.late.map(q => q.guide)), tickets = r.tickets.filter(q => !late.has(q.guide)), cell = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, opt = (v, a, b) => `<label class="co-check"><input type="radio" name="kind" value="${v}" required><span>${a}<small>${b}</small></span></label>`;
+  const r = S.calc.rows.get(id); if (!r || r.settled || r.manual?.value !== 'final' || !(r.harvested > 0)) return null; const plan = areaOf(r.lot), left = plan - r.harvested, tch = r.lot.app?.tch ?? null, late = new Set(r.late.map(q => q.guide)), tickets = r.tickets.filter(q => !late.has(q.guide)), cell = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, opt = (v, a, b) => `<label class="co-check"><input type="radio" name="kind" value="${v}" required><span>${a}<small>${b}</small></span></label>`;
   return {title: 'Revisar cierre', html: `<form data-form="convertir" data-id="${esc(id)}"${sign(r)} class="co-list"><p><b>${esc(r.lot.name || '')} · Lote ${esc(r.lot.lot || '')}</b><br><span class="co-small co-muted">Cerrado el ${date(r.closedOn)} con ${T(r.harvested)} de ${T(plan)} ha.</span></p><dl class="co-fin__sum">${cell('Cosechada', `<b>${T(r.harvested)} ha</b>`)}${cell('Resto', `${T(left)} ha`)}${cell('Toneladas', T(r.tons))}${tch === null ? '' : cell('Estimado de lo cosechado', `${T(tch * r.harvested)} Ton`)}${tch === null ? '' : cell('Estimado del resto', `${T(tch * left)} Ton`)}</dl>
   <div class="co-fin__kind" role="radiogroup" aria-label="Qué pasó con el resto">${opt('parte', 'Se cosechó una parte', 'el resto sigue por cosechar')}${opt('corregida', 'El lote terminó', 'esa es su superficie definitiva')}${opt('excluida', 'El resto no se cosecha', 'queda registrado como no cosechable')}</div>${why(id, tickets, r.manual.data || {}, true)}
   <p class="co-small co-muted">El cierre original queda en el historial. No se vuelve a cargar la báscula.</p><div class="co-row"><button class="co-btn co-btn--main">Guardar</button><button type="button" class="co-btn" data-close>Cancelar</button></div></form>`};

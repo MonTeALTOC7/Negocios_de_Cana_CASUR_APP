@@ -6,11 +6,15 @@ repositorio.
 
 Las reglas de trabajo, los límites y el procedimiento de publicación están en `AGENTS.md`. Este documento dice cómo está el proyecto.
 
-Actualizado: 01-Ene-2027.
+Actualizado: 02-Ene-2027.
 
 ## 1. Estado actual
 
-**Publicado: App Maestra 1.33.0 · Maestro V1.14.0 · Cosecha 2.14.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #139, `main` `801250d`, 01-Ene-2027).
+**Publicado: App Maestra 1.34.0 · Maestro V1.14.0 · Cosecha 2.15.0 · Visitas 1.22.1 · datos `2026.12.26-aforo.1103`** (PR #141, `main` `f20fb1a`, 02-Ene-2027).
+Liquidación de Montelimar: el resultado de los lotes propios que cosecha Montelimar entra en avance, resultados, evolución, proyección e informes (`docs/COSECHA_2_15.md`). Batería completa del commit autorizado: 66 suites, 2181/2181.
+Sitio real: 439 archivos idénticos a main; actualización 1.33.0 → 1.34.0 35/35 (7 bases y 1061 registros sintéticos conservados). No se consultaron los registros del servidor.
+
+Anterior: App Maestra 1.33.0 · Cosecha 2.14.0 (PR #139, `main` `801250d`, 01-Ene-2027).
 Estimado comparable, tramos de cosecha, evolución del resultado con simulador, ingresos de báscula por jaula y reportes compactos (`docs/COSECHA_2_14.md`). Batería completa del commit autorizado: 65 suites, 2147/2147.
 Sitio real: 438 archivos idénticos a main; actualización 1.32.0 → 1.33.0 35/35 (7 bases y 1061 registros sintéticos conservados). No se consultaron los registros del servidor.
 
@@ -274,7 +278,7 @@ bash tools/release-gate-local.sh origin/main
 
 ## 6. Pendientes
 
-**De la 1.34.0 (Cosecha 2.15.0), en PR, sin publicar:** liquidación de Montelimar (`docs/COSECHA_2_15.md`). Después de publicar, el propietario carga en Datos la liquidación y el plan con la hoja Montelimar. Pendiente para otra
+**De la 1.34.0 (Cosecha 2.15.0), publicada:** sin verificar en un teléfono real, en Compartir ni en papel. El propietario carga en Datos la primera liquidación y el plan con la hoja Montelimar. Pendiente para otra
 mejora: el módulo de laboratorio; KATM y CORE ya quedan guardados.
 
 **De la 1.33.0 (Cosecha 2.14.0), publicada:** sin verificar en un teléfono real, en Compartir ni en papel. Lo decide el propietario en la app: revisar los cierres con menos superficie que su lote («Por revisar»), empezando por el cierre

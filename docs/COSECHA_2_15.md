@@ -1,6 +1,6 @@
 # Cosecha 2.15.0 · Liquidación Montelimar
 
-**App Maestra 1.34.0 · Cosecha 2.15.0.** Pedido del propietario del 02-Ene-2027. No cambia ningún estimado, ni el Maestro, ni Supabase, ni IndexedDB (sigue en la versión 1).
+**App Maestra 1.34.0 · Cosecha 2.15.0.** Pedido del propietario del 02-Ene-2027. Publicada el 02-Ene-2027 (PR #141, `main` `f20fb1a`). No cambia ningún estimado, ni el Maestro, ni Supabase, ni IndexedDB (sigue en la versión 1).
 
 ## Qué resuelve
 

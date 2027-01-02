@@ -2,7 +2,7 @@
 
 Formato: [versión] — fecha · resumen.
 
-## App Maestra 1.34.0 · Cosecha 2.15.0 (02-Ene-2027)
+## App Maestra 1.34.0 · Cosecha 2.15.0 (02-Ene-2027, PR #141)
 
 - **Liquidación Montelimar**, en Datos: el resultado de los lotes propios que cosecha Montelimar entra en avance, resultados, evolución, proyección e informes, con el área liquidada y sin boletos ficticios.
 - Revisión antes de guardar: nuevos, actualizados, sin cambios y lo que no se incorpora. Repetir un archivo no suma; una corrección conserva la anterior.
